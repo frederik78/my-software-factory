@@ -445,6 +445,3 @@ Messages indicatifs à écrire dans Claude Code, dans l'ordre (adaptez les noms)
 - **Pas encore éprouvé en situation réelle** : le cadrage (`/grill-with-docs`), la rédaction du PRD par `spec-writer`, `/code-review` sur une branche entière, la reprise d'une issue interrompue, le mode « sans sous-agents », les règles de permissions sur les sous-agents,
   les stacks `node` et `java-maven` de bout en bout avec cette version de la factory, les issues en parallèle (worktrees), le retour d'une revue externe et les preuves avant / après sur une interface.
 - Si l'une de ces étapes se passe mal, notez-le dans `docs/lessons.md` : c'est ainsi que cette factory s'améliore.
-
-## Critères sans test
-Un test bash se déclare par une ligne qui commence par `verifier "ca10_x" …` (ou `verdict_cas "…"`) : le titre entre guillemets contient l'identifiant du critère. Deux clés (`.factory.conf`) : `DOSSIER_TESTS` (dossier des tests, relatif ; défaut : détection de `src/test`, `tests`, `test`) et `TESTS_BASH_FONCTIONS` (noms des fonctions de test ; défaut : `verifier verdict_cas`, remplacé par la valeur réglée). Ordre de priorité : variable (`DOSSIER_TESTS`), `FACTORY_<CLÉ>` (`FACTORY_DOSSIER_TESTS`, `FACTORY_TESTS_BASH_FONCTIONS`), `.factory.local.conf`, `.factory.conf`, défaut.

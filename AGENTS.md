@@ -24,6 +24,7 @@ Package racine : `<...>`.
 - `scripts/worktree-issue.sh creer|nettoyer|lister|initialiser` : une issue dans son propre dossier de travail (`git worktree`) ; `initialiser <source> <conteneur>` crée la structure bare
 - `scripts/config-factory.sh [--max-iterations]` : configuration effective de la factory (`.factory.conf`, `.factory.local.conf` non versionné, variables `FACTORY_*`)
 - `scripts/notifier.sh --sujet <s> [--corps-fichier <f>] | --test` : courriel par la commande configurée (issue bloquée en revue)
+- `scripts/maj-skills.sh [--source <dossier>]` : compare `factory/skills/` à mattpocock/skills (clone jetable), liste les skills absents et les écarts (les écarts voulus sont dans `factory/skills/SOURCES.md`) ; en lecture seule
 - `factory/scripts/tests/run.sh` : tests des scripts de la factory
 - `./factory/sync.sh` : recrée les alias de skills (`.agents/skills`) ; avec `CLAUDE.md` (le seul dossier `.claude/` ne suffit pas), appelle `factory/sync-claude.sh` (propre à Claude Code : `.claude/skills` et enveloppes d'agents). Options `--claude`, `--sans-claude`
 
@@ -36,7 +37,7 @@ La structure est décidée dans un ADR (`docs/adr/0001-architecture.md`) AVANT l
 
 ## Règles
 - **INTERDIT** aux agents : pousser, fusionner, réécrire l'historique (`git push`, `reset --hard`, `clean`, `branch -D`, `checkout --`, `restore`) ; lire ou copier les fichiers de secrets. Seul l'utilisateur
-  pousse et fusionne. Claude Code l'applique par `.claude/settings.json` (règles de refus) ; pour un autre outil, reprendre cette règle dans sa propre configuration de permissions.
+  pousse et fusionne : un agent ne fusionne que sur demande explicite de l'utilisateur dans la session (fusion locale `--no-ff`, jamais de push), puis supprime worktree et branche. Claude Code applique l'interdiction de pousser et de réécrire l'historique par `.claude/settings.json` (règles de refus) ; la fusion repose sur cette règle, pas sur un refus d'outil. Pour un autre outil, reprendre ces règles dans sa propre configuration de permissions.
 - **Modèle de branches** : `main` ne reçoit que les releases (états livrables, tags `vX.Y.Z`) ; personne n'y commite, seul l'utilisateur y fusionne `develop` (`git merge --no-ff develop`) puis tague. `develop` est la branche d'intégration : toute branche de travail (`feat/<prd>-<nn>-<slug>`, `fix/…`, `docs/…`, `refactor/…`, `test/…`, `build/…`) en part et y revient par PR (base = `develop`). Correctif urgent sur une release : `hotfix/<slug>` partant de `main`, fusionné dans `main` PUIS dans `develop` par l'utilisateur. Branches empilées : base = pointe de la branche dont l'issue dépend. Les agents ne travaillent jamais directement sur `main` ni sur `develop`.
 - **INTERDIT** : un test qui dépend d'un service externe réel ; toujours doubler la frontière externe.
 - Pas d'interface « au cas où » : une abstraction n'existe que pour une frontière externe à doubler ou s'il y a deux implémentations réelles.

@@ -5344,6 +5344,13 @@ done
 verifier "cs06_securite_ne_classe_jamais_mineur_un_sujet_de_la_liste_d_escalade" 0 "" rl_a $rl_s "ne classes? jamais .+mineur.+ un sujet de la liste.*AGENTS\.md"
 verifier "cs06_securite_est_relancee_des_qu_elle_demande_des_changements_tour_final_compris" 0 "" rl_a $rl_s "demandé des changements.*relancé.*tour final"
 
+# maj-skills.sh : compare factory/skills/ à une source amont (dossier local, sans réseau).
+ms="$racine_tmp/maj-skills"; mkdir -p "$ms/src/skills/engineering/nouveau" "$ms/src/skills/engineering/ancien" "$ms/repo/scripts" "$ms/repo/factory/skills/ancien"
+printf 'a\n' > "$ms/src/skills/engineering/nouveau/SKILL.md"; printf 'amont\n' > "$ms/src/skills/engineering/ancien/SKILL.md"; printf 'local\n' > "$ms/repo/factory/skills/ancien/SKILL.md"
+cp "$factory/../scripts/maj-skills.sh" "$ms/repo/scripts/"
+verifier "maj_skills_signale_skill_absent_et_ecart" 0 "ABSENT nouveau.*ECART ancien|ECART ancien.*ABSENT nouveau" bash -c "'$ms/repo/scripts/maj-skills.sh' --source '$ms/src' | tr '\n' ' '"
+verifier "maj_skills_refuse_option_inconnue" 64 "usage" "$ms/repo/scripts/maj-skills.sh" --x
+
 echo
 if [ "$echecs" -eq 0 ]; then echo "TESTS OK : $total vérifications"; else echo "TESTS EN ECHEC : $echecs sur $total"; fi
 [ "$echecs" -eq 0 ]

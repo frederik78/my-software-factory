@@ -5981,9 +5981,11 @@ b8_depot() { # b8_depot : projet jetable avec un dépôt git, on s'y place ; sta
   rm -f factory/scripts/statuts.sh
   cat > factory/scripts/statuts.sh <<'XEOF'
 #!/usr/bin/env bash
-# statuts.sh de comptage : une exécution = les lignes « <pid de cette exécution> <pid ancêtre> <ligne de commande> », de l'exécution vers la racine
+# statuts.sh de comptage : une exécution = les lignes « <pid de cette exécution> <pid ancêtre> <ligne de commande> », de l'exécution vers la racine,
+# puis « <pid de cette exécution> FIN » : une exécution sans FIN a été interrompue par l'arrêt de la boucle (voir b8_generations)
 q=$$; me=$$
 while [ "${q:-0}" -gt 1 ]; do echo "$me $q $(ps -o command= -p "$q" 2>/dev/null)" >> "$B8_LOG"; q="$(ps -o ppid= -p "$q" 2>/dev/null | tr -d ' ')"; done
+echo "$me FIN" >> "$B8_LOG"
 echo "STATUTS : 0 erreur(s), 0 avis"
 XEOF
   chmod +x factory/scripts/statuts.sh
@@ -6003,7 +6005,10 @@ b8_arreter() { # b8_arreter [signal] : arrête la boucle (TERM par défaut), ran
   kill -9 "$b8_pid" 2>/dev/null
   { wait "$b8_pid"; } 2>/dev/null; b8_code=$?
 }
-b8_generations() { sort -u "$B8_LOG" | awk '{ print $1 }' | sort -u | wc -l | tr -d ' '; } # nombre d'exécutions du contrôle de statuts (une par génération)
+# Nombre d'exécutions TERMINÉES du contrôle de statuts (une par génération). Un signal arrête la boucle génération en cours comprise (CA-09) :
+# l'exécution alors en cours, tuée avec son groupe au milieu de sa remontée des ancêtres, laisse une chaîne partielle sans FIN ; elle n'est pas comptée.
+b8_generations() { awk '$2 == "FIN" { print $1 }' "$B8_LOG" | sort -u | wc -l | tr -d ' '; }
+b8_interrompues() { awk '$2 == "FIN" { fin[$1] = 1; next } { vu[$1] = 1 } END { for (e in vu) if (!(e in fin)) n++; print n + 0 }' "$B8_LOG"; } # exécutions sans FIN
 b8_au_moins() { test "$(b8_generations)" -ge "$1"; } # b8_au_moins <n> : au moins n générations (évalué à chaque sondage)
 b8_marquer_script() { M="$1" perl -pi -e 's|^</main>$|<p>MARQUE-$ENV{M}</p>\n</main>|' factory/scripts/dashboard.sh && grep -q "MARQUE-$1" factory/scripts/dashboard.sh; }
 
@@ -6039,12 +6044,16 @@ b8_ca03() {
   b8_arreter
   local n sans_boucle
   n="$(b8_generations)"
-  # pour chaque exécution : le processus juste sous la boucle (le plus proche d'elle dans la chaîne des ancêtres) est son processus de génération
+  # au plus une exécution interrompue : celle de la génération en cours au moment du signal (une de plus trahirait une génération tuée en plein tour)
+  [ "$(b8_interrompues)" -le 1 ] || { echo "$(b8_interrompues) exécutions interrompues (au plus 1 attendue, celle arrêtée par le signal)"; return 1; }
+  # pour chaque exécution terminée : le processus juste sous la boucle (le plus proche d'elle dans la chaîne des ancêtres) est son processus de génération
   awk -v boucle="$b8_pid" '
+    NR == FNR { if ($2 == "FIN") fin[$1] = 1; next }
+    !($1 in fin) || $2 == "FIN" { next }
     $1 != courant { courant = $1; prec = "" ; cmd = "" }
     $2 == boucle && prec != "" { print prec, (cmd ~ /dashboard\.sh/ ? "script" : "autre"), (cmd ~ /--boucle/ ? "avec--boucle" : "sans--boucle"); next }
     { prec = $2; cmd = $0 }
-  ' "$B8_LOG" | sort -u > "$racine_tmp/b8.fils"
+  ' "$B8_LOG" "$B8_LOG" | sort -u > "$racine_tmp/b8.fils"
   [ "$(wc -l < "$racine_tmp/b8.fils" | tr -d ' ')" = "$n" ] || { echo "$n exécutions, processus de génération : $(cat "$racine_tmp/b8.fils" | tr '\n' ';')"; return 1; }
   [ "$(awk '{ print $1 }' "$racine_tmp/b8.fils" | sort -u | wc -l | tr -d ' ')" = "$n" ] || { echo "processus de génération partagés"; return 1; }
   ! awk '{ print $1 }' "$racine_tmp/b8.fils" | grep -qx "$b8_pid" || { echo "génération dans le processus de la boucle"; return 1; }

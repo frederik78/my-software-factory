@@ -5989,7 +5989,8 @@ XEOF
   chmod +x factory/scripts/statuts.sh
 }
 b8_lancer() { # b8_lancer <arguments de dashboard.sh> : boucle en arrière-plan (b8_pid), sorties dans b8.out et b8.err
-  scripts/dashboard.sh "$@" > "$racine_tmp/b8.out" 2> "$racine_tmp/b8.err" & b8_pid=$!
+  # Un processus lancé en arrière-plan par un shell sans contrôle des tâches ignore INT : perl rétablit le comportement par défaut, comme au terminal.
+  perl -e '$SIG{INT} = "DEFAULT"; exec @ARGV' scripts/dashboard.sh "$@" > "$racine_tmp/b8.out" 2> "$racine_tmp/b8.err" & b8_pid=$!
 }
 b8_attendre() { # b8_attendre <nombre de sondages de 0,2 s> <commande...> : vrai dès que la commande réussit, faux au délai
   local n="$1"; shift
@@ -6220,6 +6221,83 @@ verifier "ca08_bibliothèque lib-issues.sh absente à la première génération 
   b8_ca08 'mv factory/scripts/lib-issues.sh .b8-lib' 'mv .b8-lib factory/scripts/lib-issues.sh'
 verifier "ca08_bibliothèque lib-config.sh illisible à la première génération : ni page ni temporaire, la boucle continue, page produite une fois rétablie" 0 "" \
   b8_ca08 'chmod 000 factory/scripts/lib-config.sh' 'chmod 644 factory/scripts/lib-config.sh'
+
+# ca09 et cs04 : INT, TERM ou HUP pendant l'attente, pendant une génération (ralentie par le contrôle de statuts doublé) ou après une génération en échec.
+b8_lenteur() { # b8_lenteur : tant que B8_LENT existe, le contrôle de statuts doublé lance un sleep 30, note « <pid du sleep> <son pid> » dans B8_LENT.pids et l'attend
+  B8_LENT="$p/.b8-lent"; export B8_LENT
+  { head -n 1 factory/scripts/statuts.sh
+    printf '%s\n' '[ ! -e "$B8_LENT" ] || { sleep 30 & echo "$! $$" >> "$B8_LENT.pids"; wait; }'
+    tail -n +2 factory/scripts/statuts.sh; } > .b8-statuts && chmod +x .b8-statuts && mv .b8-statuts factory/scripts/statuts.sh
+}
+b8_descendants() { # b8_descendants <pid> : pids de tous les descendants du processus
+  ps -A -o pid= -o ppid= | awk -v r="$1" '{ pere[$1] = $2 } END { for (q in pere) { a = q; while ((a in pere) && a != r && a > 1) a = pere[a]; if (a == r && q != r) print q } }'
+}
+b8_en_attente() { # b8_en_attente : la boucle n'a qu'un descendant, sa commande d'attente (sleep)
+  local d; d="$(b8_descendants "$b8_pid")"
+  [ -n "$d" ] && [ "$(printf '%s\n' "$d" | wc -l | tr -d ' ')" = 1 ] && ps -o command= -p "$d" | grep -q '^sleep '
+}
+b8_interrompre() { # b8_interrompre <signal> <attente|generation|echec> [umask] : boucle arrêtée par le signal dans la phase ; b8_code, b8_survivants (pids encore vivants)
+  b8_depot; b8_dossier "$2"; b8_lenteur
+  local intervalle=1 umask_avant tous q; umask_avant="$(umask)"
+  [ "$2" != attente ] || intervalle=30 # attente longue : le signal arrive pendant l'attente, jamais pendant la génération suivante
+  [ -z "${3:-}" ] || umask "$3"
+  b8_lancer --sortie "$b8_page" --boucle "$intervalle"
+  umask "$umask_avant"
+  b8_attendre 60 test -s "$b8_page" || { b8_arreter; echo "aucune page produite"; return 1; }
+  case "$2" in
+    generation) : > "$B8_LENT"; b8_attendre 60 test -s "$B8_LENT.pids" || { rm -f "$B8_LENT"; b8_arreter; echo "aucune génération ralentie"; return 1; } ;;
+    echec) b8_remplacer_script <<'XEOF'
+#!/bin/sh
+echo "ECHEC-CS04" >&2
+exit 4
+XEOF
+      b8_attendre 60 b8_erreurs_au_moins 1 || { b8_arreter; echo "aucune génération en échec"; return 1; } ;;
+  esac
+  [ "$2" = generation ] || b8_attendre 60 b8_en_attente || { b8_arreter; echo "la boucle n'est pas en attente"; return 1; }
+  cp "$b8_page" "$racine_tmp/b8-signal.avant"
+  tous="$(b8_descendants "$b8_pid") $(cat "$B8_LENT.pids" 2>/dev/null)"
+  b8_arreter "$1"
+  b8_survivants=""; for q in $tous; do ! kill -0 "$q" 2>/dev/null || b8_survivants="$b8_survivants $q"; done
+  [ -z "$b8_survivants" ] || kill -9 $b8_survivants 2>/dev/null
+  rm -f "$B8_LENT"
+}
+b8_ca09() { # b8_ca09 <signal> <code attendu> <attente|generation>
+  b8_interrompre "$1" "$3" || return 1
+  [ "$b8_code" -eq "$2" ] || { echo "code $b8_code au lieu de $2"; return 1; }
+  [ -z "$b8_survivants" ] || { echo "processus de génération ou d'attente survivants :$b8_survivants"; return 1; }
+  [ "$(ls -A "$b8_d")" = d.html ] || { echo "temporaire restant : $(ls -A "$b8_d" | tr '\n' ' ')"; return 1; }
+  cmp -s "$b8_page" "$racine_tmp/b8-signal.avant" && tail -n 1 "$b8_page" | grep -q '</html>' || { echo "page tronquée ou modifiée"; return 1; }
+}
+verifier "ca09_INT pendant l'attente : code 130, aucun processus restant, aucun temporaire, page complète" 0 "" b8_ca09 INT 130 attente
+verifier "ca09_TERM pendant l'attente : code 143, aucun processus restant, aucun temporaire, page complète" 0 "" b8_ca09 TERM 143 attente
+verifier "ca09_HUP pendant l'attente : code 129, aucun processus restant, aucun temporaire, page complète" 0 "" b8_ca09 HUP 129 attente
+verifier "ca09_INT pendant une génération : code 130, la génération est arrêtée, aucun temporaire, page précédente complète" 0 "" b8_ca09 INT 130 generation
+verifier "ca09_TERM pendant une génération : code 143, la génération est arrêtée, aucun temporaire, page précédente complète" 0 "" b8_ca09 TERM 143 generation
+verifier "ca09_HUP pendant une génération : code 129, la génération est arrêtée, aucun temporaire, page précédente complète" 0 "" b8_ca09 HUP 129 generation
+
+b8_cs04_signal() { # b8_cs04_signal <signal> <phase> <umask> <droits attendus (ls -l)>
+  b8_interrompre "$1" "$2" "$3" || return 1
+  [ -z "$b8_survivants" ] || { echo "processus survivants :$b8_survivants"; return 1; }
+  [ "$(ls -A "$b8_d")" = d.html ] || { echo "temporaire restant : $(ls -A "$b8_d" | tr '\n' ' ')"; return 1; }
+  [ "$(ls -l "$b8_page" | cut -c1-10)" = "$4" ] || { echo "droits $(ls -l "$b8_page" | cut -c1-10) au lieu de $4"; return 1; }
+}
+verifier "cs04_INT pendant une génération sous umask 027 : aucun temporaire, page en -rw-r----- comme en mode une génération" 0 "" b8_cs04_signal INT generation 027 -rw-r-----
+verifier "cs04_TERM pendant l'attente sous umask 022 : aucun temporaire, page en -rw-r--r--" 0 "" b8_cs04_signal TERM attente 022 -rw-r--r--
+verifier "cs04_HUP après une génération en échec : aucun temporaire, aucun processus restant" 0 "" b8_cs04_signal HUP echec 022 -rw-r--r--
+b8_cs04_lien() { # b8_cs04_lien <dossier|fichier> : un lien symbolique vers l'extérieur placé à la place de la page n'est pas suivi pour écrire
+  b8_depot; b8_dossier cs04-lien
+  local dehors="$racine_tmp/b8-dehors.$RANDOM"; mkdir -p "$dehors"
+  if [ "$1" = dossier ]; then ln -s "$dehors" "$b8_page"; else printf 'cible\n' > "$dehors/cible"; ln -s "$dehors/cible" "$b8_page"; fi
+  b8_lancer --sortie "$b8_page" --boucle 1
+  b8_attendre 75 b8_au_moins 2 || { b8_arreter; echo "moins de 2 générations"; return 1; }
+  b8_arreter
+  if [ "$1" = dossier ]; then [ -z "$(ls -A "$dehors")" ] || { echo "écrit hors du dossier de sortie : $(ls -A "$dehors" | tr '\n' ' ')"; return 1; }
+  else [ "$(ls -A "$dehors")" = cible ] && [ "$(cat "$dehors/cible")" = cible ] || { echo "cible du lien modifiée"; return 1; }; fi
+  [ -f "$b8_page" ] && [ ! -L "$b8_page" ] && tail -n 1 "$b8_page" | grep -q '</html>' || { echo "la page n'est pas un fichier complet à la place du lien"; return 1; }
+  [ "$(ls -A "$b8_d")" = d.html ] || { echo "autre fichier dans le dossier de sortie : $(ls -A "$b8_d" | tr '\n' ' ')"; return 1; }
+}
+verifier "cs04_lien symbolique vers un dossier extérieur à la place de la page : rien n'est écrit hors du dossier, la page le remplace" 0 "" b8_cs04_lien dossier
+verifier "cs04_lien symbolique vers un fichier extérieur à la place de la page : la cible est intacte, la page le remplace" 0 "" b8_cs04_lien fichier
 
 # cs03 : le message d'une génération en erreur (caractères de contrôle, sauts de ligne, substitutions) est rapporté tel qu'émis, jamais évalué ni mis dans la page
 b8_cs03() {

@@ -27,3 +27,6 @@ Un test par critère qui échoue puis réussit (RED constaté), suite verte, `sc
 
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
+- 2026-11-25 : `nettoyer` refuse aussi d'être lancé depuis le dossier de l'issue (code 1, rien supprimé, même avec `--force`) : CS-04 exige « rien n'est supprimé » pour la branche du dossier courant, alors que le script supprimait le dossier avant l'échec de `git branch -d`. Écart à RG-14 / CA-19 (« seul le refus des branches protégées change ») : à trancher par l'utilisateur. L'en-tête garde le même nombre de lignes (l'aide `usage` lit les lignes 2 à 24).
+- 2026-11-25 : la règle 3 reste écrite une seule fois, dans « Contrôle des statuts » de `deliver` (puce rendue conditionnelle, motifs de ca33 conservés) ; les règles 4 et 5 et la lecture des clés sont dans la section nouvelle « Après une fusion demandée : règles à clé (3, 4 et 5) ».
+- 2026-11-25 : les cas `cs07_creer …` (champ `branche:` hostile) et `ca12_nettoyer 001-02` / `001-04` (sorties inchangées) vérifient un comportement existant : verts dès leur écriture (non-régression, pas de RED). Le saut de ligne de CS-07 est testé par un retour chariot dans la valeur (un saut de ligne réel coupe le champ à la lecture de l'en-tête).

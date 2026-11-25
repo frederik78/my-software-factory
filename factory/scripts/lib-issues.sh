@@ -314,10 +314,10 @@ statut_depuis() {
   statut_rang "$1" "$2" && [ "$rang_statut" -ge "$seuil" ]
 }
 
-# statut_en_travail <issue|besoin> <statut> : vrai pour un statut du cycle démarré (depuis « En cours ») et pas terminé (avant « Fait »).
+# statut_en_travail <issue|besoin> <statut> : vrai pour un statut du cycle démarré (depuis « En cours ») et pas terminé (avant le dernier statut du cycle de la table).
 statut_en_travail() {
   statut_depuis "$1" "$2" "En cours" || return 1
-  [ "$2" != "Fait" ]
+  ! statut_dernier "$1" "$2"
 }
 
 # statut_dernier <issue|besoin> <statut> : vrai pour le dernier statut du cycle de l'entité dans la table (un statut hors cycle ou inconnu ne l'est pas).

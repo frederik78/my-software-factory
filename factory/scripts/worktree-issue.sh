@@ -15,12 +15,12 @@
 #   creer     crée le dossier sur une branche neuve partant de la base (défaut : develop si elle existe, sinon origin/develop, sinon origin/HEAD, sinon main, sinon master ;
 #             pour des branches empilées, `--base feat/001-01-…`). Affiche le dossier, la branche et la base (borne de `git log <base>..HEAD`).
 #   nettoyer  supprime le dossier de travail une fois la branche FUSIONNÉE dans la base (refus sinon, sauf --force) ; `--branche` supprime
-#             aussi la branche (`git branch -d`, sûr : refuse une branche non fusionnée). À lancer par l'utilisateur après sa fusion.
+#             aussi la branche (`git branch -d`, sûr : refuse une branche non fusionnée). Après la fusion, par l'utilisateur, ou par la session quand `NETTOYAGE_APRES_FUSION=oui`.
 #   lister    liste les worktrees du dépôt.
 #   creer fait un fetch si possible et avertit si la base locale est en retard ; nettoyer reconnaît une fusion faite sur origin.
 #   nettoyer refuse, sauf --force, un dossier sorti de sa branche ou contenant des fichiers ignorés hors artefacts connus (liste affichée, contenu jamais lu).
-# Limite : `nettoyer --branche` lancé depuis le worktree de l'issue, ou depuis un HEAD qui ne contient pas la branche, supprime le dossier, puis échoue (code 1) et laisse la branche.
-#   L'échec est sûr, mais partiel : lancez-le depuis un autre dossier, sur la branche où la fusion a eu lieu.
+# Protection : nettoyer refuse toujours `main`, `master` et `develop`, même avec --force (champ `branche:` hostile), et refuse d'être lancé depuis le dossier de l'issue (code 1, rien supprimé).
+# Limite : `nettoyer --branche` lancé depuis un HEAD qui ne contient pas la branche supprime le dossier, puis échoue (code 1) et laisse la branche : lancez-le sur la branche où la fusion a eu lieu.
 # Code de sortie : 0 ; 1 si l'opération est refusée ; 64 en cas d'erreur d'usage.
 set -uo pipefail
 
@@ -182,7 +182,17 @@ case "$commande" in
       shift
     done
     branche="$(branche_ou_sortir "$id")" || exit 64
+    # Branches protégées : jamais supprimées, même avec --force ; le message ne recopie pas le champ de l'issue.
+    case "$branche" in
+      main|master|develop) echo "Branche protégée dans l'en-tête de l'issue $id (champ « branche ») : rien n'est supprimé, même avec --force." >&2; exit 1 ;;
+    esac
     dossier="$(dossier_de "$id" "$branche")"
+    # Lancé depuis le dossier de l'issue, git worktree remove supprimerait le dossier courant avant l'échec de git branch -d.
+    if [ -d "$dossier" ]; then
+      case "$(cd "$dossier_appel" && pwd -P)/" in
+        "$(cd "$dossier" && pwd -P)"/*) echo "Lancé depuis le dossier de l'issue $id : rien n'est supprimé ; relancez-le depuis un autre dossier." >&2; exit 1 ;;
+      esac
+    fi
     base="$(base_par_defaut)" || { echo "Aucune base trouvée : impossible de vérifier la fusion." >&2; exit 64; }
     mise_a_jour
     fusionnee=0

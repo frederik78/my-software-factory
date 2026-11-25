@@ -5970,6 +5970,64 @@ for o9f in AGENTS.md factory/templates/AGENTS.md; do
   verifier "ca09_$o9f : la règle 6 dit qu'APPROUVÉ est incompatible avec un constat BLOQUANT ou IMPORTANT ouvert" 0 "" contient_motif "$(o9_regle "$o9b" 6)" "APPROUVÉ.*incompatible.*(BLOQUANT|IMPORTANT).*ouvert"
 done
 
+# PRD 009, issue 009-03 : règles à clé (3, 4, 5) dans la skill deliver ; worktree-issue.sh nettoyer refuse main, master, develop et le dossier de l'issue.
+echo "règles à clé et protection des branches (PRD 009, issue 009-03)"
+gw() { git -c user.name=t -c user.email=t@t "$@"; }
+w9_issue() { # w9_issue <dossier> <id> <branche (vide = défaut)>
+  printf -- '---\nid: %s\ntitre: T\nprd: docs/prd/1.md\nstatut: À faire\ndepend_de: []\ncriteres: [CA-1]\nbranche: %s\n---\n' "$2" "$3" > "$1/docs/issues/$2-x.md"
+}
+w9_conteneur() { # w9_conteneur : conteneur bare jetable (worktrees develop, main, master) ; affiche son chemin physique
+  local d src c
+  d="$(mktemp -d "$racine_tmp/w9.XXXXXX")"; src="$d/src"; mkdir -p "$src/factory" "$src/scripts" "$src/docs/issues"
+  cp -R "$factory/scripts" "$src/factory/scripts"; rm -rf "$src/factory/scripts/tests"
+  local s; for s in "$src"/factory/scripts/*.sh; do ln -s "../factory/scripts/$(basename "$s")" "$src/scripts/$(basename "$s")"; done
+  printf '#!/bin/sh\nexit 0\n' > "$src/factory/sync.sh"; chmod +x "$src/factory/sync.sh"
+  w9_issue "$src" 001-01 ""; w9_issue "$src" 001-02 ""; w9_issue "$src" 001-03 ""; w9_issue "$src" 001-04 ""
+  w9_issue "$src" 001-20 develop; w9_issue "$src" 001-21 main; w9_issue "$src" 001-22 master
+  git -C "$src" init -q -b develop . && git -C "$src" add -A && gw -C "$src" commit -qm init && git -C "$src" branch main && git -C "$src" branch master || return 1
+  c="$d/conteneur"; "$src/scripts/worktree-issue.sh" initialiser "$src" "$c" >/dev/null 2>&1 || return 1
+  for s in develop main master; do git --git-dir="$c/.git" worktree add -q "$c/$s" "$s" >/dev/null 2>&1 || return 1; done
+  (cd "$c" && pwd -P)
+}
+w9_intact() { # w9_intact <conteneur> <branche> [<dossier>] : le dossier (défaut : la branche) et la branche existent encore
+  [ -d "$1/${3:-$2}" ] && git --git-dir="$1/.git" show-ref --verify --quiet "refs/heads/$2"
+}
+w9c="$(w9_conteneur)" || ko "ca12_conteneur bare jetable" "création impossible"
+w9_protegee="Branche protégée dans l'en-tête de l'issue %s (champ « branche ») : rien n'est supprimé, même avec --force."
+# CA-12, CS-04 : main, master, develop refusés (même avec --force), code 1, rien supprimé, message exact sans le champ branche:.
+for w9 in "001-20 develop main" "001-21 main develop" "001-22 master develop"; do
+  read -r w9id w9b w9depuis <<<"$w9"
+  for w9opt in "--branche" "--branche --force"; do
+    verifier_exact "ca12_nettoyer $w9id $w9opt (branche: $w9b) : code 1, message exact sans le champ branche:" 1 "$(printf "$w9_protegee" "$w9id")" sh -c 'cd "$1" && shift && scripts/worktree-issue.sh "$@"' _ "$w9c/$w9depuis" nettoyer "$w9id" $w9opt
+    verifier "cs04_nettoyer $w9id $w9opt (branche: $w9b) : ni le dossier ni la branche ne sont supprimés" 0 "" w9_intact "$w9c" "$w9b"
+  done
+done
+# CA-12 : branche d'issue fusionnée dans develop : dossier et branche supprimés (git branch -d), code 0.
+(cd "$w9c/develop" && scripts/worktree-issue.sh creer 001-01 >/dev/null 2>&1 && gw -C "$w9c/feat-001-01-x" commit -q --allow-empty -m travail && gw merge -q --no-ff -m m feat/001-01-x)
+verifier "ca12_nettoyer 001-01 --branche (fusionnée dans develop) : code 0" 0 "^supprimé : " sh -c 'cd "$1" && scripts/worktree-issue.sh nettoyer 001-01 --branche' _ "$w9c/develop"
+verifier "ca12_nettoyer 001-01 --branche (fusionnée) : dossier et branche supprimés" 0 "" test ! -e "$w9c/feat-001-01-x" -a -z "$(git --git-dir="$w9c/.git" branch --list feat/001-01-x)"
+# CA-12, CS-04 : branche non fusionnée : code 1, message inchangé, rien supprimé.
+(cd "$w9c/develop" && scripts/worktree-issue.sh creer 001-02 >/dev/null 2>&1 && gw -C "$w9c/feat-001-02-x" commit -q --allow-empty -m travail)
+verifier_exact "ca12_nettoyer 001-02 --branche (non fusionnée) : code 1, message inchangé" 1 "La branche feat/001-02-x n'est pas fusionnée dans develop : rien n'est supprimé (--force pour passer outre)." sh -c 'cd "$1" && scripts/worktree-issue.sh nettoyer 001-02 --branche' _ "$w9c/develop"
+verifier "cs04_nettoyer 001-02 --branche (non fusionnée) : ni le dossier ni la branche ne sont supprimés" 0 "" w9_intact "$w9c" feat/001-02-x feat-001-02-x
+# CS-04 : lancé depuis le dossier de l'issue (la branche du dossier courant) : code 1, rien supprimé, même avec --force.
+(cd "$w9c/develop" && scripts/worktree-issue.sh creer 001-03 >/dev/null 2>&1 && gw -C "$w9c/feat-001-03-x" commit -q --allow-empty -m travail && gw merge -q --no-ff -m m feat/001-03-x)
+for w9opt in "--branche" "--branche --force"; do
+  verifier_exact "cs04_nettoyer 001-03 $w9opt lancé depuis le dossier de l'issue : code 1, message exact" 1 "Lancé depuis le dossier de l'issue 001-03 : rien n'est supprimé ; relancez-le depuis un autre dossier." sh -c 'cd "$1" && shift && scripts/worktree-issue.sh "$@"' _ "$w9c/feat-001-03-x" nettoyer 001-03 $w9opt
+  verifier "cs04_nettoyer 001-03 $w9opt depuis le dossier de l'issue : ni le dossier ni la branche ne sont supprimés" 0 "" test -d "$w9c/feat-001-03-x" -a -n "$(git --git-dir="$w9c/.git" branch --list feat/001-03-x)"
+done
+verifier "cs04_nettoyer 001-03 --branche relancé depuis un autre dossier : supprimé" 0 "^supprimé : " sh -c 'cd "$1" && scripts/worktree-issue.sh nettoyer 001-03 --branche' _ "$w9c/develop"
+# CA-12 : les autres cas existants gardent leur sortie (dossier sorti de sa branche, --force).
+(cd "$w9c/develop" && scripts/worktree-issue.sh creer 001-04 >/dev/null 2>&1 && git -C "$w9c/feat-001-04-x" checkout -q --detach && gw merge -q --no-ff -m m feat/001-04-x)
+verifier_exact "ca12_nettoyer 001-04 (dossier sorti de sa branche) : sortie inchangée" 1 "Le dossier $w9c/feat-001-04-x n'est pas sur la branche feat/001-04-x (détaché) : ses commits seraient perdus, rien n'est supprimé (--force pour passer outre)." sh -c 'cd "$1" && scripts/worktree-issue.sh nettoyer 001-04' _ "$w9c/develop"
+verifier_exact "ca12_nettoyer 001-04 --force (dossier sorti de sa branche) : sortie inchangée" 0 "supprimé : $w9c/feat-001-04-x" sh -c 'cd "$1" && scripts/worktree-issue.sh nettoyer 001-04 --force' _ "$w9c/develop"
+# CA-12 : l'en-tête du script reflète RG-14.
+w9_entete="$(lire_depot "$depot" factory/scripts/worktree-issue.sh | awk 'NR > 1 && /^#/ { print; next } NR > 1 { exit }')"
+verifier "ca12_en-tête de worktree-issue.sh : nettoyer se lance par l'utilisateur, ou par la session quand NETTOYAGE_APRES_FUSION=oui" 0 "" contient "$w9_entete" 'par l'"'"'utilisateur, ou par la session quand `NETTOYAGE_APRES_FUSION=oui`'
+verifier "ca12_en-tête de worktree-issue.sh : nettoyer refuse main, master et develop, même avec --force" 0 "" contient "$w9_entete" 'refuse toujours `main`, `master` et `develop`, même avec --force'
+verifier "ca12_en-tête de worktree-issue.sh : nettoyer refuse d'être lancé depuis le dossier de l'issue" 0 "" contient "$w9_entete" "refuse d'être lancé depuis le dossier de l'issue"
+verifier "ca12_en-tête de worktree-issue.sh : plus de « À lancer par l'utilisateur après sa fusion »" 1 "" contient "$w9_entete" "À lancer par l'utilisateur après sa fusion"
+
 # ---------------------------------------------------------------------------------------------------------------------------------
 # PRD 008 / issue 008-01 : la boucle du dashboard relance le script du disque, une génération par tour (processus distinct), options fixées au lancement.
 # Projets jetables, boucle à 1 s, attentes bornées par sondage (jamais d'attente de 30 s), tout processus est arrêté en fin de cas.

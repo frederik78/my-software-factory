@@ -17,8 +17,8 @@ la boucle ci-dessous est autorisée par la demande de livrer l'issue.
    celle-ci dépend si elle n'est pas encore fusionnée). Si la branche existe déjà, reprends-la. Si l'utilisateur est sur une autre branche de
    travail non terminée, ne la quitte pas sans lui demander. `git status` doit être propre ; sinon signale les fichiers et demande quoi en faire.
    **Jamais de travail sur `main` ni sur `develop`** (la PR a pour base `develop`). Chaque issue se réalise dans son propre worktree, même seule ; le dossier de l'utilisateur et de son IDE n'est jamais celui d'un agent : `scripts/worktree-issue.sh creer <issue> [--base <branche>]`
-   crée le dossier (structure bare : `<conteneur>/<branche avec / remplacé par ->` ; dépôt classique : `../<dépôt>-<id>`) sur la branche de l'issue (jamais deux agents dans le même dossier) ; donne le chemin absolu de ce dossier dans le brief. Après la fusion par l'utilisateur, il lance
-   `scripts/worktree-issue.sh nettoyer <issue> --branche`.
+   crée le dossier (structure bare : `<conteneur>/<branche avec / remplacé par ->` ; dépôt classique : `../<dépôt>-<id>`) sur la branche de l'issue (jamais deux agents dans le même dossier) ; donne le chemin absolu de ce dossier dans le brief. Après la fusion par l'utilisateur, le nettoyage suit la règle 4
+   (`scripts/worktree-issue.sh nettoyer <issue> --branche`, section « Après une fusion demandée : règles à clé (3, 4 et 5) »).
    **Règle 2 (worktrees centralisés)** : un worktree par issue, créé par `scripts/worktree-issue.sh creer`, en dossiers frères dans un conteneur unique (structure bare, créée par `scripts/worktree-issue.sh initialiser <source> <conteneur>`),
    jamais en sous-dossier du dépôt ni en dossiers dispersés ; un dépôt non converti garde son dossier frère `../<dépôt>-<id>` et l'avertissement du script. La conversion d'un dépôt existant se fait sur demande explicite de l'utilisateur,
    jamais pendant une livraison. Le chemin du conteneur est propre à un poste : ne l'écris dans aucun fichier de la factory.
@@ -175,11 +175,17 @@ Lis la clé au moment où la règle s'applique, jamais au démarrage pour toutes
 
 **Règle 3 (clé `BESOIN_FAIT_AUTO`)** : la clôture des besoins après fusion est écrite une seule fois, dans la section « Contrôle des statuts ».
 
+**Règle 4 : nettoyage (clé `NETTOYAGE_APRES_FUSION`)**. Avec `oui`, après une fusion demandée et vérifiée (`git merge-base --is-ancestor <branche> develop` réussit), lance `scripts/worktree-issue.sh nettoyer <issue> --branche` depuis un autre dossier que celui de l'issue (par exemple celui de `develop`) ; le script vérifie lui aussi la fusion.
+- N'utilise jamais `--force`, `git branch -D`, `git worktree remove --force` ni `git clean` pour le nettoyage ; ne touche jamais `main`, `master`, `develop`, la branche du dossier courant ni une branche non fusionnée. `.claude/settings.json` (règle de refus de `git branch -D`) reste inchangé.
+- Un refus du script (branche non fusionnée, branche protégée, dossier sorti de sa branche, fichiers ignorés à protéger, dossier de l'issue) est remonté à l'utilisateur avec son message, sans le contourner.
+- Portée : les branches d'issues seulement ; les autres branches fusionnées (`docs/…`, `fix/…`) sont listées à l'utilisateur, non supprimées.
+- Avec `non` ou code 64 : tu ne nettoies pas ; tu proposes le nettoyage à l'utilisateur (la commande ci-dessus).
+
 ## Issues en parallèle (facultatif, non éprouvé en situation réelle)
 Possible quand les issues sont indépendantes (aucune ne figure dans le `depend_de` de l'autre) et ne touchent pas aux mêmes zones (migrations de schéma, configuration, `AGENTS.md`, ADR, tests d'architecture).
 1. Pour chaque issue : `scripts/worktree-issue.sh creer <issue>` ; un brief par agent, avec le chemin absolu de SON dossier.
 2. Lance les développeurs ensemble (plusieurs lancements dans le même message) ; recoupe chaque rapport dans le dossier de son issue (`scripts/verify-clean.sh` y fonctionne) ; lance ensuite les relecteurs, eux aussi ensemble.
-3. L'utilisateur fusionne dans l'ordre des dépendances, puis lance `scripts/worktree-issue.sh nettoyer <issue> --branche`.
+3. L'utilisateur fusionne dans l'ordre des dépendances, puis le nettoyage suit la règle 4 (`scripts/worktree-issue.sh nettoyer <issue> --branche`).
 Les rapports arrivent dans le désordre et remplissent plus vite ton contexte : limite-toi à 2 ou 3 issues simultanées.
 
 ## Sans sous-agents (autre outil, ou outil qui n'en a pas)
@@ -192,4 +198,4 @@ qui a écrit le code pour la relire. Les vérifications des étapes 2 et 5 sont 
 - Croire un rapport sans le recouper avec le dépôt.
 - Lancer le build (la commande de vérification du projet) directement dans le dépôt quand un IDE est ouvert ; lancer deux agents qui écrivent dans le même dossier (utilise un worktree).
 - Modifier `backlog.md` autrement que son statut, ou le PRD sans l'accord de l'utilisateur.
-- Pousser, fusionner, supprimer une branche.
+- Pousser, fusionner, supprimer une branche hors de la règle 4 (`scripts/worktree-issue.sh nettoyer`, clé `NETTOYAGE_APRES_FUSION` à `oui`).

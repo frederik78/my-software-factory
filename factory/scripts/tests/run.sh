@@ -6051,6 +6051,22 @@ for w9m in "Lis la clé au moment où la règle s'applique, jamais au démarrage
   verifier "cs02_skill deliver, lecture des clés : « $w9m »" 0 "" contient "$w9_cles" "$w9m"
 done
 verifier "cs02_skill deliver, règle 3 : non ou code 64, pas de clôture" 0 "" contient "$w9_regle3" 'ou sur le code 64, tu ne le clos pas'
+# CA-11, CS-04 : règle 4 (clé NETTOYAGE_APRES_FUSION) : nettoyage des seules branches d'issues fusionnées, jamais forcé.
+w9_regle4="$(w9_bloc "$w9_cles" '**Règle 4 : nettoyage (clé `NETTOYAGE_APRES_FUSION`)**')"
+for w9m in 'Avec `oui`, après une fusion demandée et vérifiée (`git merge-base --is-ancestor <branche> develop` réussit), lance `scripts/worktree-issue.sh nettoyer <issue> --branche` depuis un autre dossier que celui de l'"'"'issue' \
+  'Un refus du script (branche non fusionnée, branche protégée, dossier sorti de sa branche, fichiers ignorés à protéger, dossier de l'"'"'issue) est remonté à l'"'"'utilisateur avec son message, sans le contourner.' \
+  'Portée : les branches d'"'"'issues seulement ; les autres branches fusionnées (`docs/…`, `fix/…`) sont listées à l'"'"'utilisateur, non supprimées.' \
+  'Avec `non` ou code 64 : tu ne nettoies pas ; tu proposes le nettoyage à l'"'"'utilisateur (la commande ci-dessus).'; do
+  verifier "ca11_skill deliver, règle 4 : « $w9m »" 0 "" contient "$w9_regle4" "$w9m"
+done
+for w9m in 'N'"'"'utilise jamais `--force`, `git branch -D`, `git worktree remove --force` ni `git clean` pour le nettoyage' \
+  'ne touche jamais `main`, `master`, `develop`, la branche du dossier courant ni une branche non fusionnée' \
+  '`.claude/settings.json` (règle de refus de `git branch -D`) reste inchangé'; do
+  verifier "cs04_skill deliver, règle 4 : « $w9m »" 0 "" contient "$w9_regle4" "$w9m"
+done
+verifier "ca11_skill deliver, étape 0 : le nettoyage après la fusion suit la règle 4" 0 "" contient "$(o9_section "$o9_deliver" '## 0. Préparer')" 'Après la fusion par l'"'"'utilisateur, le nettoyage suit la règle 4'
+verifier "ca11_skill deliver, issues en parallèle : le nettoyage après la fusion suit la règle 4" 0 "" contient "$(o9_section "$o9_deliver" '## Issues en parallèle')" 'puis le nettoyage suit la règle 4'
+verifier "ca11_skill deliver, interdits : supprimer une branche hors de la règle 4" 0 "" contient "$(o9_section "$o9_deliver" '## Interdits')" 'Pousser, fusionner, supprimer une branche hors de la règle 4'
 
 # ---------------------------------------------------------------------------------------------------------------------------------
 # PRD 008 / issue 008-01 : la boucle du dashboard relance le script du disque, une génération par tour (processus distinct), options fixées au lancement.

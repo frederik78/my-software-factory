@@ -6901,6 +6901,40 @@ verifier "cs08_verdict_revue_sh_rend_inconnu_pour_un_rapport_sans_premiere_ligne
 verifier "ca21_deliver_l_etape_3_bis_renvoie_a_l_etape_3_ter_et_plus_directement_a_l_etape_5" 0 "" test "$(lire_depot "$depot" $dl | sed -n '/^## 3 bis\. /,/^## 3 ter\. /p' | grep -cF "Ensuite suis l'étape 3 ter (suivi, corrections, tour final, arrêt).")" = 1 -a "$(lire_depot "$depot" $dl | sed -n '/^## 3 bis\. /,/^## 3 ter\. /p' | grep -cF "passe à l'étape 5")" = 0
 verifier "ca20_deliver_l_etape_4_declare_qu_elle_decrit_le_mode_unique_et_renvoie_a_l_etape_3_ter" 0 "" test "$(lire_depot "$depot" $dl | sed -n '/^## 4\. Corriger/,/^## 4 bis\. /p' | grep -cF 'Cette étape décrit le mode `unique` (un seul `code-reviewer`) ; en mode `parallele`, suis l'"'"'étape 3 ter.')" = 1
 
+
+# ---------------------------------------------------------------------------------------------------------------------
+# PRD 006, issue 006-06 : fichier de revue de branche de /code-review en mode parallèle (nom assaini, écriture par la session seule,
+# format consolidé, lecture par verdict-revue.sh et statuts.sh, noms et cibles hostiles). Les fonctions de la skill sont rejouées telles quelles.
+# ---------------------------------------------------------------------------------------------------------------------
+echo "skill code-review : fichier de revue de branche (PRD 006, issue 006-06)"
+rb_section() { lire_depot "$depot" $cr_sk | sed -n '/^### Consigner le fichier de revue de branche/,/^### Corrections et itérations/p'; }
+rb_fonctions() { cr_fonction; rb_section | awk '/^```bash$/{ on = 1; next } /^```$/{ on = 0 } on'; } # définitions rejouées : contrôle du point fixe (étape 1 bis) et fonctions de la section
+rb_depot() { # rb_depot <branche> : projet jetable (scripts liés) sur cette branche, un commit de plus que develop (point fixe) ; on s'y place
+  p="$(nouveau_projet)"; cd "$p" || exit 1
+  git init -q -b develop . && gd_ commit -q --allow-empty -m un && git checkout -q -b "$1" && printf 'a\n' > f && gd_ add f && gd_ commit -q -m deux
+}
+rb_nom() { ( eval "$(rb_fonctions)" && nom_revue_branche "$1" "$2" ); }   # rb_nom <nom de branche simulé> <commit> : nom calculé par la skill
+rb_fichier() { ( eval "$(rb_fonctions)" && fichier_revue_branche ); }      # chemin calculé par la skill pour la branche courante du dépôt
+rb_h40=0123456789abcdef0123456789abcdef01234567                             # commit simulé (40 hexadécimaux)
+
+# CA-39 : règle de nommage (RG-29) sur des dépôts jetables (branches réelles) et des noms simulés (refusés par Git).
+rb_depot feat/006-05-code-review
+verifier_exact "ca39_nom_feat_006_05_code_review" 0 "docs/reviews/branche-feat-006-05-code-review.md" rb_fichier
+rb_depot fix/a.b_c
+verifier_exact "ca39_nom_fix_a_b_c_garde_le_point_et_le_souligne" 0 "docs/reviews/branche-fix-a.b_c.md" rb_fichier
+verifier_exact "ca39_nom_simule_docs_x_espace_y" 0 "branche-docs-x-y" rb_nom 'docs/x y' "$rb_h40"
+verifier_exact "ca39_nom_simule_point_de_tete_retire" 0 "branche-hidden" rb_nom '.hidden' "$rb_h40"
+rb_depot "feat/$(printf 'a%.0s' $(seq 195))"
+verifier_exact "ca39_nom_branche_de_200_caracteres_tronque_a_80" 0 "docs/reviews/branche-feat-$(printf 'a%.0s' $(seq 75)).md" rb_fichier
+git checkout -q --detach HEAD
+verifier_exact "ca39_nom_tete_detachee_7_hexadecimaux_du_commit" 0 "docs/reviews/branche-detachee-$(git rev-parse HEAD | cut -c1-7).md" rb_fichier
+rb_formes() { # chaque chemin de CA-39 respecte docs/reviews/<[A-Za-z0-9._-]+>.md
+  local c; for c in "$(rb_fichier)" "docs/reviews/$(rb_nom 'docs/x y' "$rb_h40").md" "docs/reviews/$(rb_nom '.hidden' "$rb_h40").md"; do
+    printf '%s\n' "$c" | grep -Eqx 'docs/reviews/[A-Za-z0-9._-]+\.md' || { echo "forme : $c"; return 1; }
+  done
+}
+verifier "ca39_chaque_chemin_respecte_la_forme_des_outils_existants" 0 "" rb_formes
+
 echo
 if [ "$echecs" -eq 0 ]; then echo "TESTS OK : $total vérifications"; else echo "TESTS EN ECHEC : $echecs sur $total"; fi
 [ "$echecs" -eq 0 ]

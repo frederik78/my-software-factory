@@ -6159,6 +6159,7 @@ b8_remplacer_script() { # b8_remplacer_script : remplace factory/scripts/dashboa
 b8_retablir_script() { cp -p .b8-orig .b8-nouveau && mv .b8-nouveau factory/scripts/dashboard.sh; } # rétablit le script d'origine (nouveau fichier)
 b8_erreurs() { grep -c '^Génération en erreur (code [0-9]*) : nouvel essai dans 1 s\.$' "$racine_tmp/b8.err"; } # lignes d'erreur de la boucle
 b8_erreurs_au_moins() { test "$(b8_erreurs)" -ge "$1"; }
+b8_err_court() { tr '\n' '|' < "$racine_tmp/b8.err" | tr -d '\033' | head -c 300; } # début de la sortie d'erreur de la boucle, sur une ligne, pour un message d'échec
 b8_dossier() { b8_d="$racine_tmp/b8-$1.$RANDOM"; mkdir -p "$b8_d"; b8_page="$b8_d/d.html"; } # b8_dossier <cas> : dossier de sortie vide (b8_d), page b8_page
 
 # ca07 : une génération en erreur garde la page, est rapportée sur la sortie d'erreur, et la boucle réessaie jusqu'au rétablissement du script

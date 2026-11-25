@@ -60,10 +60,11 @@ if [ ! -d "$(dirname "$sortie")" ]; then
 fi
 
 cd "$racine" || exit 1
+# Bibliothèque absente ou illisible (par exemple pendant une mise à jour) : échec (code 1), jamais une page générée sans ses fonctions.
 # shellcheck source=lib-issues.sh
-. "$dossier_scripts/lib-issues.sh"
+. "$dossier_scripts/lib-issues.sh" || exit 1
 # shellcheck source=lib-config.sh
-. "$dossier_scripts/lib-config.sh"
+. "$dossier_scripts/lib-config.sh" || exit 1
 minutes() { # minutes <clé> <défaut> : valeur de la clé, entier entre 1 et 999999 (borne : pas de dépassement en arithmétique), sinon code 64
   local v; v="$(config_valeur "$1" "$2")"
   case "$v" in ''|0*|*[!0-9]*|???????*) echo "$1 invalide : entier entre 1 et 999999 attendu (voir .factory.conf, .factory.local.conf, FACTORY_$1)." >&2; exit 64 ;; esac

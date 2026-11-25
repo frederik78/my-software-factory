@@ -6171,14 +6171,14 @@ b8_ca07() {
 echo "ECHEC-CA07 message de la génération" >&2
 exit 3
 XEOF
-  b8_attendre 60 b8_erreurs_au_moins 1 || { b8_arreter; echo "aucune ligne d'erreur de la boucle ; sortie d'erreur : $(tr '\n' '|' < "$racine_tmp/b8.err")"; return 1; }
+  b8_attendre 60 b8_erreurs_au_moins 1 || { b8_arreter; echo "aucune ligne d'erreur de la boucle ; sortie d'erreur : $(b8_err_court)"; return 1; }
   cp "$b8_page" "$racine_tmp/b8-ca07.avant"
   b8_attendre 60 b8_erreurs_au_moins 3 || { b8_arreter; echo "la boucle ne réessaie pas : $(b8_erreurs) erreur(s)"; return 1; }
   kill -0 "$b8_pid" 2>/dev/null || { b8_arreter; echo "la boucle s'est arrêtée sur l'erreur (code $b8_code)"; return 1; }
   cmp -s "$b8_page" "$racine_tmp/b8-ca07.avant" || { b8_arreter; echo "page modifiée pendant les erreurs"; return 1; }
   [ "$(ls -A "$b8_d")" = d.html ] || { b8_arreter; echo "autre fichier dans le dossier de sortie : $(ls -A "$b8_d" | tr '\n' ' ')"; return 1; }
   awk 'prec == "ECHEC-CA07 message de la génération" && $0 == "Génération en erreur (code 3) : nouvel essai dans 1 s." { n++ } { prec = $0 } END { exit !(n >= 3) }' "$racine_tmp/b8.err" \
-    || { b8_arreter; echo "message de la génération puis ligne de la boucle attendus ; sortie d'erreur : $(tr '\n' '|' < "$racine_tmp/b8.err")"; return 1; }
+    || { b8_arreter; echo "message de la génération puis ligne de la boucle attendus ; sortie d'erreur : $(b8_err_court)"; return 1; }
   b8_retablir_script && b8_marquer_script CA07 || { b8_arreter; echo "rétablissement du script impossible"; return 1; }
   b8_attendre 60 grep -q MARQUE-CA07 "$b8_page"; local r=$?
   b8_arreter
@@ -6198,15 +6198,49 @@ b8_cs03() {
 printf 'debut \033[31mrouge\033[0m\n$(touch marque)\n`touch marque`\nfin\n' >&2
 exit 5
 XEOF
-  b8_attendre 60 b8_erreurs_au_moins 2 || { b8_arreter; echo "moins de 2 lignes d'erreur de la boucle ; sortie d'erreur : $(tr '\n' '|' < "$racine_tmp/b8.err" | tr -d '\033')"; return 1; }
+  b8_attendre 60 b8_erreurs_au_moins 2 || { b8_arreter; echo "moins de 2 lignes d'erreur de la boucle ; sortie d'erreur : $(b8_err_court)"; return 1; }
   b8_arreter
   local attendu
   attendu="$(printf 'debut \033[31mrouge\033[0m\n$(touch marque)\n`touch marque`\nfin\nGénération en erreur (code 5) : nouvel essai dans 1 s.')"
   perl -0777 -ne 'BEGIN { $b = shift } $n = () = /\Q$b\E\n/g; exit !($n >= 2)' "$attendu" "$racine_tmp/b8.err" \
-    || { echo "message de la génération non rapporté tel qu'émis, ou ligne de la boucle différente : $(tr '\n' '|' < "$racine_tmp/b8.err" | tr -d '\033')"; return 1; }
+    || { echo "message de la génération non rapporté tel qu'émis, ou ligne de la boucle différente : $(b8_err_court)"; return 1; }
   [ -z "$(find "$p" "$b8_d" -name marque 2>/dev/null)" ] || { echo "marque créée : le message a été évalué"; return 1; }
   cmp -s "$b8_page" "$racine_tmp/b8-cs03.avant" && ! grep -q rouge "$b8_page" || { echo "le message de la génération est entré dans la page"; return 1; }
 }
+
+# ca08 : la première génération échoue (script ou bibliothèque absent ou illisible) : ni page ni temporaire, la boucle continue, la page vient au rétablissement.
+# Pour que la boucle démarre avec le script intact, un git doublé suspend son premier appel (après le chargement des bibliothèques par la boucle) tant que
+# le fichier B8_PAUSE existe : le test casse alors le script ou la bibliothèque, puis lève la pause ; la première génération rencontre le fichier cassé.
+b8_pause() { # b8_pause : git doublé en tête de PATH (dossier $p/b8-bin), suspendu tant que B8_PAUSE existe (100 sondages au plus)
+  B8_PAUSE="$p/.b8-pause"; export B8_PAUSE; : > "$B8_PAUSE"
+  mkdir -p "$p/b8-bin"
+  printf '#!/bin/sh\nif [ -e "$B8_PAUSE" ]; then : > "$B8_PAUSE.vu"; n=0; while [ -e "$B8_PAUSE" ] && [ "$n" -lt 100 ]; do sleep 0.2; n=$((n + 1)); done; fi\nexec %s "$@"\n' "$(command -v git)" > "$p/b8-bin/git"
+  chmod +x "$p/b8-bin/git"
+}
+b8_ca08() { # b8_ca08 <casse> <rétablit> : commandes (évaluées dans le projet) qui cassent puis rétablissent le code
+  b8_depot; b8_dossier ca08; b8_pause
+  PATH="$p/b8-bin:$PATH" b8_lancer --sortie "$b8_page" --boucle 1
+  b8_attendre 60 test -e "$B8_PAUSE.vu" || { rm -f "$B8_PAUSE"; b8_arreter; echo "la boucle n'a pas atteint la pause"; return 1; }
+  eval "$1"; rm -f "$B8_PAUSE"
+  b8_attendre 60 b8_erreurs_au_moins 2 || { b8_arreter; echo "moins de 2 lignes d'erreur de la boucle ; sortie d'erreur : $(b8_err_court)"; return 1; }
+  [ -z "$(ls -A "$b8_d")" ] || { b8_arreter; echo "page ou temporaire pendant l'échec : $(ls -A "$b8_d" | tr '\n' ' ')"; return 1; }
+  kill -0 "$b8_pid" 2>/dev/null || { b8_arreter; echo "la boucle s'est arrêtée (code $b8_code)"; return 1; }
+  eval "$2"
+  b8_attendre 60 test -s "$b8_page"; local r=$?
+  b8_arreter
+  [ "$r" -eq 0 ] || { echo "aucune page après le rétablissement"; return 1; }
+  tail -n 1 "$b8_page" | grep -q '</html>' || { echo "page incomplète"; return 1; }
+  [ "$(ls -A "$b8_d")" = d.html ] || { echo "autre fichier dans le dossier de sortie : $(ls -A "$b8_d" | tr '\n' ' ')"; return 1; }
+}
+verifier "ca08_script absent à la première génération : ni page ni temporaire, la boucle continue, page produite une fois le script rétabli" 0 "" \
+  b8_ca08 'mv factory/scripts/dashboard.sh .b8-orig' 'mv .b8-orig factory/scripts/dashboard.sh'
+verifier "ca08_script illisible à la première génération : ni page ni temporaire, la boucle continue, page produite une fois le script rétabli" 0 "" \
+  b8_ca08 'chmod 000 factory/scripts/dashboard.sh' 'chmod 755 factory/scripts/dashboard.sh'
+verifier "ca08_bibliothèque lib-issues.sh absente à la première génération : ni page ni temporaire, la boucle continue, page produite une fois rétablie" 0 "" \
+  b8_ca08 'mv factory/scripts/lib-issues.sh .b8-lib' 'mv .b8-lib factory/scripts/lib-issues.sh'
+verifier "ca08_bibliothèque lib-config.sh illisible à la première génération : ni page ni temporaire, la boucle continue, page produite une fois rétablie" 0 "" \
+  b8_ca08 'chmod 000 factory/scripts/lib-config.sh' 'chmod 644 factory/scripts/lib-config.sh'
+
 verifier "cs03_message d'erreur hostile (ESC[31m, sauts de ligne, \$(touch marque), backticks) rapporté tel qu'émis, ligne de la boucle au texte fixe, rien d'évalué ni dans la page" 0 "" b8_cs03
 
 # cs05 : une génération qui échoue immédiatement en permanence donne au plus un lancement et un message par tour, sans accumulation de processus

@@ -6901,6 +6901,30 @@ verifier "cs08_verdict_revue_sh_rend_inconnu_pour_un_rapport_sans_premiere_ligne
 verifier "ca21_deliver_l_etape_3_bis_renvoie_a_l_etape_3_ter_et_plus_directement_a_l_etape_5" 0 "" test "$(lire_depot "$depot" $dl | sed -n '/^## 3 bis\. /,/^## 3 ter\. /p' | grep -cF "Ensuite suis l'étape 3 ter (suivi, corrections, tour final, arrêt).")" = 1 -a "$(lire_depot "$depot" $dl | sed -n '/^## 3 bis\. /,/^## 3 ter\. /p' | grep -cF "passe à l'étape 5")" = 0
 verifier "ca20_deliver_l_etape_4_declare_qu_elle_decrit_le_mode_unique_et_renvoie_a_l_etape_3_ter" 0 "" test "$(lire_depot "$depot" $dl | sed -n '/^## 4\. Corriger/,/^## 4 bis\. /p' | grep -cF 'Cette étape décrit le mode `unique` (un seul `code-reviewer`) ; en mode `parallele`, suis l'"'"'étape 3 ter.')" = 1
 
+# PRD 010, issue 010-02 : lecture du recueil des constats récurrents (docs/constats-recurrents.md) par les trois briefs et la skill deliver.
+# Tests de texte (RG-18) : la formulation exacte attendue est ancrée (grep -F) dans la ligne du champ, une version inversée est absente, et une
+# mutation de la ligne (copie jetable dans un tube : consigne inversée, reformulée ou retirée) fait échouer le cas.
+echo "constats récurrents (PRD 010, issue 010-02) : lecture par les briefs et la skill deliver"
+lb_dev=factory/prompts/briefs/developer.md; lb_rev=factory/prompts/briefs/reviewer.md; lb_rel=factory/prompts/briefs/relecteurs.md
+lb_champ() { lire_depot "$depot" "$1" | grep '^Constats récurrents : '; } # lb_champ <brief> : la ligne du champ « Constats récurrents »
+lb_a() { lb_champ "$1" | grep -qF -- "$2"; }               # lb_a <brief> <texte exact> : le champ contient ce texte, mot pour mot
+lb_sans() { ! lb_champ "$1" | grep -Eiq -- "$2"; }         # lb_sans <brief> <motif grep -E> : aucune version inversée dans le champ
+lb_mut() { lb_champ "$1" | sed "$2" | grep -qF -- "$3"; }  # lb_mut <brief> <sed> <texte exact> : le champ muté ne doit plus contenir le texte
+
+# CA-06 : brief du développeur, lecture en entier avant de coder, « aucun » s'il n'existe pas, règles appliquées ou signalées.
+verifier "ca06_brief_developer_a_un_seul_champ_constats_recurrents" 0 "" test "$(lb_champ $lb_dev | wc -l | tr -d ' ')" = 1
+verifier "ca06_brief_developer_lit_le_recueil_en_entier_avant_de_coder" 0 "" lb_a $lb_dev "lis docs/constats-recurrents.md en entier avant de coder"
+verifier "ca06_brief_developer_aucun_s_il_n_existe_pas" 0 "" lb_a $lb_dev "(« aucun » s'il n'existe pas ou n'a aucune ligne de règle)"
+verifier "ca06_brief_developer_applique_chaque_regle_qui_concerne_l_issue" 0 "" lb_a $lb_dev "Applique chaque règle qui concerne le code de l'issue"
+verifier "ca06_brief_developer_signale_celles_qu_il_ne_peut_pas_appliquer" 0 "" lb_a $lb_dev "signale celles que tu ne peux pas appliquer dans « Réponse à la revue » ou « À trancher par l'utilisateur » de ton rapport"
+verifier "ca06_brief_developer_aucune_version_inversee" 0 "" lb_sans $lb_dev "après avoir codé|en partie|ignore (chaque|les) règles?|n.applique (pas|aucune)"
+verifier "ca06_mutation_lecture_apres_avoir_code_est_rejetee" 1 "" lb_mut $lb_dev 's/en entier avant de coder/après avoir codé/' "en entier avant de coder"
+verifier "ca06_mutation_lecture_partielle_est_rejetee" 1 "" lb_mut $lb_dev 's/en entier avant/en partie avant/' "lis docs/constats-recurrents.md en entier avant de coder"
+verifier "ca06_mutation_premiere_regle_seulement_est_rejetee" 1 "" lb_mut $lb_dev 's/Applique chaque règle/Applique la première règle/' "Applique chaque règle qui concerne le code de l'issue"
+verifier "ca06_mutation_regles_non_signalees_est_rejetee" 1 "" lb_mut $lb_dev 's/signale celles/tais celles/' "signale celles que tu ne peux pas appliquer"
+verifier "ca06_mutation_aucun_retire_est_rejetee" 1 "" lb_mut $lb_dev "s/ (« aucun » s'il n'existe pas ou n'a aucune ligne de règle)//" "(« aucun » s'il n'existe pas"
+verifier "ca06_mutation_champ_retire_est_rejetee" 1 "" test "$(lire_depot "$depot" $lb_dev | grep -v '^Constats récurrents : ' | grep -c '^Constats récurrents : ')" = 1
+
 echo
 if [ "$echecs" -eq 0 ]; then echo "TESTS OK : $total vérifications"; else echo "TESTS EN ECHEC : $echecs sur $total"; fi
 [ "$echecs" -eq 0 ]

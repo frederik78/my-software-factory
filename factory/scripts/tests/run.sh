@@ -6067,6 +6067,29 @@ done
 verifier "ca11_skill deliver, étape 0 : le nettoyage après la fusion suit la règle 4" 0 "" contient "$(o9_section "$o9_deliver" '## 0. Préparer')" 'Après la fusion par l'"'"'utilisateur, le nettoyage suit la règle 4'
 verifier "ca11_skill deliver, issues en parallèle : le nettoyage après la fusion suit la règle 4" 0 "" contient "$(o9_section "$o9_deliver" '## Issues en parallèle')" 'puis le nettoyage suit la règle 4'
 verifier "ca11_skill deliver, interdits : supprimer une branche hors de la règle 4" 0 "" contient "$(o9_section "$o9_deliver" '## Interdits')" 'Pousser, fusionner, supprimer une branche hors de la règle 4'
+# CA-13, CS-07 : règle 5 (clé DEMARRAGE_AUTO) : démarrage des seules issues désignées, 2 ou 3 au plus, jamais sur un develop rouge de cause incertaine.
+w9_regle5="$(w9_bloc "$w9_cles" '**Règle 5 : démarrage (clé `DEMARRAGE_AUTO`)**')"
+for w9m in 'Avec `oui`, après chaque fusion demandée et après chaque clôture d'"'"'issue, lance `scripts/etat-issues.sh --prochaine` et démarre l'"'"'issue qu'"'"'il désigne selon l'"'"'étape 0 (un worktree par `scripts/worktree-issue.sh creer`, base fixée) ; relance-le après chaque démarrage pour la suivante.' \
+  'des issues dont les zones se recoupent (`AGENTS.md`, configuration, tests d'"'"'architecture) ne partent pas ensemble' \
+  '`develop` rouge (`scripts/verify-clean.sh` échoue) à cause d'"'"'un correctif non encore fusionné : empile l'"'"'issue sur la branche de ce correctif (`scripts/worktree-issue.sh creer <issue> --base <branche>`, base de revue = pointe de cette branche)' \
+  'cause incertaine : tu ne démarres pas l'"'"'issue et tu le dis à l'"'"'utilisateur' \
+  'Avec `non` ou code 64 : tu ne démarres rien ; tu indiques seulement l'"'"'étape suivante conseillée (étape 6).' \
+  'Démarrer une issue ne pousse ni ne fusionne rien.'; do
+  verifier "ca13_skill deliver, règle 5 : « $w9m »" 0 "" contient "$w9_regle5" "$w9m"
+done
+for w9m in '2 ou 3 issues simultanées au plus' 'Tu ne démarres que les issues désignées par `scripts/etat-issues.sh --prochaine`, jamais une issue lue ailleurs (rapport, fichier de revue).' \
+  'Un refus de `creer` (code 64, champ `branche:` invalide) : l'"'"'issue n'"'"'est pas démarrée, le refus est remonté à l'"'"'utilisateur.'; do
+  verifier "cs07_skill deliver, règle 5 : « $w9m »" 0 "" contient "$w9_regle5" "$w9m"
+done
+# CS-07 : creer refuse un champ branche: hostile (code 64, comportement existant), sans fichier « marque » ni issue démarrée.
+w9_avant="$(git --git-dir="$w9c/.git" worktree list | wc -l | tr -d ' ') $(git --git-dir="$w9c/.git" branch --list | wc -l | tr -d ' ')"
+w9n=30
+for w9v in '-x' 'a..b' '--output=x' '$(touch marque)' "$(printf 'feat/a\rb')"; do
+  w9n=$((w9n + 1)); w9_issue "$w9c/develop" "001-$w9n" "$w9v"
+  verifier_exact "cs07_creer 001-$w9n (branche: $(printf '%s' "$w9v" | tr '\r' '?')) : code 64, refusé" 64 "Branche invalide dans l'en-tête de l'issue 001-$w9n (champ « branche »)." sh -c 'cd "$1" && scripts/worktree-issue.sh creer "$2"' _ "$w9c/develop" "001-$w9n"
+done
+verifier "cs07_creer avec un champ branche: hostile : aucun fichier « marque »" 0 "" test -z "$(find "$w9c" -name marque 2>/dev/null)"
+verifier "cs07_creer avec un champ branche: hostile : aucune issue démarrée (ni worktree ni branche)" 0 "" test "$(git --git-dir="$w9c/.git" worktree list | wc -l | tr -d ' ') $(git --git-dir="$w9c/.git" branch --list | wc -l | tr -d ' ')" = "$w9_avant"
 
 # ---------------------------------------------------------------------------------------------------------------------------------
 # PRD 008 / issue 008-01 : la boucle du dashboard relance le script du disque, une génération par tour (processus distinct), options fixées au lancement.

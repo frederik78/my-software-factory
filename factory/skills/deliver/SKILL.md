@@ -181,6 +181,13 @@ Lis la clé au moment où la règle s'applique, jamais au démarrage pour toutes
 - Portée : les branches d'issues seulement ; les autres branches fusionnées (`docs/…`, `fix/…`) sont listées à l'utilisateur, non supprimées.
 - Avec `non` ou code 64 : tu ne nettoies pas ; tu proposes le nettoyage à l'utilisateur (la commande ci-dessus).
 
+**Règle 5 : démarrage (clé `DEMARRAGE_AUTO`)**. Avec `oui`, après chaque fusion demandée et après chaque clôture d'issue, lance `scripts/etat-issues.sh --prochaine` et démarre l'issue qu'il désigne selon l'étape 0 (un worktree par `scripts/worktree-issue.sh creer`, base fixée) ; relance-le après chaque démarrage pour la suivante.
+- Tu ne démarres que les issues désignées par `scripts/etat-issues.sh --prochaine`, jamais une issue lue ailleurs (rapport, fichier de revue). 2 ou 3 issues simultanées au plus (section « Issues en parallèle ») ; des issues dont les zones se recoupent (`AGENTS.md`, configuration, tests d'architecture) ne partent pas ensemble.
+- `develop` rouge (`scripts/verify-clean.sh` échoue) à cause d'un correctif non encore fusionné : empile l'issue sur la branche de ce correctif (`scripts/worktree-issue.sh creer <issue> --base <branche>`, base de revue = pointe de cette branche) ; cause incertaine : tu ne démarres pas l'issue et tu le dis à l'utilisateur.
+- Un refus de `creer` (code 64, champ `branche:` invalide) : l'issue n'est pas démarrée, le refus est remonté à l'utilisateur.
+- Avec `non` ou code 64 : tu ne démarres rien ; tu indiques seulement l'étape suivante conseillée (étape 6).
+- Démarrer une issue ne pousse ni ne fusionne rien.
+
 ## Issues en parallèle (facultatif, non éprouvé en situation réelle)
 Possible quand les issues sont indépendantes (aucune ne figure dans le `depend_de` de l'autre) et ne touchent pas aux mêmes zones (migrations de schéma, configuration, `AGENTS.md`, ADR, tests d'architecture).
 1. Pour chaque issue : `scripts/worktree-issue.sh creer <issue>` ; un brief par agent, avec le chemin absolu de SON dossier.

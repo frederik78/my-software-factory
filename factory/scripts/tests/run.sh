@@ -6974,6 +6974,16 @@ verifier "ca09_prompt_code_reviewer_conformite_n_a_aucune_ligne_modifiee" 0 "" t
 verifier "ca09_prompt_code_reviewer_qualite_n_a_aucune_ligne_modifiee" 0 "" test "$(lb_empreinte factory/prompts/code-reviewer-qualite.md)" = "3446aabaeaa7f288fd8cd670e5d1b114b25eb56c926ca20f36c9524e73121120"
 verifier "ca09_prompt_code_reviewer_securite_n_a_aucune_ligne_modifiee" 0 "" test "$(lb_empreinte factory/prompts/code-reviewer-securite.md)" = "44af1401b64cd7c1d5ba11ce3538dcf00b5f378713b770a65de842e402de4b92"
 
+# CA-15 (briefs) : le développeur et chaque relecteur n'écrivent jamais le recueil ; la session seule le tient. La skill deliver : avec CA-10, plus bas.
+lb_ecriture="Tu n'écris jamais dans le recueil : la session seule le tient."
+for lb_f in $lb_dev $lb_rev $lb_rel; do
+  lb_n=$(basename $lb_f .md)
+  verifier "ca15_brief_${lb_n}_n_ecrit_jamais_le_recueil_la_session_seule_le_tient" 0 "" lb_a $lb_f "$lb_ecriture"
+  verifier "ca15_brief_${lb_n}_aucune_consigne_d_ecrire_le_recueil" 0 "" lb_sans $lb_f "(tu peux|ajoute|mets à jour|complète|corrige)[^.]*recueil|écris[^.]*constats-recurrents"
+  verifier "ca15_mutation_${lb_n}_ecriture_permise_est_rejetee" 1 "" lb_mut $lb_f "s/Tu n'écris jamais dans le recueil/Tu peux mettre à jour le recueil/" "$lb_ecriture"
+  verifier "ca15_mutation_${lb_n}_session_et_agent_est_rejetee" 1 "" lb_mut $lb_f 's/la session seule le tient/la session et toi le tenez/' "$lb_ecriture"
+done
+
 echo
 if [ "$echecs" -eq 0 ]; then echo "TESTS OK : $total vérifications"; else echo "TESTS EN ECHEC : $echecs sur $total"; fi
 [ "$echecs" -eq 0 ]

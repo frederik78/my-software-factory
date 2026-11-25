@@ -20,7 +20,7 @@
 #   creer fait un fetch si possible et avertit si la base locale est en retard ; nettoyer reconnaît une fusion faite sur origin.
 #   nettoyer refuse, sauf --force, un dossier sorti de sa branche ou contenant des fichiers ignorés hors artefacts connus (liste affichée, contenu jamais lu).
 # Protection : nettoyer refuse toujours `main`, `master` et `develop`, même avec --force (champ `branche:` hostile, quelle que soit la casse ; tout nom hors ASCII `[A-Za-z0-9._/-]` aussi),
-#   refuse un dossier cible où l'une d'elles est active, et refuse d'être lancé depuis le dossier de l'issue (code 1, rien supprimé) ;
+#   refuse un dossier cible où l'une d'elles (ou un nom hors ASCII) est active, et refuse d'être lancé depuis le dossier de l'issue (code 1, rien supprimé) ;
 #   creer refuse de même tout nom hors ASCII (code 1, rien créé ni déplacé : sous APFS, `maſter` désigne `master`).
 # Limite : `nettoyer --branche` lancé depuis un HEAD qui ne contient pas la branche supprime le dossier, puis échoue (code 1) et laisse la branche : lancez-le sur la branche où la fusion a eu lieu.
 # Code de sortie : 0 ; 1 si l'opération est refusée ; 64 en cas d'erreur d'usage.
@@ -142,12 +142,15 @@ branche_ascii() { # branche_ascii <branche> : code 0 si le nom n'a que des carac
   ! printf '%s' "$1" | LC_ALL=C grep -q '[^A-Za-z0-9._/-]'
 }
 
-dossier_sur_branche_protegee() { # dossier_sur_branche_protegee <dossier> : code 0 si un worktree de ce dossier (même inode) a une branche protégée active
-  local ligne chemin=""
+dossier_sur_branche_protegee() { # dossier_sur_branche_protegee <dossier> : code 0 si un worktree de ce dossier (même inode) a une branche protégée, ou hors ASCII, active
+  local ligne chemin="" active
   while IFS= read -r ligne; do
     case "$ligne" in
       "worktree "*) chemin="${ligne#worktree }" ;;
-      "branch refs/heads/"*) [ "$chemin" -ef "$1" ] && branche_protegee "${ligne#branch refs/heads/}" && return 0 ;;
+      "branch refs/heads/"*)
+        active="${ligne#branch refs/heads/}"
+        # Hors ASCII : peut-être un alias de master sous APFS (worktree fait à la main), traité comme protégé.
+        [ "$chemin" -ef "$1" ] && { branche_protegee "$active" || ! branche_ascii "$active"; } && return 0 ;;
     esac
   done < <(git worktree list --porcelain)
   return 1

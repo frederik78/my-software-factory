@@ -6038,6 +6038,11 @@ w9_issue "$w9c/main" 001-26 feat/lien; ln -s "$w9c/develop" "$w9c/feat-lien"
 verifier_exact "cs04_nettoyer 001-26 --branche --force (dossier cible = lien symbolique vers develop) : code 1, message exact" 1 "Le dossier $w9c/feat-lien est sur une branche protégée : rien n'est supprimé, même avec --force." sh -c 'cd "$1" && scripts/worktree-issue.sh nettoyer 001-26 --branche --force' _ "$w9c/main"
 verifier "cs04_nettoyer 001-26 --branche --force (lien vers develop) : le lien, le dossier develop et la branche develop sont intacts" 0 "" test -L "$w9c/feat-lien" -a -d "$w9c/develop/docs" -a -n "$(git --git-dir="$w9c/.git" branch --list develop)"
 rm -f "$w9c/feat-lien"
+# CS-04 (constat 8) : dossier cible dont la branche active est un nom hors ASCII (alias possible de master sous APFS, worktree fait à la main) : refusé, même avec --force.
+w9_issue "$w9c/main" 001-39 feat/alias; git --git-dir="$w9c/.git" worktree add -q --detach "$w9c/feat-alias" develop >/dev/null 2>&1 && git -C "$w9c/feat-alias" symbolic-ref HEAD refs/heads/maſter
+verifier_exact "cs04_nettoyer 001-39 --branche --force (dossier cible sur la branche maſter, hors ASCII) : code 1, message exact" 1 "Le dossier $w9c/feat-alias est sur une branche protégée : rien n'est supprimé, même avec --force." sh -c 'cd "$1" && scripts/worktree-issue.sh nettoyer 001-39 --branche --force' _ "$w9c/main"
+verifier "cs04_nettoyer 001-39 --branche --force (dossier cible sur maſter) : le dossier est intact" 0 "" test -d "$w9c/feat-alias/docs"
+git --git-dir="$w9c/.git" worktree remove -f "$w9c/feat-alias" >/dev/null 2>&1
 # CS-04 : nom hors ASCII que le système de fichiers peut confondre avec master (APFS : « ſ » U+017F, ligature « ﬆ » U+FB06) : refusé, même avec --force.
 # master sans worktree et en référence non compactée (fichier refs/heads/master) : sous APFS, git branch -d maſter supprimerait ce fichier.
 git --git-dir="$w9c/.git" worktree remove -f "$w9c/master" >/dev/null 2>&1

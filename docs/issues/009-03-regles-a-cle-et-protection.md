@@ -3,7 +3,7 @@ id: 009-03
 titre: Règles de l'orchestrateur : règles à clé et protection des branches de worktree-issue.sh
 prd: docs/prd/009-regles-orchestrateur-dans-la-factory.md
 besoin: F-14
-statut: En cours
+statut: En revue
 depend_de: [009-01, 009-02]
 criteres: [CA-10, CA-11, CA-12, CA-13, CS-02, CS-04, CS-07]
 branche: feat/009-03-regles-a-cle-et-protection
@@ -34,3 +34,4 @@ Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - FIN-ISSUE OK 009-03 0e286e4 : 2666 tests, 0 échec, 0 ignoré
 - 2026-11-25 (itération 3, constats 4 et 5 de la revue) : `nettoyer` refuse toute branche hors ASCII `[A-Za-z0-9._/-]` (code 1, message propre, même avec `--force`) : sous APFS `maſter` ou `maﬆer` désigne le fichier de `master`. `creer` inchangé (accepte toujours ces noms). Test `cs04_` du dossier cible en lien symbolique vers `develop` (garde par inode).
 - FIN-ISSUE OK 009-03 2f94f53 : 2681 tests, 0 échec, 0 ignoré
+- 2026-11-25 (itération 4, constats 6 et 8 de la revue, D-68) : `creer` refuse aussi toute branche hors ASCII `[A-Za-z0-9._/-]` (code 1, rien créé ni déplacé, message sans le champ) : avec `master` compactée, `branche: maſter` déplaçait `master`. Le refus porte sur la branche résolue (champ ou défaut `feat/<fichier>`), comme dans `nettoyer`, pour qu'une branche créée reste nettoyable. `nettoyer` traite aussi comme protégé un dossier cible dont la branche active est hors ASCII (constat 8). L'en-tête gagne une ligne : l'aide `usage` lit les lignes 2 à 26.

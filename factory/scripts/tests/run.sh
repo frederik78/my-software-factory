@@ -6038,6 +6038,21 @@ w9_issue "$w9c/main" 001-26 feat/lien; ln -s "$w9c/develop" "$w9c/feat-lien"
 verifier_exact "cs04_nettoyer 001-26 --branche --force (dossier cible = lien symbolique vers develop) : code 1, message exact" 1 "Le dossier $w9c/feat-lien est sur une branche protégée : rien n'est supprimé, même avec --force." sh -c 'cd "$1" && scripts/worktree-issue.sh nettoyer 001-26 --branche --force' _ "$w9c/main"
 verifier "cs04_nettoyer 001-26 --branche --force (lien vers develop) : le lien, le dossier develop et la branche develop sont intacts" 0 "" test -L "$w9c/feat-lien" -a -d "$w9c/develop/docs" -a -n "$(git --git-dir="$w9c/.git" branch --list develop)"
 rm -f "$w9c/feat-lien"
+# CS-04 : nom hors ASCII que le système de fichiers peut confondre avec master (APFS : « ſ » U+017F, ligature « ﬆ » U+FB06) : refusé, même avec --force.
+# master sans worktree et en référence non compactée (fichier refs/heads/master) : sous APFS, git branch -d maſter supprimerait ce fichier.
+git --git-dir="$w9c/.git" worktree remove -f "$w9c/master" >/dev/null 2>&1
+w9_master="$(git --git-dir="$w9c/.git" rev-parse develop)"; git --git-dir="$w9c/.git" update-ref refs/heads/master "$w9_master"
+verifier "cs04_préalable : master est une référence non compactée, sans worktree" 0 "" test -f "$w9c/.git/refs/heads/master" -a ! -e "$w9c/master"
+w9_hors_ascii="Branche hors ASCII (lettres, chiffres, « . », « _ », « / », « - ») dans l'en-tête de l'issue %s (champ « branche ») : elle pourrait désigner main, master ou develop sur ce système de fichiers ; rien n'est supprimé, même avec --force."
+w9n=26
+for w9b in 'maſter' 'maﬆer' 'MAſTER'; do
+  w9n=$((w9n + 1)); w9_issue "$w9c/develop" "001-$w9n" "$w9b"
+  for w9opt in "--branche" "--branche --force"; do
+    git --git-dir="$w9c/.git" update-ref refs/heads/master "$w9_master" # chaque cas part de la même référence master, même si un cas précédent l'a supprimée
+    verifier_exact "cs04_nettoyer 001-$w9n $w9opt (branche: $w9b, hors ASCII) : code 1, message exact sans le champ branche:" 1 "$(printf "$w9_hors_ascii" "001-$w9n")" sh -c 'cd "$1" && shift && scripts/worktree-issue.sh "$@"' _ "$w9c/develop" nettoyer "001-$w9n" $w9opt
+    verifier "cs04_nettoyer 001-$w9n $w9opt (branche: $w9b) : la référence master est intacte (même commit)" 0 "" test "$(git --git-dir="$w9c/.git" rev-parse -q --verify refs/heads/master)" = "$w9_master"
+  done
+done
 # CA-12 : l'en-tête du script reflète RG-14.
 w9_entete="$(lire_depot "$depot" factory/scripts/worktree-issue.sh | awk 'NR > 1 && /^#/ { print; next } NR > 1 { exit }')"
 verifier "ca12_en-tête de worktree-issue.sh : nettoyer se lance par l'utilisateur, ou par la session quand NETTOYAGE_APRES_FUSION=oui" 0 "" contient "$w9_entete" 'par l'"'"'utilisateur, ou par la session quand `NETTOYAGE_APRES_FUSION=oui`'

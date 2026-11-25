@@ -19,7 +19,7 @@
 #   lister    liste les worktrees du dépôt.
 #   creer fait un fetch si possible et avertit si la base locale est en retard ; nettoyer reconnaît une fusion faite sur origin.
 #   nettoyer refuse, sauf --force, un dossier sorti de sa branche ou contenant des fichiers ignorés hors artefacts connus (liste affichée, contenu jamais lu).
-# Protection : nettoyer refuse toujours `main`, `master` et `develop`, même avec --force (champ `branche:` hostile, quelle que soit la casse),
+# Protection : nettoyer refuse toujours `main`, `master` et `develop`, même avec --force (champ `branche:` hostile, quelle que soit la casse ; tout nom hors ASCII `[A-Za-z0-9._/-]` aussi),
 #   refuse un dossier cible où l'une d'elles est active, et refuse d'être lancé depuis le dossier de l'issue (code 1, rien supprimé).
 # Limite : `nettoyer --branche` lancé depuis un HEAD qui ne contient pas la branche supprime le dossier, puis échoue (code 1) et laisse la branche : lancez-le sur la branche où la fusion a eu lieu.
 # Code de sortie : 0 ; 1 si l'opération est refusée ; 64 en cas d'erreur d'usage.
@@ -135,6 +135,12 @@ branche_protegee() { # branche_protegee <branche> : code 0 si c'est main, master
   case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in main|master|develop) return 0 ;; *) return 1 ;; esac
 }
 
+# APFS confond aussi des lettres hors ASCII avec leur forme ASCII (« maſter », U+017F, ou la ligature « maﬆer » désignent le fichier de `master`) :
+# nettoyer n'accepte que des noms ASCII, comparés octet par octet (locale C), plutôt qu'une liste d'équivalences Unicode toujours incomplète.
+branche_ascii() { # branche_ascii <branche> : code 0 si le nom n'a que des caractères [A-Za-z0-9._/-]
+  ! printf '%s' "$1" | LC_ALL=C grep -q '[^A-Za-z0-9._/-]'
+}
+
 dossier_sur_branche_protegee() { # dossier_sur_branche_protegee <dossier> : code 0 si un worktree de ce dossier (même inode) a une branche protégée active
   local ligne chemin=""
   while IFS= read -r ligne; do
@@ -202,6 +208,9 @@ case "$commande" in
     # Branches protégées : jamais supprimées, même avec --force, quelle que soit la casse ; le message ne recopie pas le champ de l'issue.
     if branche_protegee "$branche"; then
       echo "Branche protégée dans l'en-tête de l'issue $id (champ « branche ») : rien n'est supprimé, même avec --force." >&2; exit 1
+    fi
+    if ! branche_ascii "$branche"; then
+      echo "Branche hors ASCII (lettres, chiffres, « . », « _ », « / », « - ») dans l'en-tête de l'issue $id (champ « branche ») : elle pourrait désigner main, master ou develop sur ce système de fichiers ; rien n'est supprimé, même avec --force." >&2; exit 1
     fi
     dossier="$(dossier_de "$id" "$branche")"
     # Le dossier cible lui-même : refusé si une branche protégée y est active, quel que soit le nom qui y mène.

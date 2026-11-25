@@ -149,13 +149,6 @@ titre_revue_branche() { # titre_revue_branche <nom de branche> <commit complet> 
   if [ -z "$1" ]; then printf '# Revue de la branche (tête détachée %s)\n' "${2:0:7}"; return 0; fi
   . scripts/lib-constats.sh && constat_neutraliser "$1" && printf '# Revue de la branche %s\n' "$neutre"
 }
-fichier_revue_branche() { # fichier_revue_branche : chemin docs/reviews/<nom>.md de la branche de HEAD, relatif à la racine du dépôt
-  local b h n
-  b="$(git symbolic-ref --quiet --short HEAD 2>/dev/null)" || b=""
-  h="$(git rev-parse --verify --quiet 'HEAD^{commit}' 2>/dev/null)" || h=""
-  n="$(nom_revue_branche "$b" "$h")" || return 1
-  printf 'docs/reviews/%s.md\n' "$n"
-}
 controle_cible_revue_branche() { # controle_cible_revue_branche <chemin> <titre attendu> : 0 si l'écriture est permise ; sinon 1, message fixe (jamais le contenu du fichier)
   local racine; racine="$(pwd -P)"
   if [ -L docs ] || [ -L docs/reviews ] || { [ -e docs/reviews ] && [ ! -d docs/reviews ]; } || ! mkdir -p docs/reviews 2>/dev/null \

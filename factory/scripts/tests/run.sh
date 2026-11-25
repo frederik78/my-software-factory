@@ -6954,6 +6954,27 @@ bs_issue 011-71 Fait F-01 feat/b; bs_issue 011-72 "En cours" F-05 feat/b; bs_iss
   a18_avis F-12 "En cours" F-05 "En cours"; echo "STATUTS : 0 erreur(s), 5 avis"; } | dp_attendu
 verifier "ca11_plusieurs_dependances : En revue à F-01 Fait, F-05 En cours, F-09 À faire = deux A18 dans l'ordre de la cellule (aussi F-09 avant F-05 si la cellule les inverse), aucun pour F-01 ; « F-05, F-05 » = un seul" 0 "" dp_cas 0
 
+# ca12 : « démarré » et « terminé » viennent de la table des statuts, jamais d'une liste recopiée
+bs_depot
+st_table_inserer besoin "En cours" Relue
+{ a18_ligne F-01 "À faire" '-'; a18_ligne F-02 Relue 'F-01'; } | dp_backlog
+bs_issue 011-71 "En cours" F-02 feat/b
+{ a18_avis F-02 Relue F-01 "À faire"; echo "STATUTS : 0 erreur(s), 1 avis"; } | dp_attendu
+verifier "ca12_statut_ajoute : un statut ajouté à la table entre En cours et En revue est « démarré » : A18 pour sa dépendance À faire" 0 "" dp_cas 0
+bs_depot
+{ a18_ligne F-01 "À faire" '-'; a18_ligne F-02 Relue 'F-01'; } | dp_backlog
+bs_issue 011-71 "En cours" F-02 feat/b
+printf 'ERREUR E05 besoin F-02 : statut inconnu « Relue » (attendus : %s)\nSTATUTS : 1 erreur(s), 0 avis\n' "$ATTENDUS_B" | dp_attendu
+verifier "ca12_statut_retire : le même statut absent de la table = E05, aucun A18" 0 "" dp_cas 1
+bs_depot
+awk -F'|' 'BEGIN { OFS = "|" } { e = $2; gsub(/ /, "", e) } e == "besoin" { for (k = 3; k <= NF; k++) if ($k == " Fait ") $k = " Livré " } { print }' factory/scripts/statuts.table > "$racine_tmp/table.neuve" && cp "$racine_tmp/table.neuve" factory/scripts/statuts.table
+{ a18_ligne F-01 Livré '-'; a18_ligne F-02 "En cours" 'F-01'; a18_ligne F-03 "À faire" '-'; a18_ligne F-04 Livré 'F-03'; } | dp_backlog
+bs_issue 011-71 Fait F-01 feat/b; bs_issue 011-72 "En cours" F-02 feat/b; bs_issue 011-73 Fait F-04 feat/b
+echo "STATUTS : 0 erreur(s), 0 avis" | dp_attendu
+verifier "ca12_dernier_statut_renomme : la table renomme Fait en Livré (besoins) : une dépendance Livré est terminée (aucun A18) et un besoin Livré n'est pas démarré (aucun A18 ni A12)" 0 "" dp_cas 0
+a18_copie="$racine_tmp/a18-copie"; rm -rf "$a18_copie"; r6_copie "$a18_copie"
+verifier "ca12_garde_fou : le garde-fou de PRD 004 (CA-38) ne trouve aucune liste de statuts dans les scripts de la factory (code ajouté compris)" 0 "" r6_vide r6_garde_scripts "$a18_copie"
+
 echo
 if [ "$echecs" -eq 0 ]; then echo "TESTS OK : $total vérifications"; else echo "TESTS EN ECHEC : $echecs sur $total"; fi
 [ "$echecs" -eq 0 ]

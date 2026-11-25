@@ -6910,7 +6910,7 @@ echo "constats récurrents (PRD 010, issue 010-02) : lecture par les briefs et l
 lb_dev=factory/prompts/briefs/developer.md; lb_rev=factory/prompts/briefs/reviewer.md; lb_rel=factory/prompts/briefs/relecteurs.md
 lb_champ() { lire_depot "$depot" "$1" | grep '^Constats récurrents : '; } # lb_champ <brief> : la ligne du champ « Constats récurrents »
 lb_a() { lb_champ "$1" | grep -qF -- "$2"; }               # lb_a <brief> <texte exact> : le champ contient ce texte, mot pour mot
-lb_sans() { ! lb_champ "$1" | grep -Eiq -- "$2"; }         # lb_sans <brief> <motif grep -E> : aucune version inversée dans le champ
+lb_sans() { [ -n "$(lb_champ "$1")" ] && ! lb_champ "$1" | grep -Eiq -- "$2"; } # lb_sans <brief> <motif grep -E> : le champ existe et n'a aucune version inversée
 lb_mut() { lb_champ "$1" | sed "$2" | grep -qF -- "$3"; }  # lb_mut <brief> <sed> <texte exact> : le champ muté ne doit plus contenir le texte
 
 # CA-06 : brief du développeur, lecture en entier avant de coder, « aucun » s'il n'existe pas, règles appliquées ou signalées.

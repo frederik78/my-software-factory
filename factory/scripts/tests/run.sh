@@ -6926,6 +6926,20 @@ verifier "ca06_mutation_aucun_retire_est_rejetee" 1 "" lb_mut $lb_dev "s/ (« au
 lb_retire() { lire_depot "$depot" "$1" | grep -v '^Constats récurrents : ' | grep -qF -- "$2"; } # lb_retire <brief> <texte exact> : le brief sans la ligne du champ ne doit plus contenir le texte
 verifier "ca06_mutation_champ_retire_est_rejetee" 1 "" lb_retire $lb_dev "lis docs/constats-recurrents.md en entier avant de coder"
 
+# CA-07 : brief du relecteur unique, recueil lu comme liste de contrôle, règle concernant la plage vérifiée, défaut signalé en citant la ligne, gravité non relevée.
+verifier "ca07_brief_reviewer_a_un_seul_champ_constats_recurrents" 0 "" test "$(lb_champ $lb_rev | wc -l | tr -d ' ')" = 1
+verifier "ca07_brief_reviewer_lit_le_recueil_comme_liste_de_controle" 0 "" lb_a $lb_rev "lis docs/constats-recurrents.md (« aucun » s'il n'existe pas ou n'a aucune ligne de règle) comme liste de contrôle"
+verifier "ca07_brief_reviewer_verifie_chaque_regle_qui_concerne_la_plage" 0 "" lb_a $lb_rev "Pour chaque règle qui concerne les fichiers de la plage, vérifie qu'elle est respectée"
+verifier "ca07_brief_reviewer_signale_le_defaut_en_citant_la_ligne_du_recueil" 0 "" lb_a $lb_rev "sinon, signale le défaut en citant la ligne du recueil"
+verifier "ca07_brief_reviewer_gravite_de_son_jugement_sans_relevement_d_office" 0 "" lb_a $lb_rev "à la gravité de ton propre jugement, sans la relever d'office"
+verifier "ca07_brief_reviewer_aucune_version_inversee" 0 "" lb_sans $lb_rev "relève (la gravité|d.office)|toujours (BLOQUANT|IMPORTANT)|sans citer|ignore (chaque|les) règles?"
+verifier "ca07_mutation_gravite_relevee_d_office_est_rejetee" 1 "" lb_mut $lb_rev "s/sans la relever d'office/en la relevant d'office/" "sans la relever d'office"
+verifier "ca07_mutation_gravite_toujours_importante_est_rejetee" 1 "" lb_mut $lb_rev "s/à la gravité de ton propre jugement/toujours en IMPORTANT/" "à la gravité de ton propre jugement"
+verifier "ca07_mutation_ligne_non_citee_est_rejetee" 1 "" lb_mut $lb_rev 's/en citant la ligne du recueil/sans citer le recueil/' "en citant la ligne du recueil"
+verifier "ca07_mutation_premiere_regle_seulement_est_rejetee" 1 "" lb_mut $lb_rev 's/Pour chaque règle/Pour la première règle/' "Pour chaque règle qui concerne les fichiers de la plage"
+verifier "ca07_mutation_liste_de_controle_retiree_est_rejetee" 1 "" lb_mut $lb_rev 's/ comme liste de contrôle//' "comme liste de contrôle"
+verifier "ca07_mutation_champ_retire_est_rejetee" 1 "" lb_retire $lb_rev "comme liste de contrôle"
+
 echo
 if [ "$echecs" -eq 0 ]; then echo "TESTS OK : $total vérifications"; else echo "TESTS EN ECHEC : $echecs sur $total"; fi
 [ "$echecs" -eq 0 ]

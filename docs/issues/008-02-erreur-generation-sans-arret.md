@@ -3,12 +3,12 @@ id: 008-02
 titre: Boucle du dashboard : erreur de génération sans arrêt, signaux, page atomique
 prd: docs/prd/008-boucle-dashboard-code-a-jour.md
 besoin: F-11
-statut: En revue
+statut: En cours
 depend_de: [008-01]
 criteres: [CA-07, CA-08, CA-09, CA-10, CS-03, CS-04, CS-05]
 branche: feat/008-02-erreur-generation-sans-arret
 commits: [2196106, 45152b5, a69de52, a77237d, 0d32e90, 58e4107, b9bf249, 16cc85b, 7054b45, 7fc6308]
-revue:
+revue: CHANGEMENTS DEMANDÉS (itération 1, docs/reviews/008-02.md)
 ---
 
 ## Objectif

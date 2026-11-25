@@ -134,7 +134,7 @@ En mode `parallele` seulement, toi seul (la session) consignes chaque tour dans 
 ```bash
 nom_revue_branche() { # nom_revue_branche <nom de branche> <commit complet> : nom du fichier de revue de branche, sans dossier ni « .md »
   local LC_ALL=C n h="$2"
-  n="$(printf '%s' "$1" | tr -c 'A-Za-z0-9._-' '-')"
+  n="$(printf '%s' "$1" | LC_ALL=C tr -c 'A-Za-z0-9._-' '-')"     # octet par octet, quelle que soit la locale de l'appelant
   n="${n//../.-}"                                    # aucun « .. » dans le nom
   n="${n#"${n%%[!.-]*}"}"; n="${n:0:80}"
   n="${n%"${n##*[!.]}"}"                             # aucun « . » final : jamais « ..md »

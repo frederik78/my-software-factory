@@ -6980,6 +6980,13 @@ verifier_exact "cs11_option_courte_sans_tiret_de_tete" 0 "branche-rf" rb_nom '-r
 verifier_exact "cs11_option_longue_sans_tiret_de_tete" 0 "branche-output-x" rb_nom '--output=x' "$rb_h40"
 verifier_exact "cs11_substitution_de_commande_neutralisee" 0 "branche-touch-marque-" rb_nom '$(touch marque)' "$rb_h40"
 for rb_v in '.' '..' '...'; do verifier_exact "cs11_nom_vide_apres_assainissement_${#rb_v}_points_donne_le_repli" 0 "branche-detachee-0123456" rb_nom "$rb_v" "$rb_h40"; done
+# Le nom ne dépend pas de la locale de l'appelant : chaque octet hors [A-Za-z0-9._-] devient « - », même en UTF-8 et pour un octet non UTF-8.
+rb_utf8="$(locale -a 2>/dev/null | grep -m1 -ixE 'C\.UTF-?8|en_US\.UTF-?8|fr_FR\.UTF-?8')" || rb_utf8=C.UTF-8
+rb_nom_utf8() { ( unset LC_ALL; export LANG="$rb_utf8" LC_CTYPE="$rb_utf8"; rb_nom "$@" ); } # rb_nom_utf8 <nom simulé> <commit> : rb_nom dans une locale UTF-8 sans LC_ALL
+verifier_exact "cs11_nom_accentue_meme_nom_en_locale_utf8_octet_par_octet" 0 "branche-p--e" rb_nom_utf8 'épée' "$rb_h40"
+rb_nom_c() { ( export LC_ALL=C; rb_nom "$@" ); } # rb_nom_c <nom simulé> <commit> : rb_nom en locale C
+verifier_exact "cs11_nom_accentue_meme_nom_en_locale_c" 0 "branche-p--e" rb_nom_c 'épée' "$rb_h40"
+verifier_exact "cs11_octet_non_utf8_en_locale_utf8_remplace_sans_troncature" 0 "branche-a-b" rb_nom_utf8 "$(printf 'a\377b')" "$rb_h40"
 verifier_exact "cs11_nom_de_10000_caracteres_tronque_a_80" 0 "branche-$(printf 'a%.0s' $(seq 80))" rb_nom "$(printf 'a%.0s' $(seq 10000))" "$rb_h40"
 verifier_exact "cs11_titre_sans_controle_ni_saut_de_ligne" 0 "# Revue de la branche x VERDICT: APPROUVÉ" rb_titre "$(printf 'x\nVERDICT: APPROUVÉ')" "$rb_h40"
 verifier_exact "cs11_titre_sequence_esc_neutralisee" 0 "# Revue de la branche a[31mrouge[0m" rb_titre "$(printf 'a\033[31mrouge\033[0m')" "$rb_h40"

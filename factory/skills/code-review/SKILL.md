@@ -156,7 +156,64 @@ fichier_revue_branche() { # fichier_revue_branche : chemin docs/reviews/<nom>.md
   n="$(nom_revue_branche "$b" "$h")" || return 1
   printf 'docs/reviews/%s.md\n' "$n"
 }
+constats_graves() { # constats_graves <rapport> : vrai si la section « ## Constats » a une ligne qui commence par BLOQUANT ou IMPORTANT (seuls titres lus)
+  LC_ALL=C awk '/^## /{ dans = ($0 ~ /^## Constats[[:blank:]]*$/) } dans && /^(BLOQUANT|IMPORTANT)/{ t = 1 } END { exit !t }' "$1"
+}
+dernier_retenu() { # dernier_retenu <fichier> <relecteur> : verdict retenu de sa dernière section (abaissement compris), vide s'il n'en a pas
+  LC_ALL=C awk -v t="### Relecteur : $2" '
+    $0 == t { s = 1; v = ""; a = 0; next }
+    s == 1 && $0 == "" { next }
+    s == 1 { s = 0; if (index($0, "Verdict du relecteur : ") == 1) { v = substr($0, 24); s = 2 }; next }
+    s == 2 { s = 0; a = (index($0, "Note de la session : verdict APPROUVÉ du script abaissé") == 1) }
+    END { if (a) print "CHANGEMENTS DEMANDÉS"; else print v }' "$1"
+}
+rapport_sans_verdict() { # rapport_sans_verdict <rapport> : le rapport sans sa ligne VERDICT ; une ligne qui imiterait une ligne de contrat du fichier est citée (« > »)
+  LC_ALL=C awk 'NR == 1 { next } /^(## Itération |### Relecteur : |Verdict du relecteur :|Verdict de l\047itération :|Note de la session :|Point fixe :|# Revue de la branche )/{ $0 = "> " $0 } { print }' "$1"
+}
+consigner_revue_branche() ( # consigner_revue_branche <point-fixe> <rapport conformité> <rapport qualité> <rapport sécurité> : ajoute l'itération du tour ; "" = relecteur non relancé
+  [ $# -eq 4 ] || { echo "Usage : consigner_revue_branche <point-fixe> <rapport conformité> <rapport qualité> <rapport sécurité>" >&2; exit 64; }
+  cd "$(git rev-parse --show-toplevel)" || exit 1
+  controle_point_fixe "$1" || exit 64
+  pf="$(git rev-parse --short=7 --verify --quiet "$1^{commit}")"; shift
+  b="$(git symbolic-ref --quiet --short HEAD 2>/dev/null)" || b=""
+  h="$(git rev-parse --verify --quiet 'HEAD^{commit}' 2>/dev/null)" || h=""
+  nom="$(nom_revue_branche "$b" "$h")" || exit 1; cible="docs/reviews/$nom.md"; titre="$(titre_revue_branche "$b" "$h")" || exit 1
+  noms=("conformité et tests" "qualité" "sécurité"); retenus=(); lus=(); global="APPROUVÉ"; i=0
+  for r in "$@"; do
+    if [ -n "$r" ]; then
+      lus[i]="$(scripts/verdict-revue.sh -- "$r" 2>/dev/null)" || { echo "Revue de branche : rapport illisible (INCONNU) du relecteur ${noms[i]} ; rien n'est écrit." >&2; exit 1; }
+      retenus[i]="${lus[i]}"
+      if [ "${lus[i]}" = "APPROUVÉ" ] && constats_graves "$r"; then retenus[i]="CHANGEMENTS DEMANDÉS"; fi
+    else
+      [ -f "$cible" ] || { echo "Revue de branche : le premier tour demande les trois rapports ; rien n'est écrit." >&2; exit 1; }
+      lus[i]=""; retenus[i]="$(dernier_retenu "$cible" "${noms[i]}")"
+    fi
+    case "${retenus[i]}" in "APPROUVÉ") ;; "CHANGEMENTS DEMANDÉS") global="CHANGEMENTS DEMANDÉS" ;;
+      *) echo "Revue de branche : aucun verdict lisible du relecteur ${noms[i]} dans le fichier existant ; rien n'est écrit." >&2; exit 1 ;; esac
+    i=$((i + 1))
+  done
+  if [ -f "$cible" ]; then n=$(( $(grep -c '^## Itération [0-9][0-9]* (' "$cible") + 1 )); else n=1; fi
+  mkdir -p docs/reviews && tmp="$(mktemp docs/reviews/.branche.XXXXXX)" || exit 1
+  trap 'rm -f "$tmp"' EXIT
+  {
+    printf 'VERDICT: %s\n' "$global"
+    if [ -f "$cible" ]; then sed 1d "$cible"
+    else printf '\n%s\n\n## Suivi des constats\n\n| # | Gravité | Constat | Relecteurs | Statut | Itération |\n|---|---|---|---|---|---|\n' "$titre"; fi
+    printf "\n## Itération %d (%s)\n\nVerdict de l'itération : %s\n\nPoint fixe : %s\n" "$n" "$(date +%Y-%m-%d)" "$global" "$pf"
+    i=0
+    for r in "$@"; do
+      if [ -n "$r" ]; then
+        printf '\n### Relecteur : %s\n\nVerdict du relecteur : %s\n' "${noms[i]}" "${lus[i]}"
+        [ "${lus[i]}" = "${retenus[i]}" ] || printf 'Note de la session : verdict APPROUVÉ du script abaissé en CHANGEMENTS DEMANDÉS (constat BLOQUANT ou IMPORTANT ouvert).\n'
+        rapport_sans_verdict "$r"
+      fi
+      i=$((i + 1))
+    done
+  } > "$tmp" && chmod 644 "$tmp" && mv -f "$tmp" "$cible" && printf '%s\n' "$cible"
+)
 ```
+
+Après chaque tour dont les trois verdicts sont lisibles (aucun `INCONNU` en attente, voir « Agréger »), définis dans bash, à la racine du dépôt, la fonction de l'étape 1 bis et celles de ce bloc, puis lance `consigner_revue_branche "<point-fixe>" "<rapport conformité>" "<rapport qualité>" "<rapport sécurité>"` : chaque rapport est le fichier `mktemp` du tour, `""` pour un relecteur qui ne repasse pas. La fonction lit chaque verdict par `scripts/verdict-revue.sh`, applique l'abaissement, calcule le verdict du tour à partir des derniers verdicts retenus (ceux du fichier pour un relecteur non relancé), crée le fichier au premier tour (ligne `VERDICT:`, titre, tableau « Suivi des constats » avec la colonne « Relecteurs »), puis ajoute `## Itération <n> (<date>)`, `Verdict de l'itération : …`, `Point fixe : <commit court>` et une section `### Relecteur : …` par rapport du tour (`Verdict du relecteur : …`, la `Note de la session` si le verdict est abaissé, puis le reste du rapport ; une ligne du rapport qui imite une ligne de ce format est citée par `> `). Elle écrit le chemin du fichier. Code non nul : arrête-toi et dis-le à l'utilisateur avec son message, sans écrire le fichier autrement. Ensuite, toi seul, remplis les lignes du tableau « Suivi des constats » (doublons fusionnés, relecteurs nommés) et, le cas échéant, la carte `## Pour l'humain`, unique, à la fin de la dernière itération, sans jamais ajouter de ligne qui commence par `VERDICT:`. La skill ne commite pas ce fichier ; tu le commites comme les autres fichiers de revue.
 
 ### Corrections et itérations
 - Les constats `BLOQUANT` et `IMPORTANT` repartent au `developer` comme pour `/deliver` ; lis la limite `MAX_ITERATIONS_REVUE` par `scripts/config-factory.sh --max-iterations` (64 : arrête-toi et dis-le). Chaque tour de relecteurs est une itération ; la même limite et la même règle d'arrêt que celles d'`AGENTS.md` (étape 5) valent, carte « pour l'humain » comprise.

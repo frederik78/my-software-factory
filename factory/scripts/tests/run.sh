@@ -6965,6 +6965,82 @@ verifier_exact "cs11_titre_sans_controle_ni_saut_de_ligne" 0 "# Revue de la bran
 verifier_exact "cs11_titre_sequence_esc_neutralisee" 0 "# Revue de la branche a[31mrouge[0m" rb_titre "$(printf 'a\033[31mrouge\033[0m')" "$rb_h40"
 verifier_exact "cs11_titre_tete_detachee" 0 "# Revue de la branche (tête détachée 0123456)" rb_titre "" "$rb_h40"
 
+
+# CA-40 : écriture par la session (fonction de la skill) d'un tour de trois rapports, puis d'un second tour où seule la qualité repasse.
+rb_rapport() { # rb_rapport <verdict> <ligne de constat> : chemin d'un rapport de relecteur dans un fichier mktemp hors dépôt
+  local f; f="$(mktemp "$racine_tmp/rapport.XXXXXX")"
+  printf 'VERDICT: %s\n\n## En clair\nRapport de test.\n\n## Constats\n%s\n' "$1" "$2" > "$f"; printf '%s' "$f"
+}
+rb_consigner() { ( eval "$(rb_fonctions)" && consigner_revue_branche "$@" ); } # rb_consigner <point-fixe> <conformité> <qualité> <sécurité> : écriture par la fonction de la skill
+rb_depot feat/006-05-code-review; mkdir -p docs/reviews
+rb_date="$(date +%Y-%m-%d)"; rb_pf="$(git rev-parse --short=7 develop)"
+rb_c="$(rb_rapport APPROUVÉ aucun)"; rb_q="$(rb_rapport "CHANGEMENTS DEMANDÉS" 'IMPORTANT : f:1, nom obscur ; renommer.')"; rb_s="$(rb_rapport APPROUVÉ 'MINEUR : f:1, commentaire.')"
+verifier_exact "ca40_premier_tour_ecrit_le_fichier_et_rend_son_chemin" 0 "docs/reviews/branche-feat-006-05-code-review.md" rb_consigner develop "$rb_c" "$rb_q" "$rb_s"
+rb_f=docs/reviews/branche-feat-006-05-code-review.md
+rb_attendu1() { cat <<TXT
+VERDICT: CHANGEMENTS DEMANDÉS
+
+# Revue de la branche feat/006-05-code-review
+
+## Suivi des constats
+
+| # | Gravité | Constat | Relecteurs | Statut | Itération |
+|---|---|---|---|---|---|
+
+## Itération 1 ($rb_date)
+
+Verdict de l'itération : CHANGEMENTS DEMANDÉS
+
+Point fixe : $rb_pf
+
+### Relecteur : conformité et tests
+
+Verdict du relecteur : APPROUVÉ
+
+## En clair
+Rapport de test.
+
+## Constats
+aucun
+
+### Relecteur : qualité
+
+Verdict du relecteur : CHANGEMENTS DEMANDÉS
+
+## En clair
+Rapport de test.
+
+## Constats
+IMPORTANT : f:1, nom obscur ; renommer.
+
+### Relecteur : sécurité
+
+Verdict du relecteur : APPROUVÉ
+
+## En clair
+Rapport de test.
+
+## Constats
+MINEUR : f:1, commentaire.
+TXT
+}
+verifier "ca40_premier_tour_format_consolide_exact" 0 "" cmp -s "$rb_f" <(rb_attendu1)
+cp "$rb_f" "$racine_tmp/rb-tour1.md" 2>/dev/null
+rb_q2="$(rb_rapport APPROUVÉ aucun)"
+verifier_exact "ca40_second_tour_seule_la_qualite_repasse" 0 "$rb_f" rb_consigner develop "" "$rb_q2" ""
+verifier_exact "ca40_second_tour_ligne_de_tete_mise_a_jour_par_les_derniers_verdicts_retenus" 0 "VERDICT: APPROUVÉ" head -1 "$rb_f"
+verifier "ca40_second_tour_le_premier_tour_est_garde_tel_quel" 0 "" test "$(sed 1d "$racine_tmp/rb-tour1.md")" = "$(sed 1d "$rb_f" | head -n $(( $(wc -l < "$racine_tmp/rb-tour1.md") - 1 )))"
+rb_iter2() { sed -n '/^## Itération 2 /,$p' "$rb_f"; }
+verifier_exact "ca40_second_tour_iteration_2_verdict_et_point_fixe" 0 "## Itération 2 ($rb_date)||Verdict de l'itération : APPROUVÉ||Point fixe : $rb_pf" sh -c 'sed -n "/^## Itération 2 /,\$p" "$1" | head -5 | tr "\n" "|" | sed "s/|$//"' _ "$rb_f"
+verifier_exact "ca40_second_tour_une_seule_section_de_relecteur_la_qualite" 0 "### Relecteur : qualité" sh -c 'sed -n "/^## Itération 2 /,\$p" "$1" | grep "^### Relecteur : "' _ "$rb_f"
+verifier_exact "ca40_une_seule_ligne_verdict_la_premiere" 0 "1:VERDICT: APPROUVÉ" grep -n -i '^[[:blank:]]*verdict[[:blank:]]*:' "$rb_f"
+verifier_exact "ca40_deux_iterations_numerotees_sans_trou" 0 "## Itération 1 ($rb_date)|## Itération 2 ($rb_date)" sh -c 'grep "^## Itération " "$1" | tr "\n" "|" | sed "s/|$//"' _ "$rb_f"
+verifier "ca40_seule_la_session_ecrit_aucun_relecteur" 0 "" doc_a $cr_sk 'toi seul \(la session\) consignes .*; aucun relecteur n.écrit ce fichier'
+# Premier tour incomplet : rien n'est écrit.
+rb_depot feat/incomplet; mkdir -p docs/reviews
+verifier_exact "ca40_premier_tour_sans_les_trois_rapports_rien_n_est_ecrit" 1 "Revue de branche : le premier tour demande les trois rapports ; rien n'est écrit." rb_consigner develop "$rb_c" "" "$rb_s"
+verifier "ca40_premier_tour_incomplet_aucun_fichier" 0 "" test -z "$(ls -A docs/reviews)"
+
 echo
 if [ "$echecs" -eq 0 ]; then echo "TESTS OK : $total vérifications"; else echo "TESTS EN ECHEC : $echecs sur $total"; fi
 [ "$echecs" -eq 0 ]

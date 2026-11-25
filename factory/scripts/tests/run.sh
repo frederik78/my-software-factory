@@ -6901,6 +6901,59 @@ verifier "cs08_verdict_revue_sh_rend_inconnu_pour_un_rapport_sans_premiere_ligne
 verifier "ca21_deliver_l_etape_3_bis_renvoie_a_l_etape_3_ter_et_plus_directement_a_l_etape_5" 0 "" test "$(lire_depot "$depot" $dl | sed -n '/^## 3 bis\. /,/^## 3 ter\. /p' | grep -cF "Ensuite suis l'étape 3 ter (suivi, corrections, tour final, arrêt).")" = 1 -a "$(lire_depot "$depot" $dl | sed -n '/^## 3 bis\. /,/^## 3 ter\. /p' | grep -cF "passe à l'étape 5")" = 0
 verifier "ca20_deliver_l_etape_4_declare_qu_elle_decrit_le_mode_unique_et_renvoie_a_l_etape_3_ter" 0 "" test "$(lire_depot "$depot" $dl | sed -n '/^## 4\. Corriger/,/^## 4 bis\. /p' | grep -cF 'Cette étape décrit le mode `unique` (un seul `code-reviewer`) ; en mode `parallele`, suis l'"'"'étape 3 ter.')" = 1
 
+echo "statuts.sh : avis A18, besoin démarré avant ses dépendances (PRD 011, issue 011-02)"
+a18_ligne() { # a18_ligne <id> <statut> <cellule « Dépend de »> [Décisions] : une ligne du tableau à sept colonnes, PRD présent (docs/prd/p.md, aucun E06)
+  printf '| %s | B | P1 | %s | `docs/prd/p.md` | %s | %s |\n' "$1" "$2" "$3" "${4:-}"
+}
+a18_avis() { printf 'AVIS A18 besoin %s : statut %s alors que la dépendance %s est %s\n' "$1" "$2" "$3" "$4"; } # une ligne attendue d'avis A18
+
+# ca08 : un besoin En cours ou En revue reçoit un A18 par dépendance non terminée, quel qu'en soit le statut (À faire à En revue, Abandonnée)
+bs_depot
+{ a18_ligne F-01 "À faire" '-'; a18_ligne F-02 "En clarification" '-'; a18_ligne F-03 "Spécifié" '-'; a18_ligne F-04 "En cours" '-'; a18_ligne F-05 "En revue" '-'
+  a18_ligne F-06 Abandonnée '-' "Abandonné : x"; a18_ligne F-07 "En cours" 'F-01, F-02, F-03, F-04, F-05, F-06'; a18_ligne F-08 "En revue" 'F-01, F-02, F-03, F-04, F-05, F-06'; } | dp_backlog
+{ echo "AVIS A12 besoin F-04 : statut En cours en avance : aucune issue démarrée"; echo "AVIS A12 besoin F-05 : statut En revue en avance : toutes les issues ne sont pas Fait"
+  echo "AVIS A12 besoin F-07 : statut En cours en avance : aucune issue démarrée"
+  for d in "F-01|À faire" "F-02|En clarification" "F-03|Spécifié" "F-04|En cours" "F-05|En revue" "F-06|Abandonnée"; do a18_avis F-07 "En cours" "${d%%|*}" "${d#*|}"; done
+  echo "AVIS A12 besoin F-08 : statut En revue en avance : toutes les issues ne sont pas Fait"
+  for d in "F-01|À faire" "F-02|En clarification" "F-03|Spécifié" "F-04|En cours" "F-05|En revue" "F-06|Abandonnée"; do a18_avis F-08 "En revue" "${d%%|*}" "${d#*|}"; done
+  echo "STATUTS : 0 erreur(s), 16 avis"; } | dp_attendu
+verifier "ca08_besoin_demarre : En cours puis En revue, une dépendance À faire, En clarification, Spécifié, En cours, En revue ou Abandonnée = un A18 chacune (texte exact, ordre de la cellule), code 0" 0 "" dp_cas 0
+bs_depot
+{ a18_ligne F-01 "À faire" '-'; a18_ligne F-02 "En cours" 'F-01'; } | dp_backlog
+bs_issue 011-71 "En cours" F-02 feat/b
+{ a18_avis F-02 "En cours" F-01 "À faire"; echo "STATUTS : 0 erreur(s), 1 avis"; } | dp_attendu
+verifier "ca08_avis_seul : un besoin En cours (issue démarrée) dont la dépendance est À faire : l'avis A18 seul, code 0" 0 "" dp_cas 0
+
+# ca09 : aucune A18 pour une dépendance Fait, ni pour un besoin qui n'est pas démarré (À faire, En clarification, Spécifié) ou qui est fini (Fait, Abandonnée)
+bs_depot
+{ a18_ligne F-01 Fait '-'; a18_ligne F-02 "En cours" 'F-01'; a18_ligne F-03 "En revue" 'F-01'; a18_ligne F-04 "À faire" '-'
+  a18_ligne F-05 "À faire" 'F-04'; a18_ligne F-06 "En clarification" 'F-04'; a18_ligne F-07 "Spécifié" 'F-04'; a18_ligne F-08 Fait 'F-04'; a18_ligne F-09 Abandonnée 'F-04' "Abandonné : x"; } | dp_backlog
+bs_issue 011-71 Fait F-01 feat/b; bs_issue 011-72 "En cours" F-02 feat/b; bs_issue 011-73 Fait F-03 feat/nf; bs_issue 011-74 Fait F-08 feat/b
+echo "STATUTS : 0 erreur(s), 0 avis" | dp_attendu
+verifier "ca09_hors_regle : dépendance Fait (besoins En cours et En revue) et besoins À faire, En clarification, Spécifié, Fait ou Abandonnée dépendant d'un besoin À faire : aucun A18, aucun constat, code 0" 0 "" dp_cas 0
+
+# ca10 : une dépendance inconnue, à ligne illisible, en double ou à statut inconnu ne donne pas d'A18 (le code propre à la cible le dit déjà)
+bs_depot
+{ a18_ligne F-01 "En cours" 'F-99, F-03, F-04, F-05'; printf '| F-03 | B | P1 | À faire | | - |\n'; a18_ligne F-04 "À faire" '-'; a18_ligne F-04 "À faire" '-'; a18_ligne F-05 Zut '-'; } | dp_backlog
+bs_issue 011-71 "En cours" F-01 feat/b
+cat > "$racine_tmp/dp.attendu" <<TXT
+ERREUR E15 besoin F-01 : dépend de « F-99 », besoin inconnu du backlog
+ERREUR E03 besoin F-03 : ligne illisible (nombre de colonnes différent de l'en-tête)
+ERREUR E04 besoin F-04 : identifiant en double dans le backlog
+ERREUR E05 besoin F-05 : statut inconnu « Zut » (attendus : $ATTENDUS_B)
+STATUTS : 4 erreur(s), 0 avis
+TXT
+verifier "ca10_cibles_douteuses : besoin En cours dont les dépendances sont inconnue, illisible (E03), en double (E04) ou à statut inconnu (E05) : aucun A18, E15, E03, E04, E05 seuls" 0 "" dp_cas 1
+
+# ca11 : plusieurs dépendances : un A18 par dépendance non terminée, dans l'ordre de la cellule ; une dépendance répétée n'en donne qu'un
+bs_depot
+{ a18_ligne F-01 Fait '-'; a18_ligne F-05 "En cours" '-'; a18_ligne F-09 "À faire" '-'; a18_ligne F-10 "En revue" 'F-01, F-05, F-09'; a18_ligne F-11 "En cours" 'F-09, F-01, F-05'
+  a18_ligne F-12 "En cours" 'F-05, F-05'; } | dp_backlog
+bs_issue 011-71 Fait F-01 feat/b; bs_issue 011-72 "En cours" F-05 feat/b; bs_issue 011-73 Fait F-10 feat/nf; bs_issue 011-74 "En cours" F-11 feat/b; bs_issue 011-75 "En cours" F-12 feat/b
+{ a18_avis F-10 "En revue" F-05 "En cours"; a18_avis F-10 "En revue" F-09 "À faire"; a18_avis F-11 "En cours" F-09 "À faire"; a18_avis F-11 "En cours" F-05 "En cours"
+  a18_avis F-12 "En cours" F-05 "En cours"; echo "STATUTS : 0 erreur(s), 5 avis"; } | dp_attendu
+verifier "ca11_plusieurs_dependances : En revue à F-01 Fait, F-05 En cours, F-09 À faire = deux A18 dans l'ordre de la cellule (aussi F-09 avant F-05 si la cellule les inverse), aucun pour F-01 ; « F-05, F-05 » = un seul" 0 "" dp_cas 0
+
 echo
 if [ "$echecs" -eq 0 ]; then echo "TESTS OK : $total vérifications"; else echo "TESTS EN ECHEC : $echecs sur $total"; fi
 [ "$echecs" -eq 0 ]

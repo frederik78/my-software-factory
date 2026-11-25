@@ -6188,27 +6188,6 @@ XEOF
 }
 verifier "ca07_génération en erreur (code 3) : page gardée octet pour octet, message de la génération puis ligne de la boucle, nouvel essai, nouvelle page une fois le script rétabli" 0 "" b8_ca07
 
-# cs03 : le message d'une génération en erreur (caractères de contrôle, sauts de ligne, substitutions) est rapporté tel qu'émis, jamais évalué ni mis dans la page
-b8_cs03() {
-  b8_depot; b8_dossier cs03
-  b8_lancer --sortie "$b8_page" --boucle 1
-  b8_attendre 60 test -s "$b8_page" || { b8_arreter; echo "aucune page produite"; return 1; }
-  cp "$b8_page" "$racine_tmp/b8-cs03.avant"
-  b8_remplacer_script <<'XEOF'
-#!/bin/sh
-printf 'debut \033[31mrouge\033[0m\n$(touch marque)\n`touch marque`\nfin\n' >&2
-exit 5
-XEOF
-  b8_attendre 60 b8_erreurs_au_moins 2 || { b8_arreter; echo "moins de 2 lignes d'erreur de la boucle ; sortie d'erreur : $(b8_err_court)"; return 1; }
-  b8_arreter
-  local attendu
-  attendu="$(printf 'debut \033[31mrouge\033[0m\n$(touch marque)\n`touch marque`\nfin\nGénération en erreur (code 5) : nouvel essai dans 1 s.')"
-  perl -0777 -ne 'BEGIN { $b = shift } $n = () = /\Q$b\E\n/g; exit !($n >= 2)' "$attendu" "$racine_tmp/b8.err" \
-    || { echo "message de la génération non rapporté tel qu'émis, ou ligne de la boucle différente : $(b8_err_court)"; return 1; }
-  [ -z "$(find "$p" "$b8_d" -name marque 2>/dev/null)" ] || { echo "marque créée : le message a été évalué"; return 1; }
-  cmp -s "$b8_page" "$racine_tmp/b8-cs03.avant" && ! grep -q rouge "$b8_page" || { echo "le message de la génération est entré dans la page"; return 1; }
-}
-
 # ca08 : la première génération échoue (script ou bibliothèque absent ou illisible) : ni page ni temporaire, la boucle continue, la page vient au rétablissement.
 # Pour que la boucle démarre avec le script intact, un git doublé suspend son premier appel (après le chargement des bibliothèques par la boucle) tant que
 # le fichier B8_PAUSE existe : le test casse alors le script ou la bibliothèque, puis lève la pause ; la première génération rencontre le fichier cassé.
@@ -6242,6 +6221,26 @@ verifier "ca08_bibliothèque lib-issues.sh absente à la première génération 
 verifier "ca08_bibliothèque lib-config.sh illisible à la première génération : ni page ni temporaire, la boucle continue, page produite une fois rétablie" 0 "" \
   b8_ca08 'chmod 000 factory/scripts/lib-config.sh' 'chmod 644 factory/scripts/lib-config.sh'
 
+# cs03 : le message d'une génération en erreur (caractères de contrôle, sauts de ligne, substitutions) est rapporté tel qu'émis, jamais évalué ni mis dans la page
+b8_cs03() {
+  b8_depot; b8_dossier cs03
+  b8_lancer --sortie "$b8_page" --boucle 1
+  b8_attendre 60 test -s "$b8_page" || { b8_arreter; echo "aucune page produite"; return 1; }
+  cp "$b8_page" "$racine_tmp/b8-cs03.avant"
+  b8_remplacer_script <<'XEOF'
+#!/bin/sh
+printf 'debut \033[31mrouge\033[0m\n$(touch marque)\n`touch marque`\nfin\n' >&2
+exit 5
+XEOF
+  b8_attendre 60 b8_erreurs_au_moins 2 || { b8_arreter; echo "moins de 2 lignes d'erreur de la boucle ; sortie d'erreur : $(b8_err_court)"; return 1; }
+  b8_arreter
+  local attendu
+  attendu="$(printf 'debut \033[31mrouge\033[0m\n$(touch marque)\n`touch marque`\nfin\nGénération en erreur (code 5) : nouvel essai dans 1 s.')"
+  perl -0777 -ne 'BEGIN { $b = shift } $n = () = /\Q$b\E\n/g; exit !($n >= 2)' "$attendu" "$racine_tmp/b8.err" \
+    || { echo "message de la génération non rapporté tel qu'émis, ou ligne de la boucle différente : $(b8_err_court)"; return 1; }
+  [ -z "$(find "$p" "$b8_d" -name marque 2>/dev/null)" ] || { echo "marque créée : le message a été évalué"; return 1; }
+  cmp -s "$b8_page" "$racine_tmp/b8-cs03.avant" && ! grep -q rouge "$b8_page" || { echo "le message de la génération est entré dans la page"; return 1; }
+}
 verifier "cs03_message d'erreur hostile (ESC[31m, sauts de ligne, \$(touch marque), backticks) rapporté tel qu'émis, ligne de la boucle au texte fixe, rien d'évalué ni dans la page" 0 "" b8_cs03
 
 # cs05 : une génération qui échoue immédiatement en permanence donne au plus un lancement et un message par tour, sans accumulation de processus

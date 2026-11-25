@@ -27,3 +27,6 @@ Un test par critère qui échoue puis réussit (RED constaté), suite verte, `sc
 
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
+- 2026-11-25 : cas de texte réécrits (CA-19) : `ca10_brief_reviewer_est_inchange_octet_pour_octet` et `ca12_brief_reviewer_est_inchange_octet_pour_octet` (006-02, 006-03) figeaient `briefs/reviewer.md` ; RG-09 y ajoute le champ « Constats récurrents ». Ils deviennent `…_hors_le_champ_constats_recurrents_de_010_02` : même empreinte (d19b2056…), calculée sans la seule ligne ajoutée et déclarée.
+- 2026-11-25 : « liste Interdits du développeur » (RG-12) lue comme la liste « Interdits » de la skill `deliver` (il n'y en a pas d'autre) : « Laisser le developer ou un relecteur écrire dans `docs/constats-recurrents.md` : la session seule le tient. »
+- 2026-11-25 : étapes 3 et 3 bis de `deliver` non modifiées (le golden `ca12-deliver-etapes-3-4-unique.txt` reste valable) : elles renvoyaient déjà aux briefs `reviewer.md` et `relecteurs.md`, qui portent désormais le champ ; le cas CA-10 vérifie le renvoi ET la présence du champ dans le brief nommé.

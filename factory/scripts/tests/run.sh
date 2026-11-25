@@ -6033,6 +6033,11 @@ verifier "cs04_nettoyer 001-03 --branche relancé depuis un autre dossier : supp
 (cd "$w9c/develop" && scripts/worktree-issue.sh creer 001-04 >/dev/null 2>&1 && git -C "$w9c/feat-001-04-x" checkout -q --detach && gw merge -q --no-ff -m m feat/001-04-x)
 verifier_exact "ca12_nettoyer 001-04 (dossier sorti de sa branche) : sortie inchangée" 1 "Le dossier $w9c/feat-001-04-x n'est pas sur la branche feat/001-04-x (détaché) : ses commits seraient perdus, rien n'est supprimé (--force pour passer outre)." sh -c 'cd "$1" && scripts/worktree-issue.sh nettoyer 001-04' _ "$w9c/develop"
 verifier_exact "ca12_nettoyer 001-04 --force (dossier sorti de sa branche) : sortie inchangée" 0 "supprimé : $w9c/feat-001-04-x" sh -c 'cd "$1" && scripts/worktree-issue.sh nettoyer 001-04 --force' _ "$w9c/develop"
+# CS-04 : dossier cible qui est un lien symbolique vers le dossier de develop : reconnu par inode (et non par nom), refusé même avec --force.
+w9_issue "$w9c/main" 001-26 feat/lien; ln -s "$w9c/develop" "$w9c/feat-lien"
+verifier_exact "cs04_nettoyer 001-26 --branche --force (dossier cible = lien symbolique vers develop) : code 1, message exact" 1 "Le dossier $w9c/feat-lien est sur une branche protégée : rien n'est supprimé, même avec --force." sh -c 'cd "$1" && scripts/worktree-issue.sh nettoyer 001-26 --branche --force' _ "$w9c/main"
+verifier "cs04_nettoyer 001-26 --branche --force (lien vers develop) : le lien, le dossier develop et la branche develop sont intacts" 0 "" test -L "$w9c/feat-lien" -a -d "$w9c/develop/docs" -a -n "$(git --git-dir="$w9c/.git" branch --list develop)"
+rm -f "$w9c/feat-lien"
 # CA-12 : l'en-tête du script reflète RG-14.
 w9_entete="$(lire_depot "$depot" factory/scripts/worktree-issue.sh | awk 'NR > 1 && /^#/ { print; next } NR > 1 { exit }')"
 verifier "ca12_en-tête de worktree-issue.sh : nettoyer se lance par l'utilisateur, ou par la session quand NETTOYAGE_APRES_FUSION=oui" 0 "" contient "$w9_entete" 'par l'"'"'utilisateur, ou par la session quand `NETTOYAGE_APRES_FUSION=oui`'

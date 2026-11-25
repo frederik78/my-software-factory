@@ -3,7 +3,7 @@ id: 006-06
 titre: Fichier de revue de branche écrit par la session
 prd: docs/prd/006-revue-parallele.md
 besoin: F-02
-statut: En revue
+statut: En cours
 depend_de: [006-05]
 criteres: [CA-39, CA-40, CA-41, CS-11, CS-12]
 branche: feat/006-06-fichier-revue-de-branche

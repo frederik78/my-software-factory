@@ -5432,7 +5432,9 @@ verifier "ca10_brief_relecteurs_reprend_les_decisions_a_respecter" 0 "" rl_a $rl
 verifier "ca10_brief_relecteurs_dit_lecture_seule" 0 "" rl_a $rl_b "[Ll]ecture seule"
 verifier "ca10_brief_relecteurs_renvoie_au_format_de_rapport_du_relecteur" 0 "" rl_a $rl_b "report-format\.md.*relecteur"
 verifier "ca10_brief_relecteurs_dit_que_seule_la_conformite_lance_build_criteres_mutations" 0 "" rl_a $rl_b "[Ss]eul.*conformité.*lance.*verify-clean.*criteres-sans-test.*mutations"
-verifier "ca10_brief_reviewer_est_inchange_octet_pour_octet" 0 "" test "$(rl_empreinte factory/prompts/briefs/reviewer.md)" = "d19b205665e473552e8374094673ab9713ebf5318ece2145b6d497db7757a6b9"
+# Seul ajout déclaré au brief du relecteur unique depuis 006-02 : la ligne du champ « Constats récurrents » (PRD 010, issue 010-02, RG-09) ; le reste est inchangé octet pour octet.
+rl_empreinte_reviewer() { lire_depot "$depot" factory/prompts/briefs/reviewer.md | grep -v '^Constats récurrents : ' | shasum -a 256 | cut -d' ' -f1; }
+verifier "ca10_brief_reviewer_est_inchange_octet_pour_octet_hors_le_champ_constats_recurrents_de_010_02" 0 "" test "$(rl_empreinte_reviewer)" = "d19b205665e473552e8374094673ab9713ebf5318ece2145b6d497db7757a6b9"
 verifier "ca10_prompt_code_reviewer_est_inchange_octet_pour_octet" 0 "" test "$(rl_empreinte factory/prompts/code-reviewer.md)" = "41c2f6c5670259f11c826d565d4f3a451f88f8aea629a93c733f7ecf0a5d87a5"
 
 # CS-03 : lecture seule.
@@ -5753,7 +5755,7 @@ dp_sections_unique() { lire_depot "$depot" $dl | awk '/^## 3 bis\. /{ on = 0 } /
 verifier "ca12_deliver_etapes_3_et_4_du_mode_unique_identiques_au_golden_dans_l_ordre_hors_la_ligne_d_aiguillage_declaree" 0 "" test "$(dp_sections_unique | shasum -a 256)" = "$(shasum -a 256 < "$ici/golden/ca12-deliver-etapes-3-4-unique.txt")"
 verifier "ca12_deliver_la_ligne_d_aiguillage_declaree_est_la_seule_ajoutee_a_l_etape_3" 0 "" test "$(lire_depot "$depot" $dl | sed -n '/^## 3\. Relire/,/^## 3 bis\. /p' | grep -c 'Le reste de cette étape décrit le mode `unique`\.')" = 1
 verifier "ca12_prompt_code_reviewer_est_inchange_octet_pour_octet" 0 "" test "$(rl_empreinte factory/prompts/code-reviewer.md)" = "41c2f6c5670259f11c826d565d4f3a451f88f8aea629a93c733f7ecf0a5d87a5"
-verifier "ca12_brief_reviewer_est_inchange_octet_pour_octet" 0 "" test "$(rl_empreinte factory/prompts/briefs/reviewer.md)" = "d19b205665e473552e8374094673ab9713ebf5318ece2145b6d497db7757a6b9"
+verifier "ca12_brief_reviewer_est_inchange_octet_pour_octet_hors_le_champ_constats_recurrents_de_010_02" 0 "" test "$(rl_empreinte_reviewer)" = "d19b205665e473552e8374094673ab9713ebf5318ece2145b6d497db7757a6b9"
 
 # CA-13 : lancement ensemble des trois relecteurs, un fichier temporaire par rapport.
 verifier "ca13_deliver_lance_les_trois_relecteurs_nommes" 0 "" dp_a 'code-reviewer-conformite.*code-reviewer-qualite.*code-reviewer-securite'

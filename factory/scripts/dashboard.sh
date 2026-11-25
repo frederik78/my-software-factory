@@ -595,7 +595,12 @@ if [ -n "$boucle" ]; then
   # Une génération par tour : ce même fichier (chemin fixé au démarrage, jamais cherché dans le PATH ni le répertoire courant) est relancé depuis le disque
   # dans un processus séparé, avec les options résolues au démarrage (thème compris), passées comme arguments distincts : le code est relu à chaque tour.
   script_relance="$dossier_scripts/$(basename "$0")"
-  while true; do "$script_relance" --sortie "$sortie" --attente "$attente" --theme "$theme" > /dev/null; sleep "$boucle"; done
+  # Une génération en erreur n'arrête pas la boucle : la page précédente reste (écriture atomique de la génération), le message de la génération
+  # passe tel quel sur la sortie d'erreur, suivi d'une ligne au texte fixe, et le tour suivant réessaie après l'attente (jamais de boucle serrée).
+  while true; do
+    "$script_relance" --sortie "$sortie" --attente "$attente" --theme "$theme" > /dev/null || echo "Génération en erreur (code $?) : nouvel essai dans $boucle s." >&2
+    sleep "$boucle"
+  done
 fi
 ecrire
 echo "$sortie"

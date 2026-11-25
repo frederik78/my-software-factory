@@ -6931,6 +6931,11 @@ rb_depot() { # rb_depot <branche> : projet jetable (scripts liés) sur cette bra
 rb_nom() { ( eval "$(rb_fonctions)" && nom_revue_branche "$1" "$2" ); }   # rb_nom <nom de branche simulé> <commit> : nom calculé par la skill
 rb_fichier() { ( eval "$(rb_fonctions)" && fichier_revue_branche ); }      # chemin calculé par la skill pour la branche courante du dépôt
 rb_h40=0123456789abcdef0123456789abcdef01234567                             # commit simulé (40 hexadécimaux)
+rb_rapport() { # rb_rapport <verdict> <ligne de constat> : chemin d'un rapport de relecteur dans un fichier mktemp hors dépôt
+  local f; f="$(mktemp "$racine_tmp/rapport.XXXXXX")"
+  printf 'VERDICT: %s\n\n## En clair\nRapport de test.\n\n## Constats\n%s\n' "$1" "$2" > "$f"; printf '%s' "$f"
+}
+rb_consigner() { ( eval "$(rb_fonctions)" && consigner_revue_branche "$@" ); } # rb_consigner <point-fixe> <conformité> <qualité> <sécurité> : écriture par la fonction de la skill
 
 # CA-39 : règle de nommage (RG-29) sur des dépôts jetables (branches réelles) et des noms simulés (refusés par Git).
 rb_depot feat/006-05-code-review
@@ -6943,6 +6948,7 @@ rb_depot "feat/$(printf 'a%.0s' $(seq 195))"
 verifier_exact "ca39_nom_branche_de_200_caracteres_tronque_a_80" 0 "docs/reviews/branche-feat-$(printf 'a%.0s' $(seq 75)).md" rb_fichier
 git checkout -q --detach HEAD
 verifier_exact "ca39_nom_tete_detachee_7_hexadecimaux_du_commit" 0 "docs/reviews/branche-detachee-$(git rev-parse HEAD | cut -c1-7).md" rb_fichier
+verifier_exact "ca39_tete_detachee_chemin_reel_ecrit_par_consigner_revue_branche" 0 "docs/reviews/branche-detachee-$(git rev-parse HEAD | cut -c1-7).md" rb_consigner develop "$(rb_rapport APPROUVÉ aucun)" "$(rb_rapport APPROUVÉ aucun)" "$(rb_rapport APPROUVÉ aucun)"
 rb_formes() { # chaque chemin de CA-39 respecte docs/reviews/<[A-Za-z0-9._-]+>.md
   local c; for c in "$(rb_fichier)" "docs/reviews/$(rb_nom 'docs/x y' "$rb_h40").md" "docs/reviews/$(rb_nom '.hidden' "$rb_h40").md"; do
     printf '%s\n' "$c" | grep -Eqx 'docs/reviews/[A-Za-z0-9._-]+\.md' || { echo "forme : $c"; return 1; }
@@ -6982,11 +6988,6 @@ verifier_exact "cs11_titre_tete_detachee" 0 "# Revue de la branche (tête détac
 
 
 # CA-40 : écriture par la session (fonction de la skill) d'un tour de trois rapports, puis d'un second tour où seule la qualité repasse.
-rb_rapport() { # rb_rapport <verdict> <ligne de constat> : chemin d'un rapport de relecteur dans un fichier mktemp hors dépôt
-  local f; f="$(mktemp "$racine_tmp/rapport.XXXXXX")"
-  printf 'VERDICT: %s\n\n## En clair\nRapport de test.\n\n## Constats\n%s\n' "$1" "$2" > "$f"; printf '%s' "$f"
-}
-rb_consigner() { ( eval "$(rb_fonctions)" && consigner_revue_branche "$@" ); } # rb_consigner <point-fixe> <conformité> <qualité> <sécurité> : écriture par la fonction de la skill
 rb_depot feat/006-05-code-review; mkdir -p docs/reviews
 rb_date="$(date +%Y-%m-%d)"; rb_pf="$(git rev-parse --short=7 develop)"
 rb_c="$(rb_rapport APPROUVÉ aucun)"; rb_q="$(rb_rapport "CHANGEMENTS DEMANDÉS" 'IMPORTANT : f:1, nom obscur ; renommer.')"; rb_s="$(rb_rapport APPROUVÉ 'MINEUR : f:1, commentaire.')"

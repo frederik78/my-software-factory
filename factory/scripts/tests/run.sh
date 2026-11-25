@@ -6942,6 +6942,23 @@ verifier "ca07_mutation_premiere_regle_seulement_est_rejetee" 1 "" lb_mut $lb_re
 verifier "ca07_mutation_liste_de_controle_retiree_est_rejetee" 1 "" lb_mut $lb_rev 's/ comme liste de contrôle//' "comme liste de contrôle"
 verifier "ca07_mutation_champ_retire_est_rejetee" 1 "" lb_retire $lb_rev "comme liste de contrôle"
 
+# CA-08 : brief commun des trois relecteurs, même champ que CA-07, règles de son seul périmètre, jamais d'écriture dans le recueil.
+verifier "ca08_brief_relecteurs_a_un_seul_champ_constats_recurrents" 0 "" test "$(lb_champ $lb_rel | wc -l | tr -d ' ')" = 1
+lb_meme_que_ca07() { # lb_meme_que_ca07 : le champ des relecteurs contient chaque consigne ancrée de CA-07 (la ligne du recueil citée, gravité non relevée)
+  local t; for t in "lis docs/constats-recurrents.md (« aucun » s'il n'existe pas ou n'a aucune ligne de règle) comme liste de contrôle" \
+    "Pour chaque règle qui concerne les fichiers de la plage, vérifie qu'elle est respectée" "sinon, signale le défaut en citant la ligne du recueil" \
+    "à la gravité de ton propre jugement, sans la relever d'office"; do lb_a $lb_rel "$t" || { echo "absent : $t"; return 1; }; done
+}
+verifier "ca08_brief_relecteurs_a_les_consignes_du_champ_de_ca07" 0 "" lb_meme_que_ca07
+verifier "ca08_brief_relecteurs_ne_traite_que_les_regles_de_son_perimetre" 0 "" lb_a $lb_rel "ne traite que les règles de ton périmètre (conformité et tests, qualité, sécurité)"
+verifier "ca08_brief_relecteurs_n_ecrit_jamais_dans_le_recueil_la_session_seule_le_tient" 0 "" lb_a $lb_rel "Tu n'écris jamais dans le recueil : la session seule le tient."
+verifier "ca08_brief_relecteurs_aucune_version_inversee" 0 "" lb_sans $lb_rel "toutes les règles, quel que soit|hors de ton périmètre|relève (la gravité|d.office)|(tu peux|ajoute|mets à jour|complète)[^.]*recueil"
+verifier "ca08_mutation_toutes_les_regles_quel_que_soit_le_perimetre_est_rejetee" 1 "" lb_mut $lb_rel 's/ne traite que les règles de ton périmètre/traite toutes les règles, quel que soit ton périmètre/' "ne traite que les règles de ton périmètre"
+verifier "ca08_mutation_un_perimetre_retire_est_rejetee" 1 "" lb_mut $lb_rel 's/(conformité et tests, qualité, sécurité)/(qualité, sécurité)/' "(conformité et tests, qualité, sécurité)"
+verifier "ca08_mutation_ecriture_permise_est_rejetee" 1 "" lb_mut $lb_rel "s/Tu n'écris jamais dans le recueil/Tu peux compléter le recueil/" "Tu n'écris jamais dans le recueil"
+verifier "ca08_mutation_gravite_relevee_d_office_est_rejetee" 1 "" lb_mut $lb_rel "s/sans la relever d'office/en la relevant d'office/" "sans la relever d'office"
+verifier "ca08_mutation_champ_retire_est_rejetee" 1 "" lb_retire $lb_rel "ne traite que les règles de ton périmètre"
+
 echo
 if [ "$echecs" -eq 0 ]; then echo "TESTS OK : $total vérifications"; else echo "TESTS EN ECHEC : $echecs sur $total"; fi
 [ "$echecs" -eq 0 ]

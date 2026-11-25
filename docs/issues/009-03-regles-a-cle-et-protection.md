@@ -3,7 +3,7 @@ id: 009-03
 titre: Règles de l'orchestrateur : règles à clé et protection des branches de worktree-issue.sh
 prd: docs/prd/009-regles-orchestrateur-dans-la-factory.md
 besoin: F-14
-statut: En cours
+statut: En revue
 depend_de: [009-01, 009-02]
 criteres: [CA-10, CA-11, CA-12, CA-13, CS-02, CS-04, CS-07]
 branche: feat/009-03-regles-a-cle-et-protection
@@ -30,3 +30,5 @@ Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-25 : `nettoyer` refuse aussi d'être lancé depuis le dossier de l'issue (code 1, rien supprimé, même avec `--force`) : CS-04 exige « rien n'est supprimé » pour la branche du dossier courant, alors que le script supprimait le dossier avant l'échec de `git branch -d`. Écart à RG-14 / CA-19 (« seul le refus des branches protégées change ») : à trancher par l'utilisateur. L'en-tête garde le même nombre de lignes (l'aide `usage` lit les lignes 2 à 24).
 - 2026-11-25 : la règle 3 reste écrite une seule fois, dans « Contrôle des statuts » de `deliver` (puce rendue conditionnelle, motifs de ca33 conservés) ; les règles 4 et 5 et la lecture des clés sont dans la section nouvelle « Après une fusion demandée : règles à clé (3, 4 et 5) ».
 - 2026-11-25 : les cas `cs07_creer …` (champ `branche:` hostile) et `ca12_nettoyer 001-02` / `001-04` (sorties inchangées) vérifient un comportement existant : verts dès leur écriture (non-régression, pas de RED). Le saut de ligne de CS-07 est testé par un retour chariot dans la valeur (un saut de ligne réel coupe le champ à la lecture de l'en-tête).
+- 2026-11-25 (itération 2, constat 1 de la revue) : `nettoyer` compare `main`, `master`, `develop` sans tenir compte de la casse et refuse tout dossier cible dont la branche active (`git worktree list --porcelain`, même inode) est protégée, même avec `--force`. L'en-tête gagne une ligne : l'aide `usage` lit désormais les lignes 2 à 25.
+- FIN-ISSUE OK 009-03 0e286e4 : 2666 tests, 0 échec, 0 ignoré

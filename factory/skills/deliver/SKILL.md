@@ -40,8 +40,9 @@ Lance-le à **chaque changement de statut** d'une issue (au début, au passage e
 puis commite seulement si le passage est permis.
 - Une erreur (`ERREUR …`, code de sortie 1) qui vise l'issue traitée ou son besoin arrête le passage : ne commite pas ce statut, remets le précédent et remonte l'erreur à la session (à l'utilisateur, dans la conversation).
 - Les autres constats (erreurs d'autres objets, avis) n'arrêtent rien : reporte-les dans ton compte rendu (étape 6).
-- **Clôture des besoins après fusion** : après chaque fusion demandée par l'utilisateur, lance `scripts/statuts.sh` ; tout besoin signalé « en retard : toutes les issues sont Fait et fusionnées dans develop (attendu : Fait) »
-  est clos dans `backlog.md` selon la table, sur une branche `docs/…` ; ne la fusionne pas sans demande de l'utilisateur.
+- **Règle 3 : clôture des besoins après fusion** (clé `BESOIN_FAIT_AUTO`, lue comme le dit la section « Après une fusion demandée : règles à clé (3, 4 et 5) ») : après chaque fusion demandée par l'utilisateur, lance `scripts/statuts.sh` ; tout besoin signalé « en retard : toutes les issues sont Fait et fusionnées dans develop (attendu : Fait) »
+  est clos dans `backlog.md` selon la table, sur une branche `docs/…`, seulement si `scripts/config-factory.sh --besoin-fait-auto` rend `oui` ; ne la fusionne pas sans demande de l'utilisateur.
+  Avec `non`, ou sur le code 64, tu ne le clos pas et tu proposes la clôture à l'utilisateur.
 
 ## 1. Développer
 Lance le sous-agent `developer` avec un brief **autonome** (il ne voit pas cette conversation). Pars du modèle `factory/prompts/briefs/developer.md`

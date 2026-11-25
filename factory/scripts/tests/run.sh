@@ -6028,6 +6028,20 @@ verifier "ca12_en-tête de worktree-issue.sh : nettoyer refuse main, master et d
 verifier "ca12_en-tête de worktree-issue.sh : nettoyer refuse d'être lancé depuis le dossier de l'issue" 0 "" contient "$w9_entete" "refuse d'être lancé depuis le dossier de l'issue"
 verifier "ca12_en-tête de worktree-issue.sh : plus de « À lancer par l'utilisateur après sa fusion »" 1 "" contient "$w9_entete" "À lancer par l'utilisateur après sa fusion"
 
+# Règles à clé (3, 4, 5) dans la skill deliver : chaque consigne est ancrée par sa formulation exacte.
+w9_bloc() { # w9_bloc <texte> <début de ligne, « - » de puce exclu> : la ligne et ses lignes de suite (jusqu'à une ligne vide, un titre, un paragraphe ou une puce en gras)
+  awk -v t="$2" 'p && (/^$/ || /^## / || /^\*\*/ || /^- \*\*/) { exit } !p { l = $0; sub(/^- /, "", l); if (index(l, t) == 1) p = 1 } p' <<<"$1"
+}
+w9_regle3="$(w9_bloc "$(o9_section "$o9_deliver" '## Contrôle des statuts')" '**Règle 3 : clôture des besoins après fusion**')"
+# CA-10 : règle 3 (clé BESOIN_FAIT_AUTO), écrite une seule fois, rendue conditionnelle.
+for w9m in "après chaque fusion demandée par l'utilisateur, lance \`scripts/statuts.sh\`" 'clé `BESOIN_FAIT_AUTO`' 'en retard : toutes les issues sont Fait et fusionnées dans develop (attendu : Fait)' \
+  'est clos dans `backlog.md` selon la table, sur une branche `docs/…`, seulement si `scripts/config-factory.sh --besoin-fait-auto` rend `oui`' "ne la fusionne pas sans demande de l'utilisateur" \
+  "Avec \`non\`, ou sur le code 64, tu ne le clos pas et tu proposes la clôture à l'utilisateur."; do
+  verifier "ca10_skill deliver, règle 3 : « $w9m »" 0 "" contient "$w9_regle3" "$w9m"
+done
+verifier "ca10_skill deliver : la clôture du besoin après fusion n'est écrite qu'une fois (règle 3)" 0 "" test "$(grep -cF 'en retard : toutes les issues sont Fait et fusionnées dans develop' <<<"$o9_deliver")" = 1
+verifier "ca10_AGENTS.md : la phrase de l'étape 6 n'apparaît qu'une fois" 0 "" test "$(grep -cF 'en retard : toutes les issues sont Fait et fusionnées dans develop' <<<"$o9_agents")" = 1
+
 # ---------------------------------------------------------------------------------------------------------------------------------
 # PRD 008 / issue 008-01 : la boucle du dashboard relance le script du disque, une génération par tour (processus distinct), options fixées au lancement.
 # Projets jetables, boucle à 1 s, attentes bornées par sondage (jamais d'attente de 30 s), tout processus est arrêté en fin de cas.

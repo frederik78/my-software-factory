@@ -35,7 +35,9 @@
 #   --attente  délai de rafraîchissement automatique de la page (défaut : 30)
 #   --boucle   régénère le fichier toutes les <secondes> jusqu'à Ctrl-C (sinon une seule génération)
 #   --theme    clair, sombre ou auto (défaut : DASHBOARD_THEME de la configuration, sinon clair)
-# Code de sortie : 0 ; 64 si les arguments ou le thème sont invalides ou si le dossier de --sortie n'existe pas (il n'est pas créé).
+# Code de sortie : 0 ; 64 si les arguments ou le thème sont invalides ou si le dossier de --sortie n'existe pas (il n'est pas créé) ;
+# 1 si une bibliothèque (lib-*.sh) est absente ou illisible, ou si la page ne peut pas être écrite (aucune page n'est alors écrite).
+# Avec --boucle : 64 au démarrage, puis 130, 143 ou 129 sur INT, TERM ou HUP ; une génération en erreur n'arrête jamais la boucle.
 set -uo pipefail
 
 racine="$(cd "$(dirname "$0")/.." && pwd)"
@@ -586,6 +588,8 @@ trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
 droits_umask="$(printf '%o' $(( 0666 & ~0$(umask) )))" # mktemp crée en 0600 : la page doit être lisible comme tout fichier créé
 
 ecrire() { # écriture atomique : un navigateur ne lit jamais une page à moitié écrite
+  # Fenêtre connue : un signal reçu entre la création du temporaire par mktemp et l'affectation de tmp laisse ce temporaire (trap EXIT sans son nom).
+  # Elle dure le temps de rendre la main après mktemp ; on l'accepte plutôt que de créer le fichier à la main (nom non devinable, création exclusive).
   tmp="$(mktemp "${sortie}.XXXXXX")" || exit 1
   chmod "$droits_umask" "$tmp" && generer > "$tmp" || exit 1
   # Un lien symbolique à la place de la page est remplacé, jamais suivi : mv déplacerait la page dans le dossier qu'il désigne, hors du dossier de sortie.
@@ -607,6 +611,9 @@ if [ -n "$boucle" ]; then
     exit "$1"
   }
   trap 'arreter 130' INT; trap 'arreter 143' TERM; trap 'arreter 129' HUP
+  # Fenêtre connue : bash n'exécute un trap qu'entre deux commandes ; un signal reçu après le lancement de l'étape (« & ») et avant « etape=$! » trouve
+  # etape vide, et la boucle sort sans terminer ce groupe : la génération (ou l'attente) qui vient de partir va alors seule à son terme, sans boucle,
+  # page écrite de façon atomique et temporaire supprimé par sa propre sortie. Cette fenêtre de quelques instructions n'est pas fermée.
   executer_etape() { # executer_etape <commande...> : lance l'étape dans son groupe et l'attend ; son code de sortie dans code_etape
     set -m; "$@" & etape=$!; set +m
     wait "$etape"; code_etape=$?; etape=""

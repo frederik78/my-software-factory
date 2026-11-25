@@ -320,11 +320,17 @@ statut_en_travail() {
   [ "$2" != "Fait" ]
 }
 
+# statut_dernier <issue|besoin> <statut> : vrai pour le dernier statut du cycle de l'entité dans la table (un statut hors cycle ou inconnu ne l'est pas).
+statut_dernier() {
+  statut_rang "$1" "$2" || return 1
+  if [ "$1" = issue ]; then [ "$rang_statut" -eq $((${#statuts_issues[@]} - 1)) ]; else [ "$rang_statut" -eq $((${#statuts_besoins[@]} - 1)) ]; fi
+}
+
 # statut_termine <issue|besoin> <statut> : vrai pour un statut connu de la table qui termine l'entité : le dernier du cycle ou un statut hors cycle (« Abandonnée »). Un statut inconnu n'est pas terminé.
 statut_termine() {
   table_statut_connu "$1" "$2" || return 1
   statut_rang "$1" "$2" || return 0
-  if [ "$1" = issue ]; then [ "$rang_statut" -eq $((${#statuts_issues[@]} - 1)) ]; else [ "$rang_statut" -eq $((${#statuts_besoins[@]} - 1)) ]; fi
+  statut_dernier "$1" "$2"
 }
 
 # statut_avant_travail <issue|besoin> <statut> : vrai pour un statut du cycle placé avant « En cours » (pas encore démarré).

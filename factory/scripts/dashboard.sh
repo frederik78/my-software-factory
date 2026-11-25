@@ -596,11 +596,24 @@ if [ -n "$boucle" ]; then
   # Une génération par tour : ce même fichier (chemin fixé au démarrage, jamais cherché dans le PATH ni le répertoire courant) est relancé depuis le disque
   # dans un processus séparé, avec les options résolues au démarrage (thème compris), passées comme arguments distincts : le code est relu à chaque tour.
   script_relance="$dossier_scripts/$(basename "$0")"
+  # Chaque étape d'un tour (génération, puis attente) tourne en arrière-plan dans son propre groupe de processus (set -m) et la boucle l'attend (wait) :
+  # INT, TERM ou HUP interrompt aussitôt cette attente, termine tout le groupe (la génération supprime alors son temporaire), puis la boucle (130, 143, 129).
+  etape=""
+  arreter() { # arreter <code> : termine l'étape en cours et tous ses processus, puis la boucle
+    [ -z "$etape" ] || { kill -TERM -- "-$etape" 2>/dev/null; wait "$etape" 2>/dev/null; }
+    exit "$1"
+  }
+  trap 'arreter 130' INT; trap 'arreter 143' TERM; trap 'arreter 129' HUP
+  executer_etape() { # executer_etape <commande...> : lance l'étape dans son groupe et l'attend ; son code de sortie dans code_etape
+    set -m; "$@" & etape=$!; set +m
+    wait "$etape"; code_etape=$?; etape=""
+  }
   # Une génération en erreur n'arrête pas la boucle : la page précédente reste (écriture atomique de la génération), le message de la génération
   # passe tel quel sur la sortie d'erreur, suivi d'une ligne au texte fixe, et le tour suivant réessaie après l'attente (jamais de boucle serrée).
   while true; do
-    "$script_relance" --sortie "$sortie" --attente "$attente" --theme "$theme" > /dev/null || echo "Génération en erreur (code $?) : nouvel essai dans $boucle s." >&2
-    sleep "$boucle"
+    executer_etape "$script_relance" --sortie "$sortie" --attente "$attente" --theme "$theme" > /dev/null
+    [ "$code_etape" -eq 0 ] || echo "Génération en erreur (code $code_etape) : nouvel essai dans $boucle s." >&2
+    executer_etape sleep "$boucle"
   done
 fi
 ecrire

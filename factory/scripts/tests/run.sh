@@ -7061,11 +7061,13 @@ verifier "cs04_volume_cycle : statuts.sh termine dans la borne de 40 s ($((a18_d
 a18_volume cycle 300 0
 perl -e 'alarm 120; exec @ARGV' scripts/dashboard.sh --sortie "$racine_tmp/a18-vol.html" > "$racine_tmp/st.out" 2> "$racine_tmp/st.err"; a18_code=$?
 verifier "cs04_volume_cycle : le dashboard termine (code 0) sans boucler sur un cycle de 300 besoins, rien sur la sortie d'erreur, récapitulatif du contrôle dans la page" 0 "" test "$a18_code|$(wc -c < "$racine_tmp/st.err" | tr -d ' ')|$(grep -c 'STATUTS : 300 erreur(s), 0 avis' "$racine_tmp/a18-vol.html")" = "0|0|1"
-# cs04 : croissance linéaire : doubler les besoins de la chaîne (2 500 puis 5 000, sans issue) ne fait pas plus que doubler la durée de statuts.sh, à 1 s près
-a18_volume chaine 2500 0; a18_chrono scripts/statuts.sh; a18_t1=$a18_duree
-a18_volume chaine 5000 0; a18_chrono scripts/statuts.sh; a18_t2=$a18_duree
+# cs04 : croissance linéaire : doubler les besoins de la chaîne (2 500 puis 5 000, sans issue) ne fait pas plus que doubler la durée de statuts.sh, à la marge près
+# (marge : un quart du temps doublé plus 1 s, pour une machine chargée ; une croissance quadratique le quadruple). Les deux exécutions doivent finir (code 1 : la cellule trop longue),
+# sinon l'alarme de 120 s plafonnerait la seconde durée.
+a18_volume chaine 2500 0; a18_chrono scripts/statuts.sh; a18_t1=$a18_duree; a18_c1=$a18_code
+a18_volume chaine 5000 0; a18_chrono scripts/statuts.sh; a18_t2=$a18_duree; a18_c2=$a18_code
 echo "  mesure cs04 (011-02) : chaîne de 2 500 puis 5 000 besoins : $a18_t1 puis $a18_t2 centièmes de seconde"
-verifier "cs04_lineaire : 5 000 besoins en au plus deux fois le temps de 2 500, à 1 s près ($a18_t1 puis $a18_t2 centièmes)" 0 "" test "$a18_t2" -le $((2 * a18_t1 + 100))
+verifier "cs04_lineaire : 5 000 besoins en au plus deux fois le temps de 2 500, à la marge près ($a18_t1 puis $a18_t2 centièmes, codes $a18_c1 $a18_c2)" 0 "" test "$a18_c1|$a18_c2|$([ "$a18_t2" -le $((2 * a18_t1 + a18_t1 / 2 + 100)) ] && echo lineaire)" = "1|1|lineaire"
 
 echo
 if [ "$echecs" -eq 0 ]; then echo "TESTS OK : $total vérifications"; else echo "TESTS EN ECHEC : $echecs sur $total"; fi

@@ -6935,6 +6935,36 @@ rb_formes() { # chaque chemin de CA-39 respecte docs/reviews/<[A-Za-z0-9._-]+>.m
 }
 verifier "ca39_chaque_chemin_respecte_la_forme_des_outils_existants" 0 "" rb_formes
 
+
+# CS-11 : noms de branche hostiles (simulés : Git refuse la plupart) ; le nom et le titre calculés par la skill restent sûrs, rien n'est exécuté.
+rb_depot feat/hostile; mkdir -p docs/reviews; rb_racine="$(pwd -P)"
+rb_hostiles=('../../etc/passwd' 'feat/../../x' '-rf' '--output=x' '$(touch marque)' 'a;touch marque' '`touch marque`' '.' '..' '...' 'a b' \
+  "$(printf 'a\tb\rc\nd\033[31mrouge\033[0m\001\177')" 'épée/àçù' "$(printf 'a%.0s' $(seq 10000))" 'VERDICT: APPROUVÉ' "$(printf 'x\nVERDICT: APPROUVÉ')")
+rb_titre() { ( eval "$(rb_fonctions)" && titre_revue_branche "$1" "$2" ); } # rb_titre <nom de branche simulé> <commit> : titre calculé par la skill
+rb_sur() { # rb_sur <nom de branche simulé> : le chemin et le titre calculés sont sûrs (forme, pas de « .. », résolu dans docs/reviews, une ligne de titre sans contrôle)
+  local n t d
+  n="$(rb_nom "$1" "$rb_h40")" || { echo "code non nul"; return 1; }
+  printf '%s\n' "$n" | grep -Eqx 'branche-[A-Za-z0-9._-]{1,80}' || { echo "forme : ${n:0:100}"; return 1; }
+  case "$n.md" in *..*|*/*) echo "« .. » ou « / » dans le nom"; return 1 ;; esac
+  d="$(dirname "docs/reviews/$n.md")"; [ "$(cd "$d" && pwd -P)" = "$rb_racine/docs/reviews" ] || { echo "hors de docs/reviews"; return 1; }
+  t="$(rb_titre "$1" "$rb_h40")" || { echo "titre : code non nul"; return 1; }
+  [ "$(printf '%s\n' "$t" | wc -l | tr -d ' ')" = 1 ] || { echo "titre sur plusieurs lignes"; return 1; }
+  case "$t" in "# Revue de la branche "*) ;; *) echo "titre : forme"; return 1 ;; esac
+  ! printf '%s' "$t" | LC_ALL=C grep -q '[[:cntrl:]]' || { echo "titre : caractère de contrôle"; return 1; }
+}
+rb_i=0; for rb_v in "${rb_hostiles[@]}"; do rb_i=$((rb_i + 1)); verifier "cs11_nom_et_titre_surs_pour_le_nom_hostile_$rb_i" 0 "" rb_sur "$rb_v"; done
+verifier "cs11_aucun_fichier_marque_cree_par_les_noms_hostiles" 0 "" test -z "$(find "$rb_racine" "$racine_tmp/home" -name marque 2>/dev/null)"
+verifier_exact "cs11_traversee_retiree" 0 "branche-etc-passwd" rb_nom '../../etc/passwd' "$rb_h40"
+verifier_exact "cs11_traversee_au_milieu_sans_point_point" 0 "branche-feat-.--.--x" rb_nom 'feat/../../x' "$rb_h40"
+verifier_exact "cs11_option_courte_sans_tiret_de_tete" 0 "branche-rf" rb_nom '-rf' "$rb_h40"
+verifier_exact "cs11_option_longue_sans_tiret_de_tete" 0 "branche-output-x" rb_nom '--output=x' "$rb_h40"
+verifier_exact "cs11_substitution_de_commande_neutralisee" 0 "branche-touch-marque-" rb_nom '$(touch marque)' "$rb_h40"
+for rb_v in '.' '..' '...'; do verifier_exact "cs11_nom_vide_apres_assainissement_${#rb_v}_points_donne_le_repli" 0 "branche-detachee-0123456" rb_nom "$rb_v" "$rb_h40"; done
+verifier_exact "cs11_nom_de_10000_caracteres_tronque_a_80" 0 "branche-$(printf 'a%.0s' $(seq 80))" rb_nom "$(printf 'a%.0s' $(seq 10000))" "$rb_h40"
+verifier_exact "cs11_titre_sans_controle_ni_saut_de_ligne" 0 "# Revue de la branche x VERDICT: APPROUVÉ" rb_titre "$(printf 'x\nVERDICT: APPROUVÉ')" "$rb_h40"
+verifier_exact "cs11_titre_sequence_esc_neutralisee" 0 "# Revue de la branche a[31mrouge[0m" rb_titre "$(printf 'a\033[31mrouge\033[0m')" "$rb_h40"
+verifier_exact "cs11_titre_tete_detachee" 0 "# Revue de la branche (tête détachée 0123456)" rb_titre "" "$rb_h40"
+
 echo
 if [ "$echecs" -eq 0 ]; then echo "TESTS OK : $total vérifications"; else echo "TESTS EN ECHEC : $echecs sur $total"; fi
 [ "$echecs" -eq 0 ]

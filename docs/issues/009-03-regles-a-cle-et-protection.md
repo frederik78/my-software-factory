@@ -3,12 +3,12 @@ id: 009-03
 titre: Règles de l'orchestrateur : règles à clé et protection des branches de worktree-issue.sh
 prd: docs/prd/009-regles-orchestrateur-dans-la-factory.md
 besoin: F-14
-statut: En revue
+statut: En cours
 depend_de: [009-01, 009-02]
 criteres: [CA-10, CA-11, CA-12, CA-13, CS-02, CS-04, CS-07]
 branche: feat/009-03-regles-a-cle-et-protection
 commits: []
-revue:
+revue: CHANGEMENTS DEMANDÉS (itération 1, docs/reviews/009-03.md)
 ---
 
 ## Objectif

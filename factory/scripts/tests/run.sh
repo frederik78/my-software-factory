@@ -6275,6 +6275,33 @@ verifier "ca09_INT pendant une génération : code 130, la génération est arr�
 verifier "ca09_TERM pendant une génération : code 143, la génération est arrêtée, aucun temporaire, page précédente complète" 0 "" b8_ca09 TERM 143 generation
 verifier "ca09_HUP pendant une génération : code 129, la génération est arrêtée, aucun temporaire, page précédente complète" 0 "" b8_ca09 HUP 129 generation
 
+# ca10 : pendant plusieurs tours, dont certains en erreur, chaque lecture de la page (au moins 50) donne une page HTML complète
+b8_ca10() {
+  b8_depot; b8_dossier ca10
+  b8_lancer --sortie "$b8_page" --boucle 1
+  b8_attendre 60 test -s "$b8_page" || { b8_arreter; echo "aucune page produite"; return 1; }
+  local i=0 lu mauvaises=0 premiere=""
+  while [ "$i" -lt 60 ]; do
+    case "$i" in
+      20) b8_remplacer_script <<'XEOF'
+#!/bin/sh
+echo "ECHEC-CA10" >&2
+exit 2
+XEOF
+      ;;
+      40) b8_retablir_script ;;
+    esac
+    lu="$(cat "$b8_page" 2>/dev/null)"
+    case "$lu" in *'</html>') ;; *) mauvaises=$((mauvaises + 1)); [ -n "$premiere" ] || premiere="lecture $i : ${#lu} caractères, fin « ${lu: -20} »" ;; esac
+    i=$((i + 1)); sleep 0.1
+  done
+  local generations erreurs; generations="$(b8_generations)"; erreurs="$(b8_erreurs)"
+  b8_arreter
+  [ "$mauvaises" -eq 0 ] || { echo "$mauvaises lecture(s) incomplète(s) sur 60 ; $premiere"; return 1; }
+  [ "$generations" -ge 3 ] && [ "$erreurs" -ge 1 ] || { echo "tours insuffisants : $generations génération(s) réussie(s), $erreurs en erreur"; return 1; }
+}
+verifier "ca10_60 lectures pendant des tours réussis et en erreur : chaque lecture est une page HTML complète (se termine par </html>), jamais vide ni tronquée" 0 "" b8_ca10
+
 b8_cs04_signal() { # b8_cs04_signal <signal> <phase> <umask> <droits attendus (ls -l)>
   b8_interrompre "$1" "$2" "$3" || return 1
   [ -z "$b8_survivants" ] || { echo "processus survivants :$b8_survivants"; return 1; }

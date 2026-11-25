@@ -7129,9 +7129,22 @@ cp "$rb_f" "$racine_tmp/rb-avant-inconnu.md"
 rb_x="$(mktemp "$racine_tmp/rapport.XXXXXX")"; printf 'VERDICT: APPROUVÉ\n\nVERDICT: APPROUVÉ\n' > "$rb_x"
 verifier_exact "cs12_rapport_inconnu_rien_n_est_ecrit" 1 "Revue de branche : rapport illisible (INCONNU) du relecteur sécurité ; rien n'est écrit." rb_consigner develop "" "" "$rb_x"
 verifier "cs12_rapport_inconnu_fichier_intact" 0 "" cmp -s "$rb_f" "$racine_tmp/rb-avant-inconnu.md"
+# Aucun relecteur n'a d'outil d'écriture : son entrée de factory/claude/roles.conf (D-60) existe et ne déclare ni Write, ni Edit, ni MultiEdit, ni NotebookEdit.
+rb_lecture_seule() { # rb_lecture_seule <fichier roles.conf> <rôle> : 0 si le rôle a au moins une entrée et qu'aucune ne déclare d'outil d'écriture (casse indifférente)
+  awk -F'|' -v r="$2" '/^[ \t]*#/ { next } { x = $1; gsub(/^[ \t]+|[ \t]+$/, "", x) } x == r { n++; if (tolower($2) ~ /write|edit/) e = 1 } END { exit !(n && !e) }' "$1"
+}
+lire_depot "$depot" factory/claude/roles.conf > "$racine_tmp/rb-roles.conf"
 for rb_r in conformite qualite securite; do
-  verifier "cs12_le_relecteur_${rb_r}_n_a_aucun_outil_d_ecriture" 0 "" test -z "$(rl_entete factory/prompts/code-reviewer-$rb_r.md | grep -i '^tools:' | grep -E 'Write|Edit')"
+  verifier "cs12_le_relecteur_${rb_r}_n_a_aucun_outil_d_ecriture" 0 "" rb_lecture_seule "$racine_tmp/rb-roles.conf" "code-reviewer-$rb_r"
 done
+rb_garde() { printf '# code-reviewer-securite | Read\n%s\n' "$1" > "$racine_tmp/rb-roles-mute.conf"; rb_lecture_seule "$racine_tmp/rb-roles-mute.conf" code-reviewer-securite; } # rb_garde <entrée> : contrôle sur un roles.conf muté
+verifier "cs12_garde_entree_du_relecteur_absente_refusee" 1 "" rb_garde 'code-reviewer-qualite | Read, Glob | sonnet | medium'
+verifier "cs12_garde_write_refuse" 1 "" rb_garde 'code-reviewer-securite | Read, Write, Glob | opus | high'
+verifier "cs12_garde_edit_en_minuscules_refuse" 1 "" rb_garde 'code-reviewer-securite | read, edit | opus | high'
+verifier "cs12_garde_multiedit_refuse" 1 "" rb_garde 'code-reviewer-securite | Read, MultiEdit | opus | high'
+verifier "cs12_garde_notebookedit_refuse" 1 "" rb_garde 'code-reviewer-securite|Read,NOTEBOOKEDIT|opus|high'
+verifier "cs12_garde_seconde_entree_avec_ecriture_refusee" 1 "" rb_garde "$(printf 'code-reviewer-securite | Read | opus | high\ncode-reviewer-securite | Read, Write | opus | high')"
+verifier "cs12_garde_entree_en_lecture_acceptee" 0 "" rb_garde 'code-reviewer-securite | Read, Glob, Grep, Bash | opus | high'
 
 
 # CS-11 (suite) : fichier écrit sur des branches réelles au nom hostile (acceptés par Git) : une seule ligne VERDICT:, titre sur une ligne, rien d'exécuté.

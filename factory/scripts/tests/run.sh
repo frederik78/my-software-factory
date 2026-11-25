@@ -6122,6 +6122,19 @@ for w9v in '-x' 'a..b' '--output=x' '$(touch marque)' "$(printf 'feat/a\rb')"; d
 done
 verifier "cs07_creer avec un champ branche: hostile : aucun fichier « marque »" 0 "" test -z "$(find "$w9c" -name marque 2>/dev/null)"
 verifier "cs07_creer avec un champ branche: hostile : aucune issue démarrée (ni worktree ni branche)" 0 "" test "$(git --git-dir="$w9c/.git" worktree list | wc -l | tr -d ' ') $(git --git-dir="$w9c/.git" branch --list | wc -l | tr -d ' ')" = "$w9_avant"
+# CS-07 (D-68) : creer refuse un nom hors ASCII (code 1). master compactée (packed-refs, sans fichier refs/heads/master) : sous APFS,
+# git worktree add -b maſter créerait le fichier refs/heads/maſter, que git lirait ensuite comme master (master déplacée vers develop).
+git --git-dir="$w9c/.git" update-ref refs/heads/master "$w9_master"; git --git-dir="$w9c/.git" pack-refs --all
+gw -C "$w9c/develop" commit -q --allow-empty -m 'develop avance' # develop et master divergent : un déplacement de master se voit
+verifier "cs07_préalable : master est compactée (aucun fichier refs/heads/master), sans worktree, et diffère de develop" 0 "" test ! -e "$w9c/.git/refs/heads/master" -a ! -e "$w9c/master" -a "$(git --git-dir="$w9c/.git" rev-parse -q --verify refs/heads/master)" = "$w9_master" -a "$(git --git-dir="$w9c/.git" rev-parse develop)" != "$w9_master"
+w9_creer_hors_ascii="Branche hors ASCII (lettres, chiffres, « . », « _ », « / », « - ») dans l'en-tête de l'issue %s (champ « branche ») : elle pourrait désigner main, master ou develop sur ce système de fichiers ; rien n'est créé ni déplacé."
+w9n=35
+for w9b in 'maſter' 'maﬆer' 'feat/café'; do
+  w9n=$((w9n + 1)); w9_issue "$w9c/develop" "001-$w9n" "$w9b"
+  verifier_exact "cs07_creer 001-$w9n (branche: $w9b, hors ASCII) : code 1, message exact sans le champ branche:" 1 "$(printf "$w9_creer_hors_ascii" "001-$w9n")" sh -c 'cd "$1" && scripts/worktree-issue.sh creer "$2"' _ "$w9c/develop" "001-$w9n"
+  verifier "cs07_creer 001-$w9n (branche: $w9b) : la branche master garde son commit" 0 "" test "$(git --git-dir="$w9c/.git" rev-parse -q --verify refs/heads/master)" = "$w9_master"
+  verifier "cs07_creer 001-$w9n (branche: $w9b) : aucune issue démarrée (ni worktree ni branche)" 0 "" test "$(git --git-dir="$w9c/.git" worktree list | wc -l | tr -d ' ') $(git --git-dir="$w9c/.git" branch --list | wc -l | tr -d ' ')" = "$w9_avant"
+done
 
 # ---------------------------------------------------------------------------------------------------------------------------------
 # PRD 008 / issue 008-01 : la boucle du dashboard relance le script du disque, une génération par tour (processus distinct), options fixées au lancement.

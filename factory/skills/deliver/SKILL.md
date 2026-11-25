@@ -167,6 +167,14 @@ Mets à jour l'issue : le statut d'arrivée de la clôture, `commits:`, `revue:`
 Une réponse de 15 lignes au plus : issue livrée, commits, **preuve avant / après en une ligne par critère** (l'utilisateur relit la preuve, pas le code ligne à ligne), résultat de `verify-clean.sh` (nombres), verdict de la revue (et nombre d'itérations), décisions que tu as prises
 seul, **décisions en attente de l'utilisateur** (celles à inscrire au PRD), points ouverts, étape suivante conseillée (`scripts/etat-issues.sh --prochaine`). Le détail est dans `docs/reviews/` et l'issue.
 
+## Après une fusion demandée : règles à clé (3, 4 et 5)
+Ces trois règles agissent après une fusion faite par l'utilisateur à sa demande (« fusion demandée ») ou après la clôture d'une issue ; aucune ne pousse ni ne fusionne, aucune ne donne un droit nouveau (seul l'utilisateur pousse et fusionne).
+Lis la clé au moment où la règle s'applique, jamais au démarrage pour toutes : `scripts/config-factory.sh --besoin-fait-auto` (règle 3), `--nettoyage-apres-fusion` (règle 4), `--demarrage-auto` (règle 5). Seul `oui` fait l'action.
+- `non` : tu ne fais pas l'action et tu proposes à l'utilisateur ce que tu aurais fait (aucune action omise en silence).
+- code 64 : tu ne fais pas l'action ; tu dis à l'utilisateur la clé à corriger et le fichier où la régler (`.factory.conf`, `.factory.local.conf` ou `FACTORY_<CLÉ>`), sans recopier la valeur, puis tu poursuis la livraison sans l'arrêter. Une valeur invalide n'est jamais lue comme `oui`.
+
+**Règle 3 (clé `BESOIN_FAIT_AUTO`)** : la clôture des besoins après fusion est écrite une seule fois, dans la section « Contrôle des statuts ».
+
 ## Issues en parallèle (facultatif, non éprouvé en situation réelle)
 Possible quand les issues sont indépendantes (aucune ne figure dans le `depend_de` de l'autre) et ne touchent pas aux mêmes zones (migrations de schéma, configuration, `AGENTS.md`, ADR, tests d'architecture).
 1. Pour chaque issue : `scripts/worktree-issue.sh creer <issue>` ; un brief par agent, avec le chemin absolu de SON dossier.

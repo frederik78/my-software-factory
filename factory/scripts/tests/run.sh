@@ -6041,6 +6041,16 @@ for w9m in "après chaque fusion demandée par l'utilisateur, lance \`scripts/st
 done
 verifier "ca10_skill deliver : la clôture du besoin après fusion n'est écrite qu'une fois (règle 3)" 0 "" test "$(grep -cF 'en retard : toutes les issues sont Fait et fusionnées dans develop' <<<"$o9_deliver")" = 1
 verifier "ca10_AGENTS.md : la phrase de l'étape 6 n'apparaît qu'une fois" 0 "" test "$(grep -cF 'en retard : toutes les issues sont Fait et fusionnées dans develop' <<<"$o9_agents")" = 1
+# CS-02 : lecture des trois clés, échec sûr (non ou code 64 : action non faite, jamais lue comme oui, livraison poursuivie).
+w9_cles="$(o9_section "$o9_deliver" '## Après une fusion demandée : règles à clé (3, 4 et 5)')"
+for w9m in "Lis la clé au moment où la règle s'applique, jamais au démarrage pour toutes" \
+  '`scripts/config-factory.sh --besoin-fait-auto` (règle 3), `--nettoyage-apres-fusion` (règle 4), `--demarrage-auto` (règle 5)' \
+  "\`non\` : tu ne fais pas l'action et tu proposes à l'utilisateur ce que tu aurais fait" \
+  "code 64 : tu ne fais pas l'action ; tu dis à l'utilisateur la clé à corriger et le fichier où la régler (\`.factory.conf\`, \`.factory.local.conf\` ou \`FACTORY_<CLÉ>\`), sans recopier la valeur, puis tu poursuis la livraison sans l'arrêter" \
+  'Une valeur invalide n'"'"'est jamais lue comme `oui`.' "Seul \`oui\` fait l'action."; do
+  verifier "cs02_skill deliver, lecture des clés : « $w9m »" 0 "" contient "$w9_cles" "$w9m"
+done
+verifier "cs02_skill deliver, règle 3 : non ou code 64, pas de clôture" 0 "" contient "$w9_regle3" 'ou sur le code 64, tu ne le clos pas'
 
 # ---------------------------------------------------------------------------------------------------------------------------------
 # PRD 008 / issue 008-01 : la boucle du dashboard relance le script du disque, une génération par tour (processus distinct), options fixées au lancement.

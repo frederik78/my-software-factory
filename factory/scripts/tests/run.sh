@@ -6146,6 +6146,98 @@ b8_cs02() {
 }
 verifier "cs02_un dashboard.sh du répertoire courant ou du PATH n'est jamais exécuté, seul le script de démarrage l'est" 0 "" b8_cs02
 
+# ---------------------------------------------------------------------------------------------------------------------------------
+# PRD 008 / issue 008-02 : une génération en erreur n'arrête pas la boucle (page gardée, message sur la sortie d'erreur, nouvel essai au tour suivant) ;
+# seuls INT, TERM et HUP l'arrêtent, sans processus de génération ni temporaire restant ; page atomique ; pas de boucle serrée.
+# Mêmes projets jetables et mêmes attentes bornées que 008-01 (fonctions b8_*). Le script est remplacé comme par une mise à jour (nouveau fichier déplacé) :
+# la boucle déjà lancée garde son propre fichier ouvert, seules les générations suivantes lisent le nouveau.
+echo "dashboard.sh --boucle : erreur de génération sans arrêt, signaux, page atomique (PRD 008, issue 008-02)"
+b8_remplacer_script() { # b8_remplacer_script : remplace factory/scripts/dashboard.sh par l'entrée standard (nouveau fichier), l'original est gardé dans .b8-orig
+  [ -f .b8-orig ] || cp -p factory/scripts/dashboard.sh .b8-orig
+  cat > .b8-nouveau && chmod +x .b8-nouveau && mv .b8-nouveau factory/scripts/dashboard.sh
+}
+b8_retablir_script() { cp -p .b8-orig .b8-nouveau && mv .b8-nouveau factory/scripts/dashboard.sh; } # rétablit le script d'origine (nouveau fichier)
+b8_erreurs() { grep -c '^Génération en erreur (code [0-9]*) : nouvel essai dans 1 s\.$' "$racine_tmp/b8.err"; } # lignes d'erreur de la boucle
+b8_erreurs_au_moins() { test "$(b8_erreurs)" -ge "$1"; }
+b8_dossier() { b8_d="$racine_tmp/b8-$1.$RANDOM"; mkdir -p "$b8_d"; b8_page="$b8_d/d.html"; } # b8_dossier <cas> : dossier de sortie vide (b8_d), page b8_page
+
+# ca07 : une génération en erreur garde la page, est rapportée sur la sortie d'erreur, et la boucle réessaie jusqu'au rétablissement du script
+b8_ca07() {
+  b8_depot; b8_dossier ca07
+  b8_lancer --sortie "$b8_page" --boucle 1
+  b8_attendre 60 test -s "$b8_page" || { b8_arreter; echo "aucune page produite"; return 1; }
+  b8_remplacer_script <<'XEOF'
+#!/bin/sh
+echo "ECHEC-CA07 message de la génération" >&2
+exit 3
+XEOF
+  b8_attendre 60 b8_erreurs_au_moins 1 || { b8_arreter; echo "aucune ligne d'erreur de la boucle ; sortie d'erreur : $(tr '\n' '|' < "$racine_tmp/b8.err")"; return 1; }
+  cp "$b8_page" "$racine_tmp/b8-ca07.avant"
+  b8_attendre 60 b8_erreurs_au_moins 3 || { b8_arreter; echo "la boucle ne réessaie pas : $(b8_erreurs) erreur(s)"; return 1; }
+  kill -0 "$b8_pid" 2>/dev/null || { b8_arreter; echo "la boucle s'est arrêtée sur l'erreur (code $b8_code)"; return 1; }
+  cmp -s "$b8_page" "$racine_tmp/b8-ca07.avant" || { b8_arreter; echo "page modifiée pendant les erreurs"; return 1; }
+  [ "$(ls -A "$b8_d")" = d.html ] || { b8_arreter; echo "autre fichier dans le dossier de sortie : $(ls -A "$b8_d" | tr '\n' ' ')"; return 1; }
+  awk 'prec == "ECHEC-CA07 message de la génération" && $0 == "Génération en erreur (code 3) : nouvel essai dans 1 s." { n++ } { prec = $0 } END { exit !(n >= 3) }' "$racine_tmp/b8.err" \
+    || { b8_arreter; echo "message de la génération puis ligne de la boucle attendus ; sortie d'erreur : $(tr '\n' '|' < "$racine_tmp/b8.err")"; return 1; }
+  b8_retablir_script && b8_marquer_script CA07 || { b8_arreter; echo "rétablissement du script impossible"; return 1; }
+  b8_attendre 60 grep -q MARQUE-CA07 "$b8_page"; local r=$?
+  b8_arreter
+  [ "$r" -eq 0 ] || { echo "aucune nouvelle page après le rétablissement du script"; return 1; }
+  [ "$b8_code" -eq 143 ] || { echo "code $b8_code au lieu de 143"; return 1; }
+}
+verifier "ca07_génération en erreur (code 3) : page gardée octet pour octet, message de la génération puis ligne de la boucle, nouvel essai, nouvelle page une fois le script rétabli" 0 "" b8_ca07
+
+# cs03 : le message d'une génération en erreur (caractères de contrôle, sauts de ligne, substitutions) est rapporté tel qu'émis, jamais évalué ni mis dans la page
+b8_cs03() {
+  b8_depot; b8_dossier cs03
+  b8_lancer --sortie "$b8_page" --boucle 1
+  b8_attendre 60 test -s "$b8_page" || { b8_arreter; echo "aucune page produite"; return 1; }
+  cp "$b8_page" "$racine_tmp/b8-cs03.avant"
+  b8_remplacer_script <<'XEOF'
+#!/bin/sh
+printf 'debut \033[31mrouge\033[0m\n$(touch marque)\n`touch marque`\nfin\n' >&2
+exit 5
+XEOF
+  b8_attendre 60 b8_erreurs_au_moins 2 || { b8_arreter; echo "moins de 2 lignes d'erreur de la boucle ; sortie d'erreur : $(tr '\n' '|' < "$racine_tmp/b8.err" | tr -d '\033')"; return 1; }
+  b8_arreter
+  local attendu
+  attendu="$(printf 'debut \033[31mrouge\033[0m\n$(touch marque)\n`touch marque`\nfin\nGénération en erreur (code 5) : nouvel essai dans 1 s.')"
+  perl -0777 -ne 'BEGIN { $b = shift } $n = () = /\Q$b\E\n/g; exit !($n >= 2)' "$attendu" "$racine_tmp/b8.err" \
+    || { echo "message de la génération non rapporté tel qu'émis, ou ligne de la boucle différente : $(tr '\n' '|' < "$racine_tmp/b8.err" | tr -d '\033')"; return 1; }
+  [ -z "$(find "$p" "$b8_d" -name marque 2>/dev/null)" ] || { echo "marque créée : le message a été évalué"; return 1; }
+  cmp -s "$b8_page" "$racine_tmp/b8-cs03.avant" && ! grep -q rouge "$b8_page" || { echo "le message de la génération est entré dans la page"; return 1; }
+}
+verifier "cs03_message d'erreur hostile (ESC[31m, sauts de ligne, \$(touch marque), backticks) rapporté tel qu'émis, ligne de la boucle au texte fixe, rien d'évalué ni dans la page" 0 "" b8_cs03
+
+# cs05 : une génération qui échoue immédiatement en permanence donne au plus un lancement et un message par tour, sans accumulation de processus
+b8_enfants() { ps -A -o ppid= -o pid= | awk -v p="$1" '$1 == p' | wc -l | tr -d ' '; } # b8_enfants <pid> : nombre de processus fils
+b8_cs05() {
+  b8_depot; b8_dossier cs05
+  b8_lancer --sortie "$b8_page" --boucle 1
+  b8_attendre 60 test -s "$b8_page" || { b8_arreter; echo "aucune page produite"; return 1; }
+  b8_remplacer_script <<'XEOF'
+#!/bin/sh
+echo lancement >> "$B8_LOG.lancements"
+echo "ECHEC-CS05 immédiat" >&2
+exit 1
+XEOF
+  b8_attendre 60 test -s "$B8_LOG.lancements" || { b8_arreter; echo "aucun lancement du script en échec"; return 1; }
+  local i=0 n max=0 debut fin vivante
+  debut="$(wc -l < "$B8_LOG.lancements" | tr -d ' ')"
+  while [ "$i" -lt 25 ]; do n="$(b8_enfants "$b8_pid")"; [ "$n" -le "$max" ] || max="$n"; i=$((i + 1)); sleep 0.2; done
+  fin="$(wc -l < "$B8_LOG.lancements" | tr -d ' ')"
+  kill -0 "$b8_pid" 2>/dev/null; vivante=$?
+  b8_arreter
+  [ "$vivante" -eq 0 ] || { echo "la boucle s'est arrêtée"; return 1; }
+  [ $((fin - debut)) -ge 2 ] && [ $((fin - debut)) -le 6 ] || { echo "$((fin - debut)) lancements en 5 s (attendu : 2 à 6, un par tour)"; return 1; }
+  [ "$max" -le 1 ] || { echo "jusqu'à $max processus fils de la boucle en même temps"; return 1; }
+  n="$(wc -l < "$B8_LOG.lancements" | tr -d ' ')"
+  [ "$(b8_erreurs)" = "$n" ] || { echo "$(b8_erreurs) ligne(s) d'erreur de la boucle pour $n lancements"; return 1; }
+  [ "$(grep -c . "$racine_tmp/b8.err")" = $((2 * n)) ] || { echo "sortie d'erreur de $(grep -c . "$racine_tmp/b8.err") lignes pour $n lancements (attendu : 2 par lancement)"; return 1; }
+  [ "$(ls -A "$b8_d")" = d.html ] || { echo "autre fichier dans le dossier de sortie : $(ls -A "$b8_d" | tr '\n' ' ')"; return 1; }
+}
+verifier "cs05_échec immédiat permanent : un lancement et une ligne d'erreur par tour (au plus 6 en 5 tours), aucun processus accumulé, aucun fichier ajouté" 0 "" b8_cs05
+
 echo
 echo "constats récurrents (PRD 010, issue 010-01) : le recueil, son modèle et ses contrôles"
 # Contrôle de forme du recueil : titre exact, 40 lignes au plus, 300 caractères au plus par ligne, introduction de 3 lignes au plus, puis des

@@ -7041,6 +7041,31 @@ rb_depot feat/incomplet; mkdir -p docs/reviews
 verifier_exact "ca40_premier_tour_sans_les_trois_rapports_rien_n_est_ecrit" 1 "Revue de branche : le premier tour demande les trois rapports ; rien n'est écrit." rb_consigner develop "$rb_c" "" "$rb_s"
 verifier "ca40_premier_tour_incomplet_aucun_fichier" 0 "" test -z "$(ls -A docs/reviews)"
 
+
+# CA-41 : un fichier de revue de branche conforme (1, 2 puis 3 itérations) est lu par verdict-revue.sh et statuts.sh comme un fichier du PRD 005.
+pr_depot; git checkout -q -b feat/006-06-x; printf 'a\n' > f; gd_ add f; gd_ commit -q -m deux
+rb_f=docs/reviews/branche-feat-006-06-x.md
+rb_statuts() { # rb_statuts <statut> : sortie de statuts.sh pour une issue complète à ce statut dont le champ revue désigne le fichier de revue de branche
+  if [ "$1" = Fait ]; then pr_besoin "En revue"; else pr_besoin "En cours"; fi # besoin au statut attendu : aucun avis A12
+  rm -f docs/issues/006-9*.md; pr_issue 006-91 "$1" "$rb_f" "[$pr_c]" "$(pr_ok 006-91)" "" feat/006-06-x
+  scripts/statuts.sh 2>&1
+}
+rb_tour() { rb_consigner develop "$@" >/dev/null; } # rb_tour <conformité> <qualité> <sécurité> : un tour consigné par la fonction de la skill
+rb_tour "$(rb_rapport APPROUVÉ aucun)" "$(rb_rapport "CHANGEMENTS DEMANDÉS" 'BLOQUANT : f:1, faille.')" "$(rb_rapport APPROUVÉ aucun)"
+verifier_exact "ca41_une_iteration_verdict_revue_rend_la_ligne_de_tete_code_0" 0 "CHANGEMENTS DEMANDÉS" scripts/verdict-revue.sh "$rb_f"
+verifier_exact "ca41_une_iteration_changements_demandes_issue_fait_seulement_a03" 0 "AVIS A03 issue 006-91 : Fait : la dernière ligne de $rb_f n'est pas APPROUVÉ
+STATUTS : 0 erreur(s), 1 avis" rb_statuts Fait
+verifier_exact "ca41_une_iteration_issue_en_revue_ni_a02_ni_a16" 0 "STATUTS : 0 erreur(s), 0 avis" rb_statuts "En revue"
+rb_tour "" "$(rb_rapport APPROUVÉ aucun)" ""
+verifier_exact "ca41_deux_iterations_verdict_revue_rend_la_ligne_de_tete_code_0" 0 "APPROUVÉ" scripts/verdict-revue.sh "$rb_f"
+verifier_exact "ca41_deux_iterations_approuve_issue_fait_aucun_avis" 0 "STATUTS : 0 erreur(s), 0 avis" rb_statuts Fait
+verifier_exact "ca41_deux_iterations_issue_en_revue_ni_a02_ni_a16" 0 "STATUTS : 0 erreur(s), 0 avis" rb_statuts "En revue"
+rb_tour "$(rb_rapport APPROUVÉ aucun)" "$(rb_rapport APPROUVÉ aucun)" "$(rb_rapport APPROUVÉ aucun)"
+verifier_exact "ca41_trois_iterations_verdict_revue_rend_la_ligne_de_tete_code_0" 0 "APPROUVÉ" scripts/verdict-revue.sh "$rb_f"
+verifier_exact "ca41_trois_iterations_approuve_issue_fait_aucun_avis" 0 "STATUTS : 0 erreur(s), 0 avis" rb_statuts Fait
+verifier_exact "ca41_trois_iterations_issue_en_revue_ni_a02_ni_a16" 0 "STATUTS : 0 erreur(s), 0 avis" rb_statuts "En revue"
+verifier_exact "ca41_trois_iterations_numerotees" 0 "3" grep -c '^## Itération [123] (' "$rb_f"
+
 echo
 if [ "$echecs" -eq 0 ]; then echo "TESTS OK : $total vérifications"; else echo "TESTS EN ECHEC : $echecs sur $total"; fi
 [ "$echecs" -eq 0 ]

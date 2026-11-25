@@ -6207,7 +6207,7 @@ b8_pause() { # b8_pause : git doublé en tête de PATH (dossier $p/b8-bin), susp
   printf '#!/bin/sh\nif [ -e "$B8_PAUSE" ]; then : > "$B8_PAUSE.vu"; n=0; while [ -e "$B8_PAUSE" ] && [ "$n" -lt 100 ]; do sleep 0.2; n=$((n + 1)); done; fi\nexec %s "$@"\n' "$(command -v git)" > "$p/b8-bin/git"
   chmod +x "$p/b8-bin/git"
 }
-b8_ca08() { # b8_ca08 <casse> <rétablit> : commandes (évaluées dans le projet) qui cassent puis rétablissent le code
+b8_ca08() { # b8_ca08 <casse> <rétablit> <code> : commandes (évaluées dans le projet) qui cassent puis rétablissent le code ; code de sortie attendu de la génération
   b8_depot; b8_dossier ca08; b8_pause
   PATH="$p/b8-bin:$PATH" b8_lancer --sortie "$b8_page" --boucle 1
   b8_attendre 60 test -e "$B8_PAUSE.vu" || { rm -f "$B8_PAUSE"; b8_arreter; echo "la boucle n'a pas atteint la pause"; return 1; }
@@ -6215,6 +6215,8 @@ b8_ca08() { # b8_ca08 <casse> <rétablit> : commandes (évaluées dans le projet
   b8_attendre 60 b8_erreurs_au_moins 2 || { b8_arreter; echo "moins de 2 lignes d'erreur de la boucle ; sortie d'erreur : $(b8_err_court)"; return 1; }
   [ -z "$(ls -A "$b8_d")" ] || { b8_arreter; echo "page ou temporaire pendant l'échec : $(ls -A "$b8_d" | tr '\n' ' ')"; return 1; }
   kill -0 "$b8_pid" 2>/dev/null || { b8_arreter; echo "la boucle s'est arrêtée (code $b8_code)"; return 1; }
+  [ "$(grep -cxF "Génération en erreur (code $3) : nouvel essai dans 1 s." "$racine_tmp/b8.err")" = "$(b8_erreurs)" ] \
+    || { b8_arreter; echo "code de la génération autre que $3 ; sortie d'erreur : $(b8_err_court)"; return 1; }
   eval "$2"
   b8_attendre 60 test -s "$b8_page"; local r=$?
   b8_arreter
@@ -6222,14 +6224,15 @@ b8_ca08() { # b8_ca08 <casse> <rétablit> : commandes (évaluées dans le projet
   tail -n 1 "$b8_page" | grep -q '</html>' || { echo "page incomplète"; return 1; }
   [ "$(ls -A "$b8_d")" = d.html ] || { echo "autre fichier dans le dossier de sortie : $(ls -A "$b8_d" | tr '\n' ' ')"; return 1; }
 }
-verifier "ca08_script absent à la première génération : ni page ni temporaire, la boucle continue, page produite une fois le script rétabli" 0 "" \
-  b8_ca08 'mv factory/scripts/dashboard.sh .b8-orig' 'mv .b8-orig factory/scripts/dashboard.sh'
-verifier "ca08_script illisible à la première génération : ni page ni temporaire, la boucle continue, page produite une fois le script rétabli" 0 "" \
-  b8_ca08 'chmod 000 factory/scripts/dashboard.sh' 'chmod 755 factory/scripts/dashboard.sh'
-verifier "ca08_bibliothèque lib-issues.sh absente à la première génération : ni page ni temporaire, la boucle continue, page produite une fois rétablie" 0 "" \
-  b8_ca08 'mv factory/scripts/lib-issues.sh .b8-lib' 'mv .b8-lib factory/scripts/lib-issues.sh'
-verifier "ca08_bibliothèque lib-config.sh illisible à la première génération : ni page ni temporaire, la boucle continue, page produite une fois rétablie" 0 "" \
-  b8_ca08 'chmod 000 factory/scripts/lib-config.sh' 'chmod 644 factory/scripts/lib-config.sh'
+# Codes attendus : 127 et 126, ceux du shell pour une commande absente ou non exécutable ; 1 pour une bibliothèque absente ou illisible (RG-11, D-62).
+verifier "ca08_script absent à la première génération (code 127) : ni page ni temporaire, la boucle continue, page produite une fois le script rétabli" 0 "" \
+  b8_ca08 'mv factory/scripts/dashboard.sh .b8-orig' 'mv .b8-orig factory/scripts/dashboard.sh' 127
+verifier "ca08_script illisible à la première génération (code 126) : ni page ni temporaire, la boucle continue, page produite une fois le script rétabli" 0 "" \
+  b8_ca08 'chmod 000 factory/scripts/dashboard.sh' 'chmod 755 factory/scripts/dashboard.sh' 126
+verifier "ca08_bibliothèque lib-issues.sh absente à la première génération (code 1) : ni page ni temporaire, la boucle continue, page produite une fois rétablie" 0 "" \
+  b8_ca08 'mv factory/scripts/lib-issues.sh .b8-lib' 'mv .b8-lib factory/scripts/lib-issues.sh' 1
+verifier "ca08_bibliothèque lib-config.sh illisible à la première génération (code 1) : ni page ni temporaire, la boucle continue, page produite une fois rétablie" 0 "" \
+  b8_ca08 'chmod 000 factory/scripts/lib-config.sh' 'chmod 644 factory/scripts/lib-config.sh' 1
 
 # ca09 et cs04 : INT, TERM ou HUP pendant l'attente, pendant une génération (ralentie par le contrôle de statuts doublé) ou après une génération en échec.
 b8_lenteur() { # b8_lenteur : tant que B8_LENT existe, le contrôle de statuts doublé lance un sleep 30, note « <pid du sleep> <son pid> » dans B8_LENT.pids et l'attend

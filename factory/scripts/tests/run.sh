@@ -6923,7 +6923,8 @@ verifier "ca06_mutation_lecture_partielle_est_rejetee" 1 "" lb_mut $lb_dev 's/en
 verifier "ca06_mutation_premiere_regle_seulement_est_rejetee" 1 "" lb_mut $lb_dev 's/Applique chaque règle/Applique la première règle/' "Applique chaque règle qui concerne le code de l'issue"
 verifier "ca06_mutation_regles_non_signalees_est_rejetee" 1 "" lb_mut $lb_dev 's/signale celles/tais celles/' "signale celles que tu ne peux pas appliquer"
 verifier "ca06_mutation_aucun_retire_est_rejetee" 1 "" lb_mut $lb_dev "s/ (« aucun » s'il n'existe pas ou n'a aucune ligne de règle)//" "(« aucun » s'il n'existe pas"
-verifier "ca06_mutation_champ_retire_est_rejetee" 1 "" test "$(lire_depot "$depot" $lb_dev | grep -v '^Constats récurrents : ' | grep -c '^Constats récurrents : ')" = 1
+lb_retire() { lire_depot "$depot" "$1" | grep -v '^Constats récurrents : ' | grep -qF -- "$2"; } # lb_retire <brief> <texte exact> : le brief sans la ligne du champ ne doit plus contenir le texte
+verifier "ca06_mutation_champ_retire_est_rejetee" 1 "" lb_retire $lb_dev "lis docs/constats-recurrents.md en entier avant de coder"
 
 echo
 if [ "$echecs" -eq 0 ]; then echo "TESTS OK : $total vérifications"; else echo "TESTS EN ECHEC : $echecs sur $total"; fi

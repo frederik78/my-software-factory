@@ -587,7 +587,10 @@ droits_umask="$(printf '%o' $(( 0666 & ~0$(umask) )))" # mktemp crée en 0600 : 
 
 ecrire() { # écriture atomique : un navigateur ne lit jamais une page à moitié écrite
   tmp="$(mktemp "${sortie}.XXXXXX")" || exit 1
-  chmod "$droits_umask" "$tmp" && generer > "$tmp" && mv "$tmp" "$sortie" || exit 1
+  chmod "$droits_umask" "$tmp" && generer > "$tmp" || exit 1
+  # Un lien symbolique à la place de la page est remplacé, jamais suivi : mv déplacerait la page dans le dossier qu'il désigne, hors du dossier de sortie.
+  [ ! -L "$sortie" ] || rm -f "$sortie" || exit 1
+  mv "$tmp" "$sortie" || exit 1
   tmp=""
 }
 

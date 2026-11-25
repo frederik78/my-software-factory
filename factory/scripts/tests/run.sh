@@ -6959,6 +6959,21 @@ verifier "ca08_mutation_ecriture_permise_est_rejetee" 1 "" lb_mut $lb_rel "s/Tu 
 verifier "ca08_mutation_gravite_relevee_d_office_est_rejetee" 1 "" lb_mut $lb_rel "s/sans la relever d'office/en la relevant d'office/" "sans la relever d'office"
 verifier "ca08_mutation_champ_retire_est_rejetee" 1 "" lb_retire $lb_rel "ne traite que les règles de ton périmètre"
 
+# CA-09 : rien dans le champ ne dépend du mode de revue ; les prompts des relecteurs sont ceux d'avant le besoin (empreintes prises avant F-13, octet pour octet).
+lb_sans_mode() { lb_sans "$1" "MODE_REVUE|mode|unique|parall[eè]le"; } # lb_sans_mode <brief> : le champ ne nomme ni la clé ni un mode de revue
+for lb_f in $lb_dev $lb_rev $lb_rel; do
+  verifier "ca09_$(basename $lb_f .md)_le_champ_ne_depend_pas_de_mode_revue" 0 "" lb_sans_mode $lb_f
+done
+lb_mut_mode() { ! lb_champ "$1" | sed "$2" | grep -Eiq "MODE_REVUE|mode|unique|parall[eè]le"; } # lb_mut_mode <brief> <sed> : le champ muté ne doit plus passer
+verifier "ca09_mutation_lecture_reservee_au_mode_parallele_est_rejetee" 1 "" lb_mut_mode $lb_rel 's/ comme liste de contrôle/ comme liste de contrôle, en mode `parallele` seulement/'
+verifier "ca09_mutation_lecture_selon_la_cle_est_rejetee" 1 "" lb_mut_mode $lb_rev 's/^Constats récurrents : /Constats récurrents : si MODE_REVUE vaut unique, /'
+verifier "ca09_mutation_lecture_du_developpeur_selon_le_mode_est_rejetee" 1 "" lb_mut_mode $lb_dev 's/avant de coder/avant de coder (Mode unique)/'
+lb_empreinte() { lire_depot "$depot" "$1" | shasum -a 256 | cut -d' ' -f1; } # lb_empreinte <chemin>
+verifier "ca09_prompt_code_reviewer_n_a_aucune_ligne_modifiee" 0 "" test "$(lb_empreinte factory/prompts/code-reviewer.md)" = "41c2f6c5670259f11c826d565d4f3a451f88f8aea629a93c733f7ecf0a5d87a5"
+verifier "ca09_prompt_code_reviewer_conformite_n_a_aucune_ligne_modifiee" 0 "" test "$(lb_empreinte factory/prompts/code-reviewer-conformite.md)" = "c5b98de93072b4067a4aec918d081af27da0b24178241c035fbfb537c619097a"
+verifier "ca09_prompt_code_reviewer_qualite_n_a_aucune_ligne_modifiee" 0 "" test "$(lb_empreinte factory/prompts/code-reviewer-qualite.md)" = "3446aabaeaa7f288fd8cd670e5d1b114b25eb56c926ca20f36c9524e73121120"
+verifier "ca09_prompt_code_reviewer_securite_n_a_aucune_ligne_modifiee" 0 "" test "$(lb_empreinte factory/prompts/code-reviewer-securite.md)" = "44af1401b64cd7c1d5ba11ce3538dcf00b5f378713b770a65de842e402de4b92"
+
 echo
 if [ "$echecs" -eq 0 ]; then echo "TESTS OK : $total vérifications"; else echo "TESTS EN ECHEC : $echecs sur $total"; fi
 [ "$echecs" -eq 0 ]

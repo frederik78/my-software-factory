@@ -5984,6 +5984,7 @@ w9_conteneur() { # w9_conteneur : conteneur bare jetable (worktrees develop, mai
   printf '#!/bin/sh\nexit 0\n' > "$src/factory/sync.sh"; chmod +x "$src/factory/sync.sh"
   w9_issue "$src" 001-01 ""; w9_issue "$src" 001-02 ""; w9_issue "$src" 001-03 ""; w9_issue "$src" 001-04 ""
   w9_issue "$src" 001-20 develop; w9_issue "$src" 001-21 main; w9_issue "$src" 001-22 master
+  w9_issue "$src" 001-23 Develop; w9_issue "$src" 001-24 MAIN; w9_issue "$src" 001-25 feat/garde
   git -C "$src" init -q -b develop . && git -C "$src" add -A && gw -C "$src" commit -qm init && git -C "$src" branch main && git -C "$src" branch master || return 1
   c="$d/conteneur"; "$src/scripts/worktree-issue.sh" initialiser "$src" "$c" >/dev/null 2>&1 || return 1
   for s in develop main master; do git --git-dir="$c/.git" worktree add -q "$c/$s" "$s" >/dev/null 2>&1 || return 1; done
@@ -6002,6 +6003,17 @@ for w9 in "001-20 develop main" "001-21 main develop" "001-22 master develop"; d
     verifier "cs04_nettoyer $w9id $w9opt (branche: $w9b) : ni le dossier ni la branche ne sont supprimés" 0 "" w9_intact "$w9c" "$w9b"
   done
 done
+# CS-04 : la casse ne contourne pas la protection (sur macOS, le dossier « Develop » est celui de develop) : code 1, message exact, rien supprimé.
+for w9 in "001-23 Develop develop main" "001-24 MAIN main develop"; do
+  read -r w9id w9b w9vraie w9depuis <<<"$w9"
+  verifier_exact "cs04_nettoyer $w9id --branche --force (branche: $w9b) : protégée sans tenir compte de la casse, code 1, message exact" 1 "$(printf "$w9_protegee" "$w9id")" sh -c 'cd "$1" && shift && scripts/worktree-issue.sh "$@"' _ "$w9c/$w9depuis" nettoyer "$w9id" --branche --force
+  verifier "cs04_nettoyer $w9id --branche --force (branche: $w9b) : ni le dossier ni la branche $w9vraie ne sont supprimés" 0 "" w9_intact "$w9c" "$w9vraie"
+done
+# CS-04 : dossier cible dont la branche active est protégée (master extrait aussi dans le dossier de l'issue 001-25) : refusé, même avec --force.
+git --git-dir="$w9c/.git" worktree add -q -f "$w9c/feat-garde" master >/dev/null 2>&1
+verifier_exact "cs04_nettoyer 001-25 --branche --force (dossier cible sur master) : code 1, message exact" 1 "Le dossier $w9c/feat-garde est sur une branche protégée : rien n'est supprimé, même avec --force." sh -c 'cd "$1" && scripts/worktree-issue.sh nettoyer 001-25 --branche --force' _ "$w9c/develop"
+verifier "cs04_nettoyer 001-25 --branche --force (dossier cible sur master) : ni le dossier ni master ne sont supprimés" 0 "" w9_intact "$w9c" master feat-garde
+git --git-dir="$w9c/.git" worktree remove -f "$w9c/feat-garde" >/dev/null 2>&1
 # CA-12 : branche d'issue fusionnée dans develop : dossier et branche supprimés (git branch -d), code 0.
 (cd "$w9c/develop" && scripts/worktree-issue.sh creer 001-01 >/dev/null 2>&1 && gw -C "$w9c/feat-001-01-x" commit -q --allow-empty -m travail && gw merge -q --no-ff -m m feat/001-01-x)
 verifier "ca12_nettoyer 001-01 --branche (fusionnée dans develop) : code 0" 0 "^supprimé : " sh -c 'cd "$1" && scripts/worktree-issue.sh nettoyer 001-01 --branche' _ "$w9c/develop"

@@ -8313,11 +8313,18 @@ if depot_git "$depot" && git -C "$depot" cat-file -e "$ce_base^{commit}" 2>/dev/
   ce_declare="ca20_factory/UPGRADE.md : la section 1.25.0 est la première des sections de version"
   ce_run_base="$(git -C "$depot" show "$ce_base:factory/scripts/tests/run.sh" 2>/dev/null)"
   ce_retirees() { local c; for c in $(git -C "$depot" log --no-merges --format='%H %s' "$ce_base..HEAD" | awk '{ h = $1; $1 = ""; if ($0 ~ /010-03/) print h }'); do git -C "$depot" show -U0 --format= "$c" -- factory/scripts/tests/run.sh | grep '^-[^-]'; done; }
-  ce_non_declares() { # ce_non_declares < lignes retirées (« -… ») : celles qui retirent un cas présent à la base de F-13 et non déclaré
-    local l n
+  # Une ligne retirée peut déclarer un cas, ou plusieurs, à toute position de commande (en tête, après « && », « || », « ; », « { », then, do, else) : chaque nom
+  # qui suit l'une des fonctions de test à cette position est lu ; une déclaration citée dans une chaîne (jeu d'essai entre apostrophes d'un autre cas) n'en est pas une.
+  ce_fonctions_cas='verifier|verifier_exact|verdict_cas|st_cas|ok|ko|accepte_f|refuse_f|st_neutre_test'
+  ce_non_declares() { # ce_non_declares < lignes retirées (« -… ») : celles qui retirent un cas présent à la base de F-13 et non déclaré (commentaires exceptés)
+    local l n trouve
     while IFS= read -r l; do
-      n="$(sed -n -E 's/^-[[:space:]]*(verifier|verifier_exact|verdict_cas|st_cas|ok|ko) "([^"]*)".*$/\2/p' <<<"$l")"
-      [ -n "$n" ] && [ "$n" != "$ce_declare" ] && grep -qF -- "\"$n\"" <<<"$ce_run_base" && printf '%s\n' "$l"
+      grep -qE '^-[[:space:]]*#' <<<"$l" && continue
+      trouve=""
+      while IFS= read -r n; do
+        [ -n "$n" ] && [ "$n" != "$ce_declare" ] && grep -qF -- "\"$n\"" <<<"$ce_run_base" && trouve=1
+      done < <(grep -oE -- "(^-[[:space:]]*|(&&|[|][|]|;|[{]|[[:space:]]then|[[:space:]]do|[[:space:]]else)[[:space:]]*)($ce_fonctions_cas) \"[^\"]*\"" <<<"$l" | sed -E 's/^[^"]*"//; s/"$//')
+      [ -n "$trouve" ] && printf '%s\n' "$l"
     done
     return 0
   }
@@ -8327,6 +8334,12 @@ if depot_git "$depot" && git -C "$depot" cat-file -e "$ce_base^{commit}" 2>/dev/
     '-verifier "ca11_deliver_etape_5_cas_ecrit_pendant_f13" 0 ""' '-ce_a() { x; }' '-  # commentaire retiré'; }
   verifier "ca19_mutation_un_cas_existant_reecrit_sans_declaration_est_detecte" 0 "" test "$(ce_retirees_essai | ce_non_declares | sed -E 's/^-verifier "([^"]*)".*/\1/' | tr '\n' '|')" = "ca12_report_format_exige_la_premiere_ligne_verdict|ca20_factory/README.md mentionne la nouveauté (1.25.0)|"
   verifier "ca19_mutation_cas_existant_snake_case_ca12_report_format_supprime_est_detecte" 0 "" test "$(printf '%s\n' '-verifier "ca12_report_format_exige_la_premiere_ligne_verdict" 0 ""' | ce_non_declares | wc -l | tr -d ' ')" = 1
+  # Un cas déclaré ailleurs qu'en début de ligne (après « && » ou « ; », par refuse_f, accepte_f ou st_neutre_test) est vu ; un commentaire ou une chaîne qui en cite un ne l'est pas.
+  ce_retirees_milieu() { printf '%s\n' '-  [ -d tests ] && verifier "ca12_report_format_exige_la_premiere_ligne_verdict" 0 ""' \
+    '-rm -rf tests; verifier "dossier de tests absent = 64" 64 "introuvable" scripts/criteres-sans-test.sh 001-01' '-  refuse_f "ca14_liste vide refusée" ""' \
+    '-  # verifier "ca20_factory/README.md mentionne la nouveauté (1.25.0)" 0 ""' \
+    "-  verifier \"ca19_essai\" 0 \"\" test \"\$(printf '%s' '-verifier \"ca20_factory/README.md mentionne la nouveauté (1.25.0)\" 0')\" = x"; }
+  verifier "ca19_mutation_cas_existant_declare_apres_et_ou_point_virgule_ou_par_refuse_f_supprime_est_detecte" 0 "" test "$(ce_retirees_milieu | ce_non_declares | wc -l | tr -d ' ')" = 3
 else
   ok "ca18_ca19_contrôles d'historique de F-13 ignorés faute d'historique (copie propre ou clone partiel) : comparaison des commits non faite"
 fi

@@ -2965,9 +2965,9 @@ changelog="$(lire_depot "$depot" factory/CHANGELOG.md)"
 entree="$(awk '/^## /{n++} n==1' <<<"$changelog")"
 entree_f08="$(awk '/^## /{p = ($0 == "## 1.22.0")} p' <<<"$changelog")" # l'entrée 1.22.0 (F-08), quelle que soit la version courante
 plus_grande() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -t. -k1,1n -k2,2n -k3,3n | tail -n1)" = "$1" ]; } # plus_grande <a> <b> : a > b (versions x.y.z)
+titres_de_version() { sed -n -e 's/^## \([0-9][0-9.]*\)$/\1/p' -e 's/^## .*(\([0-9][0-9.]*\))$/\1/p'; } # titres_de_version < texte : versions des titres « ## x.y.z » et « ## … (x.y.z) », dans l'ordre
 # version_a_sa_place <version> <texte> : dans les titres de version du texte (« ## x.y.z » du CHANGELOG, « ## … (x.y.z) » d'UPGRADE, le plus récent en tête), la version
 # figure, n'est précédée que de versions plus récentes et n'est suivie que de plus anciennes ; une version publiée ensuite (1.27.0 en tête) ne la rend pas fausse.
-titres_de_version() { sed -n -e 's/^## \([0-9][0-9.]*\)$/\1/p' -e 's/^## .*(\([0-9][0-9.]*\))$/\1/p'; } # titres_de_version < texte : versions des titres « ## x.y.z » et « ## … (x.y.z) », dans l'ordre
 version_a_sa_place() {
   local v trouve="" avant=1
   for v in $(titres_de_version <<<"$2"); do

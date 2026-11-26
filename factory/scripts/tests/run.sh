@@ -53,6 +53,7 @@ verifier_exact() {
 }
 
 # Vérifications de documentation sur ce dépôt (racine de la factory) : elles lisent le dépôt par lire_depot / chercher_depot.
+# (Le début de la ligne ci-dessus est un repère lu par r12_suite, PRD 012 : fin de l'en-tête recopié dans la suite factice ; unique, ne pas le changer.)
 # Dépôt git : lecture depuis HEAD, pour que la suite ne dépende pas de l'arbre de travail (un agent qui modifie un fichier ou change
 # de branche pendant la suite ne la fait plus échouer au hasard). Conséquence voulue : une modification NON COMMITÉE d'un fichier
 # n'est pas vue par ces vérifications ; commitez avant de lancer la suite. Hors dépôt git (copie de verify-clean.sh, sans .git) :
@@ -1510,11 +1511,24 @@ echo "run.sh : récapitulatif des échecs avant le résumé (PRD 012, issue 012-
 # Suite factice, dans un projet jetable : l'en-tête de run.sh (garde contre la relance récursive, isolement, ok, ko, verifier), les cas lus sur
 # l'entrée standard, puis la fin de run.sh (de la ligne qui commence par « # Fin de la suite : » à la dernière). Lancée sans FACTORY_TESTS_EN_COURS
 # hérité de cette suite : la garde reste dans la copie et s'applique à ses propres descendants.
-r12_suite() { # r12_suite : lit les cas sur l'entrée standard, lance la suite factice ; sortie et code de la suite
-  local d; d="$(mktemp -d "$racine_tmp/r12.XXXXXX")"; mkdir -p "$d/factory/scripts/tests"
-  { sed -n '1,/^# Vérifications de documentation sur ce dépôt/p' "$ici/run.sh" | sed '$d'; cat; sed -n '/^# Fin de la suite : /,$p' "$ici/run.sh"; } > "$d/factory/scripts/tests/run.sh"
+# Les deux repères sont des débuts de ligne de commentaire de run.sh ; chacun doit y figurer exactement une fois, sinon r12_suite échoue (code 1) sans rien lancer.
+r12_suite() { # r12_suite [source, défaut run.sh] : lit les cas sur l'entrée standard, lance la suite factice ; sortie et code de la suite
+  local source="${1:-$ici/run.sh}" debut='# Vérifications de documentation sur ce dépôt' fin='# Fin de la suite :' repere n d
+  for repere in "$debut" "$fin"; do
+    n="$(grep -c "^$repere" "$source")"
+    [ "$n" -eq 1 ] || { echo "r12_suite : repère « $repere » présent $n fois (attendu 1), suite factice non lancée"; return 1; }
+  done
+  d="$(mktemp -d "$racine_tmp/r12.XXXXXX")"; mkdir -p "$d/factory/scripts/tests"
+  { sed -n "1,/^$debut/p" "$source" | sed '$d'; cat; sed -n "/^$fin/,\$p" "$source"; } > "$d/factory/scripts/tests/run.sh"
   (cd "$d" && perl -e 'alarm 60; exec @ARGV' env -u FACTORY_TESTS_EN_COURS bash factory/scripts/tests/run.sh)
 }
+r12_garde() { # r12_garde <fichier> : r12_suite sur une source fabriquée (lignes passées sur l'entrée standard), sans aucun cas
+  local f="$racine_tmp/r12_garde.$1"; cat > "$f"; r12_suite "$f" < /dev/null
+}
+r12_garde_debut_absent() { printf '%s\n' 'echo lancé' '# Fin de la suite : x' 'echo fin' | r12_garde debut_absent; }
+verifier_exact "run.sh : r12_suite refuse une source sans le repère de fin d'en-tête, sans rien lancer, code 1" 1 "r12_suite : repère « # Vérifications de documentation sur ce dépôt » présent 0 fois (attendu 1), suite factice non lancée" r12_garde_debut_absent
+r12_garde_fin_double() { printf '%s\n' 'echo lancé' '# Vérifications de documentation sur ce dépôt' '# Fin de la suite : x' 'echo fin' '# Fin de la suite : y' | r12_garde fin_double; }
+verifier_exact "run.sh : r12_suite refuse une source où le repère de fin de suite est en double, sans rien lancer, code 1" 1 "r12_suite : repère « # Fin de la suite : » présent 2 fois (attendu 1), suite factice non lancée" r12_garde_fin_double
 r12_recapitulatif() { sed -n '/^Récapitulatif des échecs (/,$p' | sed '$d'; } # r12_recapitulatif : lignes du récapitulatif (filtre), sans la ligne de résumé
 r12_ca01() {
   r12_suite <<'EOF'
@@ -8393,6 +8407,7 @@ echo "  mesure cs04 (011-02) : chaîne de 1 250 puis 5 000 besoins (meilleure de
 verifier "cs04_lineaire : 5 000 besoins en au plus 4,75 fois le temps de 1 250 ($a18_t1 puis $a18_t2 centièmes, codes $a18_c1 $a18_c2)" 0 "" test "$a18_c1|$a18_c2|$([ $((4 * a18_t2)) -le $((19 * a18_t1)) ] && echo lineaire)" = "000|000|lineaire"
 
 # Fin de la suite : récapitulatif des échecs (s'il y en a) juste avant la ligne de résumé, que lisent verify-clean.sh et fin-issue.sh (PRD 012).
+# (Le début de la ligne ci-dessus est un repère lu par r12_suite : d'ici à la fin, recopié dans la suite factice ; unique, ne pas le changer.)
 echo
 [ "$echecs" -eq 0 ] || printf 'Récapitulatif des échecs (%s) :\n%s' "$echecs" "$recapitulatif"
 if [ "$echecs" -eq 0 ]; then echo "TESTS OK : $total vérifications"; else echo "TESTS EN ECHEC : $echecs sur $total"; fi

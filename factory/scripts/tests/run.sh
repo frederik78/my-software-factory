@@ -8072,6 +8072,23 @@ verifier "ca11_mutation_ecriture_dans_un_lien_est_rejetee" 1 "" ce_mut "s/n'écr
 verifier "ca11_mutation_case_de_fini_retiree_est_rejetee" 1 "" ce_mut '/le recueil des constats récurrents est à jour/d' "$ce_fini"
 verifier "ca11_mutation_recueil_deplace_apres_la_case_fin_issue_est_rejetee" 1 "" ce_avant "$ce_quand" "$ce_fin_issue" '/^\*\*Recueil des constats récurrents\*\*/{h;d;};${G;p;};$!p'
 
+# CA-12 (RG-04) : critère de récurrence ; IMPORTANT ou BLOQUANT, deux issues ou deux itérations ; un MINEUR seulement devenu IMPORTANT ; un constat fusionné compte une fois.
+ce_recur="- Récurrence : un constat IMPORTANT ou BLOQUANT est récurrent quand un défaut de même nature est relevé dans les revues de deux issues différentes, ou à deux itérations de la même issue après une correction censée l'avoir réglé."
+ce_mineur="Un MINEUR n'est retenu qu'une fois devenu IMPORTANT (mineur qui se répète, étape 4)."
+ce_fusion="En mode \`parallele\`, un constat fusionné, relevé par plusieurs relecteurs dans une même itération, ne compte qu'une fois."
+ce_nature="Le jugement « même nature » est le tien."
+verifier "ca12_deliver_etape_5_important_ou_bloquant_dans_deux_issues_ou_a_deux_iterations" 0 "" ce_a "$ce_recur"
+verifier "ca12_deliver_etape_5_un_mineur_n_est_retenu_qu_une_fois_devenu_important" 0 "" ce_a "$ce_mineur"
+verifier "ca12_deliver_etape_5_un_constat_fusionne_en_mode_parallele_compte_une_fois" 0 "" ce_a "$ce_fusion"
+verifier "ca12_deliver_etape_5_le_jugement_meme_nature_est_celui_de_la_session" 0 "" ce_a "$ce_nature"
+verifier "ca12_deliver_etape_5_aucune_version_inversee" 0 "" ce_sans "un MINEUR (est|compte)|compte une fois par relecteur|chaque relecteur compte|trois issues|un seul constat suffit"
+verifier "ca12_mutation_trois_issues_est_rejetee" 1 "" ce_mut 's/de deux issues différentes/de trois issues différentes/' "$ce_recur"
+verifier "ca12_mutation_bloquant_seul_est_rejetee" 1 "" ce_mut 's/un constat IMPORTANT ou BLOQUANT/un constat BLOQUANT/' "$ce_recur"
+verifier "ca12_mutation_deux_iterations_retirees_est_rejetee" 1 "" ce_mut "s/, ou à deux itérations de la même issue après une correction censée l'avoir réglé//" "$ce_recur"
+verifier "ca12_mutation_mineur_toujours_retenu_est_rejetee" 1 "" ce_mut "s/Un MINEUR n'est retenu qu'une fois devenu IMPORTANT/Un MINEUR est toujours retenu/" "$ce_mineur"
+verifier "ca12_mutation_constat_fusionne_compte_par_relecteur_est_rejetee" 1 "" ce_mut "s/ne compte qu'une fois/compte une fois par relecteur/" "$ce_fusion"
+verifier "ca12_mutation_jugement_du_relecteur_est_rejetee" 1 "" ce_mut 's/Le jugement « même nature » est le tien./Le jugement « même nature » est celui du relecteur./' "$ce_nature"
+
 # ---------------------------------------------------------------------------------------------------------------------
 # PRD 006, issue 006-09 : prompt du mode unique autonome (D-69, RG-38). factory/prompts/code-reviewer.md se suffit à lui-même ; son format ne change pas.
 # Vérifications de texte lues dans HEAD (lire_depot), un repère par consigne ; les cas *_mutation_* prouvent qu'une inversion ou une reformulation

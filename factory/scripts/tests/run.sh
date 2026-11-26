@@ -8244,7 +8244,9 @@ if depot_git "$depot" && git -C "$depot" cat-file -e "$ce_base^{commit}" 2>/dev/
   # existant, déclaré ici et dans l'issue : « ca20_factory/UPGRADE.md : la section 1.25.0 est la première des sections de version » (PRD 005), que la section 1.26.0 rendait faux.
   ce_reecrit_005='-verifier "ca20_factory/UPGRADE.md : la section 1.25.0 est la première des sections de version" '
   ce_retirees() { local c; for c in $(git -C "$depot" log --no-merges --format='%H %s' "$ce_base..HEAD" | awk '{ h = $1; $1 = ""; if ($0 ~ /010-03/) print h }'); do git -C "$depot" show -U0 --format= "$c" -- factory/scripts/tests/run.sh | grep '^-[^-]'; done; }
-  verifier "ca19_010_03_ne_reecrit_aucun_cas_existant_de_run_sh" 0 "" test -z "$(ce_retirees | grep -v -E '^-[[:space:]]*(#|ce_|local n1 n2|verifier "(ca1[1-9]|ca20|cs04)_[a-z0-9_]+")' | grep -vF -- "$ce_reecrit_005")"
+  ce_non_declares() { grep -v -E '^-[[:space:]]*(#|ce_|local n1 n2|verifier "(ca1[1-9]|ca20|cs04)_[a-z0-9_]+")' | grep -vF -- "$ce_reecrit_005" || true; } # ce_non_declares < lignes retirées
+  verifier "ca19_010_03_ne_reecrit_aucun_cas_existant_de_run_sh_hors_le_cas_declare" 0 "" test -z "$(ce_retirees | ce_non_declares)"
+  verifier "ca19_mutation_un_cas_existant_reecrit_sans_declaration_est_detecte" 0 "" test "$(printf '%s\n' '-verifier "ca06_brief_developer_lit_le_recueil_en_entier_avant_de_coder" 0 ""' '-verifier "ca20_factory/README.md mentionne la nouveauté (1.25.0)" 0 ""' '-ce_a() { x; }' | ce_non_declares | wc -l | tr -d ' ')" = 2
 else
   ok "ca18_historique Git de F-13 absent (copie propre ou clone partiel) : comparaison des commits non faite"
 fi

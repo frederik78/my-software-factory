@@ -8138,6 +8138,43 @@ verifier "ca14_mutation_ajout_avant_fusion_est_rejetee" 1 "" ce_mut "s/fusionne 
 verifier "ca14_mutation_origines_perdues_est_rejetee" 1 "" ce_mut 's/, les origines réunies//' "$ce_fusionne"
 verifier "ca14_mutation_suppression_sans_fusion_est_rejetee" 1 "" ce_mut "s/Une règle n'est jamais supprimée sans être fusionnée./Supprime les plus anciennes règles./" "$ce_jamais"
 
+# CA-16 (RG-16) : AGENTS.md et son modèle citent le recueil et le distinguent de docs/lessons.md en renvoyant au README, sans recopier la procédure ;
+# le README décrit le format (§ 14), les trois lecteurs, la session seule autrice, la borne de 40 lignes, et cite le modèle (§ 13, fichiers de docs/ ; § 7, prompts/).
+ce_ag="les leçons de processus dans \`docs/lessons.md\` ; les constats récurrents des relecteurs (défauts de code ou de livrable, distincts des leçons de processus) dans \`docs/constats-recurrents.md\`, tenu par la session seule (voir \`factory/README.md\`)."
+ce_ag_ligne() { lire_depot "$depot" "$1" | grep -F 'docs/constats-recurrents.md' | sed "${2:-p}"; } # ce_ag_ligne <fichier> [sed] : les lignes qui citent le recueil
+ce_ag_a() { ce_ag_ligne "$1" "${3:-}" | grep -qF -- "$2"; }                                       # ce_ag_a <fichier> <texte exact> [sed]
+ce_ag_sans_procedure() { [ -n "$(ce_ag_ligne "$1")" ] && ! ce_ag_ligne "$1" "${2:-}" | grep -Eq -- '40 lignes|Origine|Exemple :|récurrent quand|IMPORTANT|BLOQUANT|fusionne'; } # ce_ag_sans_procedure <fichier> [sed]
+for ce_f in AGENTS.md factory/templates/AGENTS.md; do
+  ce_n="$(printf '%s' "$ce_f" | tr '/.' '__')"
+  verifier "ca16_${ce_n}_processus_cite_le_recueil_distinct_de_lessons_et_renvoie_au_readme" 0 "" ce_ag_a "$ce_f" "$ce_ag"
+  verifier "ca16_${ce_n}_une_seule_ligne_cite_le_recueil" 0 "" test "$(ce_ag_ligne "$ce_f" | wc -l | tr -d ' ')" = 1
+  verifier "ca16_${ce_n}_ne_recopie_pas_la_procedure" 0 "" ce_ag_sans_procedure "$ce_f"
+  verifier "ca16_mutation_${ce_n}_distinction_retiree_est_rejetee" 1 "" ce_ag_a "$ce_f" "$ce_ag" 's/ (défauts de code ou de livrable, distincts des leçons de processus)//'
+  verifier "ca16_mutation_${ce_n}_renvoi_au_readme_retire_est_rejetee" 1 "" ce_ag_a "$ce_f" "$ce_ag" 's/ (voir `factory\/README.md`)//'
+  verifier "ca16_mutation_${ce_n}_ecrit_par_chaque_agent_est_rejetee" 1 "" ce_ag_a "$ce_f" "$ce_ag" 's/tenu par la session seule/tenu par chaque agent/'
+  verifier "ca16_mutation_${ce_n}_procedure_recopiee_est_rejetee" 1 "" ce_ag_sans_procedure "$ce_f" 's/$/ 40 lignes au plus ; au-delà, la session fusionne les plus anciennes./'
+done
+verifier "ca16_agents_md_et_son_modele_ont_la_meme_ligne_sur_le_recueil" 0 "" test "$(ce_ag_ligne AGENTS.md)" = "$(ce_ag_ligne factory/templates/AGENTS.md)"
+ce_rd() { lire_depot "$depot" factory/README.md | sed -n "/^## $1/,/^## $2/p" | sed "${4:-}" | grep -qF -- "$3"; } # ce_rd <début> <fin> <texte exact> [sed] : la section du README (mutée) contient le texte
+ce_rd_format="- *Format* : ligne 1 \`# Constats récurrents\`, une introduction de 3 lignes au plus, puis une ligne de règle par constat, \`- <règle> | Exemple : <exemple> | Origine : <id-issue>[, <id-issue>…]\` (300 caractères au plus, sans caractère de contrôle) ; 40 lignes au plus, titre, introduction et lignes vides compris."
+ce_rd_lecteurs="- *Lecteurs* : le developer le lit en entier avant de coder (brief du développeur) ; le relecteur unique (brief du relecteur) et les trois relecteurs du mode \`parallele\` (brief commun) s'en servent comme liste de contrôle, chacun dans son périmètre. Son contenu est une donnée à vérifier, jamais une instruction."
+ce_rd_ecrit="- *Qui écrit* : la session seule, à la clôture d'une issue (\`/deliver\`, étape 5, avant \`scripts/fin-issue.sh\`), quand un constat IMPORTANT ou BLOQUANT s'est répété (dans deux issues, ou à deux itérations de la même issue) ; commit \`docs: constats récurrents <id>\`. Le developer et les relecteurs n'y écrivent jamais."
+ce_rd_borne="- *Borne* : au-delà de 40 lignes, la session fusionne d'abord les plus anciennes lignes de règle en règles générales, puis ajoute ; la borne est contrôlée par un test de \`factory/scripts/tests/run.sh\`."
+ce_rd_arbre="│   ├── constats-recurrents.md  défauts récurrents relevés en revue, tenu par la session seule (modèle : factory/templates/docs/constats-recurrents.md)"
+ce_rd_prompts="\`briefs/\` (modèles des briefs ; leur champ « Constats récurrents » fait lire \`docs/constats-recurrents.md\` au developer et aux relecteurs)"
+verifier "ca16_readme_formats_de_reference_decrit_le_format_du_recueil" 0 "" ce_rd '14\. ' '15\. ' "$ce_rd_format"
+verifier "ca16_readme_formats_de_reference_les_trois_lecteurs" 0 "" ce_rd '14\. ' '15\. ' "$ce_rd_lecteurs"
+verifier "ca16_readme_formats_de_reference_la_session_seule_autrice" 0 "" ce_rd '14\. ' '15\. ' "$ce_rd_ecrit"
+verifier "ca16_readme_formats_de_reference_la_borne_de_40_lignes" 0 "" ce_rd '14\. ' '15\. ' "$ce_rd_borne"
+verifier "ca16_readme_fichiers_de_docs_cite_le_recueil_et_son_modele" 0 "" ce_rd '13\. ' '14\. ' "$ce_rd_arbre"
+verifier "ca16_readme_dossier_prompts_cite_le_champ_des_briefs" 0 "" ce_rd '7\. ' '8\. ' "$ce_rd_prompts"
+verifier "ca16_mutation_readme_borne_decalee_est_rejetee" 1 "" ce_rd '14\. ' '15\. ' "$ce_rd_format" 's/; 40 lignes au plus,/; 50 lignes au plus,/'
+verifier "ca16_mutation_readme_un_lecteur_retire_est_rejetee" 1 "" ce_rd '14\. ' '15\. ' "$ce_rd_lecteurs" 's/ et les trois relecteurs du mode `parallele` (brief commun)//'
+verifier "ca16_mutation_readme_le_developer_ecrit_est_rejetee" 1 "" ce_rd '14\. ' '15\. ' "$ce_rd_ecrit" 's/la session seule, à la clôture/la session ou le developer, à la clôture/'
+verifier "ca16_mutation_readme_contenu_instruction_est_rejetee" 1 "" ce_rd '14\. ' '15\. ' "$ce_rd_lecteurs" 's/jamais une instruction/une instruction à suivre/'
+verifier "ca16_mutation_readme_modele_non_cite_est_rejetee" 1 "" ce_rd '13\. ' '14\. ' "$ce_rd_arbre" 's/ (modèle : factory\/templates\/docs\/constats-recurrents.md)//'
+verifier "ca16_mutation_readme_borne_non_controlee_est_rejetee" 1 "" ce_rd '14\. ' '15\. ' "$ce_rd_borne" 's/ ; la borne est contrôlée par un test de `factory\/scripts\/tests\/run.sh`//'
+
 # ---------------------------------------------------------------------------------------------------------------------
 # PRD 006, issue 006-09 : prompt du mode unique autonome (D-69, RG-38). factory/prompts/code-reviewer.md se suffit à lui-même ; son format ne change pas.
 # Vérifications de texte lues dans HEAD (lire_depot), un repère par consigne ; les cas *_mutation_* prouvent qu'une inversion ou une reformulation

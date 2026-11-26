@@ -11,6 +11,22 @@
 bes_table=0; bes_types=(); bes_ids=(); bes_statuts=(); bes_prds=(); bes_decisions=(); bes_chemins=(); bes_etats=(); bes_dep_trop=(); bes_deps=()
 DEP_SEP=$'\036'
 
+# BESOINS_AWK_DEPENDANCES : fonction awk partagée par besoins_lire et le dashboard (une seule lecture de la cellule « Dépend de », PRD 011, RG-02 et RG-06).
+# dependances(<cellule>) met dans dliste les identifiants de la cellule (vide ou « - » = aucun ; séparateur « , » ; espaces de bord retirés ; éléments vides et répétés
+# ignorés ; ordre conservé), 64 au plus, séparés par 0x1E (DEP_SEP) ; dtrop = 1 s'il y en a plus de 64 ; ndep = leur nombre. La cellule ne doit contenir ni 0x1E ni 0x1F
+# (l'appelant les remplace). Les identifiants ne sont que des clés de texte : jamais des motifs.
+BESOINS_AWK_DEPENDANCES='
+    function dependances(cellule,   t, parts, m, k, e, vus) {
+      dtrop = 0; dliste = ""; ndep = 0; t = cellule; gsub(/^[[:space:]]+|[[:space:]]+$/, "", t)
+      if (t == "" || t == "-") return
+      m = split(t, parts, ","); split("", vus)
+      for (k = 1; k <= m; k++) {
+        e = parts[k]; gsub(/^[[:space:]]+|[[:space:]]+$/, "", e); if (e == "" || (e in vus)) continue
+        if (ndep == 64) { dtrop = 1; return }
+        vus[e] = 1; ndep++; dliste = dliste (ndep > 1 ? "\036" : "") e
+      }
+    }'
+
 # besoins_lire : lit le premier tableau de backlog.md dont l'en-tête a les colonnes ID, Statut et PRD (RG-04), colonnes repérées par leur nom, cellules sans espaces de bord,
 # « \| » = barre littérale. Une ligne par enregistrement, champs séparés par CONSTAT_SEP :
 #   N                                                       aucun tableau reconnu
@@ -23,7 +39,7 @@ DEP_SEP=$'\036'
 # Une ligne sans identifiant n'est pas un besoin (comme dans le dashboard). Les valeurs ne sont qu'imprimées : jamais évaluées ni utilisées comme motif.
 # Un chemin de PRD est une suite maximale de caractères [A-Za-z0-9._/-] de la forme docs/prd/<nom>.md : ni précédée ni suivie d'un caractère de chemin (comme RG-11).
 besoins_lire() {
-  LC_ALL=C awk -v OFS="$CONSTAT_SEP" '
+  LC_ALL=C awk -v OFS="$CONSTAT_SEP" "$BESOINS_AWK_DEPENDANCES"'
     function trim(x) { gsub(/^[[:space:]]+|[[:space:]]+$/, "", x); return x }
     function cellules(ligne,   k) {
       gsub(/[\036\037]/, "\357\277\275", ligne) # 0x1F sépare les enregistrements et 0x1E les dépendances : une cellule qui en contient ne peut pas passer pour valide (U+FFFD à la place)
@@ -31,16 +47,6 @@ besoins_lire() {
       sub(/^[[:space:]]*\|/, "", ligne); sub(/\|[[:space:]]*$/, "", ligne)
       nc = split(ligne, c, "|")
       for (k = 1; k <= nc; k++) { c[k] = trim(c[k]); gsub(/\001/, "|", c[k]) }
-    }
-    function dependances(cellule,   t, parts, m, k, e, vus) {
-      dtrop = 0; dliste = ""; ndep = 0; t = trim(cellule)
-      if (t == "" || t == "-") return
-      m = split(t, parts, ","); split("", vus)
-      for (k = 1; k <= m; k++) {
-        e = trim(parts[k]); if (e == "" || (e in vus)) continue
-        if (ndep == 64) { dtrop = 1; return }
-        vus[e] = 1; ndep++; dliste = dliste (ndep > 1 ? "\036" : "") e
-      }
     }
     function chemins(cellule,   mots, nm, k, liste, nl) {
       nm = split(cellule, mots, "[^A-Za-z0-9._/-]+"); liste = ""; nl = 0

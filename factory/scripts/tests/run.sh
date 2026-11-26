@@ -2284,7 +2284,7 @@ verifier "ca12_report_format_section_verdict_de_meme_valeur" 0 "" doc_a $rf '^AP
 verifier "ca12_report_format_deux_valeurs_seules" 0 "" doc_a $rf 'deux valeurs seules'
 verifier "ca12_code_reviewer_exige_la_premiere_ligne_verdict" 0 "" doc_a $cr 'première ligne.*VERDICT: APPROUVÉ\|CHANGEMENTS DEMANDÉS'
 verifier "ca12_code_reviewer_section_verdict_de_meme_valeur" 0 "" doc_a $cr 'section `## Verdict`.*même valeur'
-verifier "ca12_code_reviewer_derniere_phrase_alignee" 0 "" doc_a $cr 'la section `## Verdict` reprend la valeur de la première ligne `VERDICT:`'
+verifier "ca12_code_reviewer_derniere_phrase_alignee" 0 "" doc_a $cr '[Ll]a section `## Verdict` reprend la valeur de la première ligne `VERDICT:`'
 verifier "ca12_code_reviewer_ne_conclut_plus_par_les_valeurs_nues" 0 "" test -z "$(lire_depot "$depot" $cr | grep -F 'Conclus par APPROUVÉ ou CHANGEMENTS DEMANDÉS')"
 verifier "ca12_brief_reviewer_rappelle_la_ligne_verdict" 0 "" doc_a $br 'VERDICT: APPROUVÉ\|CHANGEMENTS DEMANDÉS'
 verifier "ca12_modele_docs_reviews_decrit_la_ligne_verdict" 0 "" doc_a factory/templates/docs/reviews/README.md 'VERDICT:'

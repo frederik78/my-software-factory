@@ -8,7 +8,7 @@ depend_de: [006-08]
 criteres: [CA-12, CA-47, CA-51, CS-13]
 branche: refactor/006-09-code-reviewer-autonome-et-filtre-revue
 commits: []
-revue:
+revue: CHANGEMENTS DEMANDÉS (itération 1, docs/reviews/006-09.md)
 ---
 
 ## Objectif

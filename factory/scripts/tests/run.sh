@@ -7776,7 +7776,14 @@ verifier "ca10_deliver_etape_3_renvoie_au_brief_du_relecteur_unique_qui_porte_le
 verifier "ca10_deliver_etape_3_bis_renvoie_au_brief_commun_des_relecteurs_qui_porte_le_champ" 0 "" eval 'lb_s_a "3 bis\. " "3 ter\. " "$lb_e3b" && test -n "$(lb_champ $lb_rel)"'
 verifier "ca10_deliver_sans_sous_agents_renvoie_aux_briefs_champ_constats_recurrents_compris" 0 "" lb_s_a 'Sans sous-agents' 'Interdits' "$lb_sans_sa"
 verifier "ca10_deliver_interdits_contient_l_ecriture_du_recueil" 0 "" lb_s_a 'Interdits' 'FIN' "$lb_interdit"
-verifier "ca10_skill_code_review_n_a_aucune_ligne_modifiee" 0 "" test "$(lb_empreinte factory/skills/code-review/SKILL.md)" = "a6d1cfc15beea252095bea4014dd4b3f164208f8aa654f6a8e3388de5ab2d8a6"
+# Empreinte prise après 006-06 (commit c34305e) : 010-02 n'a modifié aucune ligne de la skill code-review ; seules les lignes de 006-06 (fichier de revue
+# de branche, CA-39, CA-40, CS-11, CS-12 du PRD 006) ont changé depuis l'empreinte d'origine (a6d1cfc1…). Toute autre modification de la skill fait échouer le test.
+lb_cr=factory/skills/code-review/SKILL.md
+lb_cr_empreinte="ff34308c7a8192e3384a30459449a43b9d01dbff189cbb2627ec9261cb1fac82"
+verifier "ca10_skill_code_review_n_a_aucune_ligne_modifiee_hors_les_lignes_de_006_06" 0 "" test "$(lb_empreinte $lb_cr)" = "$lb_cr_empreinte"
+lb_cr_mut() { test "$(lire_depot "$depot" $lb_cr | sed "$1" | shasum -a 256 | cut -d' ' -f1)" = "$lb_cr_empreinte"; } # lb_cr_mut <sed> : la skill mutée ne doit plus avoir l'empreinte
+verifier "ca10_mutation_une_ligne_de_la_skill_code_review_modifiee_est_rejetee" 1 "" lb_cr_mut '3s/$/ modifiée/'
+verifier "ca10_mutation_une_ligne_de_la_skill_code_review_retiree_est_rejetee" 1 "" lb_cr_mut '$d'
 verifier "ca10_mutation_champ_retire_de_l_etape_1_est_rejetee" 1 "" lb_s_mut '1\. Développer' '2\. ' '/^- le champ « Constats récurrents »/d' "$lb_e1"
 verifier "ca10_mutation_lecture_apres_avoir_code_a_l_etape_1_est_rejetee" 1 "" lb_s_mut '1\. Développer' '2\. ' 's/en entier avant de coder/après avoir codé/' "$lb_e1"
 verifier "ca10_mutation_sans_sous_agents_sans_le_champ_est_rejetee" 1 "" lb_s_mut 'Sans sous-agents' 'Interdits' 's/, champ « Constats récurrents » compris//' "$lb_sans_sa"

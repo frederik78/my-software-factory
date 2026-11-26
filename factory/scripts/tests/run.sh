@@ -8362,7 +8362,8 @@ if depot_git "$depot" && git -C "$depot" cat-file -e "$ce_base^{commit}" 2>/dev/
     '-verifier "ca11_deliver_etape_5_cas_ecrit_pendant_f13" 0 ""' '-ce_a() { x; }' '-  # commentaire retiré'; }
   verifier "ca19_mutation_un_cas_existant_reecrit_sans_declaration_est_detecte" 0 "" test "$(ce_retirees_essai | ce_non_declares | sed -E 's/^-verifier "([^"]*)".*/\1/' | tr '\n' '|')" = "ca12_report_format_exige_la_premiere_ligne_verdict|ca20_factory/README.md mentionne la nouveauté (1.25.0)|"
   verifier "ca19_mutation_cas_existant_snake_case_ca12_report_format_supprime_est_detecte" 0 "" test "$(printf '%s\n' '-verifier "ca12_report_format_exige_la_premiere_ligne_verdict" 0 ""' | ce_non_declares | wc -l | tr -d ' ')" = 1
-  # Un cas déclaré ailleurs qu'en début de ligne (après « && » ou « ; », par refuse_f, accepte_f ou st_neutre_test) est vu ; un commentaire ou une chaîne qui en cite un ne l'est pas.
+  # Jeu d'essai des positions de commande décrites avant ce_fonctions_cas (après « && », « ; », « | », derrière une affectation, par refuse_f) : chacune est vue ;
+  # une ligne de commentaire est ignorée, comme une chaîne citée sans position de commande devant (même limite que plus haut).
   ce_retirees_milieu() { printf '%s\n' '-  [ -d tests ] && verifier "ca12_report_format_exige_la_premiere_ligne_verdict" 0 ""' \
     '-rm -rf tests; verifier "dossier de tests absent = 64" 64 "introuvable" scripts/criteres-sans-test.sh 001-01' '-  refuse_f "ca14_liste vide refusée" ""' \
     '-  # verifier "ca20_factory/README.md mentionne la nouveauté (1.25.0)" 0 ""' \

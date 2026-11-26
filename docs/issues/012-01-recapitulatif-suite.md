@@ -27,3 +27,5 @@ Un test par critère qui échoue puis réussit (RED constaté), suite verte, `sc
 
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
+- 2026-11-26 : une raison vide après neutralisation (par exemple faite seulement de caractères de contrôle) donne aussi « (raison non précisée) » : le PRD (RG-02) ne fixe que la raison vide ; choix le plus sûr, aucune ligne ne finit par « : ».
+- 2026-11-26 : seam des tests : suite factice construite à partir de run.sh lui-même (en-tête jusqu'à « # Vérifications de documentation sur ce dépôt », cas factices, fin à partir de la ligne « # Fin de la suite : »), lancée dans un projet jetable sans FACTORY_TESTS_EN_COURS hérité ; aucun test existant modifié.

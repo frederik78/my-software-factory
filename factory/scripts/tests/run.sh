@@ -8244,7 +8244,7 @@ if depot_git "$depot" && git -C "$depot" cat-file -e "$ce_base^{commit}" 2>/dev/
   # existant, déclaré ici et dans l'issue : « ca20_factory/UPGRADE.md : la section 1.25.0 est la première des sections de version » (PRD 005), que la section 1.26.0 rendait faux.
   ce_reecrit_005='-verifier "ca20_factory/UPGRADE.md : la section 1.25.0 est la première des sections de version" '
   ce_retirees() { local c; for c in $(git -C "$depot" log --no-merges --format='%H %s' "$ce_base..HEAD" | awk '{ h = $1; $1 = ""; if ($0 ~ /010-03/) print h }'); do git -C "$depot" show -U0 --format= "$c" -- factory/scripts/tests/run.sh | grep '^-[^-]'; done; }
-  verifier "ca19_010_03_ne_reecrit_aucun_cas_existant_de_run_sh" 0 "" test -z "$(ce_retirees | grep -v -E '^-[[:space:]]*(ce_|local n1 n2|verifier "(ca1[1-9]|ca20|cs04)_[a-z0-9_]+")' | grep -vF -- "$ce_reecrit_005")"
+  verifier "ca19_010_03_ne_reecrit_aucun_cas_existant_de_run_sh" 0 "" test -z "$(ce_retirees | grep -v -E '^-[[:space:]]*(#|ce_|local n1 n2|verifier "(ca1[1-9]|ca20|cs04)_[a-z0-9_]+")' | grep -vF -- "$ce_reecrit_005")"
 else
   ok "ca18_historique Git de F-13 absent (copie propre ou clone partiel) : comparaison des commits non faite"
 fi

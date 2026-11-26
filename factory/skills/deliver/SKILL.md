@@ -160,7 +160,13 @@ Si le projet utilise un service de revue de PR (un agent tiers qui commente la P
 - Le seuil d'arrêt (par exemple le score maximal) est fixé par l'utilisateur ; `MAX_ITERATIONS_REVUE` itérations au plus, avec la même règle d'arrêt que la revue interne (notification puis blocage remonté). La fusion reste à l'utilisateur, même au score maximal.
 
 ## 5. Terminer : définition de fini
+**Recueil des constats récurrents** (`docs/constats-recurrents.md`) : avant de lancer `scripts/fin-issue.sh`, toi seul le mets à jour.
+- Relis le tableau « Suivi des constats » et les itérations de `docs/reviews/<id-issue>.md`, puis compare-les aux lignes du recueil et aux revues des issues précédentes (`docs/reviews/`).
+- Fichier : si `docs/constats-recurrents.md` est un lien symbolique ou un dossier, n'écris rien, arrête-toi et dis-le à l'utilisateur ; s'il est absent, crée-le depuis le modèle `factory/templates/docs/constats-recurrents.md`.
+- Commit : commite le changement toi-même, avec le message `docs: constats récurrents <id-issue>`. Le developer et les relecteurs n'y écrivent jamais (voir « Interdits »).
+
 L'issue n'est close (transition de clôture de la table, `scripts/statuts.sh --table`) que si TOUT est vrai :
+- [ ] le recueil des constats récurrents est à jour (ci-dessus), ou tu as vérifié qu'aucun constat n'est devenu récurrent ;
 - [ ] `scripts/fin-issue.sh <issue>` à `FIN-ISSUE OK`, lancé par toi après le dernier commit de code et avant le passage à la transition de clôture (build, analyses, critères, tests ignorés, arbre propre) ; ni une exécution avant un commit de code, ni celle du developer ne vaut ; sa dernière ligne est reprise dans les Notes de l'issue et dans la PR. Sans cette ligne, l'issue n'est pas close ;
 - [ ] RED constaté pour chaque critère, ou raison écrite ;
 - [ ] dernière revue `APPROUVÉ` (sortie de `scripts/verdict-revue.sh`, pas ta lecture du texte), aucun BLOQUANT/IMPORTANT ouvert, rapport dans `docs/reviews/` ;

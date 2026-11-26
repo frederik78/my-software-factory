@@ -6957,6 +6957,13 @@ bs_issue 011-71 "En cours" F-01 feat/b; bs_issue 011-72 Fait F-02 feat/nf
 { echo "ERREUR E15 besoin F-01 : dépendance en cycle (F-01)"; echo "ERREUR E15 besoin F-02 : dépendance en cycle (F-02)"
   a18_avis F-02 "En revue" F-03 "À faire"; echo "STATUTS : 2 erreur(s), 1 avis"; } | dp_attendu
 verifier "ca10_soi_meme : besoin En cours ou En revue qui dépend de lui-même : E15 seule, sans A18 ; sa dépendance F-03 À faire garde son A18" 0 "" dp_cas 1
+# Scénario exact de CA-10 amendé (D-73) : cellule « F-04, <lui-même>, F-05 », F-04 Fait, F-05 À faire. La dépendance à lui-même, au milieu de la cellule, n'arrête pas
+# l'examen des suivantes : F-05 garde son A18, F-04 (Fait) n'en a pas.
+bs_depot
+{ a18_ligne F-01 "En cours" 'F-04, F-01, F-05'; a18_ligne F-04 Fait '-'; a18_ligne F-05 "À faire" '-'; } | dp_backlog
+bs_issue 011-71 "En cours" F-01 feat/b; bs_issue 011-72 Fait F-04 feat/b
+{ echo "ERREUR E15 besoin F-01 : dépendance en cycle (F-01)"; a18_avis F-01 "En cours" F-05 "À faire"; echo "STATUTS : 1 erreur(s), 1 avis"; } | dp_attendu
+verifier "ca10_soi_meme_au_milieu : besoin En cours de cellule « F-04, F-01 (lui-même), F-05 », F-04 Fait, F-05 À faire : E15 de cycle (F-01) et un seul A18, pour F-05" 0 "" dp_cas 1
 
 # ca11 : plusieurs dépendances : un A18 par dépendance non terminée, dans l'ordre de la cellule ; une dépendance répétée n'en donne qu'un
 bs_depot

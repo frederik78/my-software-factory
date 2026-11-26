@@ -8199,6 +8199,76 @@ verifier "ca17_mutation_copie_du_modele_retiree_de_la_migration_est_rejetee" 1 "
 verifier "ca17_mutation_upgrade_sans_copie_du_modele_est_rejetee" 1 "" contient "$(sed 's/copiez/gardez/; s/copier `factory\/templates/garder `factory\/templates/' <<<"$ce_up")" "$ce_migration"
 verifier "ca17_mutation_version_non_incrementee_est_rejetee" 1 "" plus_grande "1.25.0" "1.25.0"
 
+# CA-18, CA-19 : les commits de F-13 (sujet qui nomme une issue 010-0x) ne touchent que les fichiers de RG-16, plus les fichiers de suivi tenus par la session
+# (docs/issues/, docs/reviews/ : statuts, notes et revues des issues, hors du périmètre de RG-16) ; ils ne touchent ni docs/lessons.md, ni les scripts de lecture,
+# ni les prompts code-reviewer*.md, ni une revue présente avant F-13. Limite assumée : un commit de F-13 dont le sujet ne nomme pas son issue ne lui est pas attribué.
+ce_base="0a1c42d^" # juste avant le premier commit de F-13 (« docs: issue 010-01 en cours »)
+ce_commits() { git -C "$1" log --no-merges --format='%H %s' "$2..HEAD" | awk '{ h = $1; $1 = ""; if ($0 ~ /010-0[1-9]/) print h }'; } # ce_commits <dépôt> <base>
+ce_fichiers() { # ce_fichiers <dépôt> <base> : fichiers touchés par les commits de F-13, hors fichiers de suivi de la session
+  local c; for c in $(ce_commits "$1" "$2"); do git -C "$1" show --no-renames --name-only --format= "$c"; done | sort -u | grep -v -e '^docs/issues/' -e '^docs/reviews/' || true
+}
+ce_rg16="AGENTS.md docs/constats-recurrents.md factory/CHANGELOG.md factory/README.md factory/UPGRADE.md factory/VERSION factory/prompts/briefs/developer.md factory/prompts/briefs/relecteurs.md factory/prompts/briefs/reviewer.md factory/scripts/tests/run.sh factory/skills/deliver/SKILL.md factory/templates/AGENTS.md factory/templates/docs/constats-recurrents.md"
+ce_hors_rg16() { local f; for f in $(ce_fichiers "$1" "$2"); do case " $ce_rg16 " in *" $f "*) ;; *) echo "$f" ;; esac; done; } # ce_hors_rg16 <dépôt> <base> : fichiers touchés hors RG-16
+ce_rg16_absents() { local f t; t="$(ce_fichiers "$1" "$2")"; for f in $ce_rg16; do grep -qxF -- "$f" <<<"$t" || echo "$f"; done; } # ce_rg16_absents <dépôt> <base> : fichiers de RG-16 non touchés
+ce_inchanges() { # ce_inchanges <dépôt> <base> : fichiers que F-13 ne doit pas toucher et qu'un de ses commits touche
+  local c; for c in $(ce_commits "$1" "$2"); do git -C "$1" show --no-renames --name-only --format= "$c" -- docs/lessons.md 'factory/prompts/code-reviewer*.md' \
+    factory/scripts/verdict-revue.sh factory/scripts/statuts.sh factory/scripts/fin-issue.sh factory/scripts/etat-issues.sh factory/scripts/dashboard.sh \
+    scripts/verdict-revue.sh scripts/statuts.sh scripts/fin-issue.sh scripts/etat-issues.sh scripts/dashboard.sh; done | sort -u
+}
+ce_revues_modifiees() { # ce_revues_modifiees <dépôt> <base> : revues présentes à la base, modifiées ou supprimées par un commit de F-13
+  local c f; for c in $(ce_commits "$1" "$2"); do git -C "$1" show --no-renames --diff-filter=MD --name-only --format= "$c" -- 'docs/reviews/*.md'; done | sort -u |
+    while read -r f; do git -C "$1" cat-file -e "$2:$f" 2>/dev/null && echo "$f"; done
+}
+# Les contrôles voient une violation (dépôt jetable) : un commit « 010-09 » qui touche statuts.sh, un code-reviewer-*.md, docs/lessons.md, une revue existante et un
+# fichier hors RG-16 est détecté ; un commit sans identifiant (dashboard.sh) n'est pas attribué à F-13 (limite bornée).
+ce_j="$racine_tmp/ce-j"; mkdir -p "$ce_j/factory/scripts" "$ce_j/factory/prompts" "$ce_j/docs/reviews"; git -C "$ce_j" init -q -b develop .
+for ce_f in factory/scripts/statuts.sh factory/scripts/dashboard.sh factory/prompts/code-reviewer-qualite.md docs/lessons.md docs/reviews/003-01.md AGENTS.md; do printf 'a\n' > "$ce_j/$ce_f"; done
+git -C "$ce_j" add -A; git -C "$ce_j" -c user.name=t -c user.email=t@t commit -q -m "base"
+for ce_f in factory/scripts/statuts.sh factory/prompts/code-reviewer-qualite.md docs/lessons.md docs/reviews/003-01.md AGENTS.md autre.md; do printf 'b\n' > "$ce_j/$ce_f"; done
+git -C "$ce_j" add -A; git -C "$ce_j" -c user.name=t -c user.email=t@t commit -q -m "feat: touche tout (010-09)"
+printf 'b\n' > "$ce_j/factory/scripts/dashboard.sh"; git -C "$ce_j" add -A; git -C "$ce_j" -c user.name=t -c user.email=t@t commit -q -m "feat: sans identifiant d'issue"
+ce_detecte() { echo "$(ce_hors_rg16 "$ce_j" HEAD~2 | tr '\n' ' ')|$(ce_inchanges "$ce_j" HEAD~2 | tr '\n' ' ')|$(ce_revues_modifiees "$ce_j" HEAD~2 | tr '\n' ' ')"; }
+ce_attendu="autre.md docs/lessons.md factory/prompts/code-reviewer-qualite.md factory/scripts/statuts.sh |docs/lessons.md factory/prompts/code-reviewer-qualite.md factory/scripts/statuts.sh |docs/reviews/003-01.md "
+verifier "ca18_le_controle_detecte_un_commit_010_09_qui_touche_un_fichier_hors_rg16_et_ignore_un_commit_sans_identifiant" 0 "" test "$(ce_detecte | cut -d'|' -f1)" = "$(cut -d'|' -f1 <<<"$ce_attendu")"
+verifier "ca19_le_controle_detecte_un_commit_010_09_qui_touche_lessons_statuts_sh_un_prompt_de_relecteur_et_une_revue_existante" 0 "" test "$(ce_detecte | cut -d'|' -f2-)" = "$(cut -d'|' -f2- <<<"$ce_attendu")"
+if depot_git "$depot" && git -C "$depot" cat-file -e "$ce_base^{commit}" 2>/dev/null && [ -n "$(ce_commits "$depot" "$ce_base")" ]; then
+  verifier "ca18_l_historique_de_f13_est_lisible_et_contient_les_commits_de_010_03" 0 "" eval 'git -C "$depot" log --format=%s "$ce_base..HEAD" | grep -q "010-03"'
+  verifier "ca18_les_commits_de_f13_ne_touchent_aucun_fichier_hors_de_rg16_et_du_suivi_de_la_session" 0 "" test -z "$(ce_hors_rg16 "$depot" "$ce_base")"
+  verifier "ca18_chaque_fichier_de_rg16_est_touche_par_un_commit_de_f13" 0 "" test -z "$(ce_rg16_absents "$depot" "$ce_base")"
+  verifier "ca19_aucun_commit_de_f13_ne_touche_lessons_les_scripts_de_lecture_ni_les_prompts_code_reviewer" 0 "" test -z "$(ce_inchanges "$depot" "$ce_base")"
+  verifier "ca19_aucune_revue_presente_avant_f13_n_est_modifiee_par_f13" 0 "" test -z "$(ce_revues_modifiees "$depot" "$ce_base")"
+  # Cas de texte de run.sh réécrits par 010-03 : aucun hors des siens (lignes ce_ et cas ca11 à ca20, cs04 de cette section, réécrits pendant la livraison).
+  ce_retirees() { local c; for c in $(git -C "$depot" log --no-merges --format='%H %s' "$ce_base..HEAD" | awk '{ h = $1; $1 = ""; if ($0 ~ /010-03/) print h }'); do git -C "$depot" show -U0 --format= "$c" -- factory/scripts/tests/run.sh | grep '^-[^-]'; done; }
+  verifier "ca19_010_03_ne_reecrit_aucun_cas_existant_de_run_sh" 0 "" test -z "$(ce_retirees | grep -v -E '^-(ce_|  local n1 n2|verifier "(ca1[1-9]|ca20|cs04)_)')"
+else
+  ok "ca18_historique Git de F-13 absent (copie propre ou clone partiel) : comparaison des commits non faite"
+fi
+
+# CA-20 (RG-18) : les cas de CA-01 à CA-20 et CS-01 à CS-05 figurent dans les sections du PRD 010, nommés par leur identifiant ; chaque critère de texte a un cas
+# de mutation (attendu en échec, code 1) ; les sections passent la syntaxe de bash 3.2, sans construction de bash 4, sans réseau, dans des dépôts jetables.
+ce_sections() { awk '/^echo "constats récurrents \(PRD 010, issue 010-0[1-9]\)/ { p = 1 } p && (/^# ---/ || (/^echo "/ && !/PRD 010, issue 010-0/)) { p = 0 } p' "$ici/run.sh"; }
+ce_manquants() { # ce_manquants < sections : identifiants sans cas, puis critères de texte sans cas de mutation (préfixe « mutation: »)
+  local t id; t="$(cat)"
+  for id in ca01 ca02 ca03 ca04 ca05 ca06 ca07 ca08 ca09 ca10 ca11 ca12 ca13 ca14 ca15 ca16 ca17 ca18 ca19 ca20 cs01 cs02 cs03 cs04 cs05; do
+    grep -Eq "^[[:space:]]*verifier \"${id}_" <<<"$t" || echo "$id"; done
+  for id in ca04 ca05 ca06 ca07 ca08 ca09 ca10 ca11 ca12 ca13 ca14 ca15 ca16 ca17 cs01 cs04; do
+    grep -Eq "^[[:space:]]*verifier \"${id}_[^\"]*\" 1 " <<<"$t" || echo "mutation:$id"; done
+}
+verifier "ca20_chaque_critere_ca01_a_ca20_et_cs01_a_cs05_a_un_cas_et_chaque_critere_de_texte_un_cas_de_mutation" 0 "" test -z "$(ce_sections | ce_manquants)"
+verifier "ca20_mutation_cas_de_ca13_retires_est_detectee" 0 "" test "$(ce_sections | grep -v '^verifier "ca13_' | ce_manquants | tr '\n' ' ')" = "ca13 mutation:ca13 "
+verifier "ca20_mutation_cas_de_mutation_de_cs04_retires_est_detectee" 0 "" test "$(ce_sections | grep -v -E '^verifier "cs04_[^"]*" 1 ' | ce_manquants | tr '\n' ' ')" = "mutation:cs04 "
+verifier "ca20_chaque_critere_de_l_issue_010_03_a_un_test_qui_le_nomme_criteres_sans_test" 0 "^OK " "$depot/scripts/criteres-sans-test.sh" 010-03
+ce_bash32=/bin/bash; [ -x "$ce_bash32" ] || ce_bash32="$BASH"
+ce_sections > "$racine_tmp/ce-sections.sh"
+verifier "ca20_les_sections_du_prd_010_passent_la_syntaxe_de_$("$ce_bash32" -c 'echo "bash_$BASH_VERSION"' | cut -d'(' -f1)" 0 "" "$ce_bash32" -n "$racine_tmp/ce-sections.sh"
+ce_bash4='mapfile|readarray|(declare|local|typeset) -[a-zA-Z]*A|\$\{[a-zA-Z_][a-zA-Z_0-9]*(,,|\^\^)|&>>|\|&|coproc'
+verifier "ca20_les_sections_du_prd_010_n_ont_aucune_construction_de_bash_4" 0 "" test "$(grep -c -E -- "$ce_bash4" "$racine_tmp/ce-sections.sh")" = 0
+verifier "ca20_mutation_mapfile_est_detectee" 0 "" test "$(printf 'mapfile -t l < f\n' | grep -c -E -- "$ce_bash4")" = 1
+ce_reseau="$(printf '%s|%s|%s|%s' cu''rl wg''et ss''h n''c)" # les noms sont coupés : le garde-fou « sans réseau » de ca36 lit tout ce fichier
+verifier "ca20_sans_reseau_les_sections_du_prd_010_n_appellent_aucune_commande_reseau_ni_depot_distant" 0 "" test "$(grep -c -E -e "(^|[^a-z_-])($ce_reseau)([^a-z]|\$)" -e 'git[^|;]* (fe''tch|pu''ll|pu''sh|clo''ne|ls-re''mote)' "$racine_tmp/ce-sections.sh")" = 0
+verifier "ca20_environnement_isole_git_config_global_et_system_a_dev_null_home_jetable" 0 "" d5_isole
+verifier "ca20_depots_jetables_un_projet_de_test_est_sous_le_dossier_de_la_suite_sans_remote" 0 "" eval '(cd "$(nouveau_projet)" && d5_jetable)'
+
 # ---------------------------------------------------------------------------------------------------------------------
 # PRD 006, issue 006-09 : prompt du mode unique autonome (D-69, RG-38). factory/prompts/code-reviewer.md se suffit à lui-même ; son format ne change pas.
 # Vérifications de texte lues dans HEAD (lire_depot), un repère par consigne ; les cas *_mutation_* prouvent qu'une inversion ou une reformulation

@@ -21,7 +21,7 @@
 #   nettoyer refuse, sauf --force, un dossier sorti de sa branche ou contenant des fichiers ignorés hors artefacts connus (liste affichée, contenu jamais lu).
 # Protection : nettoyer refuse toujours `main`, `master` et `develop`, même avec --force (champ `branche:` hostile, quelle que soit la casse ; tout nom hors ASCII `[A-Za-z0-9._/-]` aussi),
 #   refuse un dossier cible où l'une d'elles (ou un nom hors ASCII) est active, et refuse d'être lancé depuis le dossier de l'issue (code 1, rien supprimé) ;
-#   creer refuse de même tout nom hors ASCII (code 1, rien créé ni déplacé : sous APFS, `maſter` désigne `master`).
+#   creer refuse de même `main`, `master` et `develop` quelle que soit la casse, et tout nom hors ASCII (code 1, rien créé ni déplacé : sous APFS, `MASTER` ou `maſter` désigne `master`).
 # Limite : `nettoyer --branche` lancé depuis un HEAD qui ne contient pas la branche supprime le dossier, puis échoue (code 1) et laisse la branche : lancez-le sur la branche où la fusion a eu lieu.
 # Code de sortie : 0 ; 1 si l'opération est refusée ; 64 en cas d'erreur d'usage.
 set -uo pipefail
@@ -174,7 +174,10 @@ case "$commande" in
       shift
     done
     branche="$(branche_ou_sortir "$id")" || exit 64
-    # Même garde que nettoyer : sous APFS, créer refs/heads/maſter quand master est compactée déplacerait master.
+    # Mêmes gardes que nettoyer : sous APFS, créer refs/heads/MASTER (ou maſter) quand master est compactée déplacerait master.
+    if branche_protegee "$branche"; then
+      echo "Branche protégée dans l'en-tête de l'issue $id (champ « branche ») : rien n'est créé ni déplacé." >&2; exit 1
+    fi
     if ! branche_ascii "$branche"; then
       echo "Branche hors ASCII (lettres, chiffres, « . », « _ », « / », « - ») dans l'en-tête de l'issue $id (champ « branche ») : elle pourrait désigner main, master ou develop sur ce système de fichiers ; rien n'est créé ni déplacé." >&2; exit 1
     fi

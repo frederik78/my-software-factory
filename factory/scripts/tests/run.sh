@@ -6481,6 +6481,21 @@ for w9b in 'maſter' 'maﬆer' 'feat/café'; do
   verifier "cs07_creer 001-$w9n (branche: $w9b) : la branche master garde son commit" 0 "" test "$(git --git-dir="$w9c/.git" rev-parse -q --verify refs/heads/master)" = "$w9_master"
   verifier "cs07_creer 001-$w9n (branche: $w9b) : aucune issue démarrée (ni worktree ni branche)" 0 "" test "$(git --git-dir="$w9c/.git" worktree list | wc -l | tr -d ' ') $(git --git-dir="$w9c/.git" branch --list | wc -l | tr -d ' ')" = "$w9_avant"
 done
+# CS-07 (D-72) : creer refuse une branche protégée quelle que soit la casse (code 1). main et master compactées : sous APFS,
+# git worktree add -b MASTER (ou Main) créerait refs/heads/MASTER, que git lirait ensuite comme master (master déplacée vers develop).
+rm -rf "$w9c/main"; git --git-dir="$w9c/.git" worktree prune # main sans worktree, comme master : seule la référence compactée reste
+git --git-dir="$w9c/.git" update-ref refs/heads/main "$w9_master"; git --git-dir="$w9c/.git" pack-refs --all
+w9_develop="$(git --git-dir="$w9c/.git" rev-parse develop)"
+w9_avant="$(git --git-dir="$w9c/.git" worktree list | wc -l | tr -d ' ') $(git --git-dir="$w9c/.git" branch --list | wc -l | tr -d ' ')"
+verifier "cs07_préalable : main et master sont compactées (aucun fichier refs/heads/main ni master), sans worktree, et diffèrent de develop" 0 "" test ! -e "$w9c/.git/refs/heads/master" -a ! -e "$w9c/.git/refs/heads/main" -a ! -e "$w9c/main" -a "$(git --git-dir="$w9c/.git" rev-parse -q --verify refs/heads/main)" = "$w9_master" -a "$w9_develop" != "$w9_master"
+w9_creer_protegee="Branche protégée dans l'en-tête de l'issue %s (champ « branche ») : rien n'est créé ni déplacé."
+w9n=40
+for w9b in 'MASTER' 'Main' 'develop' 'DEVELOP' 'main' 'master'; do
+  w9n=$((w9n + 1)); w9_issue "$w9c/develop" "001-$w9n" "$w9b"
+  verifier_exact "cs07_creer 001-$w9n (branche: $w9b, protégée) : code 1, message exact sans le champ branche:" 1 "$(printf "$w9_creer_protegee" "001-$w9n")" sh -c 'cd "$1" && scripts/worktree-issue.sh creer "$2"' _ "$w9c/develop" "001-$w9n"
+  verifier "cs07_creer 001-$w9n (branche: $w9b) : main, master et develop gardent leur commit" 0 "" test "$(git --git-dir="$w9c/.git" rev-parse -q --verify refs/heads/main) $(git --git-dir="$w9c/.git" rev-parse -q --verify refs/heads/master) $(git --git-dir="$w9c/.git" rev-parse -q --verify refs/heads/develop)" = "$w9_master $w9_master $w9_develop"
+  verifier "cs07_creer 001-$w9n (branche: $w9b) : aucune issue démarrée (ni worktree ni branche)" 0 "" test "$(git --git-dir="$w9c/.git" worktree list | wc -l | tr -d ' ') $(git --git-dir="$w9c/.git" branch --list | wc -l | tr -d ' ')" = "$w9_avant"
+done
 
 # ---------------------------------------------------------------------------------------------------------------------------------
 # PRD 008 / issue 008-01 : la boucle du dashboard relance le script du disque, une génération par tour (processus distinct), options fixées au lancement.

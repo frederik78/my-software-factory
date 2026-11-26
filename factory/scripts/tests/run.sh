@@ -26,8 +26,12 @@ recapitulatif="" # une ligne « - <nom> : <raison> » par échec compté, dans l
 ok()  { total=$((total + 1)); printf '  ok   %s\n' "$1"; }
 ko()  {
   total=$((total + 1)); echecs=$((echecs + 1)); printf '  ECHEC %s\n        %s\n' "$1" "${2:-}"
-  recapitulatif="$recapitulatif  - $1 : ${2:-(raison non précisée)}"$'\n'
+  local raison; raison="$(neutraliser "${2:-}")"
+  recapitulatif="$recapitulatif  - $(neutraliser "$1") : ${raison:-(raison non précisée)}"$'\n'
 }
+# neutraliser <texte> : le texte sur une seule ligne, sans caractère de contrôle (retour chariot, saut de ligne et tabulation remplacés par une espace,
+# autres codes 0 à 31 et 127 retirés), comme la règle RG-21 du PRD 004
+neutraliser() { printf '%s' "$1" | LC_ALL=C tr '\r\n\t' '   ' | LC_ALL=C tr -d '\000-\037\177'; }
 # verifier <description> <code attendu> <sortie attendue (motif grep -E, vide = ignoré)> <commande...>
 verifier() {
   local desc="$1" attendu="$2" motif="$3"; shift 3
@@ -1551,6 +1555,17 @@ verifier_exact "ca03_même nom en échec deux fois et échec enregistré directe
   - double : motif « ^attendu$ » absent ; sortie : autre
   - direct : (raison non précisée)
 TESTS EN ECHEC : 3 sur 4" r12_ca03_fin
+r12_cs01() { # nom et raison avec ESC[31m, retour chariot, saut de ligne, tabulation, BEL et DEL, par ko direct et par verifier
+  r12_suite <<'EOF'
+ko $'n\e[31mo\rm\n1\t2\a3\1774' $'r\e[0m\ra\nb\tc\ad\177e'
+verifier $'v\e[31m\a' 1 "" printf $'s\e[31m\r\ty\a\177\nz'
+EOF
+}
+r12_cs01_recapitulatif() { r12_cs01 | r12_recapitulatif; } # code de la suite (pipefail)
+verifier_exact "cs01_caractères de contrôle dans un nom et une raison : une ligne par échec, neutralisée, code 1" 1 "Récapitulatif des échecs (2) :
+  - n[31mo m 1 234 : r[0m a b cde
+  - v[31m : code 0 au lieu de 1 ; sortie : s[31m  y|z" r12_cs01_recapitulatif
+verifier "cs01_aucun caractère de contrôle dans le récapitulatif (grep [[:cntrl:]])" 0 "" test "$(r12_cs01 | r12_recapitulatif | LC_ALL=C grep -c '[[:cntrl:]]')|$(r12_cs01 | r12_recapitulatif | wc -l | tr -d ' ')" = "0|3"
 
 echo "verify-clean.sh"
 [ -z "${COMMANDE_VERIFY+x}" ] && [ -z "${STUB_CODE+x}" ] && ok "suite isolée de l'environnement appelant : ni COMMANDE_VERIFY ni STUB_CODE hérités" || ko "suite isolée de l'environnement appelant" "COMMANDE_VERIFY=${COMMANDE_VERIFY-<absent>} STUB_CODE=${STUB_CODE-<absent>}"

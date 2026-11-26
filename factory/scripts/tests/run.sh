@@ -7463,10 +7463,11 @@ verifier "ca09_mutation_lecture_reservee_au_mode_parallele_est_rejetee" 1 "" lb_
 verifier "ca09_mutation_lecture_selon_la_cle_est_rejetee" 1 "" lb_mut_mode $lb_rev 's/^Constats récurrents : /Constats récurrents : si MODE_REVUE vaut unique, /'
 verifier "ca09_mutation_lecture_du_developpeur_selon_le_mode_est_rejetee" 1 "" lb_mut_mode $lb_dev 's/avant de coder/avant de coder (Mode unique)/'
 lb_empreinte() { lire_depot "$depot" "$1" | shasum -a 256 | cut -d' ' -f1; } # lb_empreinte <chemin>
-verifier "ca09_prompt_code_reviewer_n_a_aucune_ligne_modifiee" 0 "" test "$(lb_empreinte factory/prompts/code-reviewer.md)" = "41c2f6c5670259f11c826d565d4f3a451f88f8aea629a93c733f7ecf0a5d87a5"
-verifier "ca09_prompt_code_reviewer_conformite_n_a_aucune_ligne_modifiee" 0 "" test "$(lb_empreinte factory/prompts/code-reviewer-conformite.md)" = "c5b98de93072b4067a4aec918d081af27da0b24178241c035fbfb537c619097a"
-verifier "ca09_prompt_code_reviewer_qualite_n_a_aucune_ligne_modifiee" 0 "" test "$(lb_empreinte factory/prompts/code-reviewer-qualite.md)" = "3446aabaeaa7f288fd8cd670e5d1b114b25eb56c926ca20f36c9524e73121120"
-verifier "ca09_prompt_code_reviewer_securite_n_a_aucune_ligne_modifiee" 0 "" test "$(lb_empreinte factory/prompts/code-reviewer-securite.md)" = "44af1401b64cd7c1d5ba11ce3538dcf00b5f378713b770a65de842e402de4b92"
+# Empreintes prises après D-60 (006-08) : seules les lignes tools:, model: et effort: ont été retirées depuis 010-02 ; aucune autre ligne modifiée.
+verifier "ca09_prompt_code_reviewer_n_a_aucune_ligne_modifiee_hors_les_lignes_retirees_par_d60" 0 "" test "$(lb_empreinte factory/prompts/code-reviewer.md)" = "eb5951937275a1aea267a642ffb8bc41dcb2f5b29740945d0c8d07a1d40b552e"
+verifier "ca09_prompt_code_reviewer_conformite_n_a_aucune_ligne_modifiee_hors_les_lignes_retirees_par_d60" 0 "" test "$(lb_empreinte factory/prompts/code-reviewer-conformite.md)" = "3f70a6936bb32d31355885a5394dbc053dbe32e5581260499bb3e1f9fc1ce448"
+verifier "ca09_prompt_code_reviewer_qualite_n_a_aucune_ligne_modifiee_hors_les_lignes_retirees_par_d60" 0 "" test "$(lb_empreinte factory/prompts/code-reviewer-qualite.md)" = "8fe235671eaacc23a4470e45fdf2d27eac180c040b0b950ac378f01f61a52ea6"
+verifier "ca09_prompt_code_reviewer_securite_n_a_aucune_ligne_modifiee_hors_les_lignes_retirees_par_d60" 0 "" test "$(lb_empreinte factory/prompts/code-reviewer-securite.md)" = "ba3e22d6c966a218990df33ea6c1fe4c05a89c9537f0bc924cda43a69a903463"
 
 # CA-15 (briefs) : le développeur et chaque relecteur n'écrivent jamais le recueil ; la session seule le tient. La skill deliver : avec CA-10, plus bas.
 lb_ecriture="Tu n'écris jamais dans le recueil : la session seule le tient."

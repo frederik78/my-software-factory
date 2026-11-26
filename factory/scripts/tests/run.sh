@@ -8239,7 +8239,7 @@ if depot_git "$depot" && git -C "$depot" cat-file -e "$ce_base^{commit}" 2>/dev/
   verifier "ca19_aucune_revue_presente_avant_f13_n_est_modifiee_par_f13" 0 "" test -z "$(ce_revues_modifiees "$depot" "$ce_base")"
   # Cas de texte de run.sh réécrits par 010-03 : aucun hors des siens (lignes ce_ et cas ca11 à ca20, cs04 de cette section, réécrits pendant la livraison).
   ce_retirees() { local c; for c in $(git -C "$depot" log --no-merges --format='%H %s' "$ce_base..HEAD" | awk '{ h = $1; $1 = ""; if ($0 ~ /010-03/) print h }'); do git -C "$depot" show -U0 --format= "$c" -- factory/scripts/tests/run.sh | grep '^-[^-]'; done; }
-  verifier "ca19_010_03_ne_reecrit_aucun_cas_existant_de_run_sh" 0 "" test -z "$(ce_retirees | grep -v -E '^-(ce_|  local n1 n2|verifier "(ca1[1-9]|ca20|cs04)_)')"
+  verifier "ca19_010_03_ne_reecrit_aucun_cas_existant_de_run_sh" 0 "" test -z "$(ce_retirees | grep -v -E '^-[[:space:]]*(ce_|local n1 n2|verifier "(ca1[1-9]|ca20|cs04)_)')"
 else
   ok "ca18_historique Git de F-13 absent (copie propre ou clone partiel) : comparaison des commits non faite"
 fi
@@ -8261,9 +8261,9 @@ verifier "ca20_chaque_critere_de_l_issue_010_03_a_un_test_qui_le_nomme_criteres_
 ce_bash32=/bin/bash; [ -x "$ce_bash32" ] || ce_bash32="$BASH"
 ce_sections > "$racine_tmp/ce-sections.sh"
 verifier "ca20_les_sections_du_prd_010_passent_la_syntaxe_de_$("$ce_bash32" -c 'echo "bash_$BASH_VERSION"' | cut -d'(' -f1)" 0 "" "$ce_bash32" -n "$racine_tmp/ce-sections.sh"
-ce_bash4='map''file|read''array|(declare|local|typeset) -[a-zA-Z]*A|\$\{[a-zA-Z_][a-zA-Z_0-9]*(,,|\^\^)|&'">>"'|\|''&|co''proc' # mots coupés : ce contrôle lit aussi cette ligne
+ce_bash4="$(printf '%s|%s|%s|%s|%s|%s|%s' 'map''file' 'read''array' '(declare|local|typeset) -[a-zA-Z]*A' '\$\{[a-zA-Z_][a-zA-Z_0-9]*(,,|\^\^)' '&''>>' '\|''&' 'co''proc')" # mots coupés : ce contrôle lit aussi cette ligne
 verifier "ca20_les_sections_du_prd_010_n_ont_aucune_construction_de_bash_4" 0 "" test "$(grep -c -E -- "$ce_bash4" "$racine_tmp/ce-sections.sh")" = 0
-verifier "ca20_mutation_mapfile_est_detectee" 0 "" test "$(printf 'map''file -t l < f\n' | grep -c -E -- "$ce_bash4")" = 1
+verifier "ca20_mutation_une_construction_de_bash_4_est_detectee" 0 "" test "$(printf 'map''file -t l < f\n' | grep -c -E -- "$ce_bash4")" = 1
 ce_reseau="$(printf '%s|%s|%s|%s' cu''rl wg''et ss''h n''c)" # les noms sont coupés : le garde-fou « sans réseau » de ca36 lit tout ce fichier
 verifier "ca20_sans_reseau_les_sections_du_prd_010_n_appellent_aucune_commande_reseau_ni_depot_distant" 0 "" test "$(grep -c -E -e "(^|[^a-z_-])($ce_reseau)([^a-z]|\$)" -e 'git[^|;]* (fe''tch|pu''ll|pu''sh|clo''ne|ls-re''mote)' "$racine_tmp/ce-sections.sh")" = 0
 verifier "ca20_environnement_isole_git_config_global_et_system_a_dev_null_home_jetable" 0 "" d5_isole

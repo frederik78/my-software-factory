@@ -8260,6 +8260,7 @@ verifier "ca17_factory_upgrade_md_la_section_1.26.0_n_est_precedee_que_de_versio
 verifier "ca17_robustesse_une_section_1.27.0_en_tete_d_upgrade_garde_1.26.0_a_sa_place" 0 "" version_a_sa_place 1.26.0 "$(printf '## Suivante (1.27.0)\nx\n\n%s\n' "$ce_upgrade")"
 verifier "ca17_mutation_section_plus_ancienne_avant_1.26.0_dans_upgrade_est_rejetee" 1 "" version_a_sa_place 1.26.0 "$(printf '## Ancienne (1.25.1)\nx\n\n%s\n' "$ce_upgrade")"
 verifier "ca17_mutation_section_1.26.0_absente_d_upgrade_est_rejetee" 1 "" version_a_sa_place 1.26.0 "$(sed 's/(1\.26\.0)$/(sans version)/' <<<"$ce_upgrade")"
+verifier "ca17_mutation_version_absente_d_un_texte_qui_n_a_que_des_versions_plus_recentes_est_rejetee" 1 "" version_a_sa_place 1.26.0 "$(printf '## 1.28.0\n- x\n\n## 1.27.0\n- y\n')"
 ce_up_migration="Remplacez \`factory/\` ; migration : copier \`factory/templates/docs/constats-recurrents.md\` vers \`docs/constats-recurrents.md\` ; les briefs sont repris au prochain lancement. Aucune migration de données : les issues, revues et leçons existantes ne sont pas touchées."
 ce_up_ligne() { local t; t="$(sed "${1:-}" <<<"$ce_up")"; grep -qxF -- "$ce_up_migration" <<<"$t"; } # ce_up_ligne [sed] : la section 1.26.0 d'UPGRADE (mutée) a la ligne de migration entière
 verifier "ca17_factory_upgrade_md_section_1.26.0_migration_par_copie_du_modele_ligne_entiere" 0 "" ce_up_ligne
@@ -8268,6 +8269,7 @@ verifier "ca17_factory_readme_mentionne_la_nouveaute_(1.26.0)" 0 "" ce_rd '14\. 
 verifier "ca17_mutation_copie_du_modele_retiree_de_la_migration_est_rejetee" 1 "" contient "$(sed 's/ ; copier `factory\/templates\/docs\/constats-recurrents.md` vers `docs\/constats-recurrents.md`//' <<<"$ce_entree")" "$ce_migration"
 verifier "ca17_mutation_upgrade_sans_copie_du_modele_est_rejetee" 1 "" contient "$(sed 's/copiez/gardez/; s/copier `factory\/templates/garder `factory\/templates/' <<<"$ce_up")" "$ce_migration"
 verifier "ca17_mutation_version_non_incrementee_est_rejetee" 1 "" ce_version_ok "$(awk -F. '{ print $1 "." ($2 - 1) ".0" }' <<<"$ce_v")"
+verifier "ca17_mutation_version_differente_de_la_premiere_entree_du_changelog_est_rejetee" 1 "" ce_version_ok "$(awk -F. '{ print $1 "." $2 "." ($3 + 1) }' <<<"$ce_v")"
 
 # CA-18, CA-19 : les commits de F-13 (sujet qui nomme une issue 010-0x) ne touchent que les fichiers de RG-16, plus les fichiers de suivi tenus par la session
 # (docs/issues/, docs/reviews/ : statuts, notes et revues des issues, hors du périmètre de RG-16) ; ils ne touchent ni docs/lessons.md, ni les scripts de lecture,

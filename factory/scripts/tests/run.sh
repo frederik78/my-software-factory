@@ -28,7 +28,8 @@ ok()  { total=$((total + 1)); printf '  ok   %s\n' "$1"; }
 ko()  {
   total=$((total + 1)); echecs=$((echecs + 1)); printf '  ECHEC %s\n        %s\n' "$1" "${2:-}"
   local raison; raison="$(neutraliser "${2:-}")"
-  recapitulatif="$recapitulatif  - $(neutraliser "$1") : ${raison:-(raison non précisée)}"$'\n'
+  [ -n "${raison// /}" ] || raison="(raison non précisée)" # raison vide ou faite seulement d'espaces une fois neutralisée (RG-02, D-80)
+  recapitulatif="$recapitulatif  - $(neutraliser "$1") : $raison"$'\n'
 }
 # neutraliser <texte> : le texte sur une seule ligne, sans caractère de contrôle (retour chariot, saut de ligne et tabulation remplacés par une espace,
 # autres codes 0 à 31 et 127 retirés), comme la règle RG-21 du PRD 004
@@ -1560,13 +1561,17 @@ r12_cs01() { # nom et raison avec ESC[31m, retour chariot, saut de ligne, tabula
   r12_suite <<'EOF'
 ko $'n\e[31mo\rm\n1\t2\a3\1774' $'r\e[0m\ra\nb\tc\ad\177e'
 verifier $'v\e[31m\a' 1 "" printf $'s\e[31m\r\ty\a\177\nz'
+ko "blanche" $' \t\r\n \a\t '
+ko "bel" $'\a\a'
 EOF
 }
 r12_cs01_recapitulatif() { r12_cs01 | r12_recapitulatif; } # code de la suite (pipefail)
-verifier_exact "cs01_caractères de contrôle dans un nom et une raison : une ligne par échec, neutralisée, code 1" 1 "Récapitulatif des échecs (2) :
+verifier_exact "cs01_caractères de contrôle dans un nom et une raison, raison faite seulement de blancs et de BEL, raison faite seulement de BEL : une ligne par échec, neutralisée, « (raison non précisée) » pour les deux dernières, code 1" 1 "Récapitulatif des échecs (4) :
   - n[31mo m 1 234 : r[0m a b cde
-  - v[31m : code 0 au lieu de 1 ; sortie : s[31m  y|z" r12_cs01_recapitulatif
-verifier "cs01_aucun caractère de contrôle dans le récapitulatif (grep [[:cntrl:]])" 0 "" test "$(r12_cs01 | r12_recapitulatif | LC_ALL=C grep -c '[[:cntrl:]]')|$(r12_cs01 | r12_recapitulatif | wc -l | tr -d ' ')" = "0|3"
+  - v[31m : code 0 au lieu de 1 ; sortie : s[31m  y|z
+  - blanche : (raison non précisée)
+  - bel : (raison non précisée)" r12_cs01_recapitulatif
+verifier "cs01_aucun caractère de contrôle dans le récapitulatif (grep [[:cntrl:]])" 0 "" test "$(r12_cs01 | r12_recapitulatif | LC_ALL=C grep -c '[[:cntrl:]]')|$(r12_cs01 | r12_recapitulatif | wc -l | tr -d ' ')" = "0|5"
 
 echo "verify-clean.sh"
 [ -z "${COMMANDE_VERIFY+x}" ] && [ -z "${STUB_CODE+x}" ] && ok "suite isolée de l'environnement appelant : ni COMMANDE_VERIFY ni STUB_CODE hérités" || ko "suite isolée de l'environnement appelant" "COMMANDE_VERIFY=${COMMANDE_VERIFY-<absent>} STUB_CODE=${STUB_CODE-<absent>}"

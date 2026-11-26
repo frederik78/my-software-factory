@@ -8,7 +8,7 @@ depend_de: [010-01, 010-02]
 criteres: [CA-11, CA-12, CA-13, CA-14, CA-16, CA-17, CA-18, CA-19, CA-20, CS-04]
 branche: feat/010-03-ecriture-documentation-version
 commits: []
-revue: CHANGEMENTS DEMANDÉS (itération 2, docs/reviews/010-03.md)
+revue: CHANGEMENTS DEMANDÉS (itération 3, docs/reviews/010-03.md)
 ---
 
 ## Objectif

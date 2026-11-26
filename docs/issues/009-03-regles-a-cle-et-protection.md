@@ -8,7 +8,7 @@ depend_de: [009-01, 009-02]
 criteres: [CA-10, CA-11, CA-12, CA-13, CS-02, CS-04, CS-07]
 branche: feat/009-03-regles-a-cle-et-protection
 commits: []
-revue: CHANGEMENTS DEMANDÉS (itération 4, docs/reviews/009-03.md)
+revue: APPROUVÉ (itération 5, docs/reviews/009-03.md)
 ---
 
 ## Objectif
@@ -36,3 +36,4 @@ Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - FIN-ISSUE OK 009-03 2f94f53 : 2681 tests, 0 échec, 0 ignoré
 - 2026-11-25 (itération 4, constats 6 et 8 de la revue, D-68) : `creer` refuse aussi toute branche hors ASCII `[A-Za-z0-9._/-]` (code 1, rien créé ni déplacé, message sans le champ) : avec `master` compactée, `branche: maſter` déplaçait `master`. Le refus porte sur la branche résolue (champ ou défaut `feat/<fichier>`), comme dans `nettoyer`, pour qu'une branche créée reste nettoyable. `nettoyer` traite aussi comme protégé un dossier cible dont la branche active est hors ASCII (constat 8). L'en-tête gagne une ligne : l'aide `usage` lit les lignes 2 à 26.
 - 2026-11-25 (revue 4, constat 9, D-72, décision de l'utilisateur) : PRD amendé (RG-14, CS-07, CA-19, contrats, validation des entrées) : `creer` refuse aussi une branche protégée (`main`, `master`, `develop`) quelle que soit la casse (code 1, aucun dossier ni branche créé, aucune branche existante déplacée, message sans le champ), comme `nettoyer`. À faire : test `cs07_` avec `MASTER` et `Main` compactées (`git pack-refs --all`), plus `develop` et `DEVELOP`, qui vérifie le code 1 et le commit inchangé de la branche protégée. Critères de l'issue inchangés (CS-07 y est déjà ; CA-19 relève de 009-04).
+- 2026-11-25 (revue 5) : test cs07_ des six casses fait (ed78cbf) ; APPROUVÉ ; casse des autres branches, préfixes `refs/` et lien symbolique reportés au besoin F-20 (décision de l'utilisateur).

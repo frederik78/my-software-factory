@@ -5180,7 +5180,10 @@ done
 for f7_m in 'remplacez `factory/`' 'aucune migration de données' 'docs/reviews/README.md' 'A16' 'plusieurs lignes' 'ligne de tête'; do
   verifier "ca20_factory/UPGRADE.md, section 1.25.0 : « $f7_m »" 0 "" contient "$f7_up" "$f7_m"
 done
-verifier "ca20_factory/UPGRADE.md : la section 1.25.0 est la première des sections de version" 0 "" test "$(lire_depot "$depot" factory/UPGRADE.md | grep -m1 -E '^## .*\(1\.[0-9]+\.[0-9]+\)$')" = "$(lire_depot "$depot" factory/UPGRADE.md | grep -m1 -F '(1.25.0)')"
+# Réécrit par 010-03 (version 1.26.0, dont la section précède désormais celle de 1.25.0) : la section 1.25.0 existe et n'est précédée que de sections de versions plus récentes.
+f7_precedentes() { lire_depot "$depot" factory/UPGRADE.md | sed -n 's/^## .*(\([0-9][0-9.]*\))$/\1/p' | awk '$0 == "1.25.0" { trouve = 1; exit } { print } END { exit !trouve }'; }
+f7_section_ordonnee() { local v l; l="$(f7_precedentes)" || return 1; for v in $l; do plus_grande "$v" 1.25.0 || return 1; done; }
+verifier "ca20_factory/UPGRADE.md : la section 1.25.0 n'est précédée que de sections de versions plus récentes" 0 "" f7_section_ordonnee
 verifier "ca20_factory/README.md mentionne la nouveauté (1.25.0)" 0 "" contient "$f7_rd" "(1.25.0)"
 # CA-21 : les cas de CA-01 à CA-19 et CS-01 à CS-06 figurent dans la suite, avec dépôts jetables et environnement isolé.
 f7_suite() { sed -n '/^# PRD 005, issue 005-01/,/^echo "PRD 006 \/ issue 006-01/p' "$ici/run.sh"; }
@@ -8237,9 +8240,11 @@ if depot_git "$depot" && git -C "$depot" cat-file -e "$ce_base^{commit}" 2>/dev/
   verifier "ca18_chaque_fichier_de_rg16_est_touche_par_un_commit_de_f13" 0 "" test -z "$(ce_rg16_absents "$depot" "$ce_base")"
   verifier "ca19_aucun_commit_de_f13_ne_touche_lessons_les_scripts_de_lecture_ni_les_prompts_code_reviewer" 0 "" test -z "$(ce_inchanges "$depot" "$ce_base")"
   verifier "ca19_aucune_revue_presente_avant_f13_n_est_modifiee_par_f13" 0 "" test -z "$(ce_revues_modifiees "$depot" "$ce_base")"
-  # Cas de texte de run.sh réécrits par 010-03 : aucun hors des siens (lignes ce_ et cas ca11 à ca20, cs04 de cette section, réécrits pendant la livraison).
+  # Cas de run.sh réécrits par 010-03 : les siens (lignes ce_ et cas ca11 à ca20, cs04 de cette section, réécrits pendant la livraison) et un seul cas
+  # existant, déclaré ici et dans l'issue : « ca20_factory/UPGRADE.md : la section 1.25.0 est la première des sections de version » (PRD 005), que la section 1.26.0 rendait faux.
+  ce_reecrit_005='-verifier "ca20_factory/UPGRADE.md : la section 1.25.0 est la première des sections de version" '
   ce_retirees() { local c; for c in $(git -C "$depot" log --no-merges --format='%H %s' "$ce_base..HEAD" | awk '{ h = $1; $1 = ""; if ($0 ~ /010-03/) print h }'); do git -C "$depot" show -U0 --format= "$c" -- factory/scripts/tests/run.sh | grep '^-[^-]'; done; }
-  verifier "ca19_010_03_ne_reecrit_aucun_cas_existant_de_run_sh" 0 "" test -z "$(ce_retirees | grep -v -E '^-[[:space:]]*(ce_|local n1 n2|verifier "(ca1[1-9]|ca20|cs04)_)')"
+  verifier "ca19_010_03_ne_reecrit_aucun_cas_existant_de_run_sh" 0 "" test -z "$(ce_retirees | grep -v -E '^-[[:space:]]*(ce_|local n1 n2|verifier "(ca1[1-9]|ca20|cs04)_[a-z0-9_]+")' | grep -vF -- "$ce_reecrit_005")"
 else
   ok "ca18_historique Git de F-13 absent (copie propre ou clone partiel) : comparaison des commits non faite"
 fi

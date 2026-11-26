@@ -808,7 +808,7 @@ cat > backlog.md <<'EOF'
 | F-08 | Sans décision | P2 | À faire | | F-07 | |
 EOF
 scripts/dashboard.sh >/dev/null
-[ "$(carte F-07)" = '<div class="carte"><strong>F-07</strong> <span class="titre">Huit colonnes</span><span class="detail">P2</span><span class="detail">PRD : docs/prd/007-m.md</span><span class="detail desc">Décision &lt;b&gt;a&lt;/b&gt; | b</span></div>' ] && ok "fix_dashboard_colonnes_huit : description = Décisions (échappée, \\| géré), « Dépend de » absent" || ko "fix_dashboard_colonnes_huit" "$(carte F-07)"
+[ "$(carte F-07)" = '<div class="carte"><strong>F-07</strong> <span class="titre">Huit colonnes</span><span class="detail">P2</span><span class="detail">PRD : docs/prd/007-m.md</span><span class="detail">dépend de F-01 (inconnu)</span><span class="detail">dépend de F-08 (À faire)</span><span class="detail desc">Décision &lt;b&gt;a&lt;/b&gt; | b</span></div>' ] && ok "fix_dashboard_colonnes_huit : description = Décisions (échappée, \\| géré), « Dépend de » en lignes « dépend de » (PRD 011), jamais en description" || ko "fix_dashboard_colonnes_huit" "$(carte F-07)"
 ! carte F-08 | grep -q 'F-07</span>' && ! carte F-08 | grep -q 'class="detail desc"' && ok "fix_dashboard_colonnes_vide : Décisions vide = pas de description (pas « Dépend de »)" || ko "fix_dashboard_colonnes_vide" "$(carte F-08)"
 cat > backlog.md <<'EOF'
 ## Besoins fonctionnels
@@ -831,7 +831,7 @@ scripts/dashboard.sh >/dev/null
 carte F-10 | grep -q '<span class="detail desc">Décision milieu</span>' && ok "fix_dashboard_colonnes_milieu : « Décisions » n'est pas la dernière colonne" || ko "fix_dashboard_colonnes_milieu" "$(carte F-10)"
 printf '## Besoins fonctionnels\n\n| ID | Besoin | Priorité | Statut | PRD | Dépend de | Décisions\n|----|----|----|----|----|----|----\n| F-11 | Sans pipe final | P2 | À faire | | F-01 | dec a \\| b\n' > backlog.md
 scripts/dashboard.sh >/dev/null
-[ "$(carte F-11)" = '<div class="carte"><strong>F-11</strong> <span class="titre">Sans pipe final</span><span class="detail">P2</span><span class="detail desc">dec a | b</span></div>' ] && ok "fix_dashboard_colonnes_sans_pipe_final : en-tête et ligne sans « | » final, \\| restauré" || ko "fix_dashboard_colonnes_sans_pipe_final" "$(carte F-11 | od -c | head -5)"
+[ "$(carte F-11)" = '<div class="carte"><strong>F-11</strong> <span class="titre">Sans pipe final</span><span class="detail">P2</span><span class="detail">dépend de F-01 (inconnu)</span><span class="detail desc">dec a | b</span></div>' ] && ok "fix_dashboard_colonnes_sans_pipe_final : en-tête et ligne sans « | » final, \\| restauré" || ko "fix_dashboard_colonnes_sans_pipe_final" "$(carte F-11 | od -c | head -5)"
 printf '## Besoins fonctionnels\n\n| ID | Besoin | Priorité | Statut | PRD | Décisions\n|----|----|----|----|----|----\n| F-12 | Sept sans pipe | P2 | À faire | | ancien \\| format\n' > backlog.md
 scripts/dashboard.sh >/dev/null
 [ "$(carte F-12)" = '<div class="carte"><strong>F-12</strong> <span class="titre">Sept sans pipe</span><span class="detail">P2</span><span class="detail desc">ancien | format</span></div>' ] && ok "fix_dashboard_colonnes_ancien_sans_pipe_final : 6 cellules sans « | » final" || ko "fix_dashboard_colonnes_ancien_sans_pipe_final" "$(carte F-12 | od -c | head -5)"
@@ -8315,6 +8315,90 @@ a18_volume chaine_seule 5000 0; a18_meilleur; a18_t2=$a18_min; a18_c2=$a18_codes
 echo "  mesure cs04 (011-02) : chaîne de 1 250 puis 5 000 besoins (meilleure de trois) : $a18_t1 puis $a18_t2 centièmes de seconde, seuil $((19 * a18_t1 / 4))"
 verifier "cs04_lineaire : 5 000 besoins en au plus 4,75 fois le temps de 1 250 ($a18_t1 puis $a18_t2 centièmes, codes $a18_c1 $a18_c2)" 0 "" test "$a18_c1|$a18_c2|$([ $((4 * a18_t2)) -le $((19 * a18_t1)) ] && echo lineaire)" = "000|000|lineaire"
 
+
+echo "dashboard.sh : dépendances entre besoins sur la carte, documentation, version et non-régression (PRD 011, issue 011-03)"
+dd_page() { scripts/dashboard.sh --sortie "$racine_tmp/dd.html" > "$racine_tmp/dd.out" 2> "$racine_tmp/dd.err"; dd_code=$?; } # dd_page : dashboard du projet courant ; code dans $dd_code
+dd_carte() { awk -v id="<strong>$1</strong>" '/<section id="besoins"/ { s = 1 } s && /<\/section>/ { exit } s && /class="carte/ && index($0, id) { print; exit }' "${2:-$racine_tmp/dd.html}"; } # dd_carte <id> [page] : la ligne de la carte du besoin
+dd_liens() { dd_carte "$@" | grep -o '<span class="detail">dépend de [^<]*</span>' | sed -e 's/<span class="detail">//' -e 's/<\/span>//'; } # dd_liens <id> [page] : les lignes « dépend de … » de la carte, une par ligne
+
+# ca15 : une ligne « dépend de <id> (<statut>) » par dépendance, dans l'ordre de la cellule ; rien sans dépendance ni sans colonne
+bs_depot
+{ a18_ligne F-01 Fait '-'; a18_ligne F-09 Fait '-'; a18_ligne F-10 "À faire" 'F-09, F-01' "Décision F-10"; a18_ligne F-11 "À faire" '-'; a18_ligne F-12 "À faire" ''; } | dp_backlog
+dd_page
+verifier "ca15_carte_du_besoin : « dépend de F-09 (Fait) » puis « dépend de F-01 (Fait) », une ligne chacune, dans l'ordre de la cellule (code $dd_code)" 0 "" test "$dd_code|$(dd_liens F-10 | tr '\n' '/')" = "0|dépend de F-09 (Fait)/dépend de F-01 (Fait)/"
+verifier "ca15_carte_du_besoin : la ligne « dépend de » est une ligne de détail de la carte, après le PRD et avant la description" 0 "" test -n "$(dd_carte F-10 | grep -F '<span class="detail">PRD : `docs/prd/p.md`</span><span class="detail">dépend de F-09 (Fait)</span><span class="detail">dépend de F-01 (Fait)</span><span class="detail desc">Décision F-10</span></div>')"
+verifier "ca15_sans_dependance : cellules « - » et vide : aucune ligne « dépend de »" 0 "" test -z "$(dd_liens F-11)$(dd_liens F-12)$(dd_liens F-01)"
+printf '%s\n' '| F-01 | B | P1 | Fait | `docs/prd/p.md` | F-09 |' '| F-09 | B | P1 | À faire | | F-01 |' | dp_backlog '| ID | Besoin | Priorité | Statut | PRD | Décisions |'
+dd_page
+verifier "ca15_sans_colonne : backlog sans colonne « Dépend de » : aucune ligne « dépend de » (F-09 en Décisions reste la description)" 0 "" test "$dd_code|$(dd_liens F-01)$(dd_liens F-09)|$(dd_carte F-01 | grep -c '<span class="detail desc">F-09</span>')" = "0||1"
+
+# ca15 : les valeurs de la ligne « dépend de » sont neutralisées (PRD 004 RG-21) : caractères de contrôle retirés, tabulation en espace, 120 caractères au plus puis « … »
+bs_depot
+{ a18_ligne F-20 "À faire" "$(printf 'F-99\033[31mx, F-98\tz, ')$(printf 'y%.0s' $(seq 1 130))"; } | dp_backlog
+dd_page
+verifier "ca15_valeurs_neutralisees : ESC retiré, tabulation en espace, valeur de 130 caractères tronquée à 120 suivis de « … », aucun caractère de contrôle sur la carte" 0 "" test "$dd_code|$(dd_liens F-20 | tr '\n' '/')|$(dd_carte F-20 | LC_ALL=C grep -c '[[:cntrl:]]')" = "0|dépend de F-99[31mx (inconnu)/dépend de F-98 z (inconnu)/dépend de $(printf 'y%.0s' $(seq 1 120))… (inconnu)/|0"
+
+# ca16 : dépendance absente, à statut hors table ou Abandonnée : « inconnu » ou le statut de la table, jamais une valeur libre
+bs_depot
+{ a18_ligne F-03 Zut '-'; a18_ligne F-04 Abandonnée '-' "Abandonné : x"; a18_ligne F-05 "En cours" '-'; a18_ligne F-10 "À faire" 'F-99, F-03, F-04, F-05'; } | dp_backlog
+dd_page
+verifier "ca16_statut_de_la_dependance : F-99 absent et F-03 à statut hors table = « inconnu », F-04 = « Abandonnée », F-05 = « En cours », dans l'ordre de la cellule (code $dd_code)" 0 "" test "$dd_code|$(dd_liens F-10 | tr '\n' '/')" = "0|dépend de F-99 (inconnu)/dépend de F-03 (inconnu)/dépend de F-04 (Abandonnée)/dépend de F-05 (En cours)/"
+verifier "ca16_aucune_valeur_libre : le statut hors table « Zut » n'apparaît pas sur la carte qui en dépend" 0 "" test "$(dd_carte F-10 | grep -c Zut)" = 0
+
+# ca17 : la description est « Décisions », jamais « Dépend de » ; colonnes lues par leur nom
+st_depot
+printf '%s\n' '| F-01 | B | P1 | À faire | | F-02 |' '| F-02 | B | P1 | À faire | | - |' | dp_backlog '| ID | Besoin | Priorité | Statut | PRD | Dépend de |'
+dd_page
+verifier "ca17_jamais_depend_de : sans colonne « Décisions », la colonne « Dépend de » (dernière) n'est pas la description : aucune description, la ligne « dépend de » seule" 0 "" test "$dd_code|$(dd_carte F-01 | grep -c 'detail desc')|$(dd_carte F-02 | grep -c 'detail desc')|$(dd_liens F-01)" = "0|0|0|dépend de F-02 (À faire)"
+dd_permuter() { # dd_permuter : réécrit les lignes des tableaux de « ## Besoins fonctionnels » de backlog.md, cellules dans l'ordre inverse (même contenu, autres positions)
+  awk '/^## / { actif = ($0 ~ /^## Besoins fonctionnels/) } actif && /^\|/ { gsub(/\\\|/, "\001"); sub(/[[:space:]]+$/, ""); sub(/^\|/, ""); sub(/\|$/, ""); n = split($0, c, "|"); l = "|"; for (k = n; k >= 1; k--) l = l c[k] "|"; gsub(/\001/, "\\|", l); print l; next } { print }' backlog.md > backlog.permute && mv backlog.permute backlog.md
+}
+dd_sans_date() { grep -v '^<p>Généré le ' "$1"; } # dd_sans_date <page> : la page sans la date de génération
+lire_depot "$depot" backlog.md > backlog.md
+gd_ add -A; gd_ commit -q -m backlog
+dd_page; cp "$racine_tmp/dd.html" "$racine_tmp/dd.reel.html"; dd_c1=$dd_code
+dd_permuter; dd_page; dd_c2=$dd_code
+verifier "ca17_autre_ordre : le backlog réel aux colonnes dans l'ordre inverse donne la même page (hors date), cartes, descriptions, liens et contrôle compris (codes $dd_c1 $dd_c2)" 0 "" test "$dd_c1|$dd_c2|$(diff <(dd_sans_date "$racine_tmp/dd.reel.html") <(dd_sans_date "$racine_tmp/dd.html") | head -c 400)" = "0|0|"
+verifier "ca17_backlog_reel : le cas est réel (au moins dix cartes de besoin, au moins une ligne « dépend de »)" 0 "" test "$(awk '/<section id="besoins"/ { s = 1 } s && /<\/section>/ { exit } s && /class="carte/' "$racine_tmp/dd.reel.html" | wc -l | tr -d ' ')" -ge 10 -a "$(grep -c 'dépend de F-' "$racine_tmp/dd.reel.html")" -ge 1
+# Avant la livraison : la page de la version d'avant (scripts de la factory au commit 368a460, juste avant 011-03) sur le même backlog réel, aux colonnes d'origine,
+# est identique à celle d'aujourd'hui une fois retirées les lignes « dépend de » (seul ajout) : priorité, PRD, avancement, description et ordre des cartes inchangés.
+dd_base="368a460"
+if depot_git "$depot" && git -C "$depot" cat-file -e "$dd_base^{commit}" 2>/dev/null; then
+  dd_avant="$racine_tmp/dd-avant"; rm -rf "$dd_avant"; mkdir -p "$dd_avant"; cp -R "$p/." "$dd_avant/"
+  rm -rf "$dd_avant/factory/scripts"; mkdir -p "$dd_avant/factory/scripts"
+  git -C "$depot" archive "$dd_base" factory/scripts | tar -x -C "$dd_avant" && rm -rf "$dd_avant/factory/scripts/tests"
+  (cd "$dd_avant" && lire_depot "$depot" backlog.md > backlog.md && scripts/dashboard.sh --sortie "$racine_tmp/dd.avant.html" > /dev/null 2>&1); dd_c3=$?
+  dd_sans_liens() { dd_sans_date "$1" | sans_controle | sed 's|<span class="detail">dépend de [^<]*</span>||g'; }
+  verifier "ca17_avant_la_livraison : page d'avant 011-03 et page d'aujourd'hui identiques sur le backlog réel, hors lignes « dépend de », date et section de contrôle (code $dd_c3)" 0 "" test "$dd_c3|$(diff <(dd_sans_liens "$racine_tmp/dd.avant.html") <(dd_sans_liens "$racine_tmp/dd.reel.html") | head -c 400)" = "0|"
+else
+  ok "ca17_avant_la_livraison : historique Git absent (copie propre) : comparaison avec la version d'avant non faite"
+fi
+
+# ca18 : E15 et A18 dans la section de contrôle, code 0, un cycle ne fait pas boucler, 64 lignes « dépend de » au plus
+bs_depot
+dd_65="$(seq -f 'X-%02g' 1 65 | paste -sd, - | sed 's/,/, /g')"
+{ a18_ligne F-01 "En cours" 'F-02, F-99'; a18_ligne F-02 "À faire" '-'; a18_ligne F-03 "À faire" 'F-04'; a18_ligne F-04 "À faire" 'F-03'; a18_ligne F-05 "À faire" "$dd_65"; } | dp_backlog
+bs_issue 011-71 "En cours" F-01 feat/b
+perl -e 'alarm 60; exec @ARGV' scripts/dashboard.sh --sortie "$racine_tmp/dd.html" > "$racine_tmp/dd.out" 2> "$racine_tmp/dd.err"; dd_code=$?
+d5_section "$racine_tmp/dd.html" > "$racine_tmp/dd.section"
+verifier "ca18_section_de_controle : chaque E15 (inconnu, cycle, plus de 64) et l'A18, code et texte exacts de RG-18, dans la section « Contrôle des statuts »" 0 "" ro_contient "$racine_tmp/dd.section" \
+  "ERREUR E15 besoin F-01 : dépend de « F-99 », besoin inconnu du backlog" "ERREUR E15 besoin F-03 : dépendance en cycle (F-03, F-04)" "ERREUR E15 besoin F-04 : dépendance en cycle (F-03, F-04)" \
+  "ERREUR E15 besoin F-05 : colonne « Dépend de » : plus de 64 identifiants" "AVIS A18 besoin F-01 : statut En cours alors que la dépendance F-02 est À faire"
+verifier "ca18_code_du_dashboard : le dashboard termine (code 0, sans boucler sur le cycle F-03 F-04), rien sur la sortie d'erreur" 0 "" test "$dd_code|$(wc -c < "$racine_tmp/dd.err" | tr -d ' ')" = "0|0"
+verifier "ca18_cycle_sur_la_carte : F-03 et F-04 portent chacun une seule ligne « dépend de » (l'autre, À faire)" 0 "" test "$(dd_liens F-03)|$(dd_liens F-04)" = "dépend de F-04 (À faire)|dépend de F-03 (À faire)"
+verifier "ca18_64_lignes : une cellule de 65 identifiants n'affiche que 64 lignes « dépend de », de X-01 à X-64" 0 "" test "$(dd_liens F-05 | wc -l | tr -d ' ')|$(dd_liens F-05 | head -1)|$(dd_liens F-05 | tail -1)" = "64|dépend de X-01 (inconnu)|dépend de X-64 (inconnu)"
+
+# cs03 : valeurs hostiles dans la cellule « Dépend de » et dans les statuts des besoins désignés : tout est échappé, dans les cartes et dans la section de contrôle
+bs_depot
+dd_img='<img src=x onerror=alert(1)>'; dd_scr='"><script>alert(1)</script>'; dd_amp="&amp;'"
+{ a18_ligne F-01 "$dd_img" '-'; a18_ligne F-02 "$dd_scr" '-'; a18_ligne F-03 "$dd_amp" '-'
+  a18_ligne F-10 "En cours" "F-01, F-02, F-03, $dd_img, $dd_scr, $dd_amp"; } | dp_backlog
+bs_issue 011-71 "En cours" F-10 feat/b
+dd_page
+verifier "cs03_le_cas_est_reel : le dashboard réussit (code $dd_code), la carte de F-10 a six lignes « dépend de » et la section de contrôle cite les valeurs (E05, E15)" 0 "" test "$dd_code|$(dd_liens F-10 | wc -l | tr -d ' ')|$(d5_section "$racine_tmp/dd.html" | grep -c -F -e '&lt;img src=x onerror=alert(1)&gt;')" = "0|6|2"
+verifier "cs03_echappement_des_cartes : identifiants échappés, statuts hors table affichés « inconnu » (aucune valeur libre)" 0 "" test "$(dd_liens F-10 | tr '\n' '/')" = "dépend de F-01 (inconnu)/dépend de F-02 (inconnu)/dépend de F-03 (inconnu)/dépend de &lt;img src=x onerror=alert(1)&gt; (inconnu)/dépend de &quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt; (inconnu)/dépend de &amp;amp;&#39; (inconnu)/"
+verifier "cs03_aucune_valeur_brute : aucune balise <img> ni <script> ni valeur brute (&amp;', alert(1)>) dans le corps de la page" 0 "" test "$(d5_brut "$racine_tmp/dd.html")" = 0
+verifier "cs03_balises_de_la_page : les seules balises et les seuls attributs du corps sont ceux de la page" 0 "" test "$(d5_corps "$racine_tmp/dd.html" | grep -o '<[a-zA-Z][a-zA-Z0-9]*' | sort -u | tr '\n' ' ')|$(d5_corps "$racine_tmp/dd.html" | grep -o '<[^>]*>' | grep -o ' [a-zA-Z-]*="' | sort -u | tr '\n' ' ')" = "<body <div <h1 <h2 <h3 <li <main <p <section <span <strong <ul | class=\"  id=\" "
 echo
 if [ "$echecs" -eq 0 ]; then echo "TESTS OK : $total vérifications"; else echo "TESTS EN ECHEC : $echecs sur $total"; fi
 [ "$echecs" -eq 0 ]

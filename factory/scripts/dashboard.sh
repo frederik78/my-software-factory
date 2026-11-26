@@ -15,6 +15,10 @@
 # La page ne reste à jour que si --boucle <secondes> tourne (sinon une seule génération) : lancez-le et laissez-le tourner.
 # Chaque Kanban défile dans un viewport (70vh, en-têtes fixes) ; la colonne « Fait » va de la plus récente à la moins récente (date du dernier commit du fichier de l'issue).
 # Descriptif des cartes : premier paragraphe de « ## Objectif » (issue), colonne « Décisions » du backlog (besoin) ; rien si vide.
+# Colonnes du tableau des besoins lues par leur nom d'en-tête (ID, Besoin, Priorité, Statut, PRD, Décisions, Dépend de), quelle que soit leur position ; la description
+# n'est jamais la colonne « Dépend de ». Dépendances entre besoins : la carte d'un besoin porte une ligne « dépend de <id> (<statut>) » par identifiant de sa cellule
+# « Dépend de » (64 au plus, ordre de la cellule) ; le statut est celui de la ligne du backlog de la dépendance s'il est dans la table, sinon « inconnu ». Rien sans
+# dépendance (cellule vide ou « - ») ni sans colonne. Les erreurs E15 et avis A18 du contrôle s'affichent dans la section « Contrôle des statuts ».
 # Bandeau « Agents actifs » : lu dans <git-common-dir>/factory-agents.log, écrit par les hooks de l'outil d'agents (pour Claude Code :
 # factory/hook-agents-claude.sh, installé par factory/sync-claude.sh). Format, seul contrat, une ligne par événement, champs séparés par une tabulation :
 #   debut<TAB>epoch<TAB>agent_id<TAB>rôle<TAB>chemin du journal de l'agent | description<TAB>epoch<TAB>agent_id<TAB>texte | fin<TAB>epoch<TAB>agent_id
@@ -67,6 +71,10 @@ cd "$racine" || exit 1
 . "$dossier_scripts/lib-issues.sh" || exit 1
 # shellcheck source=lib-config.sh
 . "$dossier_scripts/lib-config.sh" || exit 1
+# shellcheck source=lib-constats.sh
+. "$dossier_scripts/lib-constats.sh" || exit 1 # constat_neutraliser : valeurs des lignes « dépend de » (PRD 011, RG-15)
+# shellcheck source=lib-besoins.sh
+. "$dossier_scripts/lib-besoins.sh" || exit 1 # BESOINS_AWK_DEPENDANCES : lecture de la cellule « Dépend de », partagée avec statuts.sh
 minutes() { # minutes <clé> <défaut> : valeur de la clé, entier entre 1 et 999999 (borne : pas de dépassement en arithmétique), sinon code 64
   local v; v="$(config_valeur "$1" "$2")"
   case "$v" in ''|0*|*[!0-9]*|???????*) echo "$1 invalide : entier entre 1 et 999999 attendu (voir .factory.conf, .factory.local.conf, FACTORY_$1)." >&2; exit 64 ;; esac
@@ -106,19 +114,37 @@ parmi() { # parmi <valeur> <liste...> : vrai si la valeur figure dans la liste
   return 1
 }
 
-besoins_backlog() { # lignes « id SEP besoin SEP priorité SEP statut SEP prd SEP décisions » du tableau « Besoins fonctionnels »
+besoins_backlog() { # lignes « id SEP besoin SEP priorité SEP statut SEP prd SEP décisions SEP dépendances » du tableau « Besoins fonctionnels »
+  # Colonnes repérées par leur nom d'en-tête (ID, Besoin, Priorité, Statut, PRD, Décisions, Dépend de), quelle que soit leur position (PRD 011, RG-16) ; un nom absent
+  # garde la position historique (ID, Besoin, Priorité, Statut, PRD : 1re à 5e colonne). La description est la colonne « Décisions » ; à défaut, la dernière, sauf si c'est
+  # « Dépend de » (jamais une description). Dépendances (RG-15) : les identifiants de la cellule « Dépend de » (la première si le nom revient), lus par la fonction partagée
+  # avec statuts.sh (BESOINS_AWK_DEPENDANCES, 64 au plus), chacun suivi du statut au backlog de la première ligne de cet identifiant (vide s'il n'en a pas), tous séparés
+  # par DEP_SEP. Les caractères 0x1E et 0x1F (séparateurs de ce flux) d'une cellule sont remplacés par U+FFFD.
   [ -f backlog.md ] || return 0
-  awk -v FS='|' -v OFS="$sep" '
+  LC_ALL=C awk -v FS='|' -v OFS="$sep" "$BESOINS_AWK_DEPENDANCES"'
+    function colonne(nom, defaut,   k) { for (k = 2; k <= NF; k++) if ($k == nom) return k; return defaut }
     /^## / { actif = ($0 ~ /^## Besoins fonctionnels/); next }
     actif && /^\|/ {
+      gsub(/[\036\037]/, "\357\277\275")
       gsub(/\\\|/, "\001")  # « \| » est un « | » littéral dans la cellule, pas un séparateur
       sub(/[[:space:]]+$/, ""); sub(/\|$/, "")  # « | » final facultatif (et fin de ligne \r) : aucune cellule fantôme
       for (i = 2; i <= NF; i++) { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $i); gsub(/\001/, "|", $i) }
-      # La description est la colonne « Décisions » (repérée par l’en-tête, quel que soit le nombre de colonnes) ; à défaut, la dernière.
-      if ($2 == "ID") { dec = 0; for (i = 2; i <= NF; i++) if ($i == "Décisions") dec = i; next }
-      if ($2 ~ /^[-: ]+$/ || $2 == "" || $3 == "") next
-      d = (dec ? $dec : $NF)
-      print $2, $3, $4, $5, $6, d
+      if (colonne("ID", 0)) {
+        cid = colonne("ID", 2); clib = colonne("Besoin", 3); cpri = colonne("Priorité", 4); cst = colonne("Statut", 5); cprd = colonne("PRD", 6)
+        cdec = colonne("Décisions", 0); cdep = colonne("Dépend de", 0); next
+      }
+      if (!cid) { cid = 2; clib = 3; cpri = 4; cst = 5; cprd = 6 }
+      if ($cid ~ /^[-: ]+$/ || $cid == "" || $clib == "") next
+      n++; id[n] = $cid; lib[n] = $clib; pri[n] = $cpri; st[n] = $cst; prd[n] = $cprd
+      dec[n] = (cdec ? $cdec : (NF == cdep ? "" : $NF)); dep[n] = (cdep ? $cdep : "")
+      if (!($cid in statut)) statut[$cid] = $cst
+    }
+    END {
+      for (r = 1; r <= n; r++) {
+        dependances(dep[r]); liste = ""
+        if (ndep) { m = split(dliste, ids, "\036"); for (k = 1; k <= m; k++) liste = liste (k > 1 ? "\036" : "") ids[k] "\036" statut[ids[k]] }
+        print id[r], lib[r], pri[r], st[r], prd[r], dec[r], liste
+      }
     }
   ' backlog.md
 }
@@ -208,15 +234,29 @@ avancement_besoin() { # avancement_besoin <id du besoin> <statut du backlog>
   printf '%s\n%s\n' "$ligne" "$motif"
 }
 
+# liens_dependances <dépendances de besoins_backlog> : une ligne de détail « dépend de <id> (<statut>) » par dépendance, dans l'ordre de la cellule (PRD 011, RG-15) ;
+# le statut est celui de la ligne du backlog de la dépendance s'il est dans la table des besoins (cycle ou hors cycle), sinon « inconnu » (identifiant absent, statut
+# hors table). Valeurs neutralisées (constat_neutraliser : contrôles retirés, 120 caractères au plus) puis échappées en HTML.
+liens_dependances() {
+  local reste="$1" dep statut
+  while [ -n "$reste" ]; do
+    dep="${reste%%"$DEP_SEP"*}"; reste="${reste#*"$DEP_SEP"}"
+    statut="${reste%%"$DEP_SEP"*}"; case "$reste" in *"$DEP_SEP"*) reste="${reste#*"$DEP_SEP"}" ;; *) reste="" ;; esac
+    table_statut_connu besoin "$statut" || statut=inconnu
+    constat_neutraliser "$dep"
+    printf '<span class="detail">dépend de %s (%s)</span>' "$(echappe "$neutre")" "$(echappe "$statut")"
+  done
+}
 carte_besoin() { # carte_besoin <ligne de besoins_backlog>
-  local id libelle priorite statut prd decisions avancement motif
-  IFS="$sep" read -r id libelle priorite statut prd decisions _ <<< "$1"
+  local id libelle priorite statut prd decisions dependances avancement motif
+  IFS="$sep" read -r id libelle priorite statut prd decisions dependances _ <<< "$1"
   { IFS= read -r avancement; IFS= read -r motif; } < <(avancement_besoin "$id" "$statut")
   printf '<div class="carte"><strong>%s</strong> <span class="titre">%s</span>' "$(echappe "$id")" "$(echappe "$libelle")"
   [ -z "$priorite" ] || printf '<span class="detail">%s</span>' "$(echappe "$priorite")"
   [ -z "$avancement" ] || printf '<span class="detail">%s</span>' "$(echappe "$avancement")"
   [ -z "$motif" ] || printf '<span class="detail">à vérifier : %s</span>' "$(echappe "$motif")"
   [ -z "$prd" ] || printf '<span class="detail">PRD : %s</span>' "$(echappe "$prd")"
+  liens_dependances "$dependances"
   [ -z "$decisions" ] || printf '<span class="detail desc">%s</span>' "$(echappe "$decisions")"
   printf '</div>\n'
 }
@@ -566,7 +606,7 @@ $(agents_actifs "$maintenant")
 $(encart_en_cours "$i")
 <section id="besoins">
 <h2>Besoins</h2>
-$(kanban "$b" "$RANG_STATUT_BESOIN" 7 carte_besoin "${statuts_besoins[@]}")
+$(kanban "$b" "$RANG_STATUT_BESOIN" 8 carte_besoin "${statuts_besoins[@]}")
 </section>
 <section id="issues">
 <h2>Issues</h2>

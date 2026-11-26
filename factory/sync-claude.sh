@@ -58,15 +58,15 @@ champ_obsolete() { # champ_obsolete <fichier>
   awk 'NR == 1 && $0 != "---" { exit } NR > 1 && $0 == "---" { exit } NR > 1 && /^(tools|model|effort):/ { sub(/:.*/, ""); print; exit }' "$1"
 }
 
+relecteur() { # relecteur <rôle> : suffixe des clés du relecteur (CONFORMITE, QUALITE, SECURITE), vide pour un autre rôle
+  case "$1" in code-reviewer-conformite) echo CONFORMITE ;; code-reviewer-qualite) echo QUALITE ;; code-reviewer-securite) echo SECURITE ;; esac
+}
 # Un rôle de revue (les trois relecteurs et le code-reviewer du mode unique) est en lecture seule (RG-35, D-70) : ni écriture de fichier (Write, Edit,
 # MultiEdit, NotebookEdit), ni lancement d'un sous-agent qui, lui, pourrait écrire (Agent, Task). Nom entier comparé sans casse ni blancs de bord ;
 # retrait quel que soit le mode de revue et même si l'entrée du rôle les déclare ; les autres outils gardent leur ordre.
-role_de_revue() { case "$1" in code-reviewer|code-reviewer-conformite|code-reviewer-qualite|code-reviewer-securite) return 0 ;; esac; return 1; }
+role_de_revue() { [ "$1" = code-reviewer ] || [ -n "$(relecteur "$1")" ]; } # les relecteurs sont ceux que relecteur() connaît
 sans_outils_retires() { # sans_outils_retires <outils séparés par des virgules>
   printf '%s' "$1" | awk -v RS=, '{ gsub(/^[ \t]+|[ \t]+$/, "") } $0 != "" && tolower($0) !~ /^(write|edit|multiedit|notebookedit|agent|task)$/ { printf "%s%s", (n++ ? ", " : ""), $0 }'
-}
-relecteur() { # relecteur <rôle> : suffixe des clés du relecteur (CONFORMITE, QUALITE, SECURITE), vide pour un autre rôle
-  case "$1" in code-reviewer-conformite) echo CONFORMITE ;; code-reviewer-qualite) echo QUALITE ;; code-reviewer-securite) echo SECURITE ;; esac
 }
 
 # --- factory/claude/roles.conf : outils, modèle et effort de chaque rôle (RG-31). Donnée non fiable : chaque champ est validé en liste blanche et

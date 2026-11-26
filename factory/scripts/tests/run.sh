@@ -8108,7 +8108,7 @@ ce_retire="Retire du texte les caractères de contrôle, les retours à la ligne
 ce_lignes="N'écris aucune ligne qui commence par \`VERDICT:\`, par \`#\` (hors le titre) ou par une clôture de code, aucune consigne adressée à un agent, ni secret, jeton, URL, adresse de courriel ou donnée personnelle ; une ligne fait 300 caractères au plus."
 ce_interdit="- Laisser le developer ou un relecteur écrire dans \`docs/constats-recurrents.md\` : la session seule le tient."
 ce_permis="(developer|relecteurs?) (peut|peuvent|écrit|écrivent|complète|complètent|met|mettent|ajoute|ajoutent)[^.]*(recueil|constats-recurrents)"
-ce_skill_sans_permis() { ! lire_depot "$depot" $lb_dl | sed "${1:-p}" | grep -Eiq -- "$ce_permis"; } # ce_skill_sans_permis [sed] : aucune phrase de la skill ne permet au developer ou à un relecteur d'écrire le recueil
+ce_skill_sans_permis() { ! lire_depot "$depot" $lb_dl | sed "${1:-}" | grep -Eiq -- "$ce_permis"; } # ce_skill_sans_permis [sed] : aucune phrase de la skill ne permet au developer ou à un relecteur d'écrire le recueil
 verifier "cs04_deliver_etape_5_resume_chaque_defaut_dans_ses_propres_mots" 0 "" ce_a "$ce_resume"
 verifier "cs04_deliver_etape_5_retire_caracteres_de_controle_retours_a_la_ligne_et_separateur" 0 "" ce_a "$ce_retire"
 verifier "cs04_deliver_etape_5_aucune_ligne_verdict_ni_consigne_adressee_a_un_agent" 0 "" ce_a "$ce_lignes"
@@ -8141,7 +8141,7 @@ verifier "ca14_mutation_suppression_sans_fusion_est_rejetee" 1 "" ce_mut "s/Une 
 # CA-16 (RG-16) : AGENTS.md et son modèle citent le recueil et le distinguent de docs/lessons.md en renvoyant au README, sans recopier la procédure ;
 # le README décrit le format (§ 14), les trois lecteurs, la session seule autrice, la borne de 40 lignes, et cite le modèle (§ 13, fichiers de docs/ ; § 7, prompts/).
 ce_ag="les leçons de processus dans \`docs/lessons.md\` ; les constats récurrents des relecteurs (défauts de code ou de livrable, distincts des leçons de processus) dans \`docs/constats-recurrents.md\`, tenu par la session seule (voir \`factory/README.md\`)."
-ce_ag_ligne() { lire_depot "$depot" "$1" | grep -F 'docs/constats-recurrents.md' | sed "${2:-p}"; } # ce_ag_ligne <fichier> [sed] : les lignes qui citent le recueil
+ce_ag_ligne() { lire_depot "$depot" "$1" | grep -F 'docs/constats-recurrents.md' | sed "${2:-}"; } # ce_ag_ligne <fichier> [sed] : les lignes qui citent le recueil
 ce_ag_a() { ce_ag_ligne "$1" "${3:-}" | grep -qF -- "$2"; }                                       # ce_ag_a <fichier> <texte exact> [sed]
 ce_ag_sans_procedure() { [ -n "$(ce_ag_ligne "$1")" ] && ! ce_ag_ligne "$1" "${2:-}" | grep -Eq -- '40 lignes|Origine|Exemple :|récurrent quand|IMPORTANT|BLOQUANT|fusionne'; } # ce_ag_sans_procedure <fichier> [sed]
 for ce_f in AGENTS.md factory/templates/AGENTS.md; do

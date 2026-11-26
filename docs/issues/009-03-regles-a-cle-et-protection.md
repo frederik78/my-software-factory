@@ -7,7 +7,7 @@ statut: Fait
 depend_de: [009-01, 009-02]
 criteres: [CA-10, CA-11, CA-12, CA-13, CS-02, CS-04, CS-07]
 branche: feat/009-03-regles-a-cle-et-protection
-commits: []
+commits: [276c089, e1119e9, 917152e, 3a32465, ebbf8d0, 0e286e4, 030ca04, 2f94f53, 04fd7bb, ac79505, ed78cbf]
 revue: APPROUVÉ (itération 5, docs/reviews/009-03.md)
 ---
 

@@ -7,7 +7,7 @@ statut: Fait
 depend_de: [006-05]
 criteres: [CA-39, CA-40, CA-41, CS-11, CS-12]
 branche: feat/006-06-fichier-revue-de-branche
-commits: []
+commits: [06c5405, b0d8291, 0c0f5c9, 8abf9ae, 4876287, a61cdf8, 6f7f620, dca2c25, 80a7d47, c34305e, b922a4b]
 revue: APPROUVÉ (itération 2, docs/reviews/006-06.md)
 ---
 

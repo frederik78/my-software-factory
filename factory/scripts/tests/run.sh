@@ -7032,13 +7032,13 @@ printf "ERREUR E03 besoin F-02 : ligne illisible (nombre de colonnes différent 
 verifier "ca14_ligne_coupee : une ligne coupée avant la colonne « Dépend de » = E03, sans A18 pour le besoin En cours qui en dépend, rien sur la sortie d'erreur" 0 "" dp_cas 1
 
 # cs04 : volumes : chaîne de 5 000 besoins démarrés, cellule de 1 Mio de plus de 100 000 identifiants, cycle de 5 000 besoins, 2 000 fichiers d'issue ; borne de 40 s
-a18_volume() { # a18_volume <chaine|cycle> <besoins> <issues> : projet jetable ; chaîne : chaque besoin En cours dépend du précédent, plus F-99999 à la cellule de 1 Mio ; cycle : besoins À faire en boucle
+a18_volume() { # a18_volume <chaine|chaine_seule|cycle> <besoins> <issues> : projet jetable ; chaîne : chaque besoin En cours dépend du précédent, plus F-99999 à la cellule de 1 Mio (sans elle pour chaine_seule) ; cycle : besoins À faire en boucle
   bs_depot
   awk -v mode="$1" -v n="$2" -v m="$3" 'BEGIN {
     f = "backlog.md"
     print "# Backlog\n\n## Besoins fonctionnels\n\n| ID | Besoin | Priorité | Statut | PRD | Dépend de | Décisions |\n|--|--|--|--|--|--|--|" > f
     for (i = 1; i <= n; i++) {
-      if (mode == "chaine") printf "| F-%05d | B | P1 | En cours | `docs/prd/p.md` | %s | |\n", i, (i == 1 ? "-" : sprintf("F-%05d", i - 1)) > f
+      if (mode ~ /^chaine/) printf "| F-%05d | B | P1 | En cours | `docs/prd/p.md` | %s | |\n", i, (i == 1 ? "-" : sprintf("F-%05d", i - 1)) > f
       else printf "| F-%05d | B | P1 | À faire | `docs/prd/p.md` | F-%05d | |\n", i, (i == n ? 1 : i + 1) > f
     }
     if (mode == "chaine") {
@@ -7074,13 +7074,14 @@ verifier "cs04_volume_cycle : statuts.sh termine dans la borne de 40 s ($((a18_d
 a18_volume cycle 300 0
 perl -e 'alarm 120; exec @ARGV' scripts/dashboard.sh --sortie "$racine_tmp/a18-vol.html" > "$racine_tmp/st.out" 2> "$racine_tmp/st.err"; a18_code=$?
 verifier "cs04_volume_cycle : le dashboard termine (code 0) sans boucler sur un cycle de 300 besoins, rien sur la sortie d'erreur, récapitulatif du contrôle dans la page" 0 "" test "$a18_code|$(wc -c < "$racine_tmp/st.err" | tr -d ' ')|$(grep -c 'STATUTS : 300 erreur(s), 0 avis' "$racine_tmp/a18-vol.html")" = "0|0|1"
-# cs04 : croissance linéaire : doubler les besoins de la chaîne (2 500 puis 5 000, sans issue) ne fait pas plus que doubler la durée de statuts.sh, à la marge près
-# (marge : un quart du temps doublé plus 1 s, pour une machine chargée ; une croissance quadratique le quadruple). Les deux exécutions doivent finir (code 1 : la cellule trop longue),
-# sinon l'alarme de 120 s plafonnerait la seconde durée.
-a18_volume chaine 2500 0; a18_chrono scripts/statuts.sh; a18_t1=$a18_duree; a18_c1=$a18_code
-a18_volume chaine 5000 0; a18_chrono scripts/statuts.sh; a18_t2=$a18_duree; a18_c2=$a18_code
-echo "  mesure cs04 (011-02) : chaîne de 2 500 puis 5 000 besoins : $a18_t1 puis $a18_t2 centièmes de seconde"
-verifier "cs04_lineaire : 5 000 besoins en au plus deux fois le temps de 2 500, à la marge près ($a18_t1 puis $a18_t2 centièmes, codes $a18_c1 $a18_c2)" 0 "" test "$a18_c1|$a18_c2|$([ "$a18_t2" -le $((2 * a18_t1 + a18_t1 / 2 + 100)) ] && echo lineaire)" = "1|1|lineaire"
+# cs04 : croissance linéaire : quadrupler les besoins de la chaîne (1 250 puis 5 000, sans issue ni cellule de 1 Mio, dont le coût fixe masquerait la part quadratique)
+# ne fait pas plus que quadrupler la durée de statuts.sh, à la marge près (marge : un seizième du temps quadruplé plus 1 s, pour une machine chargée ; une croissance
+# quadratique la multiplie par seize : une recherche linéaire de chaque dépendance mesurée à 2,1 puis 13 s, contre 1,7 puis 6,3 s). Les deux exécutions doivent
+# finir (code 0 : avis seuls), sinon l'alarme de 120 s plafonnerait la seconde durée.
+a18_volume chaine_seule 1250 0; a18_chrono scripts/statuts.sh; a18_t1=$a18_duree; a18_c1=$a18_code
+a18_volume chaine_seule 5000 0; a18_chrono scripts/statuts.sh; a18_t2=$a18_duree; a18_c2=$a18_code
+echo "  mesure cs04 (011-02) : chaîne de 1 250 puis 5 000 besoins : $a18_t1 puis $a18_t2 centièmes de seconde"
+verifier "cs04_lineaire : 5 000 besoins en au plus quatre fois le temps de 1 250, à la marge près ($a18_t1 puis $a18_t2 centièmes, codes $a18_c1 $a18_c2)" 0 "" test "$a18_c1|$a18_c2|$([ "$a18_t2" -le $((4 * a18_t1 + a18_t1 / 4 + 100)) ] && echo lineaire)" = "0|0|lineaire"
 
 echo
 if [ "$echecs" -eq 0 ]; then echo "TESTS OK : $total vérifications"; else echo "TESTS EN ECHEC : $echecs sur $total"; fi

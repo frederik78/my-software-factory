@@ -1519,19 +1519,19 @@ r12_recapitulatif() { sed -n '/^Récapitulatif des échecs (/,$p' | sed '$d'; } 
 r12_ca01() {
   r12_suite <<'EOF'
 verifier "a_ok" 0 "" true
-verifier "ca03_x" 0 "" sh -c 'echo boum; exit 1'
-ko "cs01_y"
+verifier "echec_avec_raison" 0 "" sh -c 'echo boum; exit 1'
+ko "echec_sans_raison"
 EOF
 }
 verifier_exact "ca01_deux échecs (avec et sans raison) : lignes ECHEC au fil de l'eau inchangées, récapitulatif juste avant le résumé, code 1" 1 "  ok   a_ok
-  ECHEC ca03_x
+  ECHEC echec_avec_raison
         code 1 au lieu de 0 ; sortie : boum
-  ECHEC cs01_y
+  ECHEC echec_sans_raison
         
 
 Récapitulatif des échecs (2) :
-  - ca03_x : code 1 au lieu de 0 ; sortie : boum
-  - cs01_y : (raison non précisée)
+  - echec_avec_raison : code 1 au lieu de 0 ; sortie : boum
+  - echec_sans_raison : (raison non précisée)
 TESTS EN ECHEC : 2 sur 3" r12_ca01
 r12_ca02() {
   r12_suite <<'EOF'

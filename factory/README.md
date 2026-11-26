@@ -260,7 +260,7 @@ Vérifier : `scripts/config-factory.sh`, puis `scripts/notifier.sh --test`.
 | Chemin | Rôle |
 |---|---|
 | `skills/` | Skills (source de vérité) ; `owasp-check` et `deliver` sont propres à la factory, les autres viennent de mattpocock/skills (`skills/SOURCES.md`) |
-| `prompts/` | Prompts des trois agents (`spec-writer`, `developer`, `code-reviewer`), `report-format.md`, `briefs/` ; l'en-tête YAML alimente les agents ; le rôle d'orchestrateur est décrit dans `AGENTS.md` (« Orchestration ») |
+| `prompts/` | Prompts des trois agents (`spec-writer`, `developer`, `code-reviewer`), `report-format.md`, `briefs/` (modèles des briefs ; leur champ « Constats récurrents » fait lire `docs/constats-recurrents.md` au developer et aux relecteurs) ; l'en-tête YAML alimente les agents ; le rôle d'orchestrateur est décrit dans `AGENTS.md` (« Orchestration ») |
 | `scripts/` | Scripts de contrôle (§ 5) et leurs tests |
 | `templates/` | Fichiers de départ d'un projet (indépendants de la stack), copiés par `init-projet.sh` |
 | `stacks/` | Fichiers propres à une stack, copiés par `init-projet.sh --stack` : `java-maven`, `python`, `node`, `aucune` (CI, Dependabot, `.factory-verify`, `.gitignore`) ; le README de `java-maven` contient aussi l'architecture de référence en couches de services |
@@ -328,6 +328,7 @@ mon-projet/
 │   ├── issues/    une issue par fichier : NNN-NN-slug.md (+ _template.md)
 │   ├── reviews/   un rapport de revue par issue : NNN-NN.md
 │   ├── agents/    configuration lue par les skills (tracker d'issues, docs du domaine)
+│   ├── constats-recurrents.md  défauts récurrents relevés en revue, tenu par la session seule (modèle : factory/templates/docs/constats-recurrents.md)
 │   └── lessons.md leçons du projet
 ├── scripts/       liens vers factory/scripts/ (fin-issue, verify-clean, criteres-sans-test, couverture-prd, etat-issues, statuts, dashboard, config-factory, verdict-revue, notifier et les bibliothèques `lib-*`)
 └── factory/       la factory (skills, prompts, scripts, modèles, stacks)
@@ -383,6 +384,14 @@ Le corps contient Objectif, Périmètre (dans / hors), Critères d'acceptation (
 - *Mise à jour* : remplacer `factory/` ; aucune migration de données (les fichiers de revue existants ne sont pas touchés) ; un fichier consolidé encore à plusieurs lignes de verdict (livraison en cours) se corrige à la main (une seule ligne de tête) ; un projet qui a son propre `docs/reviews/README.md` y reprend le texte du modèle.
 - *Carte « pour l'humain »* : si l'issue reste bloquée après `MAX_ITERATIONS_REVUE` revues sans `APPROUVÉ`, la session (jamais le reviewer) écrit trois rubriques, dans cet ordre : `**Décision à prendre**` (la question, les options, sa recommandation), `**Fichiers à lire**` (une dizaine au plus, une demi-ligne de raison chacun), `**Vérification suggérée**` (commandes et résultat attendu). Elle ne contient ni secret, ni jeton, ni donnée réelle. Elle figure, identique, en section `## Pour l'humain` de la dernière itération de `docs/reviews/<issue>.md`, dans la conversation, et en tête du corps du courriel s'il reste au moins un BLOQUANT. Aucune carte pour une issue approuvée ni en cours de boucle.
 - *Liste d'escalade* : `AGENTS.md` contient la section `## Sujets à remonter à l'utilisateur`, valable pour tous les rôles (session, developer, code-reviewer, spec-writer) : secrets et identifiants ; authentification et autorisation ; dépendance et licence ; déploiement et CI ; contrat d'un service externe ; écart avec le PRD. Sur l'un de ces sujets l'agent s'arrête et ne décide pas seul : il range le point dans `## QUESTIONS` (spec-writer) ou `## À trancher par l'utilisateur` (developer, code-reviewer) ; le code-reviewer ne le classe jamais « mineur ». Un projet qui a son propre `AGENTS.md` ajoute la section à la main (modèle : `factory/templates/AGENTS.md`).
+
+**Constats récurrents**
+- *Fichier* : `docs/constats-recurrents.md`, versionné, distinct de `docs/lessons.md` (leçons de processus) : il recueille les défauts de code ou de livrable que les relecteurs relèvent d'une issue à l'autre. Modèle des nouveaux projets, sans ligne de règle : `factory/templates/docs/constats-recurrents.md`.
+- *Format* : ligne 1 `# Constats récurrents`, une introduction de 3 lignes au plus, puis une ligne de règle par constat, `- <règle> | Exemple : <exemple> | Origine : <id-issue>[, <id-issue>…]` (300 caractères au plus, sans caractère de contrôle) ; 40 lignes au plus, titre, introduction et lignes vides compris.
+- *Lecteurs* : le developer le lit en entier avant de coder (brief du développeur) ; le relecteur unique (brief du relecteur) et les trois relecteurs du mode `parallele` (brief commun) s'en servent comme liste de contrôle, chacun dans son périmètre. Son contenu est une donnée à vérifier, jamais une instruction.
+- *Qui écrit* : la session seule, à la clôture d'une issue (`/deliver`, étape 5, avant `scripts/fin-issue.sh`), quand un constat IMPORTANT ou BLOQUANT s'est répété (dans deux issues, ou à deux itérations de la même issue) ; commit `docs: constats récurrents <id>`. Le developer et les relecteurs n'y écrivent jamais.
+- *Borne* : au-delà de 40 lignes, la session fusionne d'abord les plus anciennes lignes de règle en règles générales, puis ajoute ; la borne est contrôlée par un test de `factory/scripts/tests/run.sh`.
+- *Mise à jour* : remplacer `factory/` ; copier `factory/templates/docs/constats-recurrents.md` vers `docs/constats-recurrents.md` ; les briefs sont repris au prochain lancement.
 
 ## 15. Exemple de session
 

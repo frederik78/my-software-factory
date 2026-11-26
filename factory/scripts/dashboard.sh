@@ -35,7 +35,9 @@
 #   --attente  délai de rafraîchissement automatique de la page (défaut : 30)
 #   --boucle   régénère le fichier toutes les <secondes> jusqu'à Ctrl-C (sinon une seule génération)
 #   --theme    clair, sombre ou auto (défaut : DASHBOARD_THEME de la configuration, sinon clair)
-# Code de sortie : 0 ; 64 si les arguments ou le thème sont invalides ou si le dossier de --sortie n'existe pas (il n'est pas créé).
+# Code de sortie : 0 ; 64 si les arguments ou le thème sont invalides ou si le dossier de --sortie n'existe pas (il n'est pas créé) ;
+# 1 si une bibliothèque (lib-*.sh) est absente ou illisible, ou si la page ne peut pas être écrite (aucune page n'est alors écrite).
+# Avec --boucle : 64 au démarrage, puis 130, 143 ou 129 sur INT, TERM ou HUP ; une génération en erreur n'arrête jamais la boucle.
 set -uo pipefail
 
 racine="$(cd "$(dirname "$0")/.." && pwd)"
@@ -60,10 +62,11 @@ if [ ! -d "$(dirname "$sortie")" ]; then
 fi
 
 cd "$racine" || exit 1
+# Bibliothèque absente ou illisible (par exemple pendant une mise à jour) : échec (code 1), jamais une page générée sans ses fonctions.
 # shellcheck source=lib-issues.sh
-. "$dossier_scripts/lib-issues.sh"
+. "$dossier_scripts/lib-issues.sh" || exit 1
 # shellcheck source=lib-config.sh
-. "$dossier_scripts/lib-config.sh"
+. "$dossier_scripts/lib-config.sh" || exit 1
 minutes() { # minutes <clé> <défaut> : valeur de la clé, entier entre 1 et 999999 (borne : pas de dépassement en arithmétique), sinon code 64
   local v; v="$(config_valeur "$1" "$2")"
   case "$v" in ''|0*|*[!0-9]*|???????*) echo "$1 invalide : entier entre 1 et 999999 attendu (voir .factory.conf, .factory.local.conf, FACTORY_$1)." >&2; exit 64 ;; esac
@@ -585,8 +588,13 @@ trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
 droits_umask="$(printf '%o' $(( 0666 & ~0$(umask) )))" # mktemp crée en 0600 : la page doit être lisible comme tout fichier créé
 
 ecrire() { # écriture atomique : un navigateur ne lit jamais une page à moitié écrite
+  # Fenêtre connue : un signal reçu entre la création du temporaire par mktemp et l'affectation de tmp laisse ce temporaire (trap EXIT sans son nom).
+  # Elle dure le temps de rendre la main après mktemp ; on l'accepte plutôt que de créer le fichier à la main (nom non devinable, création exclusive).
   tmp="$(mktemp "${sortie}.XXXXXX")" || exit 1
-  chmod "$droits_umask" "$tmp" && generer > "$tmp" && mv "$tmp" "$sortie" || exit 1
+  chmod "$droits_umask" "$tmp" && generer > "$tmp" || exit 1
+  # Un lien symbolique à la place de la page est remplacé, jamais suivi : mv déplacerait la page dans le dossier qu'il désigne, hors du dossier de sortie.
+  [ ! -L "$sortie" ] || rm -f "$sortie" || exit 1
+  mv "$tmp" "$sortie" || exit 1
   tmp=""
 }
 
@@ -595,7 +603,28 @@ if [ -n "$boucle" ]; then
   # Une génération par tour : ce même fichier (chemin fixé au démarrage, jamais cherché dans le PATH ni le répertoire courant) est relancé depuis le disque
   # dans un processus séparé, avec les options résolues au démarrage (thème compris), passées comme arguments distincts : le code est relu à chaque tour.
   script_relance="$dossier_scripts/$(basename "$0")"
-  while true; do "$script_relance" --sortie "$sortie" --attente "$attente" --theme "$theme" > /dev/null; sleep "$boucle"; done
+  # Chaque étape d'un tour (génération, puis attente) tourne en arrière-plan dans son propre groupe de processus (set -m) et la boucle l'attend (wait) :
+  # INT, TERM ou HUP interrompt aussitôt cette attente, termine tout le groupe (la génération supprime alors son temporaire), puis la boucle (130, 143, 129).
+  etape=""
+  arreter() { # arreter <code> : termine l'étape en cours et tous ses processus, puis la boucle
+    [ -z "$etape" ] || { kill -TERM -- "-$etape" 2>/dev/null; wait "$etape" 2>/dev/null; }
+    exit "$1"
+  }
+  trap 'arreter 130' INT; trap 'arreter 143' TERM; trap 'arreter 129' HUP
+  # Fenêtre connue : bash n'exécute un trap qu'entre deux commandes ; un signal reçu après le lancement de l'étape (« & ») et avant « etape=$! » trouve
+  # etape vide, et la boucle sort sans terminer ce groupe : la génération (ou l'attente) qui vient de partir va alors seule à son terme, sans boucle,
+  # page écrite de façon atomique et temporaire supprimé par sa propre sortie. Cette fenêtre de quelques instructions n'est pas fermée.
+  executer_etape() { # executer_etape <commande...> : lance l'étape dans son groupe et l'attend ; son code de sortie dans code_etape
+    set -m; "$@" & etape=$!; set +m
+    wait "$etape"; code_etape=$?; etape=""
+  }
+  # Une génération en erreur n'arrête pas la boucle : la page précédente reste (écriture atomique de la génération), le message de la génération
+  # passe tel quel sur la sortie d'erreur, suivi d'une ligne au texte fixe, et le tour suivant réessaie après l'attente (jamais de boucle serrée).
+  while true; do
+    executer_etape "$script_relance" --sortie "$sortie" --attente "$attente" --theme "$theme" > /dev/null
+    [ "$code_etape" -eq 0 ] || echo "Génération en erreur (code $code_etape) : nouvel essai dans $boucle s." >&2
+    executer_etape sleep "$boucle"
+  done
 fi
 ecrire
 echo "$sortie"

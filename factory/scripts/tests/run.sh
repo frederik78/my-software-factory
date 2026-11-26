@@ -6944,6 +6944,12 @@ ERREUR E05 besoin F-05 : statut inconnu « Zut » (attendus : $ATTENDUS_B)
 STATUTS : 4 erreur(s), 0 avis
 TXT
 verifier "ca10_cibles_douteuses : besoin En cours dont les dépendances sont inconnue, illisible (E03), en double (E04) ou à statut inconnu (E05) : aucun A18, E15, E03, E04, E05 seuls" 0 "" dp_cas 1
+# Une ligne illisible ne compte pas comme doublon : son identifiant porté aussi par une ligne valide À faire reste douteux, avant comme après elle (pas d'A18, E03 seul).
+bs_depot
+{ a18_ligne F-01 "En cours" 'F-04, F-06'; printf '| F-04 | B | P1 | À faire | | - |\n'; a18_ligne F-04 "À faire" '-'; a18_ligne F-06 "À faire" '-'; printf '| F-06 | B | P1 | À faire | | - |\n'; } | dp_backlog
+bs_issue 011-71 "En cours" F-01 feat/b
+printf "ERREUR E03 besoin F-04 : ligne illisible (nombre de colonnes différent de l'en-tête)\nERREUR E03 besoin F-06 : ligne illisible (nombre de colonnes différent de l'en-tête)\nSTATUTS : 2 erreur(s), 0 avis\n" | dp_attendu
+verifier "ca10_illisible_et_valide : besoin En cours dont la dépendance a une ligne illisible (E03) et une ligne valide À faire, dans les deux ordres : aucun A18, E03 seuls" 0 "" dp_cas 1
 
 # ca11 : plusieurs dépendances : un A18 par dépendance non terminée, dans l'ordre de la cellule ; une dépendance répétée n'en donne qu'un
 bs_depot

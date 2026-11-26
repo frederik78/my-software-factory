@@ -104,17 +104,26 @@ controle_besoins() {
   done < <(besoins_lire)
 }
 
-# --- Dépendances entre besoins : E15 (PRD 011, RG-01 à RG-10) ------------------------------------------------------------------------------------
+# --- Dépendances entre besoins : E15 et A18 (PRD 011, RG-01 à RG-13) -----------------------------------------------------------------------------
 # besoins_dependances_flux : le flux d'entrée de besoins_dependances, une ligne par enregistrement, champs séparés par CONSTAT_SEP :
-#   K <id>                          identifiant d'une ligne du tableau, lisible ou non (RG-04 : une ligne douteuse existe comme cible)
-#   D <rang> <id> <trop> <deps>     besoin contrôlé qui a une cellule « Dépend de » non vide (RG-05 : les autres lignes ne sont pas jugées)
+#   K <id> <fin> <statut>                   identifiant d'une ligne du tableau, lisible ou non (RG-04 : une ligne douteuse existe comme cible) ; pour une ligne contrôlée,
+#                                           fin = F si son statut est le dernier du cycle de la table (dépendance terminée), N sinon, et son statut ; vides pour une ligne
+#                                           douteuse (E03, E04, E05 : jamais jugée comme dépendance, RG-12)
+#   D <rang> <id> <trop> <démarré> <deps>   besoin contrôlé qui a une cellule « Dépend de » non vide (RG-05 : les autres lignes ne sont pas jugées) ; démarré = 1 si son statut
+#                                           est « en travail » selon la table (RG-11), 0 sinon
 besoins_dependances_flux() {
-  local i
+  local i fin statut demarre
   for i in "${!bes_ids[@]}"; do
-    printf 'K%s%s\n' "$CONSTAT_SEP" "${bes_ids[$i]}"
-    [ "${bes_etats[$i]}" = controlee ] || continue
+    fin=""; statut=""
+    if [ "${bes_etats[$i]}" = controlee ]; then
+      statut="${bes_statuts[$i]}"; fin=N; ! statut_dernier besoin "$statut" || fin=F
+    fi
+    printf 'K%s%s%s%s%s%s\n' "$CONSTAT_SEP" "${bes_ids[$i]}" "$CONSTAT_SEP" "$fin" "$CONSTAT_SEP" "$statut"
+    [ "$fin" != "" ] || continue
     [ -n "${bes_deps[$i]}" ] || [ "${bes_dep_trop[$i]}" != 0 ] || continue
-    printf 'D%s%s%s%s%s%s%s%s\n' "$CONSTAT_SEP" "$((i + 1))" "$CONSTAT_SEP" "${bes_ids[$i]}" "$CONSTAT_SEP" "${bes_dep_trop[$i]}" "$CONSTAT_SEP" "${bes_deps[$i]}"
+    demarre=0; ! statut_en_travail besoin "$statut" || demarre=1
+    printf 'D%s%s%s%s%s%s%s%s%s%s\n' "$CONSTAT_SEP" "$((i + 1))" "$CONSTAT_SEP" "${bes_ids[$i]}" "$CONSTAT_SEP" "${bes_dep_trop[$i]}" "$CONSTAT_SEP" "$demarre" \
+      "$CONSTAT_SEP" "${bes_deps[$i]}"
   done
 }
 
@@ -123,13 +132,14 @@ besoins_dependances_flux() {
 #   U <rang> <identifiant>              dépendance qui n'est l'identifiant d'aucune ligne du tableau (RG-07), dans l'ordre de la cellule
 #   T <rang>                            cellule de plus de 64 identifiants (RG-09)
 #   C <rang> <total> <identifiants>     besoin d'un cycle (RG-08) : nombre de besoins du cycle, puis les 10 premiers dans l'ordre du tableau, séparés par DEP_SEP
+#   A <rang> <identifiant> <statut>     besoin démarré dont la dépendance, d'une ligne contrôlée, n'est pas au dernier statut du cycle (RG-11), dans l'ordre de la cellule, sauf lui-même (E15 le dit déjà)
 # Les cycles sont les composantes fortement connexes de plus d'un besoin, ou d'un besoin qui dépend de lui-même (Tarjan, sans récursion : une chaîne de milliers de besoins ne la fait pas déborder).
 besoins_dependances_resoudre() {
   LC_ALL=C awk 'BEGIN { FS = OFS = "\037"; SEP = "\036" }
-    $1 == "K" { connu[$2] = 1; next }
+    $1 == "K" { connu[$2] = 1; if ($3 == "") douteux[$2] = 1; else { fin[$2] = $3; statut[$2] = $4 }; next }
     $1 == "D" {
-      nb++; r = $2; ordre[nb] = r; ident[r] = $3; trop[r] = $4; noeud[$3] = r
-      nd[r] = ($5 == "") ? 0 : split($5, tmp, SEP); for (j = 1; j <= nd[r]; j++) dep[r, j] = tmp[j]
+      nb++; r = $2; ordre[nb] = r; ident[r] = $3; trop[r] = $4; demarre[r] = $5; noeud[$3] = r
+      nd[r] = ($6 == "") ? 0 : split($6, tmp, SEP); for (j = 1; j <= nd[r]; j++) dep[r, j] = tmp[j]
     }
     END {
       for (k = 1; k <= nb; k++) {
@@ -160,13 +170,15 @@ besoins_dependances_resoudre() {
         for (j = 1; j <= nd[r]; j++) if (!(dep[r, j] in connu)) print "U", r, dep[r, j]
         if (trop[r] == 1) print "T", r
         if (comp[r] in cycle) print "C", r, total[comp[r]], liste[comp[r]]
+        if (demarre[r] == 1) for (j = 1; j <= nd[r]; j++) { d = dep[r, j]; if (fin[d] == "N" && !(d in douteux) && d != ident[r]) print "A", r, d, statut[d] }
       }
     }' < <(besoins_dependances_flux)
 }
 
-# besoins_dependances : E15 (RG-07 à RG-10) sur les besoins contrôlés : dépendance inconnue, cellule de plus de 64 identifiants, besoin d'un cycle. Une valeur lue est neutralisée avant d'entrer dans un message.
+# besoins_dependances : E15 (RG-07 à RG-10) sur les besoins contrôlés : dépendance inconnue, cellule de plus de 64 identifiants, besoin d'un cycle ; A18 (RG-11 à RG-13) : besoin
+# démarré dont une dépendance n'est pas terminée. Une valeur lue est neutralisée avant d'entrer dans un message.
 besoins_dependances() {
-  local t rang a b id liste v dernier="" dernier_liste=""
+  local t rang a b id liste v statut dernier="" dernier_liste=""
   while IFS="$CONSTAT_SEP" read -r t rang a b; do
     constat_neutraliser "${bes_ids[$((rang - 1))]}"; id="besoin $neutre"
     case "$t" in
@@ -181,6 +193,10 @@ besoins_dependances() {
         fi
         liste="$dernier_liste"
         constat_ajouter ERREUR E15 1 "$rang" "$id" "dépendance en cycle ($liste)" ;;
+      A)
+        constat_neutraliser "${bes_statuts[$((rang - 1))]}"; statut="$neutre"
+        constat_neutraliser "$b"; v="$neutre"; constat_neutraliser "$a"
+        constat_ajouter AVIS A18 1 "$rang" "$id" "statut $statut alors que la dépendance $neutre est $v" ;;
     esac
   done < <(besoins_dependances_resoudre)
 }

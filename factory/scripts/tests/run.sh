@@ -8439,6 +8439,59 @@ done
 verifier "ca20_upgrade : la première section de version de factory/UPGRADE.md est celle de factory/VERSION ($dd_v)" 0 "" test "$(lire_depot "$depot" factory/UPGRADE.md | grep -m1 -E '^## .*\([0-9]+\.[0-9]+\.[0-9]+\)$' | sed -E 's/.*\(([0-9.]+)\)$/\1/')" = "$dd_v"
 verifier "ca20_readme : factory/README.md mentionne la nouveauté (1.26.0) : « Dépendances entre besoins (1.26.0) »" 0 "" contient "$dd_rd" "**Dépendances entre besoins (1.26.0)**"
 
+
+# ca21 : les cas du PRD 011 (CA-01 à CA-22, CS-01 à CS-04) sont dans la suite, nommés par leur identifiant ; dépôts jetables isolés ; criteres-sans-test.sh OK pour les trois issues
+dd_suite() { awk '/^echo "statuts.sh : colonne « Dépend de » et erreur E15/ { p = 1 } /^# PRD 006, issue 006-04/ { p = 0 } /^echo "statuts.sh : avis A18, besoin démarré/ { p = 1 } /^echo$/ { p = 0 } p' "$ici/run.sh"; }
+dd_manquants() { local id sec; sec="$(dd_suite)"; for id in ca01 ca02 ca03 ca04 ca05 ca06 ca07 ca08 ca09 ca10 ca11 ca12 ca13 ca14 ca15 ca16 ca17 ca18 ca19 ca20 ca21 ca22 cs01 cs02 cs03 cs04; do
+  grep -Eq "^[[:space:]]*verifier \"${id}_" <<<"$sec" || echo "$id"; done; }
+verifier "ca21_suite : chaque critère CA-01 à CA-22 et CS-01 à CS-04 du PRD 011 a un cas nommé par son identifiant dans les sections du PRD 011" 0 "" test -z "$(dd_manquants)"
+verifier "ca21_couverture : chaque critère du PRD 011 (26) est couvert par exactement une issue (couverture-prd.sh)" 0 "OK .*26 critère" "$depot/scripts/couverture-prd.sh" docs/prd/011-dependances-entre-besoins.md
+for dd_i in 011-01 011-02 011-03; do
+  verifier "ca21_criteres_sans_test : criteres-sans-test.sh $dd_i répond OK" 0 "^OK" sh -c 'cd "$1" && scripts/criteres-sans-test.sh "$2"' _ "$depot" "$dd_i"
+done
+verifier "ca21_isolement : GIT_CONFIG_GLOBAL et GIT_CONFIG_SYSTEM valent /dev/null, HOME est un dossier jetable de la suite" 0 "" d5_isole
+verifier "ca21_depots_jetables : le projet courant est sous le dossier jetable de la suite, sans remote" 0 "" d5_jetable
+
+# ca22 : non-régression : colonne « Dépend de » absente ou à « - » : statuts.sh, etat-issues.sh (sans option, --prochaine) et dashboard (hors section de contrôle et date)
+# donnent les mêmes sorties et codes que la version d'avant 011-03 (scripts au commit 368a460) ; --prochaine ne dépend pas des dépendances entre besoins ; fin-issue.sh inchangé.
+dd_projet() { # dd_projet <absente|tirets|non-terminees> : dépôt jetable à trois besoins et cinq issues (dépendances d'issues, une issue Fait, une En cours)
+  bs_depot
+  case "$1" in
+    absente) printf '%s\n' '| F-01 | B1 | P1 | En cours | `docs/prd/p.md` | |' '| F-02 | B2 | P2 | En cours | `docs/prd/p.md` | Décision 2 |' '| F-03 | B3 | P3 | À faire | | |' | dp_backlog '| ID | Besoin | Priorité | Statut | PRD | Décisions |' ;;
+    tirets) { a18_ligne F-01 "En cours" '-'; a18_ligne F-02 "En cours" '-' "Décision 2"; printf '| F-03 | B | P1 | À faire | | - | |\n'; } | dp_backlog ;;
+    non-terminees) { a18_ligne F-01 "En cours" 'F-03'; a18_ligne F-02 "En cours" 'F-03, F-01' "Décision 2"; printf '| F-03 | B | P1 | À faire | | - | |\n'; } | dp_backlog ;;
+  esac
+  bs_issue 011-81 Fait F-01 feat/b; bs_issue 011-82 "En cours" F-01 feat/b; bs_issue 011-83 "À faire" F-02; bs_issue 011-84 "À faire" F-02; bs_issue 011-85 "À faire" F-01
+  sed -i.bak 's/^depend_de: \[\]$/depend_de: [011-82]/' docs/issues/011-83-x.md && rm -f docs/issues/*.bak
+}
+dd_sorties() { # dd_sorties <sortie> : statuts.sh, etat-issues.sh, etat-issues.sh --prochaine et dashboard (hors section de contrôle et date) du projet courant, avec leurs codes
+  { scripts/statuts.sh; echo "code $?"; scripts/etat-issues.sh; echo "code $?"; scripts/etat-issues.sh --prochaine; echo "code $?"
+    scripts/dashboard.sh --sortie "$racine_tmp/dd-nr.html" >/dev/null 2>&1; echo "code $?"; d5_hors_section "$racine_tmp/dd-nr.html"; } > "$1" 2>&1
+}
+if depot_git "$depot" && git -C "$depot" cat-file -e "$dd_base^{commit}" 2>/dev/null; then
+  for dd_cas in absente tirets; do
+    dd_projet "$dd_cas"; dd_sorties "$racine_tmp/dd-nr.apres"
+    rm -rf factory/scripts; git -C "$depot" archive "$dd_base" factory/scripts | tar -x -C . && rm -rf factory/scripts/tests
+    dd_sorties "$racine_tmp/dd-nr.avant"
+    verifier "ca22_non_regression : colonne « Dépend de » $dd_cas : statuts.sh, etat-issues.sh, --prochaine et dashboard (hors contrôle et date) identiques à la version d'avant 011-03" 0 "" test "$(diff "$racine_tmp/dd-nr.avant" "$racine_tmp/dd-nr.apres" | head -c 400)|$(grep -c '^code ' "$racine_tmp/dd-nr.apres")" = "|4"
+  done
+else
+  ok "ca22_non_regression : historique Git absent (copie propre) : comparaison avec la version d'avant non faite"
+fi
+dd_projet tirets; dd_p1="$(scripts/etat-issues.sh --prochaine; echo "code $?")"; dd_projet non-terminees; dd_p2="$(scripts/etat-issues.sh --prochaine; echo "code $?")"
+verifier "ca22_prochaine_inchangee : etat-issues.sh --prochaine identique avec et sans dépendances de besoins non terminées (RG-14, D-53) : $(tr '\n' ' ' <<<"$dd_p1")" 0 "" test "$dd_p1" = "$dd_p2" -a -n "$(grep -E '^011-8[0-9]$' <<<"$dd_p1")"
+dd_avis="$(scripts/statuts.sh 2>&1 | grep -c '^AVIS A18 ')"
+verifier "ca22_prochaine_inchangee : le cas est réel (trois A18 dans le dépôt aux dépendances non terminées : F-01 vers F-03, F-02 vers F-03 et F-01)" 0 "" test "$dd_avis" = 3
+# fin-issue.sh : aucune ligne modifiée par le PRD 011 (commits de ses branches fusionnées « feat/011-0x-… », plus ceux de la branche courante si c'est celle de 011-03).
+dd_fichiers_011() {
+  local m; for m in $(git -C "$depot" log --merges --format=%H -E --grep="^Merge branch 'feat/011-0[1-3]-"); do git -C "$depot" diff --name-only "$m^1" "$m"; done
+  case "$(git -C "$depot" symbolic-ref --short -q HEAD)" in feat/011-03-*) git -C "$depot" diff --name-only "$dd_base" HEAD ;; esac
+}
+if depot_git "$depot" && git -C "$depot" cat-file -e "$dd_base^{commit}" 2>/dev/null; then
+  verifier "ca22_fin_issue_inchange : aucune modification de factory/scripts/fin-issue.sh par les branches du PRD 011 ($(dd_fichiers_011 | sort -u | wc -l | tr -d ' ') fichiers lus)" 0 "" test -n "$(dd_fichiers_011)" -a -z "$(dd_fichiers_011 | grep -x 'factory/scripts/fin-issue.sh')"
+else
+  ok "ca22_fin_issue_inchange : historique Git absent (copie propre) : comparaison non faite"
+fi
 echo
 if [ "$echecs" -eq 0 ]; then echo "TESTS OK : $total vérifications"; else echo "TESTS EN ECHEC : $echecs sur $total"; fi
 [ "$echecs" -eq 0 ]

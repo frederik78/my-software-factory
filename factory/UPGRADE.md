@@ -14,7 +14,7 @@ quelle version il a été initialisé ; `factory/VERSION` donne celle du dossier
 5. Lancer `factory/scripts/tests/run.sh`, puis `scripts/verify-clean.sh`.
 
 ## Recueil des constats récurrents (1.26.0)
-Remplacez `factory/` ; migration : copier `factory/templates/docs/constats-recurrents.md` vers `docs/constats-recurrents.md` ; les briefs sont repris au prochain lancement (relancer `./factory/init-projet.sh` crée aussi ce fichier s'il manque). Aucune migration de données : les issues, revues et leçons existantes ne sont pas touchées.
+Remplacez `factory/` ; migration : copier `factory/templates/docs/constats-recurrents.md` vers `docs/constats-recurrents.md` ; les briefs sont repris au prochain lancement. Aucune migration de données : les issues, revues et leçons existantes ne sont pas touchées.
 Le recueil est tenu par la session seule, à la clôture d'une issue, quand un constat IMPORTANT ou BLOQUANT s'est répété ; il fait 40 lignes au plus (contrôlé par un test de `factory/scripts/tests/run.sh`) ; le developer et les relecteurs le lisent, sans jamais y écrire. Si votre `AGENTS.md` est le vôtre, reprenez à la main la ligne « Processus » du modèle (`factory/templates/AGENTS.md`), qui distingue le recueil de `docs/lessons.md`.
 
 ## Fichier de revue consolidé et avis A16 (1.25.0)

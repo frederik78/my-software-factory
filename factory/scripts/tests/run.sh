@@ -8123,6 +8123,21 @@ verifier "cs04_mutation_interdit_retire_est_rejetee" 1 "" lb_s_mut 'Interdits' '
 verifier "cs04_mutation_le_developer_peut_completer_le_recueil_est_rejetee" 1 "" ce_skill_sans_permis '$s/$/ Le developer peut compléter le recueil./'
 verifier "cs04_mutation_un_relecteur_ajoute_au_recueil_est_rejetee" 1 "" ce_skill_sans_permis 's/toi seul le mets à jour/un relecteur ajoute ses constats au recueil/'
 
+# CA-14 (RG-06) : au-delà de 40 lignes, la session fusionne d'abord les plus anciennes lignes de règle en règles générales, puis ajoute ; aucune règle supprimée sans fusion.
+ce_borne="- Borne : le fichier fait 40 lignes au plus, titre, introduction et lignes vides compris."
+ce_fusionne="Si un ajout la dépasserait, fusionne d'abord les plus anciennes lignes de règle en règles générales (une par groupe, l'exemple le plus parlant gardé, les origines réunies), puis ajoute."
+ce_jamais="Une règle n'est jamais supprimée sans être fusionnée."
+verifier "ca14_deliver_etape_5_le_recueil_fait_40_lignes_au_plus_tout_compris" 0 "" ce_a "$ce_borne"
+verifier "ca14_deliver_etape_5_fusionne_d_abord_les_plus_anciennes_regles_puis_ajoute" 0 "" ce_a "$ce_fusionne"
+verifier "ca14_deliver_etape_5_une_regle_n_est_jamais_supprimee_sans_etre_fusionnee" 0 "" ce_a "$ce_jamais"
+verifier "ca14_deliver_etape_5_aucune_version_inversee" 0 "" ce_sans "supprime (les|la) plus (anciennes?|récentes?)|plus récentes lignes de règle|ajoute, puis fusionne|au-delà de 40 lignes, (ajoute|continue)"
+verifier "ca14_mutation_borne_decalee_est_rejetee" 1 "" ce_mut 's/fait 40 lignes au plus/fait 41 lignes au plus/' "$ce_borne"
+verifier "ca14_mutation_lignes_vides_non_comptees_est_rejetee" 1 "" ce_mut 's/titre, introduction et lignes vides compris/lignes de règle seules/' "$ce_borne"
+verifier "ca14_mutation_plus_recentes_fusionnees_est_rejetee" 1 "" ce_mut 's/fusionne d.abord les plus anciennes/fusionne d abord les plus récentes/' "$ce_fusionne"
+verifier "ca14_mutation_ajout_avant_fusion_est_rejetee" 1 "" ce_mut "s/fusionne d'abord les plus anciennes lignes de règle en règles générales (\([^)]*\)), puis ajoute/ajoute, puis fusionne les plus anciennes lignes de règle en règles générales (\1)/" "$ce_fusionne"
+verifier "ca14_mutation_origines_perdues_est_rejetee" 1 "" ce_mut 's/, les origines réunies//' "$ce_fusionne"
+verifier "ca14_mutation_suppression_sans_fusion_est_rejetee" 1 "" ce_mut "s/Une règle n'est jamais supprimée sans être fusionnée./Supprime les plus anciennes règles./" "$ce_jamais"
+
 # ---------------------------------------------------------------------------------------------------------------------
 # PRD 006, issue 006-09 : prompt du mode unique autonome (D-69, RG-38). factory/prompts/code-reviewer.md se suffit à lui-même ; son format ne change pas.
 # Vérifications de texte lues dans HEAD (lire_depot), un repère par consigne ; les cas *_mutation_* prouvent qu'une inversion ou une reformulation

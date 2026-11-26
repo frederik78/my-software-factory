@@ -162,6 +162,7 @@ Si le projet utilise un service de revue de PR (un agent tiers qui commente la P
 ## 5. Terminer : définition de fini
 **Recueil des constats récurrents** (`docs/constats-recurrents.md`) : avant de lancer `scripts/fin-issue.sh`, toi seul le mets à jour.
 - Relis le tableau « Suivi des constats » et les itérations de `docs/reviews/<id-issue>.md`, puis compare-les aux lignes du recueil et aux revues des issues précédentes (`docs/reviews/`).
+- Récurrence : un constat IMPORTANT ou BLOQUANT est récurrent quand un défaut de même nature est relevé dans les revues de deux issues différentes, ou à deux itérations de la même issue après une correction censée l'avoir réglé. Un MINEUR n'est retenu qu'une fois devenu IMPORTANT (mineur qui se répète, étape 4). En mode `parallele`, un constat fusionné, relevé par plusieurs relecteurs dans une même itération, ne compte qu'une fois. Le jugement « même nature » est le tien.
 - Fichier : si `docs/constats-recurrents.md` est un lien symbolique ou un dossier, n'écris rien, arrête-toi et dis-le à l'utilisateur ; s'il est absent, crée-le depuis le modèle `factory/templates/docs/constats-recurrents.md`.
 - Commit : commite le changement toi-même, avec le message `docs: constats récurrents <id-issue>`. Le developer et les relecteurs n'y écrivent jamais (voir « Interdits »).
 

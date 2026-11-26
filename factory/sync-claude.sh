@@ -6,7 +6,8 @@
 #             outils, modèle et effort du rôle sont dans son entrée de factory/claude/roles.conf (PRD 006, D-60), que seul ce script lit.
 #             Modèle et effort : entrée du rôle, sinon AGENT_MODELE et AGENT_EFFORT (voir lib-config.sh) ; valeur vide = champ absent, l'agent hérite de la session.
 #             Exception : les trois relecteurs (code-reviewer-conformite, -qualite, -securite) ont chacun deux clés (AGENT_MODELE_<RÔLE>, AGENT_EFFORT_<RÔLE>)
-#             qui l'emportent sur leur entrée ; leurs enveloppes n'ont jamais Write, Edit, MultiEdit ni NotebookEdit, quel que soit MODE_REVUE.
+#             qui l'emportent sur leur entrée. Les enveloppes des rôles de revue (ces trois relecteurs et le code-reviewer) n'ont jamais Write, Edit,
+#             MultiEdit, NotebookEdit, Agent ni Task, quel que soit MODE_REVUE ; un rôle de revue sans autre outil est refusé (code 64).
 #             Les outils ne se règlent que dans roles.conf (aucune clé de configuration). Toute incohérence entre roles.conf et les prompts (code 1)
 #             et toute valeur invalide (code 64) arrêtent le script avant la moindre écriture.
 #  - suivi de progression : si le plugin savvy-progress est installé, son outil est ajouté aux agents et leur consigne l'utilise.
@@ -57,12 +58,15 @@ champ_obsolete() { # champ_obsolete <fichier>
   awk 'NR == 1 && $0 != "---" { exit } NR > 1 && $0 == "---" { exit } NR > 1 && /^(tools|model|effort):/ { sub(/:.*/, ""); print; exit }' "$1"
 }
 
-# Un relecteur est en lecture seule : ni Write, Edit, MultiEdit ni NotebookEdit (casse indifférente), quel que soit le mode de revue et même si son entrée les déclare.
-sans_ecriture() { # sans_ecriture <outils séparés par des virgules>
-  printf '%s' "$1" | awk -v RS=, '{ gsub(/^[ \t]+|[ \t]+$/, "") } $0 != "" && tolower($0) !~ /^(write|edit|multiedit|notebookedit)$/ { printf "%s%s", (n++ ? ", " : ""), $0 }'
-}
 relecteur() { # relecteur <rôle> : suffixe des clés du relecteur (CONFORMITE, QUALITE, SECURITE), vide pour un autre rôle
   case "$1" in code-reviewer-conformite) echo CONFORMITE ;; code-reviewer-qualite) echo QUALITE ;; code-reviewer-securite) echo SECURITE ;; esac
+}
+# Un rôle de revue (les trois relecteurs et le code-reviewer du mode unique) est en lecture seule (RG-35, D-70) : ni écriture de fichier (Write, Edit,
+# MultiEdit, NotebookEdit), ni lancement d'un sous-agent qui, lui, pourrait écrire (Agent, Task). Nom entier comparé sans casse ni blancs de bord ;
+# retrait quel que soit le mode de revue et même si l'entrée du rôle les déclare ; les autres outils gardent leur ordre.
+role_de_revue() { [ "$1" = code-reviewer ] || [ -n "$(relecteur "$1")" ]; } # les relecteurs sont ceux que relecteur() connaît
+sans_outils_retires() { # sans_outils_retires <outils séparés par des virgules>
+  printf '%s' "$1" | awk -v RS=, '{ gsub(/^[ \t]+|[ \t]+$/, "") } $0 != "" && tolower($0) !~ /^(write|edit|multiedit|notebookedit|agent|task)$/ { printf "%s%s", (n++ ? ", " : ""), $0 }'
 }
 
 # --- factory/claude/roles.conf : outils, modèle et effort de chaque rôle (RG-31). Donnée non fiable : chaque champ est validé en liste blanche et
@@ -103,9 +107,9 @@ while IFS= read -r ligne || [ -n "$ligne" ]; do
   done
   modele_forme "$modele" || roles_refus "$numero" "modèle invalide (minuscules, chiffres, points et tirets, 64 caractères au plus, ou vide)."
   effort_forme "$effort" || roles_refus "$numero" "effort invalide (low, medium, high, xhigh, max ou vide)."
-  if [ -n "$(relecteur "$role")" ]; then
-    outils="$(sans_ecriture "$outils")"
-    [ -n "$outils" ] || roles_refus "$numero" "outils invalides pour un relecteur (aucun outil hors Write, Edit, MultiEdit et NotebookEdit)."
+  if role_de_revue "$role"; then
+    outils="$(sans_outils_retires "$outils")"
+    [ -n "$outils" ] || roles_refus "$numero" "outils invalides pour un rôle de revue (aucun outil hors Write, Edit, MultiEdit, NotebookEdit, Agent et Task)."
   fi
   noms_roles[nb_roles]="$role"; outils_roles[nb_roles]="$outils"; modeles_roles[nb_roles]="$modele"; efforts_roles[nb_roles]="$effort"; pris_roles[nb_roles]=
   nb_roles=$((nb_roles + 1))

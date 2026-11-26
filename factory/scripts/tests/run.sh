@@ -2967,9 +2967,10 @@ entree_f08="$(awk '/^## /{p = ($0 == "## 1.22.0")} p' <<<"$changelog")" # l'entr
 plus_grande() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -t. -k1,1n -k2,2n -k3,3n | tail -n1)" = "$1" ]; } # plus_grande <a> <b> : a > b (versions x.y.z)
 # version_a_sa_place <version> <texte> : dans les titres de version du texte (« ## x.y.z » du CHANGELOG, « ## … (x.y.z) » d'UPGRADE, le plus récent en tête), la version
 # figure, n'est précédée que de versions plus récentes et n'est suivie que de plus anciennes ; une version publiée ensuite (1.27.0 en tête) ne la rend pas fausse.
+titres_de_version() { sed -n -e 's/^## \([0-9][0-9.]*\)$/\1/p' -e 's/^## .*(\([0-9][0-9.]*\))$/\1/p'; } # titres_de_version < texte : versions des titres « ## x.y.z » et « ## … (x.y.z) », dans l'ordre
 version_a_sa_place() {
   local v trouve="" avant=1
-  for v in $(sed -n -e 's/^## \([0-9][0-9.]*\)$/\1/p' -e 's/^## .*(\([0-9][0-9.]*\))$/\1/p' <<<"$2"); do
+  for v in $(titres_de_version <<<"$2"); do
     if [ "$v" = "$1" ]; then trouve=1; avant=""
     elif [ -n "$avant" ]; then plus_grande "$v" "$1" || return 1
     else plus_grande "$1" "$v" || return 1; fi
@@ -8259,7 +8260,7 @@ ce_entree="$(awk '/^## /{p = ($0 == "## 1.26.0")} p' <<<"$ce_cl")"
 ce_up="$(lire_depot "$depot" factory/UPGRADE.md | awk -v v="(1.26.0)" 'index($0, v) && /^## / { p = 1; print; next } /^## / { p = 0 } p')"
 ce_migration='copier `factory/templates/docs/constats-recurrents.md` vers `docs/constats-recurrents.md` ; les briefs sont repris au prochain lancement'
 # ce_version_ok <version> : au moins 1.26.0 et égale à la première entrée du CHANGELOG (la version livrée est la dernière décrite).
-ce_version_ok() { plus_recente_ou_egale "$1" "1.26.0" && [ "$1" = "$(sed -n 's/^## \([0-9][0-9.]*\)$/\1/p' <<<"$ce_cl" | head -n1)" ]; }
+ce_version_ok() { plus_recente_ou_egale "$1" "1.26.0" && [ "$1" = "$(titres_de_version <<<"$ce_cl" | head -n1)" ]; }
 verifier "ca17_factory_version_($ce_v)_est_au_moins_1.26.0_la_suivante_libre_apres_1.25.0" 0 "" ce_version_ok "$ce_v"
 verifier "ca17_le_changelog_a_une_entree_1.26.0_une_seule_fois" 0 "" test "$(grep -c -x '## 1.26.0' <<<"$ce_cl")" = 1
 verifier "ca17_l_entree_1.26.0_du_changelog_n_est_precedee_que_de_plus_recentes_ni_suivie_que_de_plus_anciennes" 0 "" version_a_sa_place 1.26.0 "$ce_cl"

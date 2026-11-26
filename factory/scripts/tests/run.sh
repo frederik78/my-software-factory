@@ -2,6 +2,7 @@
 # Tests des scripts de la factory (sans dépendance : bash, git, rsync). À lancer depuis n'importe où :
 #     factory/scripts/tests/run.sh
 # Chaque cas travaille dans un dépôt jetable ; rien n'est écrit dans le dépôt courant. Compatible bash 3.2 (macOS).
+# Avec au moins un échec, la suite écrit juste avant sa ligne de résumé un récapitulatif : une ligne « - <nom> : <raison> » par échec, neutralisée, sans borne (PRD 012).
 set -uo pipefail
 # Isolement de l'environnement appelant : verify-clean.sh donne la priorité à COMMANDE_VERIFY, et les bouchons lisent STUB_CODE ;
 # hérités (par exemple quand cette suite est elle-même lancée par verify-clean.sh avec COMMANDE_VERIFY), ils fausseraient les cas.
@@ -22,8 +23,17 @@ trap 'rm -rf "$racine_tmp"' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null HOME="$racine_tmp/home"; mkdir -p "$HOME"
 
 total=0; echecs=0
+recapitulatif="" # une ligne « - <nom> : <raison> » par échec compté, dans l'ordre, écrite avant le résumé (PRD 012)
 ok()  { total=$((total + 1)); printf '  ok   %s\n' "$1"; }
-ko()  { total=$((total + 1)); echecs=$((echecs + 1)); printf '  ECHEC %s\n        %s\n' "$1" "${2:-}"; }
+ko()  {
+  total=$((total + 1)); echecs=$((echecs + 1)); printf '  ECHEC %s\n        %s\n' "$1" "${2:-}"
+  local raison; raison="$(neutraliser "${2:-}")"
+  [ -n "${raison// /}" ] || raison="(raison non précisée)" # raison vide ou faite seulement d'espaces une fois neutralisée (RG-02, D-80)
+  recapitulatif="$recapitulatif  - $(neutraliser "$1") : $raison"$'\n'
+}
+# neutraliser <texte> : le texte sur une seule ligne, sans caractère de contrôle (retour chariot, saut de ligne et tabulation remplacés par une espace,
+# autres codes 0 à 31 et 127 retirés), comme la règle RG-21 du PRD 004
+neutraliser() { printf '%s' "$1" | LC_ALL=C tr '\r\n\t' '   ' | LC_ALL=C tr -d '\000-\037\177'; }
 # verifier <description> <code attendu> <sortie attendue (motif grep -E, vide = ignoré)> <commande...>
 verifier() {
   local desc="$1" attendu="$2" motif="$3"; shift 3
@@ -43,6 +53,7 @@ verifier_exact() {
 }
 
 # Vérifications de documentation sur ce dépôt (racine de la factory) : elles lisent le dépôt par lire_depot / chercher_depot.
+# (Le début de la ligne ci-dessus est un repère lu par r12_suite, PRD 012 : fin de l'en-tête recopié dans la suite factice ; unique, ne pas le changer.)
 # Dépôt git : lecture depuis HEAD, pour que la suite ne dépende pas de l'arbre de travail (un agent qui modifie un fichier ou change
 # de branche pendant la suite ne la fait plus échouer au hasard). Conséquence voulue : une modification NON COMMITÉE d'un fichier
 # n'est pas vue par ces vérifications ; commitez avant de lancer la suite. Hors dépôt git (copie de verify-clean.sh, sans .git) :
@@ -1495,6 +1506,86 @@ git init -q .; printf 'echo "[INFO] Tests run: 1, Failures: 0, Errors: 0, Skippe
 verifier_exact "verify-clean : dossier temporaire absent, échec net (1) sans rien lancer" 1 "Copie temporaire impossible : dossier temporaire inutilisable ($p/absent)" env TMPDIR="$p/absent" scripts/verify-clean.sh
 verifier "verify-clean : sans dossier temporaire, aucun résumé ni VERIFY OK" 1 "^Copie temporaire impossible" env TMPDIR="$p/absent" scripts/verify-clean.sh
 verifier_exact "run.sh : relancé depuis lui-même, échec immédiat et clair" 1 "run.sh : déjà en cours dans ce processus ou un ancêtre (relance récursive refusée, voir COMMANDE_VERIFY et .factory-verify)" env FACTORY_TESTS_EN_COURS=1 "$ici/run.sh"
+
+echo "run.sh : récapitulatif des échecs avant le résumé (PRD 012, issue 012-01)"
+# Suite factice, dans un projet jetable : l'en-tête de run.sh (garde contre la relance récursive, isolement, ok, ko, verifier), les cas lus sur
+# l'entrée standard, puis la fin de run.sh (de la ligne qui commence par « # Fin de la suite : » à la dernière). Lancée sans FACTORY_TESTS_EN_COURS
+# hérité de cette suite : la garde reste dans la copie et s'applique à ses propres descendants.
+# Les deux repères sont des débuts de ligne de commentaire de run.sh ; chacun doit y figurer exactement une fois, sinon r12_suite échoue (code 1) sans rien lancer.
+r12_suite() { # r12_suite [source, défaut run.sh] : lit les cas sur l'entrée standard, lance la suite factice ; sortie et code de la suite
+  local source="${1:-$ici/run.sh}" debut='# Vérifications de documentation sur ce dépôt' fin='# Fin de la suite :' repere n d
+  for repere in "$debut" "$fin"; do
+    n="$(grep -c "^$repere" "$source")"
+    [ "$n" -eq 1 ] || { echo "r12_suite : repère « $repere » présent $n fois (attendu 1), suite factice non lancée"; return 1; }
+  done
+  d="$(mktemp -d "$racine_tmp/r12.XXXXXX")"; mkdir -p "$d/factory/scripts/tests"
+  { sed -n "1,/^$debut/p" "$source" | sed '$d'; cat; sed -n "/^$fin/,\$p" "$source"; } > "$d/factory/scripts/tests/run.sh"
+  (cd "$d" && perl -e 'alarm 60; exec @ARGV' env -u FACTORY_TESTS_EN_COURS bash factory/scripts/tests/run.sh)
+}
+r12_garde() { # r12_garde <fichier> : r12_suite sur une source fabriquée (lignes passées sur l'entrée standard), sans aucun cas
+  local f="$racine_tmp/r12_garde.$1"; cat > "$f"; r12_suite "$f" < /dev/null
+}
+r12_garde_debut_absent() { printf '%s\n' 'echo lancé' '# Fin de la suite : x' 'echo fin' | r12_garde debut_absent; }
+verifier_exact "run.sh : r12_suite refuse une source sans le repère de fin d'en-tête, sans rien lancer, code 1" 1 "r12_suite : repère « # Vérifications de documentation sur ce dépôt » présent 0 fois (attendu 1), suite factice non lancée" r12_garde_debut_absent
+r12_garde_fin_double() { printf '%s\n' 'echo lancé' '# Vérifications de documentation sur ce dépôt' '# Fin de la suite : x' 'echo fin' '# Fin de la suite : y' | r12_garde fin_double; }
+verifier_exact "run.sh : r12_suite refuse une source où le repère de fin de suite est en double, sans rien lancer, code 1" 1 "r12_suite : repère « # Fin de la suite : » présent 2 fois (attendu 1), suite factice non lancée" r12_garde_fin_double
+r12_recapitulatif() { sed -n '/^Récapitulatif des échecs (/,$p' | sed '$d'; } # r12_recapitulatif : lignes du récapitulatif (filtre), sans la ligne de résumé
+r12_ca01() {
+  r12_suite <<'EOF'
+verifier "a_ok" 0 "" true
+verifier "echec_avec_raison" 0 "" sh -c 'echo boum; exit 1'
+ko "echec_sans_raison"
+EOF
+}
+verifier_exact "ca01_deux échecs (avec et sans raison) : lignes ECHEC au fil de l'eau inchangées, récapitulatif juste avant le résumé, code 1" 1 "  ok   a_ok
+  ECHEC echec_avec_raison
+        code 1 au lieu de 0 ; sortie : boum
+  ECHEC echec_sans_raison
+        
+
+Récapitulatif des échecs (2) :
+  - echec_avec_raison : code 1 au lieu de 0 ; sortie : boum
+  - echec_sans_raison : (raison non précisée)
+TESTS EN ECHEC : 2 sur 3" r12_ca01
+r12_ca02() {
+  r12_suite <<'EOF'
+verifier "a_ok" 0 "" true
+ok "b_ok"
+EOF
+}
+verifier_exact "ca02_aucun échec : sortie de la version précédente (aucune ligne Récapitulatif), dernière ligne TESTS OK, code 0" 0 "  ok   a_ok
+  ok   b_ok
+
+TESTS OK : 2 vérifications" r12_ca02
+r12_ca03() {
+  r12_suite <<'EOF'
+verifier "double" 0 "" sh -c 'echo un; exit 2'
+verifier "a_ok" 0 "" true
+verifier "double" 0 "^attendu$" echo autre
+ko "direct"
+EOF
+}
+r12_ca03_fin() { r12_ca03 | tail -n 5; } # code de la suite (pipefail)
+verifier_exact "ca03_même nom en échec deux fois et échec enregistré directement sans raison : 3 lignes dans l'ordre, nombre égal au x du résumé, code 1" 1 "Récapitulatif des échecs (3) :
+  - double : code 2 au lieu de 0 ; sortie : un
+  - double : motif « ^attendu$ » absent ; sortie : autre
+  - direct : (raison non précisée)
+TESTS EN ECHEC : 3 sur 4" r12_ca03_fin
+r12_cs01() { # nom et raison avec ESC[31m, retour chariot, saut de ligne, tabulation, BEL et DEL, par ko direct et par verifier
+  r12_suite <<'EOF'
+ko $'n\e[31mo\rm\n1\t2\a3\1774' $'r\e[0m\ra\nb\tc\ad\177e'
+verifier $'v\e[31m\a' 1 "" printf $'s\e[31m\r\ty\a\177\nz'
+ko "blanche" $' \t\r\n \a\t '
+ko "bel" $'\a\a'
+EOF
+}
+r12_cs01_recapitulatif() { r12_cs01 | r12_recapitulatif; } # code de la suite (pipefail)
+verifier_exact "cs01_caractères de contrôle dans un nom et une raison, raison faite seulement de blancs et de BEL, raison faite seulement de BEL : une ligne par échec, neutralisée, « (raison non précisée) » pour les deux dernières, code 1" 1 "Récapitulatif des échecs (4) :
+  - n[31mo m 1 234 : r[0m a b cde
+  - v[31m : code 0 au lieu de 1 ; sortie : s[31m  y|z
+  - blanche : (raison non précisée)
+  - bel : (raison non précisée)" r12_cs01_recapitulatif
+verifier "cs01_aucun caractère de contrôle dans le récapitulatif (grep [[:cntrl:]])" 0 "" test "$(r12_cs01 | r12_recapitulatif | LC_ALL=C grep -c '[[:cntrl:]]')|$(r12_cs01 | r12_recapitulatif | wc -l | tr -d ' ')" = "0|5"
 
 echo "verify-clean.sh"
 [ -z "${COMMANDE_VERIFY+x}" ] && [ -z "${STUB_CODE+x}" ] && ok "suite isolée de l'environnement appelant : ni COMMANDE_VERIFY ni STUB_CODE hérités" || ko "suite isolée de l'environnement appelant" "COMMANDE_VERIFY=${COMMANDE_VERIFY-<absent>} STUB_CODE=${STUB_CODE-<absent>}"
@@ -8315,6 +8406,9 @@ a18_volume chaine_seule 5000 0; a18_meilleur; a18_t2=$a18_min; a18_c2=$a18_codes
 echo "  mesure cs04 (011-02) : chaîne de 1 250 puis 5 000 besoins (meilleure de trois) : $a18_t1 puis $a18_t2 centièmes de seconde, seuil $((19 * a18_t1 / 4))"
 verifier "cs04_lineaire : 5 000 besoins en au plus 4,75 fois le temps de 1 250 ($a18_t1 puis $a18_t2 centièmes, codes $a18_c1 $a18_c2)" 0 "" test "$a18_c1|$a18_c2|$([ $((4 * a18_t2)) -le $((19 * a18_t1)) ] && echo lineaire)" = "000|000|lineaire"
 
+# Fin de la suite : récapitulatif des échecs (s'il y en a) juste avant la ligne de résumé, que lisent verify-clean.sh et fin-issue.sh (PRD 012).
+# (Le début de la ligne ci-dessus est un repère lu par r12_suite : d'ici à la fin, recopié dans la suite factice ; unique, ne pas le changer.)
 echo
+[ "$echecs" -eq 0 ] || printf 'Récapitulatif des échecs (%s) :\n%s' "$echecs" "$recapitulatif"
 if [ "$echecs" -eq 0 ]; then echo "TESTS OK : $total vérifications"; else echo "TESTS EN ECHEC : $echecs sur $total"; fi
 [ "$echecs" -eq 0 ]

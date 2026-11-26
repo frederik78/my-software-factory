@@ -3,7 +3,7 @@ id: 012-01
 titre: Échecs identifiables : récapitulatif de la suite
 prd: docs/prd/012-echecs-identifiables.md
 besoin: F-17
-statut: À faire
+statut: En cours
 depend_de: []
 criteres: [CA-01, CA-02, CA-03, CS-01]
 branche: feat/012-01-recapitulatif-suite

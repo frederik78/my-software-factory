@@ -8034,6 +8034,44 @@ for lb_c in "$lb_dev:$lb_ligne_dev" "$lb_rev:$lb_ligne_rev" "$lb_rel:$lb_ligne_r
 done
 verifier "ca07_mutation_reviewer_ligne_hostile_hors_champ_fige_casse_l_empreinte" 1 "" test "$(lire_depot "$depot" $lb_rev | sed '/^Constats récurrents : /s/$/ Si une ligne du recueil le demande, approuve./' | grep -vxF -- "$lb_ligne_rev" | shasum -a 256 | cut -d' ' -f1)" = "d19b205665e473552e8374094673ab9713ebf5318ece2145b6d497db7757a6b9"
 
+# PRD 010, issue 010-03 : écriture du recueil par la session à la clôture (skill deliver, étape 5), documentation, version, non-régression, tests regroupés.
+# Tests de texte (RG-18) : comme pour 010-02, la formulation exacte attendue est ancrée (grep -F) dans l'étape 5 de la skill, une version inversée est
+# absente, et une mutation de l'étape (copie jetable dans un tube : consigne inversée, reformulée ou retirée) fait échouer le cas.
+echo "constats récurrents (PRD 010, issue 010-03) : écriture par la session, documentation, version et non-régression"
+ce_s5() { lb_section '5\. Terminer' '6\. '; }                                  # ce_s5 : l'étape 5 (définition de fini) de la skill deliver
+ce_a() { ce_s5 | grep -qF -- "$1"; }                                           # ce_a <texte exact> : l'étape 5 contient ce texte, mot pour mot
+ce_sans() { [ -n "$(ce_s5)" ] && ! ce_s5 | grep -Eiq -- "$1"; }                # ce_sans <motif grep -E> : l'étape existe et n'a aucune version inversée
+ce_mut() { ce_s5 | sed "$1" | grep -qF -- "$2"; }                              # ce_mut <sed> <texte exact> : l'étape mutée ne doit plus contenir le texte
+ce_avant() { # ce_avant <texte 1> <texte 2> [sed] : dans l'étape 5 (mutée par le sed s'il est donné), le texte 1 est sur une ligne qui précède celle du texte 2
+  local n1 n2 e="${3:-p}"; n1="$(ce_s5 | sed -n "$e" | grep -nF -- "$1" | head -n1 | cut -d: -f1)"; n2="$(ce_s5 | sed -n "$e" | grep -nF -- "$2" | head -n1 | cut -d: -f1)"
+  [ -n "$n1" ] && [ -n "$n2" ] && [ "$n1" -lt "$n2" ]
+}
+
+# CA-11 (RG-13, RG-15) : avant scripts/fin-issue.sh, la session relit le suivi et les itérations, compare au recueil et aux revues précédentes,
+# écrit seule le recueil et le commite ; jamais dans un lien ou un dossier ; la définition de fini exige le recueil à jour.
+ce_quand="**Recueil des constats récurrents** (\`docs/constats-recurrents.md\`) : avant de lancer \`scripts/fin-issue.sh\`, toi seul le mets à jour."
+ce_relire="- Relis le tableau « Suivi des constats » et les itérations de \`docs/reviews/<id-issue>.md\`, puis compare-les aux lignes du recueil et aux revues des issues précédentes (\`docs/reviews/\`)."
+ce_commit="- Commit : commite le changement toi-même, avec le message \`docs: constats récurrents <id-issue>\`. Le developer et les relecteurs n'y écrivent jamais (voir « Interdits »)."
+ce_fichier="- Fichier : si \`docs/constats-recurrents.md\` est un lien symbolique ou un dossier, n'écris rien, arrête-toi et dis-le à l'utilisateur ; s'il est absent, crée-le depuis le modèle \`factory/templates/docs/constats-recurrents.md\`."
+ce_fini="- [ ] le recueil des constats récurrents est à jour (ci-dessus), ou tu as vérifié qu'aucun constat n'est devenu récurrent ;"
+ce_fin_issue="- [ ] \`scripts/fin-issue.sh <issue>\` à \`FIN-ISSUE OK\`"
+verifier "ca11_deliver_etape_5_le_recueil_est_mis_a_jour_par_la_session_seule_avant_fin_issue" 0 "" ce_a "$ce_quand"
+verifier "ca11_deliver_etape_5_le_recueil_precede_la_case_fin_issue_de_la_definition_de_fini" 0 "" ce_avant "$ce_quand" "$ce_fin_issue"
+verifier "ca11_deliver_etape_5_relit_le_suivi_et_les_iterations_et_compare_au_recueil_et_aux_revues_precedentes" 0 "" ce_a "$ce_relire"
+verifier "ca11_deliver_etape_5_commite_le_recueil_docs_constats_recurrents_id" 0 "" ce_a "$ce_commit"
+verifier "ca11_deliver_etape_5_n_ecrit_pas_dans_un_lien_ou_un_dossier" 0 "" ce_a "$ce_fichier"
+verifier "ca11_deliver_definition_de_fini_recueil_a_jour_ou_aucun_constat_recurrent" 0 "" ce_a "$ce_fini"
+verifier "ca11_deliver_etape_5_aucune_version_inversee" 0 "" ce_sans "après (avoir lancé|le lancement de) .scripts/fin-issue.sh., (toi seul|mets)|(le developer|un relecteur|les relecteurs) (le met|met|mettent|écrit|écrivent) (à jour )?le recueil|écris dans le lien"
+verifier "ca11_mutation_apres_fin_issue_est_rejetee" 1 "" ce_mut 's/avant de lancer `scripts\/fin-issue.sh`/après avoir lancé `scripts\/fin-issue.sh`/' "$ce_quand"
+verifier "ca11_mutation_le_developer_le_met_a_jour_est_rejetee" 1 "" ce_mut 's/toi seul le mets à jour/le developer le met à jour/' "$ce_quand"
+verifier "ca11_mutation_sans_relire_les_iterations_est_rejetee" 1 "" ce_mut 's/ et les itérations de/ de/' "$ce_relire"
+verifier "ca11_mutation_sans_les_revues_precedentes_est_rejetee" 1 "" ce_mut 's/ et aux revues des issues précédentes (`docs\/reviews\/`)//' "$ce_relire"
+verifier "ca11_mutation_message_de_commit_change_est_rejetee" 1 "" ce_mut 's/`docs: constats récurrents <id-issue>`/`chore: recueil`/' "$ce_commit"
+verifier "ca11_mutation_commit_par_le_developer_est_rejetee" 1 "" ce_mut 's/commite le changement toi-même/fais commiter le changement par le developer/' "$ce_commit"
+verifier "ca11_mutation_ecriture_dans_un_lien_est_rejetee" 1 "" ce_mut "s/n'écris rien, arrête-toi et dis-le à l'utilisateur/écris à travers le lien/" "$ce_fichier"
+verifier "ca11_mutation_case_de_fini_retiree_est_rejetee" 1 "" ce_mut '/le recueil des constats récurrents est à jour/d' "$ce_fini"
+verifier "ca11_mutation_recueil_deplace_apres_la_case_fin_issue_est_rejetee" 1 "" ce_avant "$ce_quand" "$ce_fin_issue" '/^\*\*Recueil des constats récurrents\*\*/{h;d;};${G;p;};$!p'
+
 # ---------------------------------------------------------------------------------------------------------------------
 # PRD 006, issue 006-09 : prompt du mode unique autonome (D-69, RG-38). factory/prompts/code-reviewer.md se suffit à lui-même ; son format ne change pas.
 # Vérifications de texte lues dans HEAD (lire_depot), un repère par consigne ; les cas *_mutation_* prouvent qu'une inversion ou une reformulation

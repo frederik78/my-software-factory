@@ -50,4 +50,4 @@ Commence ton rapport par la **première ligne** `VERDICT: APPROUVÉ|CHANGEMENTS 
 
 Rends ton rapport au format de `factory/prompts/report-format.md` : liste classée BLOQUANT / IMPORTANT / MINEUR, avec fichier:ligne, chaque point
 de sécurité rattaché à sa catégorie OWASP (ex. [A01], [A03]). Toute vulnérabilité OWASP avérée est BLOQUANTE. Pour chaque remarque de la revue
-précédente, dis si elle est corrigée, avec la preuve. Conclus par la ligne `VERDICT:` et la section `## Verdict`, de même valeur.
+précédente, dis si elle est corrigée, avec la preuve. La section `## Verdict` reprend la valeur de la première ligne `VERDICT:`.

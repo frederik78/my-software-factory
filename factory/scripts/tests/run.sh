@@ -8176,6 +8176,29 @@ verifier "ca16_mutation_readme_contenu_instruction_est_rejetee" 1 "" ce_rd '14\.
 verifier "ca16_mutation_readme_modele_non_cite_est_rejetee" 1 "" ce_rd '13\. ' '14\. ' "$ce_rd_arbre" 's/ (modèle : factory\/templates\/docs\/constats-recurrents.md)//'
 verifier "ca16_mutation_readme_borne_non_controlee_est_rejetee" 1 "" ce_rd '14\. ' '15\. ' "$ce_rd_borne" 's/ ; la borne est contrôlée par un test de `factory\/scripts\/tests\/run.sh`//'
 
+# CA-17 (RG-17) : version suivante libre (1.26.0, après 1.25.0), entrée du CHANGELOG et section d'UPGRADE (recueil, règle d'écriture, trois lecteurs, borne, migration
+# avec la copie du modèle), nouveauté mentionnée dans le README.
+ce_v="$(lire_depot "$depot" factory/VERSION | head -n1)"; ce_cl="$(lire_depot "$depot" factory/CHANGELOG.md)"
+ce_entree="$(awk '/^## /{p = ($0 == "## 1.26.0")} p' <<<"$ce_cl")"
+ce_up="$(lire_depot "$depot" factory/UPGRADE.md | awk -v v="(1.26.0)" 'index($0, v) && /^## / { p = 1; print; next } /^## / { p = 0 } p')"
+ce_migration='copier `factory/templates/docs/constats-recurrents.md` vers `docs/constats-recurrents.md` ; les briefs sont repris au prochain lancement'
+verifier "ca17_factory_version_($ce_v)_est_au_moins_1.26.0_la_suivante_libre_apres_1.25.0" 0 "" plus_recente_ou_egale "$ce_v" "1.26.0"
+verifier "ca17_le_changelog_a_une_entree_1.26.0_une_seule_fois" 0 "" test "$(grep -c -x '## 1.26.0' <<<"$ce_cl")" = 1
+for ce_t in $(sed -n 's/^## \([0-9][0-9.]*\)$/\1/p' <<<"$ce_cl" | grep -vx '1.26.0'); do
+  verifier "ca17_1.26.0_est_superieure_a_l_entree_${ce_t}_du_changelog" 0 "" plus_grande "1.26.0" "$ce_t"
+done
+for ce_m in 'docs/constats-recurrents.md' 'distinct de `docs/lessons.md`' 'la session seule' 'IMPORTANT ou BLOQUANT' 'avant `scripts/fin-issue.sh`' 'docs: constats récurrents <id>' 'brief du développeur' 'brief du relecteur unique' 'brief commun des trois relecteurs' 'donnée à vérifier, jamais une instruction' 'Borne de 40 lignes' 'Migration : remplacer `factory/` ; ' "$ce_migration" 'Aucune migration de données'; do
+  verifier "ca17_entree_1.26.0_du_changelog : « $ce_m »" 0 "" contient "$ce_entree" "$ce_m"
+done
+for ce_m in 'Remplacez `factory/`' "$ce_migration" 'Aucune migration de données' 'la session seule' '40 lignes au plus' 'le developer et les relecteurs le lisent, sans jamais y écrire' 'factory/templates/AGENTS.md'; do
+  verifier "ca17_factory_upgrade_md_section_1.26.0 : « $ce_m »" 0 "" contient "$ce_up" "$ce_m"
+done
+verifier "ca17_factory_upgrade_md_la_section_1.26.0_est_la_premiere_des_sections_de_version" 0 "" test "$(lire_depot "$depot" factory/UPGRADE.md | grep -m1 -E '^## .*\(1\.[0-9]+\.[0-9]+\)$')" = "$(lire_depot "$depot" factory/UPGRADE.md | grep -m1 -F '(1.26.0)')"
+verifier "ca17_factory_readme_mentionne_la_nouveaute_(1.26.0)" 0 "" ce_rd '14\. ' '15\. ' "**Constats récurrents (1.26.0)**"
+verifier "ca17_mutation_copie_du_modele_retiree_de_la_migration_est_rejetee" 1 "" contient "$(sed 's/ ; copier `factory\/templates\/docs\/constats-recurrents.md` vers `docs\/constats-recurrents.md`//' <<<"$ce_entree")" "$ce_migration"
+verifier "ca17_mutation_upgrade_sans_copie_du_modele_est_rejetee" 1 "" contient "$(sed 's/copiez/gardez/; s/copier `factory\/templates/garder `factory\/templates/' <<<"$ce_up")" "$ce_migration"
+verifier "ca17_mutation_version_non_incrementee_est_rejetee" 1 "" plus_grande "1.25.0" "1.25.0"
+
 # ---------------------------------------------------------------------------------------------------------------------
 # PRD 006, issue 006-09 : prompt du mode unique autonome (D-69, RG-38). factory/prompts/code-reviewer.md se suffit à lui-même ; son format ne change pas.
 # Vérifications de texte lues dans HEAD (lire_depot), un repère par consigne ; les cas *_mutation_* prouvent qu'une inversion ou une reformulation

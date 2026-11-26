@@ -3,12 +3,12 @@ id: 006-06
 titre: Fichier de revue de branche écrit par la session
 prd: docs/prd/006-revue-parallele.md
 besoin: F-02
-statut: En cours
+statut: Fait
 depend_de: [006-05]
 criteres: [CA-39, CA-40, CA-41, CS-11, CS-12]
 branche: feat/006-06-fichier-revue-de-branche
 commits: []
-revue:
+revue: APPROUVÉ (itération 2, docs/reviews/006-06.md)
 ---
 
 ## Objectif
@@ -27,3 +27,4 @@ Un test par critère qui échoue puis réussit (RED constaté), suite verte, `sc
 
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
+- FIN-ISSUE OK 006-06 b922a4b : 3084 tests, 0 échec, 0 ignoré

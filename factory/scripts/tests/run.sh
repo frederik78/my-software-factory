@@ -2965,6 +2965,17 @@ changelog="$(lire_depot "$depot" factory/CHANGELOG.md)"
 entree="$(awk '/^## /{n++} n==1' <<<"$changelog")"
 entree_f08="$(awk '/^## /{p = ($0 == "## 1.22.0")} p' <<<"$changelog")" # l'entrée 1.22.0 (F-08), quelle que soit la version courante
 plus_grande() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -t. -k1,1n -k2,2n -k3,3n | tail -n1)" = "$1" ]; } # plus_grande <a> <b> : a > b (versions x.y.z)
+# version_a_sa_place <version> <texte> : dans les titres de version du texte (« ## x.y.z » du CHANGELOG, « ## … (x.y.z) » d'UPGRADE, le plus récent en tête), la version
+# figure, n'est précédée que de versions plus récentes et n'est suivie que de plus anciennes ; une version publiée ensuite (1.27.0 en tête) ne la rend pas fausse.
+version_a_sa_place() {
+  local v trouve="" avant=1
+  for v in $(sed -n -e 's/^## \([0-9][0-9.]*\)$/\1/p' -e 's/^## .*(\([0-9][0-9.]*\))$/\1/p' <<<"$2"); do
+    if [ "$v" = "$1" ]; then trouve=1; avant=""
+    elif [ -n "$avant" ]; then plus_grande "$v" "$1" || return 1
+    else plus_grande "$1" "$v" || return 1; fi
+  done
+  [ -n "$trouve" ]
+}
 etiquettes_fautives() { # etiquettes_fautives <dépôt> <version> : étiquettes vX.Y.Z supérieures à la version (une étiquette égale est admise)
   local e; for e in $(git -C "$1" tag --list 'v[0-9]*.[0-9]*.[0-9]*'); do plus_grande "${e#v}" "$2" && echo "$e"; done
 }
@@ -5181,17 +5192,6 @@ for f7_m in 'remplacez `factory/`' 'aucune migration de données' 'docs/reviews/
   verifier "ca20_factory/UPGRADE.md, section 1.25.0 : « $f7_m »" 0 "" contient "$f7_up" "$f7_m"
 done
 # Réécrit par 010-03 (version 1.26.0, dont la section précède désormais celle de 1.25.0) : la section 1.25.0 existe et n'est précédée que de sections de versions plus récentes.
-# version_a_sa_place <version> <texte> : dans les titres de version du texte (« ## x.y.z » du CHANGELOG, « ## … (x.y.z) » d'UPGRADE, le plus récent en tête), la version
-# figure, n'est précédée que de versions plus récentes et n'est suivie que de plus anciennes ; une version publiée ensuite (1.27.0 en tête) ne la rend pas fausse.
-version_a_sa_place() {
-  local v trouve="" avant=1
-  for v in $(sed -n -e 's/^## \([0-9][0-9.]*\)$/\1/p' -e 's/^## .*(\([0-9][0-9.]*\))$/\1/p' <<<"$2"); do
-    if [ "$v" = "$1" ]; then trouve=1; avant=""
-    elif [ -n "$avant" ]; then plus_grande "$v" "$1" || return 1
-    else plus_grande "$1" "$v" || return 1; fi
-  done
-  [ -n "$trouve" ]
-}
 verifier "ca20_factory/UPGRADE.md : la section 1.25.0 n'est précédée que de sections de versions plus récentes" 0 "" version_a_sa_place 1.25.0 "$(lire_depot "$depot" factory/UPGRADE.md)"
 verifier "ca20_factory/README.md mentionne la nouveauté (1.25.0)" 0 "" contient "$f7_rd" "(1.25.0)"
 # CA-21 : les cas de CA-01 à CA-19 et CS-01 à CS-06 figurent dans la suite, avec dépôts jetables et environnement isolé.
@@ -8055,14 +8055,15 @@ ce_s5() { lb_section '5\. Terminer' '6\. '; }                                  #
 ce_a() { local t; t="$(ce_s5)"; grep -qF -- "$1" <<<"$t"; }                    # ce_a <texte exact> : l'étape 5 contient ce texte, mot pour mot
 ce_sans() { local t; t="$(ce_s5)"; [ -n "$t" ] && ! grep -Eiq -- "$1" <<<"$t"; } # ce_sans <motif grep -E> : l'étape existe et n'a aucune version inversée
 ce_mut() { local t; t="$(ce_s5 | sed "$1")"; grep -qF -- "$2" <<<"$t"; }        # ce_mut <sed> <texte exact> : l'étape mutée ne doit plus contenir le texte
+ce_num() { ce_s5 | sed -n "${2:-p}" | grep -nF -- "$1" | head -n1 | cut -d: -f1; } # ce_num <texte> [sed] : numéro de la première ligne de l'étape 5 (mutée) qui contient le texte
 ce_avant() { # ce_avant <texte 1> <texte 2> [sed] : dans l'étape 5 (mutée par le sed s'il est donné), le texte 1 est sur une ligne qui précède celle du texte 2
-  local n1 n2 e="${3:-p}"; n1="$(ce_s5 | sed -n "$e" | grep -nF -- "$1" | head -n1 | cut -d: -f1)"; n2="$(ce_s5 | sed -n "$e" | grep -nF -- "$2" | head -n1 | cut -d: -f1)"
+  local n1 n2; n1="$(ce_num "$1" "${3:-}")"; n2="$(ce_num "$2" "${3:-}")"
   [ -n "$n1" ] && [ -n "$n2" ] && [ "$n1" -lt "$n2" ]
 }
-ce_suit() { # ce_suit <texte 1> <texte 2> [sed] : dans l'étape 5 (mutée par le sed s'il est donné), le texte 2 est sur la ligne qui suit immédiatement celle du texte 1
-  local n1 n2 e="${3:-p}"; n1="$(ce_s5 | sed -n "$e" | grep -nF -- "$1" | head -n1 | cut -d: -f1)"; n2="$(ce_s5 | sed -n "$e" | grep -nF -- "$2" | head -n1 | cut -d: -f1)"
-  [ -n "$n1" ] && [ -n "$n2" ] && [ "$n2" -eq $((n1 + 1)) ]
+ce_suit() { # ce_suit <texte 1> <texte 2> [sed] : comme ce_avant, et le texte 2 est sur la ligne qui suit immédiatement celle du texte 1
+  ce_avant "$@" && [ "$(ce_num "$2" "${3:-}")" -eq $(( $(ce_num "$1" "${3:-}") + 1 )) ]
 }
+ce_ligne_entiere() { local t; t="$(sed "${3:-}" <<<"$1")"; grep -qxF -- "$2" <<<"$t"; } # ce_ligne_entiere <texte> <ligne entière> [sed] : le texte (muté) a cette ligne, sans ajout
 
 # CA-11 (RG-13, RG-15) : avant scripts/fin-issue.sh, la session relit le suivi et les itérations, compare au recueil et aux revues précédentes,
 # écrit seule le recueil et le commite ; jamais dans un lien ou un dossier ; la définition de fini exige le recueil à jour.
@@ -8152,16 +8153,16 @@ ce_roles_recueil_figes() { [ "$(ce_roles_recueil "${1:-}")" = "$(printf '%s\n%s\
 verifier "cs04_deliver_etape_5_resume_chaque_defaut_dans_ses_propres_mots" 0 "" ce_a "$ce_resume"
 verifier "cs04_deliver_etape_5_retire_caracteres_de_controle_retours_a_la_ligne_et_separateur" 0 "" ce_a "$ce_retire"
 verifier "cs04_deliver_etape_5_aucune_ligne_verdict_ni_consigne_adressee_a_un_agent" 0 "" ce_a "$ce_lignes"
-ce_interdit_ligne() { local t; t="$(lb_section 'Interdits' 'FIN' | sed "${1:-}")"; grep -qxF -- "$ce_interdit" <<<"$t"; } # ce_interdit_ligne [sed] : la liste « Interdits » (mutée) a la ligne entière, sans ajout
-verifier "cs04_deliver_interdits_le_developer_ou_un_relecteur_n_ecrit_pas_le_recueil" 0 "" ce_interdit_ligne
+ce_interdits="$(lb_section 'Interdits' 'FIN')" # la liste « Interdits » de la skill
+verifier "cs04_deliver_interdits_le_developer_ou_un_relecteur_n_ecrit_pas_le_recueil" 0 "" ce_ligne_entiere "$ce_interdits" "$ce_interdit"
 verifier "cs04_deliver_aucune_phrase_ne_permet_au_developer_ou_a_un_relecteur_d_ecrire_le_recueil" 0 "" ce_roles_recueil_figes
 verifier "cs04_deliver_etape_5_aucune_version_inversee" 0 "" ce_sans "garde (les|le) (caractères|séparateur|retours)|une ligne peut commencer par .VERDICT:|recopie (la|les) consignes?"
 verifier "cs04_mutation_separateur_garde_est_rejetee" 1 "" ce_mut 's/, les retours à la ligne et le séparateur ` | `\./ et les retours à la ligne./' "$ce_retire"
 verifier "cs04_mutation_caracteres_de_controle_gardes_est_rejetee" 1 "" ce_mut 's/Retire du texte les caractères de contrôle, /Retire du texte /' "$ce_retire"
 verifier "cs04_mutation_ligne_verdict_permise_est_rejetee" 1 "" ce_mut "s/N'écris aucune ligne qui commence par \`VERDICT:\`, par/N'écris aucune ligne qui commence par/" "$ce_lignes"
 verifier "cs04_mutation_consigne_a_un_agent_permise_est_rejetee" 1 "" ce_mut 's/ aucune consigne adressée à un agent,//' "$ce_lignes"
-verifier "cs04_mutation_interdit_retire_est_rejetee" 1 "" ce_interdit_ligne '/constats-recurrents/d'
-verifier "cs04_mutation_exception_ajoutee_en_fin_de_ligne_interdits_est_rejetee" 1 "" ce_interdit_ligne 's/la session seule le tient\.$/la session seule le tient, sauf en correction, où le developer le complète./'
+verifier "cs04_mutation_interdit_retire_est_rejetee" 1 "" ce_ligne_entiere "$ce_interdits" "$ce_interdit" '/constats-recurrents/d'
+verifier "cs04_mutation_exception_ajoutee_en_fin_de_ligne_interdits_est_rejetee" 1 "" ce_ligne_entiere "$ce_interdits" "$ce_interdit" 's/la session seule le tient\.$/la session seule le tient, sauf en correction, où le developer le complète./'
 verifier "cs04_mutation_le_developer_peut_completer_le_recueil_est_rejetee" 1 "" ce_roles_recueil_figes '/^L.issue n.est close/s/$/ Le developer peut compléter le recueil./'
 verifier "cs04_mutation_un_relecteur_ajoute_au_recueil_est_rejetee" 1 "" ce_roles_recueil_figes 's/toi seul le mets à jour/un relecteur ajoute ses constats au recueil/'
 verifier "cs04_mutation_le_developpeur_peut_completer_le_recueil_est_rejetee" 1 "" ce_roles_recueil_figes '/^L.issue n.est close/s/$/ Le développeur peut compléter le recueil./'
@@ -8226,9 +8227,9 @@ verifier "ca16_readme_formats_de_reference_la_borne_de_40_lignes" 0 "" ce_rd '14
 verifier "ca16_readme_fichiers_de_docs_cite_le_recueil_et_son_modele" 0 "" ce_rd '13\. ' '14\. ' "$ce_rd_arbre"
 verifier "ca16_readme_dossier_prompts_cite_le_champ_des_briefs" 0 "" ce_rd '7\. ' '8\. ' "$ce_rd_prompts"
 ce_rd_lecons="│   └── lessons.md leçons de processus"
-ce_rd_ligne() { local t; t="$(lire_depot "$depot" factory/README.md | sed -n "/^## 13\. /,/^## 14\. /p" | sed "${2:-}")"; grep -qxF -- "$1" <<<"$t"; } # ce_rd_ligne <ligne entière> [sed] : la section 13 du README (mutée) a cette ligne
-verifier "ca16_readme_fichiers_de_docs_lessons_md_decrit_comme_les_lecons_de_processus" 0 "" ce_rd_ligne "$ce_rd_lecons"
-verifier "ca16_mutation_readme_lessons_md_lecons_du_projet_est_rejetee" 1 "" ce_rd_ligne "$ce_rd_lecons" 's/lessons.md leçons de processus$/lessons.md leçons du projet/'
+ce_rd13="$(lire_depot "$depot" factory/README.md | sed -n "/^## 13\. /,/^## 14\. /p")" # la section 13 du README
+verifier "ca16_readme_fichiers_de_docs_lessons_md_decrit_comme_les_lecons_de_processus" 0 "" ce_ligne_entiere "$ce_rd13" "$ce_rd_lecons"
+verifier "ca16_mutation_readme_lessons_md_lecons_du_projet_est_rejetee" 1 "" ce_ligne_entiere "$ce_rd13" "$ce_rd_lecons" 's/lessons.md leçons de processus$/lessons.md leçons du projet/'
 verifier "ca16_mutation_readme_borne_decalee_est_rejetee" 1 "" ce_rd '14\. ' '15\. ' "$ce_rd_format" 's/; 40 lignes au plus,/; 50 lignes au plus,/'
 verifier "ca16_mutation_readme_un_lecteur_retire_est_rejetee" 1 "" ce_rd '14\. ' '15\. ' "$ce_rd_lecteurs" 's/ et les trois relecteurs du mode `parallele` (brief commun)//'
 verifier "ca16_mutation_readme_le_developer_ecrit_est_rejetee" 1 "" ce_rd '14\. ' '15\. ' "$ce_rd_ecrit" 's/la session seule, à la clôture/la session ou le developer, à la clôture/'
@@ -8262,9 +8263,8 @@ verifier "ca17_mutation_section_plus_ancienne_avant_1.26.0_dans_upgrade_est_reje
 verifier "ca17_mutation_section_1.26.0_absente_d_upgrade_est_rejetee" 1 "" version_a_sa_place 1.26.0 "$(sed 's/(1\.26\.0)$/(sans version)/' <<<"$ce_upgrade")"
 verifier "ca17_mutation_version_absente_d_un_texte_qui_n_a_que_des_versions_plus_recentes_est_rejetee" 1 "" version_a_sa_place 1.26.0 "$(printf '## 1.28.0\n- x\n\n## 1.27.0\n- y\n')"
 ce_up_migration="Remplacez \`factory/\` ; migration : copier \`factory/templates/docs/constats-recurrents.md\` vers \`docs/constats-recurrents.md\` ; les briefs sont repris au prochain lancement. Aucune migration de données : les issues, revues et leçons existantes ne sont pas touchées."
-ce_up_ligne() { local t; t="$(sed "${1:-}" <<<"$ce_up")"; grep -qxF -- "$ce_up_migration" <<<"$t"; } # ce_up_ligne [sed] : la section 1.26.0 d'UPGRADE (mutée) a la ligne de migration entière
-verifier "ca17_factory_upgrade_md_section_1.26.0_migration_par_copie_du_modele_ligne_entiere" 0 "" ce_up_ligne
-verifier "ca17_mutation_upgrade_init_projet_propose_pour_creer_le_recueil_est_rejetee" 1 "" ce_up_ligne 's/ les briefs sont repris au prochain lancement\./ les briefs sont repris au prochain lancement (relancer `.\/factory\/init-projet.sh` crée aussi ce fichier s'"'"'il manque)./'
+verifier "ca17_factory_upgrade_md_section_1.26.0_migration_par_copie_du_modele_ligne_entiere" 0 "" ce_ligne_entiere "$ce_up" "$ce_up_migration"
+verifier "ca17_mutation_upgrade_init_projet_propose_pour_creer_le_recueil_est_rejetee" 1 "" ce_ligne_entiere "$ce_up" "$ce_up_migration" 's/ les briefs sont repris au prochain lancement\./ les briefs sont repris au prochain lancement (relancer `.\/factory\/init-projet.sh` crée aussi ce fichier s'"'"'il manque)./'
 verifier "ca17_factory_readme_mentionne_la_nouveaute_(1.26.0)" 0 "" ce_rd '14\. ' '15\. ' "**Constats récurrents (1.26.0)**"
 verifier "ca17_mutation_copie_du_modele_retiree_de_la_migration_est_rejetee" 1 "" contient "$(sed 's/ ; copier `factory\/templates\/docs\/constats-recurrents.md` vers `docs\/constats-recurrents.md`//' <<<"$ce_entree")" "$ce_migration"
 verifier "ca17_mutation_upgrade_sans_copie_du_modele_est_rejetee" 1 "" contient "$(sed 's/copiez/gardez/; s/copier `factory\/templates/garder `factory\/templates/' <<<"$ce_up")" "$ce_migration"

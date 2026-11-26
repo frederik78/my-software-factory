@@ -22,8 +22,12 @@ trap 'rm -rf "$racine_tmp"' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null HOME="$racine_tmp/home"; mkdir -p "$HOME"
 
 total=0; echecs=0
+recapitulatif="" # une ligne « - <nom> : <raison> » par échec compté, dans l'ordre, écrite avant le résumé (PRD 012)
 ok()  { total=$((total + 1)); printf '  ok   %s\n' "$1"; }
-ko()  { total=$((total + 1)); echecs=$((echecs + 1)); printf '  ECHEC %s\n        %s\n' "$1" "${2:-}"; }
+ko()  {
+  total=$((total + 1)); echecs=$((echecs + 1)); printf '  ECHEC %s\n        %s\n' "$1" "${2:-}"
+  recapitulatif="$recapitulatif  - $1 : ${2:-(raison non précisée)}"$'\n'
+}
 # verifier <description> <code attendu> <sortie attendue (motif grep -E, vide = ignoré)> <commande...>
 verifier() {
   local desc="$1" attendu="$2" motif="$3"; shift 3
@@ -1495,6 +1499,58 @@ git init -q .; printf 'echo "[INFO] Tests run: 1, Failures: 0, Errors: 0, Skippe
 verifier_exact "verify-clean : dossier temporaire absent, échec net (1) sans rien lancer" 1 "Copie temporaire impossible : dossier temporaire inutilisable ($p/absent)" env TMPDIR="$p/absent" scripts/verify-clean.sh
 verifier "verify-clean : sans dossier temporaire, aucun résumé ni VERIFY OK" 1 "^Copie temporaire impossible" env TMPDIR="$p/absent" scripts/verify-clean.sh
 verifier_exact "run.sh : relancé depuis lui-même, échec immédiat et clair" 1 "run.sh : déjà en cours dans ce processus ou un ancêtre (relance récursive refusée, voir COMMANDE_VERIFY et .factory-verify)" env FACTORY_TESTS_EN_COURS=1 "$ici/run.sh"
+
+echo "run.sh : récapitulatif des échecs avant le résumé (PRD 012, issue 012-01)"
+# Suite factice, dans un projet jetable : l'en-tête de run.sh (garde contre la relance récursive, isolement, ok, ko, verifier), les cas lus sur
+# l'entrée standard, puis la fin de run.sh (de la ligne qui commence par « # Fin de la suite : » à la dernière). Lancée sans FACTORY_TESTS_EN_COURS
+# hérité de cette suite : la garde reste dans la copie et s'applique à ses propres descendants.
+r12_suite() { # r12_suite : lit les cas sur l'entrée standard, lance la suite factice ; sortie et code de la suite
+  local d; d="$(mktemp -d "$racine_tmp/r12.XXXXXX")"; mkdir -p "$d/factory/scripts/tests"
+  { sed -n '1,/^# Vérifications de documentation sur ce dépôt/p' "$ici/run.sh" | sed '$d'; cat; sed -n '/^# Fin de la suite : /,$p' "$ici/run.sh"; } > "$d/factory/scripts/tests/run.sh"
+  (cd "$d" && perl -e 'alarm 60; exec @ARGV' env -u FACTORY_TESTS_EN_COURS bash factory/scripts/tests/run.sh)
+}
+r12_recapitulatif() { sed -n '/^Récapitulatif des échecs (/,$p' | sed '$d'; } # r12_recapitulatif : lignes du récapitulatif (filtre), sans la ligne de résumé
+r12_ca01() {
+  r12_suite <<'EOF'
+verifier "a_ok" 0 "" true
+verifier "ca03_x" 0 "" sh -c 'echo boum; exit 1'
+ko "cs01_y"
+EOF
+}
+verifier_exact "ca01_deux échecs (avec et sans raison) : lignes ECHEC au fil de l'eau inchangées, récapitulatif juste avant le résumé, code 1" 1 "  ok   a_ok
+  ECHEC ca03_x
+        code 1 au lieu de 0 ; sortie : boum
+  ECHEC cs01_y
+        
+
+Récapitulatif des échecs (2) :
+  - ca03_x : code 1 au lieu de 0 ; sortie : boum
+  - cs01_y : (raison non précisée)
+TESTS EN ECHEC : 2 sur 3" r12_ca01
+r12_ca02() {
+  r12_suite <<'EOF'
+verifier "a_ok" 0 "" true
+ok "b_ok"
+EOF
+}
+verifier_exact "ca02_aucun échec : sortie de la version précédente (aucune ligne Récapitulatif), dernière ligne TESTS OK, code 0" 0 "  ok   a_ok
+  ok   b_ok
+
+TESTS OK : 2 vérifications" r12_ca02
+r12_ca03() {
+  r12_suite <<'EOF'
+verifier "double" 0 "" sh -c 'echo un; exit 2'
+verifier "a_ok" 0 "" true
+verifier "double" 0 "^attendu$" echo autre
+ko "direct"
+EOF
+}
+r12_ca03_fin() { r12_ca03 | tail -n 5; } # code de la suite (pipefail)
+verifier_exact "ca03_même nom en échec deux fois et échec enregistré directement sans raison : 3 lignes dans l'ordre, nombre égal au x du résumé, code 1" 1 "Récapitulatif des échecs (3) :
+  - double : code 2 au lieu de 0 ; sortie : un
+  - double : motif « ^attendu$ » absent ; sortie : autre
+  - direct : (raison non précisée)
+TESTS EN ECHEC : 3 sur 4" r12_ca03_fin
 
 echo "verify-clean.sh"
 [ -z "${COMMANDE_VERIFY+x}" ] && [ -z "${STUB_CODE+x}" ] && ok "suite isolée de l'environnement appelant : ni COMMANDE_VERIFY ni STUB_CODE hérités" || ko "suite isolée de l'environnement appelant" "COMMANDE_VERIFY=${COMMANDE_VERIFY-<absent>} STUB_CODE=${STUB_CODE-<absent>}"
@@ -8315,6 +8371,8 @@ a18_volume chaine_seule 5000 0; a18_meilleur; a18_t2=$a18_min; a18_c2=$a18_codes
 echo "  mesure cs04 (011-02) : chaîne de 1 250 puis 5 000 besoins (meilleure de trois) : $a18_t1 puis $a18_t2 centièmes de seconde, seuil $((19 * a18_t1 / 4))"
 verifier "cs04_lineaire : 5 000 besoins en au plus 4,75 fois le temps de 1 250 ($a18_t1 puis $a18_t2 centièmes, codes $a18_c1 $a18_c2)" 0 "" test "$a18_c1|$a18_c2|$([ $((4 * a18_t2)) -le $((19 * a18_t1)) ] && echo lineaire)" = "000|000|lineaire"
 
+# Fin de la suite : récapitulatif des échecs (s'il y en a) juste avant la ligne de résumé, que lisent verify-clean.sh et fin-issue.sh (PRD 012).
 echo
+[ "$echecs" -eq 0 ] || printf 'Récapitulatif des échecs (%s) :\n%s' "$echecs" "$recapitulatif"
 if [ "$echecs" -eq 0 ]; then echo "TESTS OK : $total vérifications"; else echo "TESTS EN ECHEC : $echecs sur $total"; fi
 [ "$echecs" -eq 0 ]

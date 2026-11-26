@@ -15,12 +15,14 @@
 #   creer     crée le dossier sur une branche neuve partant de la base (défaut : develop si elle existe, sinon origin/develop, sinon origin/HEAD, sinon main, sinon master ;
 #             pour des branches empilées, `--base feat/001-01-…`). Affiche le dossier, la branche et la base (borne de `git log <base>..HEAD`).
 #   nettoyer  supprime le dossier de travail une fois la branche FUSIONNÉE dans la base (refus sinon, sauf --force) ; `--branche` supprime
-#             aussi la branche (`git branch -d`, sûr : refuse une branche non fusionnée). À lancer par l'utilisateur après sa fusion.
+#             aussi la branche (`git branch -d`, sûr : refuse une branche non fusionnée). Après la fusion, par l'utilisateur, ou par la session quand `NETTOYAGE_APRES_FUSION=oui`.
 #   lister    liste les worktrees du dépôt.
 #   creer fait un fetch si possible et avertit si la base locale est en retard ; nettoyer reconnaît une fusion faite sur origin.
 #   nettoyer refuse, sauf --force, un dossier sorti de sa branche ou contenant des fichiers ignorés hors artefacts connus (liste affichée, contenu jamais lu).
-# Limite : `nettoyer --branche` lancé depuis le worktree de l'issue, ou depuis un HEAD qui ne contient pas la branche, supprime le dossier, puis échoue (code 1) et laisse la branche.
-#   L'échec est sûr, mais partiel : lancez-le depuis un autre dossier, sur la branche où la fusion a eu lieu.
+# Protection : nettoyer refuse toujours `main`, `master` et `develop`, même avec --force (champ `branche:` hostile, quelle que soit la casse ; tout nom hors ASCII `[A-Za-z0-9._/-]` aussi),
+#   refuse un dossier cible où l'une d'elles (ou un nom hors ASCII) est active, et refuse d'être lancé depuis le dossier de l'issue (code 1, rien supprimé) ;
+#   creer refuse de même `main`, `master` et `develop` quelle que soit la casse, et tout nom hors ASCII (code 1, rien créé ni déplacé : sous APFS, `MASTER` ou `maſter` désigne `master`).
+# Limite : `nettoyer --branche` lancé depuis un HEAD qui ne contient pas la branche supprime le dossier, puis échoue (code 1) et laisse la branche : lancez-le sur la branche où la fusion a eu lieu.
 # Code de sortie : 0 ; 1 si l'opération est refusée ; 64 en cas d'erreur d'usage.
 set -uo pipefail
 
@@ -30,7 +32,7 @@ cd "$racine" || exit 1
 # shellcheck source=lib-issues.sh
 . "$(dirname "$0")/lib-issues.sh"
 
-usage() { sed -n 2,24p "$0" | sed 's/^# \{0,1\}//' >&2; exit 64; }
+usage() { sed -n 2,26p "$0" | sed 's/^# \{0,1\}//' >&2; exit 64; }
 if [ "${1:-}" = "initialiser" ]; then
   [ $# -eq 3 ] || usage
   absolu() { case "$1" in /*) printf '%s' "$1" ;; *) printf '%s/%s' "$dossier_appel" "$1" ;; esac; }
@@ -129,6 +131,31 @@ ignores_a_proteger() { # ignores_a_proteger <dossier>
   git -C "$1" ls-files -oi --exclude-standard --directory | grep -vE '(^|/)(target|build|node_modules|dist|\.claude|\.agents|__pycache__|\.pytest_cache|\.mypy_cache|\.ruff_cache|\.gradle|\.venv|coverage|\.cache)(/|$)'
 }
 
+# Sans tenir compte de la casse : sur un système de fichiers insensible à la casse (macOS), `Develop` désigne le dossier et la branche de `develop`.
+branche_protegee() { # branche_protegee <branche> : code 0 si c'est main, master ou develop, quelle que soit la casse
+  case "$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')" in main|master|develop) return 0 ;; *) return 1 ;; esac
+}
+
+# APFS confond aussi des lettres hors ASCII avec leur forme ASCII (« maſter », U+017F, ou la ligature « maﬆer » désignent le fichier de `master`) :
+# creer et nettoyer n'acceptent que des noms ASCII, comparés octet par octet (locale C), plutôt qu'une liste d'équivalences Unicode toujours incomplète.
+branche_ascii() { # branche_ascii <branche> : code 0 si le nom n'a que des caractères [A-Za-z0-9._/-]
+  ! printf '%s' "$1" | LC_ALL=C grep -q '[^A-Za-z0-9._/-]'
+}
+
+dossier_sur_branche_protegee() { # dossier_sur_branche_protegee <dossier> : code 0 si un worktree de ce dossier (même inode) a une branche protégée, ou hors ASCII, active
+  local ligne chemin="" active
+  while IFS= read -r ligne; do
+    case "$ligne" in
+      "worktree "*) chemin="${ligne#worktree }" ;;
+      "branch refs/heads/"*)
+        active="${ligne#branch refs/heads/}"
+        # Hors ASCII : peut-être un alias de master sous APFS (worktree fait à la main), traité comme protégé.
+        [ "$chemin" -ef "$1" ] && { branche_protegee "$active" || ! branche_ascii "$active"; } && return 0 ;;
+    esac
+  done < <(git worktree list --porcelain)
+  return 1
+}
+
 dossier_de() { # dossier_de <id> <branche>
   local c
   if c="$(conteneur_bare)"; then printf '%s/%s' "$c" "$(printf '%s' "$2" | tr '/' '-')"; return; fi
@@ -147,6 +174,13 @@ case "$commande" in
       shift
     done
     branche="$(branche_ou_sortir "$id")" || exit 64
+    # Mêmes gardes que nettoyer : sous APFS, créer refs/heads/MASTER (ou maſter) quand master est compactée déplacerait master.
+    if branche_protegee "$branche"; then
+      echo "Branche protégée dans l'en-tête de l'issue $id (champ « branche ») : rien n'est créé ni déplacé." >&2; exit 1
+    fi
+    if ! branche_ascii "$branche"; then
+      echo "Branche hors ASCII (lettres, chiffres, « . », « _ », « / », « - ») dans l'en-tête de l'issue $id (champ « branche ») : elle pourrait désigner main, master ou develop sur ce système de fichiers ; rien n'est créé ni déplacé." >&2; exit 1
+    fi
     mise_a_jour
     base="${base:-$(base_par_defaut)}" || { echo "Aucune base trouvée (develop, origin/develop, origin/HEAD, main, master) : passez --base." >&2; exit 64; }
     git rev-parse --verify --quiet "$base^{commit}" >/dev/null || { echo "Base inconnue : $base" >&2; exit 64; }
@@ -182,7 +216,24 @@ case "$commande" in
       shift
     done
     branche="$(branche_ou_sortir "$id")" || exit 64
+    # Branches protégées : jamais supprimées, même avec --force, quelle que soit la casse ; le message ne recopie pas le champ de l'issue.
+    if branche_protegee "$branche"; then
+      echo "Branche protégée dans l'en-tête de l'issue $id (champ « branche ») : rien n'est supprimé, même avec --force." >&2; exit 1
+    fi
+    if ! branche_ascii "$branche"; then
+      echo "Branche hors ASCII (lettres, chiffres, « . », « _ », « / », « - ») dans l'en-tête de l'issue $id (champ « branche ») : elle pourrait désigner main, master ou develop sur ce système de fichiers ; rien n'est supprimé, même avec --force." >&2; exit 1
+    fi
     dossier="$(dossier_de "$id" "$branche")"
+    # Le dossier cible lui-même : refusé si une branche protégée y est active, quel que soit le nom qui y mène.
+    if [ -d "$dossier" ] && dossier_sur_branche_protegee "$dossier"; then
+      echo "Le dossier $dossier est sur une branche protégée : rien n'est supprimé, même avec --force." >&2; exit 1
+    fi
+    # Lancé depuis le dossier de l'issue, git worktree remove supprimerait le dossier courant avant l'échec de git branch -d.
+    if [ -d "$dossier" ]; then
+      case "$(cd "$dossier_appel" && pwd -P)/" in
+        "$(cd "$dossier" && pwd -P)"/*) echo "Lancé depuis le dossier de l'issue $id : rien n'est supprimé ; relancez-le depuis un autre dossier." >&2; exit 1 ;;
+      esac
+    fi
     base="$(base_par_defaut)" || { echo "Aucune base trouvée : impossible de vérifier la fusion." >&2; exit 64; }
     mise_a_jour
     fusionnee=0

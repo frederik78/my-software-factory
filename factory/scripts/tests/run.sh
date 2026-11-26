@@ -6318,6 +6318,192 @@ for o9f in AGENTS.md factory/templates/AGENTS.md; do
   verifier "ca09_$o9f : la règle 6 dit qu'APPROUVÉ est incompatible avec un constat BLOQUANT ou IMPORTANT ouvert" 0 "" contient_motif "$(o9_regle "$o9b" 6)" "APPROUVÉ.*incompatible.*(BLOQUANT|IMPORTANT).*ouvert"
 done
 
+# PRD 009, issue 009-03 : règles à clé (3, 4, 5) dans la skill deliver ; worktree-issue.sh nettoyer refuse main, master, develop et le dossier de l'issue.
+echo "règles à clé et protection des branches (PRD 009, issue 009-03)"
+gw() { git -c user.name=t -c user.email=t@t "$@"; }
+w9_issue() { # w9_issue <dossier> <id> <branche (vide = défaut)>
+  printf -- '---\nid: %s\ntitre: T\nprd: docs/prd/1.md\nstatut: À faire\ndepend_de: []\ncriteres: [CA-1]\nbranche: %s\n---\n' "$2" "$3" > "$1/docs/issues/$2-x.md"
+}
+w9_conteneur() { # w9_conteneur : conteneur bare jetable (worktrees develop, main, master) ; affiche son chemin physique
+  local d src c
+  d="$(mktemp -d "$racine_tmp/w9.XXXXXX")"; src="$d/src"; mkdir -p "$src/factory" "$src/scripts" "$src/docs/issues"
+  cp -R "$factory/scripts" "$src/factory/scripts"; rm -rf "$src/factory/scripts/tests"
+  local s; for s in "$src"/factory/scripts/*.sh; do ln -s "../factory/scripts/$(basename "$s")" "$src/scripts/$(basename "$s")"; done
+  printf '#!/bin/sh\nexit 0\n' > "$src/factory/sync.sh"; chmod +x "$src/factory/sync.sh"
+  w9_issue "$src" 001-01 ""; w9_issue "$src" 001-02 ""; w9_issue "$src" 001-03 ""; w9_issue "$src" 001-04 ""
+  w9_issue "$src" 001-20 develop; w9_issue "$src" 001-21 main; w9_issue "$src" 001-22 master
+  w9_issue "$src" 001-23 Develop; w9_issue "$src" 001-24 MAIN; w9_issue "$src" 001-25 feat/garde
+  git -C "$src" init -q -b develop . && git -C "$src" add -A && gw -C "$src" commit -qm init && git -C "$src" branch main && git -C "$src" branch master || return 1
+  c="$d/conteneur"; "$src/scripts/worktree-issue.sh" initialiser "$src" "$c" >/dev/null 2>&1 || return 1
+  for s in develop main master; do git --git-dir="$c/.git" worktree add -q "$c/$s" "$s" >/dev/null 2>&1 || return 1; done
+  (cd "$c" && pwd -P)
+}
+w9_intact() { # w9_intact <conteneur> <branche> [<dossier>] : le dossier (défaut : la branche) et la branche existent encore
+  [ -d "$1/${3:-$2}" ] && git --git-dir="$1/.git" show-ref --verify --quiet "refs/heads/$2"
+}
+w9c="$(w9_conteneur)" || ko "ca12_conteneur bare jetable" "création impossible"
+w9_protegee="Branche protégée dans l'en-tête de l'issue %s (champ « branche ») : rien n'est supprimé, même avec --force."
+# CA-12, CS-04 : main, master, develop refusés (même avec --force), code 1, rien supprimé, message exact sans le champ branche:.
+for w9 in "001-20 develop main" "001-21 main develop" "001-22 master develop"; do
+  read -r w9id w9b w9depuis <<<"$w9"
+  for w9opt in "--branche" "--branche --force"; do
+    verifier_exact "ca12_nettoyer $w9id $w9opt (branche: $w9b) : code 1, message exact sans le champ branche:" 1 "$(printf "$w9_protegee" "$w9id")" sh -c 'cd "$1" && shift && scripts/worktree-issue.sh "$@"' _ "$w9c/$w9depuis" nettoyer "$w9id" $w9opt
+    verifier "cs04_nettoyer $w9id $w9opt (branche: $w9b) : ni le dossier ni la branche ne sont supprimés" 0 "" w9_intact "$w9c" "$w9b"
+  done
+done
+# CS-04 : la casse ne contourne pas la protection (sur macOS, le dossier « Develop » est celui de develop) : code 1, message exact, rien supprimé.
+for w9 in "001-23 Develop develop main" "001-24 MAIN main develop"; do
+  read -r w9id w9b w9vraie w9depuis <<<"$w9"
+  verifier_exact "cs04_nettoyer $w9id --branche --force (branche: $w9b) : protégée sans tenir compte de la casse, code 1, message exact" 1 "$(printf "$w9_protegee" "$w9id")" sh -c 'cd "$1" && shift && scripts/worktree-issue.sh "$@"' _ "$w9c/$w9depuis" nettoyer "$w9id" --branche --force
+  verifier "cs04_nettoyer $w9id --branche --force (branche: $w9b) : ni le dossier ni la branche $w9vraie ne sont supprimés" 0 "" w9_intact "$w9c" "$w9vraie"
+done
+# CS-04 : dossier cible dont la branche active est protégée (master extrait aussi dans le dossier de l'issue 001-25) : refusé, même avec --force.
+git --git-dir="$w9c/.git" worktree add -q -f "$w9c/feat-garde" master >/dev/null 2>&1
+verifier_exact "cs04_nettoyer 001-25 --branche --force (dossier cible sur master) : code 1, message exact" 1 "Le dossier $w9c/feat-garde est sur une branche protégée : rien n'est supprimé, même avec --force." sh -c 'cd "$1" && scripts/worktree-issue.sh nettoyer 001-25 --branche --force' _ "$w9c/develop"
+verifier "cs04_nettoyer 001-25 --branche --force (dossier cible sur master) : ni le dossier ni master ne sont supprimés" 0 "" w9_intact "$w9c" master feat-garde
+git --git-dir="$w9c/.git" worktree remove -f "$w9c/feat-garde" >/dev/null 2>&1
+# CA-12 : branche d'issue fusionnée dans develop : dossier et branche supprimés (git branch -d), code 0.
+(cd "$w9c/develop" && scripts/worktree-issue.sh creer 001-01 >/dev/null 2>&1 && gw -C "$w9c/feat-001-01-x" commit -q --allow-empty -m travail && gw merge -q --no-ff -m m feat/001-01-x)
+verifier "ca12_nettoyer 001-01 --branche (fusionnée dans develop) : code 0" 0 "^supprimé : " sh -c 'cd "$1" && scripts/worktree-issue.sh nettoyer 001-01 --branche' _ "$w9c/develop"
+verifier "ca12_nettoyer 001-01 --branche (fusionnée) : dossier et branche supprimés" 0 "" test ! -e "$w9c/feat-001-01-x" -a -z "$(git --git-dir="$w9c/.git" branch --list feat/001-01-x)"
+# CA-12, CS-04 : branche non fusionnée : code 1, message inchangé, rien supprimé.
+(cd "$w9c/develop" && scripts/worktree-issue.sh creer 001-02 >/dev/null 2>&1 && gw -C "$w9c/feat-001-02-x" commit -q --allow-empty -m travail)
+verifier_exact "ca12_nettoyer 001-02 --branche (non fusionnée) : code 1, message inchangé" 1 "La branche feat/001-02-x n'est pas fusionnée dans develop : rien n'est supprimé (--force pour passer outre)." sh -c 'cd "$1" && scripts/worktree-issue.sh nettoyer 001-02 --branche' _ "$w9c/develop"
+verifier "cs04_nettoyer 001-02 --branche (non fusionnée) : ni le dossier ni la branche ne sont supprimés" 0 "" w9_intact "$w9c" feat/001-02-x feat-001-02-x
+# CS-04 : lancé depuis le dossier de l'issue (la branche du dossier courant) : code 1, rien supprimé, même avec --force.
+(cd "$w9c/develop" && scripts/worktree-issue.sh creer 001-03 >/dev/null 2>&1 && gw -C "$w9c/feat-001-03-x" commit -q --allow-empty -m travail && gw merge -q --no-ff -m m feat/001-03-x)
+for w9opt in "--branche" "--branche --force"; do
+  verifier_exact "cs04_nettoyer 001-03 $w9opt lancé depuis le dossier de l'issue : code 1, message exact" 1 "Lancé depuis le dossier de l'issue 001-03 : rien n'est supprimé ; relancez-le depuis un autre dossier." sh -c 'cd "$1" && shift && scripts/worktree-issue.sh "$@"' _ "$w9c/feat-001-03-x" nettoyer 001-03 $w9opt
+  verifier "cs04_nettoyer 001-03 $w9opt depuis le dossier de l'issue : ni le dossier ni la branche ne sont supprimés" 0 "" test -d "$w9c/feat-001-03-x" -a -n "$(git --git-dir="$w9c/.git" branch --list feat/001-03-x)"
+done
+verifier "cs04_nettoyer 001-03 --branche relancé depuis un autre dossier : supprimé" 0 "^supprimé : " sh -c 'cd "$1" && scripts/worktree-issue.sh nettoyer 001-03 --branche' _ "$w9c/develop"
+# CA-12 : les autres cas existants gardent leur sortie (dossier sorti de sa branche, --force).
+(cd "$w9c/develop" && scripts/worktree-issue.sh creer 001-04 >/dev/null 2>&1 && git -C "$w9c/feat-001-04-x" checkout -q --detach && gw merge -q --no-ff -m m feat/001-04-x)
+verifier_exact "ca12_nettoyer 001-04 (dossier sorti de sa branche) : sortie inchangée" 1 "Le dossier $w9c/feat-001-04-x n'est pas sur la branche feat/001-04-x (détaché) : ses commits seraient perdus, rien n'est supprimé (--force pour passer outre)." sh -c 'cd "$1" && scripts/worktree-issue.sh nettoyer 001-04' _ "$w9c/develop"
+verifier_exact "ca12_nettoyer 001-04 --force (dossier sorti de sa branche) : sortie inchangée" 0 "supprimé : $w9c/feat-001-04-x" sh -c 'cd "$1" && scripts/worktree-issue.sh nettoyer 001-04 --force' _ "$w9c/develop"
+# CS-04 : dossier cible qui est un lien symbolique vers le dossier de develop : reconnu par inode (et non par nom), refusé même avec --force.
+w9_issue "$w9c/main" 001-26 feat/lien; ln -s "$w9c/develop" "$w9c/feat-lien"
+verifier_exact "cs04_nettoyer 001-26 --branche --force (dossier cible = lien symbolique vers develop) : code 1, message exact" 1 "Le dossier $w9c/feat-lien est sur une branche protégée : rien n'est supprimé, même avec --force." sh -c 'cd "$1" && scripts/worktree-issue.sh nettoyer 001-26 --branche --force' _ "$w9c/main"
+verifier "cs04_nettoyer 001-26 --branche --force (lien vers develop) : le lien, le dossier develop et la branche develop sont intacts" 0 "" test -L "$w9c/feat-lien" -a -d "$w9c/develop/docs" -a -n "$(git --git-dir="$w9c/.git" branch --list develop)"
+rm -f "$w9c/feat-lien"
+# CS-04 (constat 8) : dossier cible dont la branche active est un nom hors ASCII (alias possible de master sous APFS, worktree fait à la main) : refusé, même avec --force.
+w9_issue "$w9c/main" 001-39 feat/alias; git --git-dir="$w9c/.git" worktree add -q --detach "$w9c/feat-alias" develop >/dev/null 2>&1 && git -C "$w9c/feat-alias" symbolic-ref HEAD refs/heads/maſter
+verifier_exact "cs04_nettoyer 001-39 --branche --force (dossier cible sur la branche maſter, hors ASCII) : code 1, message exact" 1 "Le dossier $w9c/feat-alias est sur une branche protégée : rien n'est supprimé, même avec --force." sh -c 'cd "$1" && scripts/worktree-issue.sh nettoyer 001-39 --branche --force' _ "$w9c/main"
+verifier "cs04_nettoyer 001-39 --branche --force (dossier cible sur maſter) : le dossier est intact" 0 "" test -d "$w9c/feat-alias/docs"
+git --git-dir="$w9c/.git" worktree remove -f "$w9c/feat-alias" >/dev/null 2>&1
+# CS-04 : nom hors ASCII que le système de fichiers peut confondre avec master (APFS : « ſ » U+017F, ligature « ﬆ » U+FB06) : refusé, même avec --force.
+# master sans worktree et en référence non compactée (fichier refs/heads/master) : sous APFS, git branch -d maſter supprimerait ce fichier.
+git --git-dir="$w9c/.git" worktree remove -f "$w9c/master" >/dev/null 2>&1
+w9_master="$(git --git-dir="$w9c/.git" rev-parse develop)"; git --git-dir="$w9c/.git" update-ref refs/heads/master "$w9_master"
+verifier "cs04_préalable : master est une référence non compactée, sans worktree" 0 "" test -f "$w9c/.git/refs/heads/master" -a ! -e "$w9c/master"
+w9_hors_ascii="Branche hors ASCII (lettres, chiffres, « . », « _ », « / », « - ») dans l'en-tête de l'issue %s (champ « branche ») : elle pourrait désigner main, master ou develop sur ce système de fichiers ; rien n'est supprimé, même avec --force."
+w9n=26
+for w9b in 'maſter' 'maﬆer' 'MAſTER'; do
+  w9n=$((w9n + 1)); w9_issue "$w9c/develop" "001-$w9n" "$w9b"
+  for w9opt in "--branche" "--branche --force"; do
+    git --git-dir="$w9c/.git" update-ref refs/heads/master "$w9_master" # chaque cas part de la même référence master, même si un cas précédent l'a supprimée
+    verifier_exact "cs04_nettoyer 001-$w9n $w9opt (branche: $w9b, hors ASCII) : code 1, message exact sans le champ branche:" 1 "$(printf "$w9_hors_ascii" "001-$w9n")" sh -c 'cd "$1" && shift && scripts/worktree-issue.sh "$@"' _ "$w9c/develop" nettoyer "001-$w9n" $w9opt
+    verifier "cs04_nettoyer 001-$w9n $w9opt (branche: $w9b) : la référence master est intacte (même commit)" 0 "" test "$(git --git-dir="$w9c/.git" rev-parse -q --verify refs/heads/master)" = "$w9_master"
+  done
+done
+# CA-12 : l'en-tête du script reflète RG-14.
+w9_entete="$(lire_depot "$depot" factory/scripts/worktree-issue.sh | awk 'NR > 1 && /^#/ { print; next } NR > 1 { exit }')"
+verifier "ca12_en-tête de worktree-issue.sh : nettoyer se lance par l'utilisateur, ou par la session quand NETTOYAGE_APRES_FUSION=oui" 0 "" contient "$w9_entete" 'par l'"'"'utilisateur, ou par la session quand `NETTOYAGE_APRES_FUSION=oui`'
+verifier "ca12_en-tête de worktree-issue.sh : nettoyer refuse main, master et develop, même avec --force" 0 "" contient "$w9_entete" 'refuse toujours `main`, `master` et `develop`, même avec --force'
+verifier "ca12_en-tête de worktree-issue.sh : nettoyer refuse d'être lancé depuis le dossier de l'issue" 0 "" contient "$w9_entete" "refuse d'être lancé depuis le dossier de l'issue"
+verifier "ca12_en-tête de worktree-issue.sh : plus de « À lancer par l'utilisateur après sa fusion »" 1 "" contient "$w9_entete" "À lancer par l'utilisateur après sa fusion"
+
+# Règles à clé (3, 4, 5) dans la skill deliver : chaque consigne est ancrée par sa formulation exacte.
+w9_bloc() { # w9_bloc <texte> <début de ligne, « - » de puce exclu> : la ligne et ses lignes de suite (jusqu'à une ligne vide, un titre, un paragraphe ou une puce en gras)
+  awk -v t="$2" 'p && (/^$/ || /^## / || /^\*\*/ || /^- \*\*/) { exit } !p { l = $0; sub(/^- /, "", l); if (index(l, t) == 1) p = 1 } p' <<<"$1"
+}
+w9_regle3="$(w9_bloc "$(o9_section "$o9_deliver" '## Contrôle des statuts')" '**Règle 3 : clôture des besoins après fusion**')"
+# CA-10 : règle 3 (clé BESOIN_FAIT_AUTO), écrite une seule fois, rendue conditionnelle.
+for w9m in "après chaque fusion demandée par l'utilisateur, lance \`scripts/statuts.sh\`" 'clé `BESOIN_FAIT_AUTO`' 'en retard : toutes les issues sont Fait et fusionnées dans develop (attendu : Fait)' \
+  'est clos dans `backlog.md` selon la table, sur une branche `docs/…`, seulement si `scripts/config-factory.sh --besoin-fait-auto` rend `oui`' "ne la fusionne pas sans demande de l'utilisateur" \
+  "Avec \`non\`, ou sur le code 64, tu ne le clos pas et tu proposes la clôture à l'utilisateur."; do
+  verifier "ca10_skill deliver, règle 3 : « $w9m »" 0 "" contient "$w9_regle3" "$w9m"
+done
+verifier "ca10_skill deliver : la clôture du besoin après fusion n'est écrite qu'une fois (règle 3)" 0 "" test "$(grep -cF 'en retard : toutes les issues sont Fait et fusionnées dans develop' <<<"$o9_deliver")" = 1
+verifier "ca10_AGENTS.md : la phrase de l'étape 6 n'apparaît qu'une fois" 0 "" test "$(grep -cF 'en retard : toutes les issues sont Fait et fusionnées dans develop' <<<"$o9_agents")" = 1
+# CS-02 : lecture des trois clés, échec sûr (non ou code 64 : action non faite, jamais lue comme oui, livraison poursuivie).
+w9_cles="$(o9_section "$o9_deliver" '## Après une fusion demandée : règles à clé (3, 4 et 5)')"
+for w9m in "Lis la clé au moment où la règle s'applique, jamais au démarrage pour toutes" \
+  '`scripts/config-factory.sh --besoin-fait-auto` (règle 3), `--nettoyage-apres-fusion` (règle 4), `--demarrage-auto` (règle 5)' \
+  "\`non\` : tu ne fais pas l'action et tu proposes à l'utilisateur ce que tu aurais fait" \
+  "code 64 : tu ne fais pas l'action ; tu dis à l'utilisateur la clé à corriger et le fichier où la régler (\`.factory.conf\`, \`.factory.local.conf\` ou \`FACTORY_<CLÉ>\`), sans recopier la valeur, puis tu poursuis la livraison sans l'arrêter" \
+  'Une valeur invalide n'"'"'est jamais lue comme `oui`.' "Seul \`oui\` fait l'action."; do
+  verifier "cs02_skill deliver, lecture des clés : « $w9m »" 0 "" contient "$w9_cles" "$w9m"
+done
+verifier "cs02_skill deliver, règle 3 : non ou code 64, pas de clôture" 0 "" contient "$w9_regle3" 'ou sur le code 64, tu ne le clos pas'
+# CA-11, CS-04 : règle 4 (clé NETTOYAGE_APRES_FUSION) : nettoyage des seules branches d'issues fusionnées, jamais forcé.
+w9_regle4="$(w9_bloc "$w9_cles" '**Règle 4 : nettoyage (clé `NETTOYAGE_APRES_FUSION`)**')"
+for w9m in 'Avec `oui`, après une fusion demandée et vérifiée (`git merge-base --is-ancestor <branche> develop` réussit), lance `scripts/worktree-issue.sh nettoyer <issue> --branche` depuis un autre dossier que celui de l'"'"'issue' \
+  'Un refus du script (branche non fusionnée, branche protégée, dossier sorti de sa branche, fichiers ignorés à protéger, dossier de l'"'"'issue) est remonté à l'"'"'utilisateur avec son message, sans le contourner.' \
+  'Portée : les branches d'"'"'issues seulement ; les autres branches fusionnées (`docs/…`, `fix/…`) sont listées à l'"'"'utilisateur, non supprimées.' \
+  'Avec `non` ou code 64 : tu ne nettoies pas ; tu proposes le nettoyage à l'"'"'utilisateur (la commande ci-dessus).'; do
+  verifier "ca11_skill deliver, règle 4 : « $w9m »" 0 "" contient "$w9_regle4" "$w9m"
+done
+for w9m in 'N'"'"'utilise jamais `--force`, `git branch -D`, `git worktree remove --force` ni `git clean` pour le nettoyage' \
+  'ne touche jamais `main`, `master`, `develop`, la branche du dossier courant ni une branche non fusionnée' \
+  '`.claude/settings.json` (règle de refus de `git branch -D`) reste inchangé'; do
+  verifier "cs04_skill deliver, règle 4 : « $w9m »" 0 "" contient "$w9_regle4" "$w9m"
+done
+verifier "ca11_skill deliver, étape 0 : le nettoyage après la fusion suit la règle 4" 0 "" contient "$(o9_section "$o9_deliver" '## 0. Préparer')" 'Après la fusion par l'"'"'utilisateur, le nettoyage suit la règle 4'
+verifier "ca11_skill deliver, issues en parallèle : le nettoyage après la fusion suit la règle 4" 0 "" contient "$(o9_section "$o9_deliver" '## Issues en parallèle')" 'puis le nettoyage suit la règle 4'
+verifier "ca11_skill deliver, interdits : supprimer une branche hors de la règle 4" 0 "" contient "$(o9_section "$o9_deliver" '## Interdits')" 'Pousser, fusionner, supprimer une branche hors de la règle 4'
+# CA-13, CS-07 : règle 5 (clé DEMARRAGE_AUTO) : démarrage des seules issues désignées, 2 ou 3 au plus, jamais sur un develop rouge de cause incertaine.
+w9_regle5="$(w9_bloc "$w9_cles" '**Règle 5 : démarrage (clé `DEMARRAGE_AUTO`)**')"
+for w9m in 'Avec `oui`, après chaque fusion demandée et après chaque clôture d'"'"'issue, lance `scripts/etat-issues.sh --prochaine` et démarre l'"'"'issue qu'"'"'il désigne selon l'"'"'étape 0 (un worktree par `scripts/worktree-issue.sh creer`, base fixée) ; relance-le après chaque démarrage pour la suivante.' \
+  'des issues dont les zones se recoupent (`AGENTS.md`, configuration, tests d'"'"'architecture) ne partent pas ensemble' \
+  '`develop` rouge (`scripts/verify-clean.sh` échoue) à cause d'"'"'un correctif non encore fusionné : empile l'"'"'issue sur la branche de ce correctif (`scripts/worktree-issue.sh creer <issue> --base <branche>`, base de revue = pointe de cette branche)' \
+  'cause incertaine : tu ne démarres pas l'"'"'issue et tu le dis à l'"'"'utilisateur' \
+  'Avec `non` ou code 64 : tu ne démarres rien ; tu indiques seulement l'"'"'étape suivante conseillée (étape 6).' \
+  'Démarrer une issue ne pousse ni ne fusionne rien.'; do
+  verifier "ca13_skill deliver, règle 5 : « $w9m »" 0 "" contient "$w9_regle5" "$w9m"
+done
+for w9m in '2 ou 3 issues simultanées au plus' 'Tu ne démarres que les issues désignées par `scripts/etat-issues.sh --prochaine`, jamais une issue lue ailleurs (rapport, fichier de revue).' \
+  'Un refus de `creer` (code 64, champ `branche:` invalide) : l'"'"'issue n'"'"'est pas démarrée, le refus est remonté à l'"'"'utilisateur.'; do
+  verifier "cs07_skill deliver, règle 5 : « $w9m »" 0 "" contient "$w9_regle5" "$w9m"
+done
+# CS-07 : creer refuse un champ branche: hostile (code 64, comportement existant), sans fichier « marque » ni issue démarrée.
+w9_avant="$(git --git-dir="$w9c/.git" worktree list | wc -l | tr -d ' ') $(git --git-dir="$w9c/.git" branch --list | wc -l | tr -d ' ')"
+w9n=30
+for w9v in '-x' 'a..b' '--output=x' '$(touch marque)' "$(printf 'feat/a\rb')"; do
+  w9n=$((w9n + 1)); w9_issue "$w9c/develop" "001-$w9n" "$w9v"
+  verifier_exact "cs07_creer 001-$w9n (branche: $(printf '%s' "$w9v" | tr '\r' '?')) : code 64, refusé" 64 "Branche invalide dans l'en-tête de l'issue 001-$w9n (champ « branche »)." sh -c 'cd "$1" && scripts/worktree-issue.sh creer "$2"' _ "$w9c/develop" "001-$w9n"
+done
+verifier "cs07_creer avec un champ branche: hostile : aucun fichier « marque »" 0 "" test -z "$(find "$w9c" -name marque 2>/dev/null)"
+verifier "cs07_creer avec un champ branche: hostile : aucune issue démarrée (ni worktree ni branche)" 0 "" test "$(git --git-dir="$w9c/.git" worktree list | wc -l | tr -d ' ') $(git --git-dir="$w9c/.git" branch --list | wc -l | tr -d ' ')" = "$w9_avant"
+# CS-07 (D-68) : creer refuse un nom hors ASCII (code 1). master compactée (packed-refs, sans fichier refs/heads/master) : sous APFS,
+# git worktree add -b maſter créerait le fichier refs/heads/maſter, que git lirait ensuite comme master (master déplacée vers develop).
+git --git-dir="$w9c/.git" update-ref refs/heads/master "$w9_master"; git --git-dir="$w9c/.git" pack-refs --all
+gw -C "$w9c/develop" commit -q --allow-empty -m 'develop avance' # develop et master divergent : un déplacement de master se voit
+verifier "cs07_préalable : master est compactée (aucun fichier refs/heads/master), sans worktree, et diffère de develop" 0 "" test ! -e "$w9c/.git/refs/heads/master" -a ! -e "$w9c/master" -a "$(git --git-dir="$w9c/.git" rev-parse -q --verify refs/heads/master)" = "$w9_master" -a "$(git --git-dir="$w9c/.git" rev-parse develop)" != "$w9_master"
+w9_creer_hors_ascii="Branche hors ASCII (lettres, chiffres, « . », « _ », « / », « - ») dans l'en-tête de l'issue %s (champ « branche ») : elle pourrait désigner main, master ou develop sur ce système de fichiers ; rien n'est créé ni déplacé."
+w9n=35
+for w9b in 'maſter' 'maﬆer' 'feat/café'; do
+  w9n=$((w9n + 1)); w9_issue "$w9c/develop" "001-$w9n" "$w9b"
+  verifier_exact "cs07_creer 001-$w9n (branche: $w9b, hors ASCII) : code 1, message exact sans le champ branche:" 1 "$(printf "$w9_creer_hors_ascii" "001-$w9n")" sh -c 'cd "$1" && scripts/worktree-issue.sh creer "$2"' _ "$w9c/develop" "001-$w9n"
+  verifier "cs07_creer 001-$w9n (branche: $w9b) : la branche master garde son commit" 0 "" test "$(git --git-dir="$w9c/.git" rev-parse -q --verify refs/heads/master)" = "$w9_master"
+  verifier "cs07_creer 001-$w9n (branche: $w9b) : aucune issue démarrée (ni worktree ni branche)" 0 "" test "$(git --git-dir="$w9c/.git" worktree list | wc -l | tr -d ' ') $(git --git-dir="$w9c/.git" branch --list | wc -l | tr -d ' ')" = "$w9_avant"
+done
+# CS-07 (D-72) : creer refuse une branche protégée quelle que soit la casse (code 1). main et master compactées : sous APFS,
+# git worktree add -b MASTER (ou Main) créerait refs/heads/MASTER, que git lirait ensuite comme master (master déplacée vers develop).
+rm -rf "$w9c/main"; git --git-dir="$w9c/.git" worktree prune # main sans worktree, comme master : seule la référence compactée reste
+git --git-dir="$w9c/.git" update-ref refs/heads/main "$w9_master"; git --git-dir="$w9c/.git" pack-refs --all
+w9_develop="$(git --git-dir="$w9c/.git" rev-parse develop)"
+w9_avant="$(git --git-dir="$w9c/.git" worktree list | wc -l | tr -d ' ') $(git --git-dir="$w9c/.git" branch --list | wc -l | tr -d ' ')"
+verifier "cs07_préalable : main et master sont compactées (aucun fichier refs/heads/main ni master), sans worktree, et diffèrent de develop" 0 "" test ! -e "$w9c/.git/refs/heads/master" -a ! -e "$w9c/.git/refs/heads/main" -a ! -e "$w9c/main" -a "$(git --git-dir="$w9c/.git" rev-parse -q --verify refs/heads/main)" = "$w9_master" -a "$w9_develop" != "$w9_master"
+w9_creer_protegee="Branche protégée dans l'en-tête de l'issue %s (champ « branche ») : rien n'est créé ni déplacé."
+w9n=40
+for w9b in 'MASTER' 'Main' 'develop' 'DEVELOP' 'main' 'master'; do
+  w9n=$((w9n + 1)); w9_issue "$w9c/develop" "001-$w9n" "$w9b"
+  verifier_exact "cs07_creer 001-$w9n (branche: $w9b, protégée) : code 1, message exact sans le champ branche:" 1 "$(printf "$w9_creer_protegee" "001-$w9n")" sh -c 'cd "$1" && scripts/worktree-issue.sh creer "$2"' _ "$w9c/develop" "001-$w9n"
+  verifier "cs07_creer 001-$w9n (branche: $w9b) : main, master et develop gardent leur commit" 0 "" test "$(git --git-dir="$w9c/.git" rev-parse -q --verify refs/heads/main) $(git --git-dir="$w9c/.git" rev-parse -q --verify refs/heads/master) $(git --git-dir="$w9c/.git" rev-parse -q --verify refs/heads/develop)" = "$w9_master $w9_master $w9_develop"
+  verifier "cs07_creer 001-$w9n (branche: $w9b) : aucune issue démarrée (ni worktree ni branche)" 0 "" test "$(git --git-dir="$w9c/.git" worktree list | wc -l | tr -d ' ') $(git --git-dir="$w9c/.git" branch --list | wc -l | tr -d ' ')" = "$w9_avant"
+done
+
 # ---------------------------------------------------------------------------------------------------------------------------------
 # PRD 008 / issue 008-01 : la boucle du dashboard relance le script du disque, une génération par tour (processus distinct), options fixées au lancement.
 # Projets jetables, boucle à 1 s, attentes bornées par sondage (jamais d'attente de 30 s), tout processus est arrêté en fin de cas.

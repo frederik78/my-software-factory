@@ -4718,7 +4718,7 @@ for fichier_d5 in AGENTS.md factory/templates/AGENTS.md; do
   texte_d5="$(lire_depot "$depot" "$fichier_d5")"
   commande_d5="$(grep -F -e '- `scripts/statuts.sh' <<<"$texte_d5")"
   sequence_d5="$(awk '/^\*\*Séquence d.un besoin\*\*/ { p = 1 } /^## / { p = 0 } p' <<<"$texte_d5")"
-  for motif in '[--table]' 'lecture seule' 'ne corrige rien' 'ERREUR' 'AVIS' 'E01 à E14' 'A01 à A16' 'STATUTS : <e> erreur(s), <a> avis' 'code 1' 'Abandonnée' 'hors cycle' 'factory/scripts/statuts.table'; do
+  for motif in '[--table]' 'lecture seule' 'ne corrige rien' 'ERREUR' 'AVIS' 'E01 à E15' 'A01 à A18' 'STATUTS : <e> erreur(s), <a> avis' 'code 1' 'Abandonnée' 'hors cycle' 'factory/scripts/statuts.table'; do
     verifier "ca34_$fichier_d5 : commande scripts/statuts.sh : « $motif »" 0 "" contient "$commande_d5" "$motif"
   done
   verifier "ca34_$fichier_d5 : la commande du dashboard cite la section « Contrôle des statuts »" 0 "" contient "$(grep -F -e '- `scripts/dashboard.sh' <<<"$texte_d5")" 'Contrôle des statuts'
@@ -4743,7 +4743,7 @@ done
 verifier "ca34_factory/README.md : chaque script de factory/scripts/*.sh figure dans le guide (aucun script non décrit)" 0 "" test -z "$(for f in "$factory"/scripts/*.sh; do b="$(basename "$f")"; contient "$readme_d5" "scripts/$b" || echo "$b"; done)"
 verifier "ca34_factory/README.md : le nombre de scripts annoncé (« Vingt-quatre scripts ») est celui de factory/scripts/*.sh plus run.sh, init-projet.sh, sync.sh, sync-claude.sh et hook-agents-claude.sh ($(ls "$factory"/scripts/*.sh | wc -l | tr -d ' ') + 5)" 0 "" test "$(( $(ls "$factory"/scripts/*.sh | wc -l) + 5 ))|$(contient "$readme_d5" 'Vingt-quatre scripts, en trois groupes : mise en place (3), contrôle et suivi d'"'"'une livraison (11), outils internes (10)' && echo annonce)" = "24|annonce"
 statuts_d5="$(lire_depot "$depot" factory/scripts/statuts.sh | sed -n '1,/^set -/p')"
-for motif in 'lecture seule' 'Abandonnée' 'E01 à E14' 'A01 à A16' 'Contrôle des statuts' 'dashboard.sh' 'Code de sortie' 'statuts.table' 'README'; do
+for motif in 'lecture seule' 'Abandonnée' 'E01 à E15' 'A01 à A18' 'Contrôle des statuts' 'dashboard.sh' 'Code de sortie' 'statuts.table' 'README'; do
   verifier "ca34_en-tête de statuts.sh : « $motif »" 0 "" contient "$statuts_d5" "$motif"
 done
 issues_readme_d5="$(lire_depot "$depot" docs/issues/README.md)"
@@ -5180,7 +5180,7 @@ done
 for f7_m in 'remplacez `factory/`' 'aucune migration de données' 'docs/reviews/README.md' 'A16' 'plusieurs lignes' 'ligne de tête'; do
   verifier "ca20_factory/UPGRADE.md, section 1.25.0 : « $f7_m »" 0 "" contient "$f7_up" "$f7_m"
 done
-verifier "ca20_factory/UPGRADE.md : la section 1.25.0 est la première des sections de version" 0 "" test "$(lire_depot "$depot" factory/UPGRADE.md | grep -m1 -E '^## .*\(1\.[0-9]+\.[0-9]+\)$')" = "$(lire_depot "$depot" factory/UPGRADE.md | grep -m1 -F '(1.25.0)')"
+verifier "ca20_factory/UPGRADE.md : la section 1.25.0 précède celle de 1.24.0 (sections de version de la plus récente à la plus ancienne)" 0 "" test "$(lire_depot "$depot" factory/UPGRADE.md | grep -E '^## .*\(1\.2[45]\.0\)$' | sed -E 's/.*\((.*)\)$/\1/' | tr '\n' ' ')" = "1.25.0 1.24.0 "
 verifier "ca20_factory/README.md mentionne la nouveauté (1.25.0)" 0 "" contient "$f7_rd" "(1.25.0)"
 # CA-21 : les cas de CA-01 à CA-19 et CS-01 à CS-06 figurent dans la suite, avec dépôts jetables et environnement isolé.
 f7_suite() { sed -n '/^# PRD 005, issue 005-01/,/^echo "PRD 006 \/ issue 006-01/p' "$ici/run.sh"; }
@@ -8399,6 +8399,46 @@ verifier "cs03_le_cas_est_reel : le dashboard réussit (code $dd_code), la carte
 verifier "cs03_echappement_des_cartes : identifiants échappés, statuts hors table affichés « inconnu » (aucune valeur libre)" 0 "" test "$(dd_liens F-10 | tr '\n' '/')" = "dépend de F-01 (inconnu)/dépend de F-02 (inconnu)/dépend de F-03 (inconnu)/dépend de &lt;img src=x onerror=alert(1)&gt; (inconnu)/dépend de &quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt; (inconnu)/dépend de &amp;amp;&#39; (inconnu)/"
 verifier "cs03_aucune_valeur_brute : aucune balise <img> ni <script> ni valeur brute (&amp;', alert(1)>) dans le corps de la page" 0 "" test "$(d5_brut "$racine_tmp/dd.html")" = 0
 verifier "cs03_balises_de_la_page : les seules balises et les seuls attributs du corps sont ceux de la page" 0 "" test "$(d5_corps "$racine_tmp/dd.html" | grep -o '<[a-zA-Z][a-zA-Z0-9]*' | sort -u | tr '\n' ' ')|$(d5_corps "$racine_tmp/dd.html" | grep -o '<[^>]*>' | grep -o ' [a-zA-Z-]*="' | sort -u | tr '\n' ' ')" = "<body <div <h1 <h2 <h3 <li <main <p <section <span <strong <ul | class=\"  id=\" "
+
+# ca19 : documentation (lue dans HEAD) : catalogue, colonne décrite pour le contrôle et la carte, en-têtes des scripts, plages de codes ; backlog.md non modifié
+dd_rd="$(lire_depot "$depot" factory/README.md)"
+verifier "ca19_catalogue : factory/README.md donne E15 avec son texte exact de RG-18 (trois textes)" 0 "" test "$(grep -c -x -F '| E15 | erreur | `besoin <id>` | `dépend de « <valeur> », besoin inconnu du backlog` \| `dépendance en cycle (<liste des besoins du cycle>)` \| `colonne « Dépend de » : plus de 64 identifiants` |' <<<"$dd_rd")" = 1
+verifier "ca19_catalogue : factory/README.md donne A18 avec son texte exact de RG-18" 0 "" test "$(grep -c -x -F '| A18 | avis | `besoin <id>` | `statut <statut> alors que la dépendance <id> est <statut de la dépendance>` |' <<<"$dd_rd")" = 1
+verifier "ca19_colonne_controle : factory/README.md, section du contrôle : la colonne « Dépend de » (repérée par son nom) donne E15 et A18" 0 "" test -n "$(grep -F 'La colonne « Dépend de »' <<<"$dd_rd" | grep -F 'repérée par son nom' | grep -F 'E15' | grep -F 'A18')"
+verifier "ca19_colonne_carte : factory/README.md, guide du dashboard : ligne « dépend de <id> (<statut>) » sur la carte, colonnes lues par leur nom, description « Décisions »" 0 "" test -n "$(grep -F '`scripts/dashboard.sh`' <<<"$dd_rd" | grep -F '`dépend de <id> (<statut>)`' | grep -F 'lues par leur nom' | grep -F 'jamais « Dépend de »')"
+dd_st="$(lire_depot "$depot" factory/scripts/statuts.sh | sed -n '1,/^set -/p')"; dd_db="$(lire_depot "$depot" factory/scripts/dashboard.sh | sed -n '1,/^set -/p')"
+for dd_m in 'Dépend de' 'E15' 'A18' 'E01 à E15' 'A01 à A18'; do
+  verifier "ca19_en-tête de statuts.sh : « $dd_m »" 0 "" contient "$dd_st" "$dd_m"
+done
+for dd_m in 'dépend de <id> (<statut>)' 'lues par leur nom' 'jamais la colonne « Dépend de »' 'E15' 'A18' 'inconnu'; do
+  verifier "ca19_en-tête de dashboard.sh : « $dd_m »" 0 "" contient "$dd_db" "$dd_m"
+done
+for dd_f in AGENTS.md factory/templates/AGENTS.md; do
+  verifier "ca19_plages : $dd_f, commande scripts/statuts.sh : « erreurs E01 à E15, avis A01 à A18 »" 0 "" contient "$(lire_depot "$depot" "$dd_f" | grep -F -e '- `scripts/statuts.sh')" "(erreurs E01 à E15, avis A01 à A18)"
+done
+# backlog.md est la propriété de l'utilisateur : aucun commit de cette livraison (message terminé par « (011-03) ») ne le modifie ; la phrase « pas encore contrôlé » est proposée, pas changée.
+dd_commits() { git -C "$depot" log --no-merges --format=%H -E --grep='\(011-03\)$' "$@"; }
+if depot_git "$depot" && [ -n "$(dd_commits)" ]; then
+  verifier "ca19_backlog_non_modifie : aucun commit de 011-03 ne touche backlog.md ($(dd_commits | wc -l | tr -d ' ') commits lus)" 0 "" test -z "$(for c in $(dd_commits); do git -C "$depot" show --no-renames --name-only --format= "$c" -- backlog.md; done)"
+else
+  ok "ca19_backlog_non_modifie : historique Git de 011-03 absent (copie propre) : comparaison des commits non faite"
+fi
+
+# ca20 : version suivante libre, CHANGELOG, UPGRADE, README
+dd_v="$(lire_depot "$depot" factory/VERSION | head -n1)"; dd_cl="$(lire_depot "$depot" factory/CHANGELOG.md)"
+dd_entree="$(awk '/^## /{p = ($0 == "## 1.26.0")} p' <<<"$dd_cl")"
+dd_up="$(lire_depot "$depot" factory/UPGRADE.md | awk -v v="(1.26.0)" 'index($0, v) && /^## / { p = 1; print; next } /^## / { p = 0 } p')"
+verifier "ca20_version : factory/VERSION ($dd_v) est au moins 1.26.0, la suivante libre après 1.25.0" 0 "" plus_recente_ou_egale "$dd_v" "1.26.0"
+verifier "ca20_version : le CHANGELOG a une entrée 1.26.0, une seule fois" 0 "" test "$(grep -c -x '## 1.26.0' <<<"$dd_cl")" = 1
+for dd_m in 'Dépend de' 'E15' 'A18' 'dépend de <id> (<statut>)' 'lues par leur nom' 'scripts/dashboard.sh' 'fin-issue.sh' 'Migration : remplacer `factory/`' 'aucune migration de données'; do
+  verifier "ca20_changelog : entrée 1.26.0 : « $dd_m »" 0 "" contient "$dd_entree" "$dd_m"
+done
+for dd_m in 'remplacez `factory/`' 'aucune migration de données' 'E15' 'A18' 'dépend de <id> (<statut>)' 'pas encore contrôlée'; do
+  verifier "ca20_upgrade : factory/UPGRADE.md, section 1.26.0 : « $dd_m »" 0 "" contient "$dd_up" "$dd_m"
+done
+verifier "ca20_upgrade : la première section de version de factory/UPGRADE.md est celle de factory/VERSION ($dd_v)" 0 "" test "$(lire_depot "$depot" factory/UPGRADE.md | grep -m1 -E '^## .*\([0-9]+\.[0-9]+\.[0-9]+\)$' | sed -E 's/.*\(([0-9.]+)\)$/\1/')" = "$dd_v"
+verifier "ca20_readme : factory/README.md mentionne la nouveauté (1.26.0) : « Dépendances entre besoins (1.26.0) »" 0 "" contient "$dd_rd" "**Dépendances entre besoins (1.26.0)**"
+
 echo
 if [ "$echecs" -eq 0 ]; then echo "TESTS OK : $total vérifications"; else echo "TESTS EN ECHEC : $echecs sur $total"; fi
 [ "$echecs" -eq 0 ]

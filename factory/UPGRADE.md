@@ -13,6 +13,10 @@ quelle version il a été initialisé ; `factory/VERSION` donne celle du dossier
    reprendre à la main ce qui vous intéresse : `AGENTS.md`, `.claude/settings.json`, `docs/agents/*`, et pour la stack du projet `diff -r factory/stacks/<stack>/.github .github` (CI, Dependabot).
 5. Lancer `factory/scripts/tests/run.sh`, puis `scripts/verify-clean.sh`.
 
+## Recueil des constats récurrents (1.26.0)
+Remplacez `factory/` ; migration : copier `factory/templates/docs/constats-recurrents.md` vers `docs/constats-recurrents.md` ; les briefs sont repris au prochain lancement (relancer `./factory/init-projet.sh` crée aussi ce fichier s'il manque). Aucune migration de données : les issues, revues et leçons existantes ne sont pas touchées.
+Le recueil est tenu par la session seule, à la clôture d'une issue, quand un constat IMPORTANT ou BLOQUANT s'est répété ; il fait 40 lignes au plus (contrôlé par un test de `factory/scripts/tests/run.sh`) ; le developer et les relecteurs le lisent, sans jamais y écrire. Si votre `AGENTS.md` est le vôtre, reprenez à la main la ligne « Processus » du modèle (`factory/templates/AGENTS.md`), qui distingue le recueil de `docs/lessons.md`.
+
 ## Fichier de revue consolidé et avis A16 (1.25.0)
 Remplacez `factory/` : aucune migration de données, les fichiers de `docs/reviews/` existants ne sont pas touchés et aucun nouveau lien n'est requis dans `scripts/`. Les nouvelles revues ont pour première ligne `VERDICT: <valeur>` (seule ligne `VERDICT:` du fichier) et des sections `## Itération <n> (<date>)` qui commencent par `Verdict de l'itération : <valeur>` ; la session, seule, les écrit (skill `deliver`).
 À faire à la main : si votre projet a son propre `docs/reviews/README.md`, reprenez-y le texte du modèle (`factory/templates/docs/reviews/README.md`). Un fichier de revue en cours de livraison qui a encore plusieurs lignes de verdict est corrigé à la main (une seule ligne de tête, celle de la dernière itération), sinon `scripts/statuts.sh` donne l'avis A16 (et A03). Les revues d'avant le format de ligne de verdict ne donnent pas d'A16.

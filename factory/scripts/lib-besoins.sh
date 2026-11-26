@@ -132,7 +132,7 @@ besoins_dependances_flux() {
 #   U <rang> <identifiant>              dépendance qui n'est l'identifiant d'aucune ligne du tableau (RG-07), dans l'ordre de la cellule
 #   T <rang>                            cellule de plus de 64 identifiants (RG-09)
 #   C <rang> <total> <identifiants>     besoin d'un cycle (RG-08) : nombre de besoins du cycle, puis les 10 premiers dans l'ordre du tableau, séparés par DEP_SEP
-#   A <rang> <identifiant> <statut>     besoin démarré dont la dépendance, d'une ligne contrôlée, n'est pas au dernier statut du cycle (RG-11), dans l'ordre de la cellule
+#   A <rang> <identifiant> <statut>     besoin démarré dont la dépendance, d'une ligne contrôlée, n'est pas au dernier statut du cycle (RG-11), dans l'ordre de la cellule, sauf lui-même (E15 le dit déjà)
 # Les cycles sont les composantes fortement connexes de plus d'un besoin, ou d'un besoin qui dépend de lui-même (Tarjan, sans récursion : une chaîne de milliers de besoins ne la fait pas déborder).
 besoins_dependances_resoudre() {
   LC_ALL=C awk 'BEGIN { FS = OFS = "\037"; SEP = "\036" }
@@ -170,7 +170,7 @@ besoins_dependances_resoudre() {
         for (j = 1; j <= nd[r]; j++) if (!(dep[r, j] in connu)) print "U", r, dep[r, j]
         if (trop[r] == 1) print "T", r
         if (comp[r] in cycle) print "C", r, total[comp[r]], liste[comp[r]]
-        if (demarre[r] == 1) for (j = 1; j <= nd[r]; j++) { d = dep[r, j]; if (fin[d] == "N" && !(d in douteux)) print "A", r, d, statut[d] }
+        if (demarre[r] == 1) for (j = 1; j <= nd[r]; j++) { d = dep[r, j]; if (fin[d] == "N" && !(d in douteux) && d != ident[r]) print "A", r, d, statut[d] }
       }
     }' < <(besoins_dependances_flux)
 }

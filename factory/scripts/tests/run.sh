@@ -6950,6 +6950,13 @@ bs_depot
 bs_issue 011-71 "En cours" F-01 feat/b
 printf "ERREUR E03 besoin F-04 : ligne illisible (nombre de colonnes différent de l'en-tête)\nERREUR E03 besoin F-06 : ligne illisible (nombre de colonnes différent de l'en-tête)\nSTATUTS : 2 erreur(s), 0 avis\n" | dp_attendu
 verifier "ca10_illisible_et_valide : besoin En cours dont la dépendance a une ligne illisible (E03) et une ligne valide À faire, dans les deux ordres : aucun A18, E03 seuls" 0 "" dp_cas 1
+# Décision de l'utilisateur (revue 1 de 011-02, constat 5) : un besoin démarré qui dépend de lui-même reçoit E15 seule, sans A18 ; ses autres dépendances restent jugées.
+bs_depot
+{ a18_ligne F-01 "En cours" 'F-01'; a18_ligne F-02 "En revue" 'F-03, F-02'; a18_ligne F-03 "À faire" '-'; } | dp_backlog
+bs_issue 011-71 "En cours" F-01 feat/b; bs_issue 011-72 Fait F-02 feat/nf
+{ echo "ERREUR E15 besoin F-01 : dépendance en cycle (F-01)"; echo "ERREUR E15 besoin F-02 : dépendance en cycle (F-02)"
+  a18_avis F-02 "En revue" F-03 "À faire"; echo "STATUTS : 2 erreur(s), 1 avis"; } | dp_attendu
+verifier "ca10_soi_meme : besoin En cours ou En revue qui dépend de lui-même : E15 seule, sans A18 ; sa dépendance F-03 À faire garde son A18" 0 "" dp_cas 1
 
 # ca11 : plusieurs dépendances : un A18 par dépendance non terminée, dans l'ordre de la cellule ; une dépendance répétée n'en donne qu'un
 bs_depot

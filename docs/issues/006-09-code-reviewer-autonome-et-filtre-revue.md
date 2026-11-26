@@ -3,7 +3,7 @@ id: 006-09
 titre: Prompt code-reviewer autonome et filtre élargi des rôles de revue
 prd: docs/prd/006-revue-parallele.md
 besoin: F-02
-statut: À faire
+statut: En cours
 depend_de: [006-08]
 criteres: [CA-12, CA-47, CA-51, CS-13]
 branche: refactor/006-09-code-reviewer-autonome-et-filtre-revue

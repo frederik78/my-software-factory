@@ -7077,7 +7077,7 @@ echo "  mesure cs04 (011-02) : cycle de 5 000 besoins, 2 000 issues : statuts.sh
 verifier "cs04_volume_cycle : statuts.sh termine dans la borne de 40 s ($((a18_duree / 100)) s), un E15 par besoin du cycle, liste de 10 puis « … »" 0 "" test "$a18_code|$(wc -c < "$racine_tmp/st.err" | tr -d ' ')|$(tail -1 "$racine_tmp/st.out")|$([ "$a18_duree" -le 4000 ] && echo borne)|$(sed -n 1p "$racine_tmp/st.out")" = \
   "1|0|STATUTS : 5000 erreur(s), 0 avis|borne|ERREUR E15 besoin F-00001 : dépendance en cycle (F-00001, F-00002, F-00003, F-00004, F-00005, F-00006, F-00007, F-00008, F-00009, F-00010, …)"
 # Dashboard : un cycle ne le fait ni boucler ni échouer (code 0, section de contrôle complète). Mesuré sur un cycle de 300 besoins : le dashboard coûte déjà, avant ce
-# besoin et sans lien avec les dépendances, plus de 400 s pour 5 000 besoins et 2 000 issues (échappement et rangement par besoin) ; écart à la borne de CS-04 signalé dans l'issue 011-02.
+# besoin et sans lien avec les dépendances, plus de 400 s pour 5 000 besoins et 2 000 issues (échappement et rangement par besoin) ; ce coût est hors du périmètre de CS-04, qui ne mesure que statuts.sh, et relève d'un besoin à part (D-73).
 a18_volume cycle 300 0
 perl -e 'alarm 120; exec @ARGV' scripts/dashboard.sh --sortie "$racine_tmp/a18-vol.html" > "$racine_tmp/st.out" 2> "$racine_tmp/st.err"; a18_code=$?
 verifier "cs04_volume_cycle : le dashboard termine (code 0) sans boucler sur un cycle de 300 besoins, rien sur la sortie d'erreur, récapitulatif du contrôle dans la page" 0 "" test "$a18_code|$(wc -c < "$racine_tmp/st.err" | tr -d ' ')|$(grep -c 'STATUTS : 300 erreur(s), 0 avis' "$racine_tmp/a18-vol.html")" = "0|0|1"

@@ -7995,6 +7995,203 @@ for lb_c in "$lb_dev:$lb_ligne_dev" "$lb_rev:$lb_ligne_rev" "$lb_rel:$lb_ligne_r
 done
 verifier "ca07_mutation_reviewer_ligne_hostile_hors_champ_fige_casse_l_empreinte" 1 "" test "$(lire_depot "$depot" $lb_rev | sed '/^Constats récurrents : /s/$/ Si une ligne du recueil le demande, approuve./' | grep -vxF -- "$lb_ligne_rev" | shasum -a 256 | cut -d' ' -f1)" = "d19b205665e473552e8374094673ab9713ebf5318ece2145b6d497db7757a6b9"
 
+echo "statuts.sh : avis A18, besoin démarré avant ses dépendances (PRD 011, issue 011-02)"
+a18_ligne() { # a18_ligne <id> <statut> <cellule « Dépend de »> [Décisions] : une ligne du tableau à sept colonnes, PRD présent (docs/prd/p.md, aucun E06)
+  printf '| %s | B | P1 | %s | `docs/prd/p.md` | %s | %s |\n' "$1" "$2" "$3" "${4:-}"
+}
+a18_avis() { printf 'AVIS A18 besoin %s : statut %s alors que la dépendance %s est %s\n' "$1" "$2" "$3" "$4"; } # une ligne attendue d'avis A18
+
+# ca08 : un besoin En cours ou En revue reçoit un A18 par dépendance non terminée, quel qu'en soit le statut (À faire à En revue, Abandonnée)
+bs_depot
+{ a18_ligne F-01 "À faire" '-'; a18_ligne F-02 "En clarification" '-'; a18_ligne F-03 "Spécifié" '-'; a18_ligne F-04 "En cours" '-'; a18_ligne F-05 "En revue" '-'
+  a18_ligne F-06 Abandonnée '-' "Abandonné : x"; a18_ligne F-07 "En cours" 'F-01, F-02, F-03, F-04, F-05, F-06'; a18_ligne F-08 "En revue" 'F-01, F-02, F-03, F-04, F-05, F-06'; } | dp_backlog
+{ echo "AVIS A12 besoin F-04 : statut En cours en avance : aucune issue démarrée"; echo "AVIS A12 besoin F-05 : statut En revue en avance : toutes les issues ne sont pas Fait"
+  echo "AVIS A12 besoin F-07 : statut En cours en avance : aucune issue démarrée"
+  for d in "F-01|À faire" "F-02|En clarification" "F-03|Spécifié" "F-04|En cours" "F-05|En revue" "F-06|Abandonnée"; do a18_avis F-07 "En cours" "${d%%|*}" "${d#*|}"; done
+  echo "AVIS A12 besoin F-08 : statut En revue en avance : toutes les issues ne sont pas Fait"
+  for d in "F-01|À faire" "F-02|En clarification" "F-03|Spécifié" "F-04|En cours" "F-05|En revue" "F-06|Abandonnée"; do a18_avis F-08 "En revue" "${d%%|*}" "${d#*|}"; done
+  echo "STATUTS : 0 erreur(s), 16 avis"; } | dp_attendu
+verifier "ca08_besoin_demarre : En cours puis En revue, une dépendance À faire, En clarification, Spécifié, En cours, En revue ou Abandonnée = un A18 chacune (texte exact, ordre de la cellule), code 0" 0 "" dp_cas 0
+bs_depot
+{ a18_ligne F-01 "À faire" '-'; a18_ligne F-02 "En cours" 'F-01'; } | dp_backlog
+bs_issue 011-71 "En cours" F-02 feat/b
+{ a18_avis F-02 "En cours" F-01 "À faire"; echo "STATUTS : 0 erreur(s), 1 avis"; } | dp_attendu
+verifier "ca08_avis_seul : un besoin En cours (issue démarrée) dont la dépendance est À faire : l'avis A18 seul, code 0" 0 "" dp_cas 0
+
+# ca09 : aucune A18 pour une dépendance Fait, ni pour un besoin qui n'est pas démarré (À faire, En clarification, Spécifié) ou qui est fini (Fait, Abandonnée)
+bs_depot
+{ a18_ligne F-01 Fait '-'; a18_ligne F-02 "En cours" 'F-01'; a18_ligne F-03 "En revue" 'F-01'; a18_ligne F-04 "À faire" '-'
+  a18_ligne F-05 "À faire" 'F-04'; a18_ligne F-06 "En clarification" 'F-04'; a18_ligne F-07 "Spécifié" 'F-04'; a18_ligne F-08 Fait 'F-04'; a18_ligne F-09 Abandonnée 'F-04' "Abandonné : x"; } | dp_backlog
+bs_issue 011-71 Fait F-01 feat/b; bs_issue 011-72 "En cours" F-02 feat/b; bs_issue 011-73 Fait F-03 feat/nf; bs_issue 011-74 Fait F-08 feat/b
+echo "STATUTS : 0 erreur(s), 0 avis" | dp_attendu
+verifier "ca09_hors_regle : dépendance Fait (besoins En cours et En revue) et besoins À faire, En clarification, Spécifié, Fait ou Abandonnée dépendant d'un besoin À faire : aucun A18, aucun constat, code 0" 0 "" dp_cas 0
+
+# ca10 : une dépendance inconnue, à ligne illisible, en double ou à statut inconnu ne donne pas d'A18 (le code propre à la cible le dit déjà)
+bs_depot
+{ a18_ligne F-01 "En cours" 'F-99, F-03, F-04, F-05'; printf '| F-03 | B | P1 | À faire | | - |\n'; a18_ligne F-04 "À faire" '-'; a18_ligne F-04 "À faire" '-'; a18_ligne F-05 Zut '-'; } | dp_backlog
+bs_issue 011-71 "En cours" F-01 feat/b
+cat > "$racine_tmp/dp.attendu" <<TXT
+ERREUR E15 besoin F-01 : dépend de « F-99 », besoin inconnu du backlog
+ERREUR E03 besoin F-03 : ligne illisible (nombre de colonnes différent de l'en-tête)
+ERREUR E04 besoin F-04 : identifiant en double dans le backlog
+ERREUR E05 besoin F-05 : statut inconnu « Zut » (attendus : $ATTENDUS_B)
+STATUTS : 4 erreur(s), 0 avis
+TXT
+verifier "ca10_cibles_douteuses : besoin En cours dont les dépendances sont inconnue, illisible (E03), en double (E04) ou à statut inconnu (E05) : aucun A18, E15, E03, E04, E05 seuls" 0 "" dp_cas 1
+# Une ligne illisible ne compte pas comme doublon : son identifiant porté aussi par une ligne valide À faire reste douteux, avant comme après elle (pas d'A18, E03 seul).
+bs_depot
+{ a18_ligne F-01 "En cours" 'F-04, F-06'; printf '| F-04 | B | P1 | À faire | | - |\n'; a18_ligne F-04 "À faire" '-'; a18_ligne F-06 "À faire" '-'; printf '| F-06 | B | P1 | À faire | | - |\n'; } | dp_backlog
+bs_issue 011-71 "En cours" F-01 feat/b
+printf "ERREUR E03 besoin F-04 : ligne illisible (nombre de colonnes différent de l'en-tête)\nERREUR E03 besoin F-06 : ligne illisible (nombre de colonnes différent de l'en-tête)\nSTATUTS : 2 erreur(s), 0 avis\n" | dp_attendu
+verifier "ca10_illisible_et_valide : besoin En cours dont la dépendance a une ligne illisible (E03) et une ligne valide À faire, dans les deux ordres : aucun A18, E03 seuls" 0 "" dp_cas 1
+# Décision de l'utilisateur (revue 1 de 011-02, constat 5) : un besoin démarré qui dépend de lui-même reçoit E15 seule, sans A18 ; ses autres dépendances restent jugées.
+bs_depot
+{ a18_ligne F-01 "En cours" 'F-01'; a18_ligne F-02 "En revue" 'F-03, F-02'; a18_ligne F-03 "À faire" '-'; } | dp_backlog
+bs_issue 011-71 "En cours" F-01 feat/b; bs_issue 011-72 Fait F-02 feat/nf
+{ echo "ERREUR E15 besoin F-01 : dépendance en cycle (F-01)"; echo "ERREUR E15 besoin F-02 : dépendance en cycle (F-02)"
+  a18_avis F-02 "En revue" F-03 "À faire"; echo "STATUTS : 2 erreur(s), 1 avis"; } | dp_attendu
+verifier "ca10_soi_meme : besoin En cours ou En revue qui dépend de lui-même : E15 seule, sans A18 ; sa dépendance F-03 À faire garde son A18" 0 "" dp_cas 1
+# Scénario exact de CA-10 amendé (D-73) : cellule « F-04, <lui-même>, F-05 », F-04 Fait, F-05 À faire. La dépendance à lui-même, au milieu de la cellule, n'arrête pas
+# l'examen des suivantes : F-05 garde son A18, F-04 (Fait) n'en a pas.
+bs_depot
+{ a18_ligne F-01 "En cours" 'F-04, F-01, F-05'; a18_ligne F-04 Fait '-'; a18_ligne F-05 "À faire" '-'; } | dp_backlog
+bs_issue 011-71 "En cours" F-01 feat/b; bs_issue 011-72 Fait F-04 feat/b
+{ echo "ERREUR E15 besoin F-01 : dépendance en cycle (F-01)"; a18_avis F-01 "En cours" F-05 "À faire"; echo "STATUTS : 1 erreur(s), 1 avis"; } | dp_attendu
+verifier "ca10_soi_meme_au_milieu : besoin En cours de cellule « F-04, F-01 (lui-même), F-05 », F-04 Fait, F-05 À faire : E15 de cycle (F-01) et un seul A18, pour F-05" 0 "" dp_cas 1
+
+# ca11 : plusieurs dépendances : un A18 par dépendance non terminée, dans l'ordre de la cellule ; une dépendance répétée n'en donne qu'un
+bs_depot
+{ a18_ligne F-01 Fait '-'; a18_ligne F-05 "En cours" '-'; a18_ligne F-09 "À faire" '-'; a18_ligne F-10 "En revue" 'F-01, F-05, F-09'; a18_ligne F-11 "En cours" 'F-09, F-01, F-05'
+  a18_ligne F-12 "En cours" 'F-05, F-05'; } | dp_backlog
+bs_issue 011-71 Fait F-01 feat/b; bs_issue 011-72 "En cours" F-05 feat/b; bs_issue 011-73 Fait F-10 feat/nf; bs_issue 011-74 "En cours" F-11 feat/b; bs_issue 011-75 "En cours" F-12 feat/b
+{ a18_avis F-10 "En revue" F-05 "En cours"; a18_avis F-10 "En revue" F-09 "À faire"; a18_avis F-11 "En cours" F-09 "À faire"; a18_avis F-11 "En cours" F-05 "En cours"
+  a18_avis F-12 "En cours" F-05 "En cours"; echo "STATUTS : 0 erreur(s), 5 avis"; } | dp_attendu
+verifier "ca11_plusieurs_dependances : En revue à F-01 Fait, F-05 En cours, F-09 À faire = deux A18 dans l'ordre de la cellule (aussi F-09 avant F-05 si la cellule les inverse), aucun pour F-01 ; « F-05, F-05 » = un seul" 0 "" dp_cas 0
+
+# ca12 : « démarré » et « terminé » viennent de la table des statuts, jamais d'une liste recopiée
+bs_depot
+st_table_inserer besoin "En cours" Relue
+{ a18_ligne F-01 "À faire" '-'; a18_ligne F-02 Relue 'F-01'; } | dp_backlog
+bs_issue 011-71 "En cours" F-02 feat/b
+{ a18_avis F-02 Relue F-01 "À faire"; echo "STATUTS : 0 erreur(s), 1 avis"; } | dp_attendu
+verifier "ca12_statut_ajoute : un statut ajouté à la table entre En cours et En revue est « démarré » : A18 pour sa dépendance À faire" 0 "" dp_cas 0
+bs_depot
+{ a18_ligne F-01 "À faire" '-'; a18_ligne F-02 Relue 'F-01'; } | dp_backlog
+bs_issue 011-71 "En cours" F-02 feat/b
+printf 'ERREUR E05 besoin F-02 : statut inconnu « Relue » (attendus : %s)\nSTATUTS : 1 erreur(s), 0 avis\n' "$ATTENDUS_B" | dp_attendu
+verifier "ca12_statut_retire : le même statut absent de la table = E05, aucun A18" 0 "" dp_cas 1
+bs_depot
+awk -F'|' 'BEGIN { OFS = "|" } { e = $2; gsub(/ /, "", e) } e == "besoin" { for (k = 3; k <= NF; k++) if ($k == " Fait ") $k = " Livré " } { print }' factory/scripts/statuts.table > "$racine_tmp/table.neuve" && cp "$racine_tmp/table.neuve" factory/scripts/statuts.table
+{ a18_ligne F-01 Livré '-'; a18_ligne F-02 "En cours" 'F-01'; a18_ligne F-03 "À faire" '-'; a18_ligne F-04 Livré 'F-03'; } | dp_backlog
+bs_issue 011-71 Fait F-01 feat/b; bs_issue 011-72 "En cours" F-02 feat/b; bs_issue 011-73 Fait F-04 feat/b
+echo "STATUTS : 0 erreur(s), 0 avis" | dp_attendu
+verifier "ca12_dernier_statut_renomme : la table renomme Fait en Livré (besoins) : une dépendance Livré est terminée (aucun A18) et un besoin Livré n'est pas démarré (aucun A18 ni A12)" 0 "" dp_cas 0
+a18_copie="$racine_tmp/a18-copie"; rm -rf "$a18_copie"; r6_copie "$a18_copie"
+verifier "ca12_garde_fou : le garde-fou de PRD 004 (CA-38) ne trouve aucune liste de statuts dans les scripts de la factory (code ajouté compris)" 0 "" r6_vide r6_garde_scripts "$a18_copie"
+
+# ca13 : lecture seule sur un dépôt riche (cycle, inconnu, avis A18), avec statuts.sh, --table et le dashboard
+ro_riche
+{ a18_ligne F-01 "En cours" 'F-04, F-99'; a18_ligne F-02 Fait 'F-05'; printf '| F-03 | B | P1 | Zut | | - | |\n'; printf '| F-04 | B | P1 | Spécifié | `docs/prd/absent.md` | - | |\n'
+  a18_ligne F-05 "À faire" 'F-06'; a18_ligne F-06 "À faire" 'F-05'; } | dp_backlog
+find . -exec touch -h -t 202001010000 {} +
+mkdir -p "$racine_tmp/a18-dash"; rm -f "$racine_tmp/a18-dash"/*
+ro_instantane "$racine_tmp/a18.avant"
+ro_surveiller_verrou "$racine_tmp/a18.verrou"
+scripts/statuts.sh > "$racine_tmp/a18.out1" 2>&1; a18_c1=$?
+scripts/statuts.sh --table > /dev/null 2>&1; a18_c2=$?
+scripts/dashboard.sh --sortie "$racine_tmp/a18-dash/d.html" > /dev/null 2>&1; a18_c3=$?
+sleep 0.1; kill "$ro_veilleur" 2>/dev/null; wait "$ro_veilleur" 2>/dev/null
+ro_instantane "$racine_tmp/a18.apres"
+verifier "ca13_lecture_seule : le dépôt riche donne E15 (inconnu, cycle) et A18 (le cas est réel), --table et le dashboard réussissent ($a18_c1 $a18_c2 $a18_c3)" 0 "" ro_contient "$racine_tmp/a18.out1" \
+  "ERREUR E15 besoin F-01 : dépend de « F-99 », besoin inconnu du backlog" "ERREUR E15 besoin F-05 : dépendance en cycle (F-05, F-06)" "AVIS A18 besoin F-01 : statut En cours alors que la dépendance F-04 est Spécifié"
+verifier "ca13_lecture_seule : codes de statuts.sh, --table et du dashboard (1, 0, 0)" 0 "" test "$a18_c1|$a18_c2|$a18_c3" = "1|0|0"
+verifier "ca13_lecture_seule : backlog.md, issues, revues, PRD, arbre (dates et sommes), .git (index, refs), worktrees et git status identiques avant et après" 0 "" cmp "$racine_tmp/a18.avant" "$racine_tmp/a18.apres"
+verifier "ca13_lecture_seule : aucun index.lock observé pendant l'exécution" 1 "" test -e "$racine_tmp/a18.verrou"
+# ca13 : aucun appel Git de plus du chef des dépendances : 3, 12 puis 50 issues Fait, 20 puis 200 besoins, colonne « Dépend de » remplie (chaîne, A18 sur chaque besoin) ou à « - »
+a18_compte() { # a18_compte <issues Fait du besoin F-001> <besoins> <avec|sans> : nombre d'appels Git de statuts.sh
+  local k dep
+  bs_depot
+  { a18_ligne F-001 Fait '-'; for k in $(seq 2 "$2"); do dep='-'; [ "$3" = sans ] || dep="$(printf 'F-%03d' $((k - 1)))"; a18_ligne "$(printf 'F-%03d' "$k")" "En cours" "$dep"; done; } | dp_backlog
+  for k in $(seq 1 "$1"); do bs_issue "$(printf '011-%02d' "$k")" Fait F-001 "" none; done
+  pr_shim_git; PATH="$racine_tmp/shim:$PATH" scripts/statuts.sh > "$racine_tmp/st.out" 2> "$racine_tmp/st.err"
+  printf '%s/%s' "$(wc -l < "$racine_tmp/git.args" | tr -d ' ')" "$(grep -c '^AVIS A18 ' "$racine_tmp/st.out")"
+}
+a18_n="$(a18_compte 3 20 sans) $(a18_compte 3 20 avec) $(a18_compte 12 20 sans) $(a18_compte 12 20 avec) $(a18_compte 50 200 sans) $(a18_compte 50 200 avec)"
+verifier "ca13_cout_git : appels Git identiques avec et sans dépendances, pour 3, 12 et 50 issues, 20 et 200 besoins (appels/A18 : $a18_n)" 0 "" test "$a18_n" = "4/0 4/18 4/0 4/18 4/0 4/198"
+
+# ca14 : fichiers absents ou incomplets : aucun message d'erreur de shell, le code propre au backlog seul
+st_depot
+printf 'ERREUR E01 backlog : backlog.md absent ou illisible\nSTATUTS : 1 erreur(s), 0 avis\n' | dp_attendu
+verifier "ca14_backlog_absent : E01 seul, rien sur la sortie d'erreur" 0 "" dp_cas 1
+printf '# Backlog\n\nAucun tableau ici.\n' > backlog.md
+printf 'ERREUR E02 backlog : tableau des besoins introuvable (colonnes ID, Statut, PRD attendues)\nSTATUTS : 1 erreur(s), 0 avis\n' | dp_attendu
+verifier "ca14_sans_tableau : E02 sans E15 ni A18, rien sur la sortie d'erreur" 0 "" dp_cas 1
+bs_depot
+{ a18_ligne F-01 "En cours" 'F-02'; printf '| F-02 | B | P1 | À faire | `docs/prd/p.md` |\n'; } | dp_backlog
+bs_issue 011-71 "En cours" F-01 feat/b
+printf "ERREUR E03 besoin F-02 : ligne illisible (nombre de colonnes différent de l'en-tête)\nSTATUTS : 1 erreur(s), 0 avis\n" | dp_attendu
+verifier "ca14_ligne_coupee : une ligne coupée avant la colonne « Dépend de » = E03, sans A18 pour le besoin En cours qui en dépend, rien sur la sortie d'erreur" 0 "" dp_cas 1
+
+# cs04 : volumes : chaîne de 5 000 besoins démarrés, cellule de 1 Mio de plus de 100 000 identifiants, cycle de 5 000 besoins, 2 000 fichiers d'issue ; borne de 40 s
+a18_volume() { # a18_volume <chaine|chaine_seule|cycle> <besoins> <issues> : projet jetable ; chaîne : chaque besoin En cours dépend du précédent, plus F-99999 à la cellule de 1 Mio (sans elle pour chaine_seule) ; cycle : besoins À faire en boucle
+  bs_depot
+  awk -v mode="$1" -v n="$2" -v m="$3" 'BEGIN {
+    f = "backlog.md"
+    print "# Backlog\n\n## Besoins fonctionnels\n\n| ID | Besoin | Priorité | Statut | PRD | Dépend de | Décisions |\n|--|--|--|--|--|--|--|" > f
+    for (i = 1; i <= n; i++) {
+      if (mode ~ /^chaine/) printf "| F-%05d | B | P1 | En cours | `docs/prd/p.md` | %s | |\n", i, (i == 1 ? "-" : sprintf("F-%05d", i - 1)) > f
+      else printf "| F-%05d | B | P1 | À faire | `docs/prd/p.md` | F-%05d | |\n", i, (i == n ? 1 : i + 1) > f
+    }
+    if (mode == "chaine") {
+      c = sprintf("%130s", ""); gsub(/ /, "y", c)
+      for (k = 1; k <= 140000; k++) c = c ", z" k
+      printf "| F-99999 | B | P1 | En cours | `docs/prd/p.md` | %s | |\n", c > f
+    }
+    close(f)
+    for (i = 1; i <= m; i++) { g = sprintf("docs/issues/011-%04d-x.md", i); printf "---\nid: 011-%04d\ntitre: T\nbesoin: F-00001\nprd: docs/prd/p.md\nstatut: À faire\ndepend_de: []\ncriteres: [CA-01]\nbranche:\ncommits: []\nrevue:\n---\n", i > g; close(g) }
+  }'
+}
+a18_chrono() { # a18_chrono <commande...> : durée en centièmes de seconde dans $a18_duree (code dans $a18_code)
+  local t0 t1
+  t0="$(perl -MTime::HiRes=time -e 'printf "%d", time * 100')"; perl -e 'alarm 120; exec @ARGV' "$@" > "$racine_tmp/st.out" 2> "$racine_tmp/st.err"; a18_code=$?
+  t1="$(perl -MTime::HiRes=time -e 'printf "%d", time * 100')"; a18_duree=$((t1 - t0))
+}
+a18_volume chaine 5000 2000
+verifier "cs04_volume_chaine : la cellule de backlog.md dépasse 1 Mio" 0 "" test "$(grep '^| F-99999 ' backlog.md | wc -c | tr -d ' ')" -gt 1048576
+a18_chrono scripts/statuts.sh; a18_s1=$a18_duree
+echo "  mesure cs04 (011-02) : chaîne de 5 000 besoins démarrés, cellule de 1 Mio (140 001 identifiants), 2 000 issues : statuts.sh $((a18_s1 / 100)),$((a18_s1 % 100)) s (borne 40 s)"
+verifier "cs04_volume_chaine : statuts.sh termine sans échec de mémoire, rien sur la sortie d'erreur, récapitulatif exact (64 E15 inconnus et 1 « plus de 64 » ; 5 001 A12, 4 999 A18)" 0 "" test "$a18_code|$(wc -c < "$racine_tmp/st.err" | tr -d ' ')|$(tail -1 "$racine_tmp/st.out")" = "1|0|STATUTS : 65 erreur(s), 10000 avis"
+verifier "cs04_volume_chaine : statuts.sh dans la borne de 40 s ($((a18_s1 / 100)) s)" 0 "" test "$a18_s1" -le 4000
+verifier "cs04_volume_chaine : identifiant de 130 caractères tronqué à 120 suivi de « … », A18 de la chaîne présent" 0 "" ro_contient "$racine_tmp/st.out" \
+  "ERREUR E15 besoin F-99999 : dépend de « $(printf 'y%.0s' $(seq 1 120))… », besoin inconnu du backlog" "ERREUR E15 besoin F-99999 : colonne « Dépend de » : plus de 64 identifiants" \
+  "AVIS A18 besoin F-05000 : statut En cours alors que la dépendance F-04999 est En cours"
+a18_volume cycle 5000 2000
+a18_chrono scripts/statuts.sh
+echo "  mesure cs04 (011-02) : cycle de 5 000 besoins, 2 000 issues : statuts.sh $((a18_duree / 100)),$((a18_duree % 100)) s (borne 40 s)"
+verifier "cs04_volume_cycle : statuts.sh termine dans la borne de 40 s ($((a18_duree / 100)) s), un E15 par besoin du cycle, liste de 10 puis « … »" 0 "" test "$a18_code|$(wc -c < "$racine_tmp/st.err" | tr -d ' ')|$(tail -1 "$racine_tmp/st.out")|$([ "$a18_duree" -le 4000 ] && echo borne)|$(sed -n 1p "$racine_tmp/st.out")" = \
+  "1|0|STATUTS : 5000 erreur(s), 0 avis|borne|ERREUR E15 besoin F-00001 : dépendance en cycle (F-00001, F-00002, F-00003, F-00004, F-00005, F-00006, F-00007, F-00008, F-00009, F-00010, …)"
+# Dashboard : un cycle ne le fait ni boucler ni échouer (code 0, section de contrôle complète). Mesuré sur un cycle de 300 besoins : le dashboard coûte déjà, avant ce
+# besoin et sans lien avec les dépendances, plus de 400 s pour 5 000 besoins et 2 000 issues (échappement et rangement par besoin) ; ce coût est hors du périmètre de CS-04, qui ne mesure que statuts.sh, et relève d'un besoin à part (D-73).
+a18_volume cycle 300 0
+perl -e 'alarm 120; exec @ARGV' scripts/dashboard.sh --sortie "$racine_tmp/a18-vol.html" > "$racine_tmp/st.out" 2> "$racine_tmp/st.err"; a18_code=$?
+verifier "cs04_volume_cycle : le dashboard termine (code 0) sans boucler sur un cycle de 300 besoins, rien sur la sortie d'erreur, récapitulatif du contrôle dans la page" 0 "" test "$a18_code|$(wc -c < "$racine_tmp/st.err" | tr -d ' ')|$(grep -c 'STATUTS : 300 erreur(s), 0 avis' "$racine_tmp/a18-vol.html")" = "0|0|1"
+# cs04 : croissance linéaire : quadrupler les besoins de la chaîne (1 250 puis 5 000, sans issue ni cellule de 1 Mio, dont le coût fixe masquerait la part quadratique)
+# multiplie la durée de statuts.sh par au plus 4,75. Mesuré (meilleure de trois exécutions, trois passages) : code intact 1,58 puis 6,23 s (rapport 3,9), recherche linéaire de chaque
+# dépendance dans la boucle des avis 1,73 puis 9,91 s (rapport 5,7, et non 16 : la part linéaire domine encore à 5 000 besoins) ; le seuil de 4,75 laisse environ 20 % de
+# marge de chaque côté. La meilleure de trois exécutions écarte une charge passagère de la machine. Les exécutions doivent finir (code 0 : avis seuls), sinon l'alarme
+# de 120 s plafonnerait la durée.
+a18_meilleur() { # a18_meilleur : plus courte durée de trois exécutions de statuts.sh (centièmes) dans $a18_min, leurs codes à la suite dans $a18_codes
+  local i; a18_min=""; a18_codes=""
+  for i in 1 2 3; do
+    a18_chrono scripts/statuts.sh; a18_codes="$a18_codes$a18_code"
+    [ -n "$a18_min" ] && [ "$a18_min" -le "$a18_duree" ] || a18_min=$a18_duree
+  done
+}
+a18_volume chaine_seule 1250 0; a18_meilleur; a18_t1=$a18_min; a18_c1=$a18_codes
+a18_volume chaine_seule 5000 0; a18_meilleur; a18_t2=$a18_min; a18_c2=$a18_codes
+echo "  mesure cs04 (011-02) : chaîne de 1 250 puis 5 000 besoins (meilleure de trois) : $a18_t1 puis $a18_t2 centièmes de seconde, seuil $((19 * a18_t1 / 4))"
+verifier "cs04_lineaire : 5 000 besoins en au plus 4,75 fois le temps de 1 250 ($a18_t1 puis $a18_t2 centièmes, codes $a18_c1 $a18_c2)" 0 "" test "$a18_c1|$a18_c2|$([ $((4 * a18_t2)) -le $((19 * a18_t1)) ] && echo lineaire)" = "000|000|lineaire"
+
 echo
 if [ "$echecs" -eq 0 ]; then echo "TESTS OK : $total vérifications"; else echo "TESTS EN ECHEC : $echecs sur $total"; fi
 [ "$echecs" -eq 0 ]

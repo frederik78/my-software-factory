@@ -3,11 +3,11 @@ id: 006-09
 titre: Prompt code-reviewer autonome et filtre élargi des rôles de revue
 prd: docs/prd/006-revue-parallele.md
 besoin: F-02
-statut: En cours
+statut: Fait
 depend_de: [006-08]
 criteres: [CA-12, CA-47, CA-51, CS-13]
 branche: refactor/006-09-code-reviewer-autonome-et-filtre-revue
-commits: []
+commits: [293dde1, f74a663, 2241a2e, 9af6aec, 5f0a604, ad50db3, 16f4f20, 0a851c1, 73aacdb]
 revue: APPROUVÉ (itération 2, docs/reviews/006-09.md)
 ---
 
@@ -33,3 +33,4 @@ Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-25 : `Agent` et `Task` comparés au nom entier : `TaskList`, `Agents`, `mcp__x__Task` restent (cas `ca47_code_reviewer_garde_les_outils_dont_le_nom_contient_seulement_agent_ou_task`).
 - 2026-11-25 (itération 2, D-76) : la ligne « Conclus par la ligne `VERDICT:` et la section `## Verdict`, de même valeur. » de `code-reviewer.md` devient « La section `## Verdict` reprend la valeur de la première ligne `VERDICT:`. » (début de ligne gardé) ; le contrôle des lignes gardées (`cr_lignes_gardees`) exclut cette seule ligne de la référence ; cas de lecture de texte réécrit (CA-32) : `ca12_code_reviewer_derniere_phrase_alignee` (PRD 001, RG-17) lisait l'ancienne phrase, il lit la phrase corrigée.
 - 2026-11-25 (itération 2) : les deux cas `ca44_code-reviewer_…` (empreinte de la référence, corps sans ligne modifiée) deviennent `ca51_…` (CA-44 précisé par D-76 : ce corps relève de CA-51).
+- FIN-ISSUE OK 006-09 4aff7d9 : 3306 tests, 0 échec, 0 ignoré

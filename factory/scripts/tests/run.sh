@@ -7284,21 +7284,51 @@ rc8_ca46_f() { rc8_sync; [ "$rc8_code" -eq 0 ] && [ ! -e .claude/agents/libre.md
 verifier "ca46_f_prompt_sans_name_ni_entree_code_0_sans_enveloppe" 0 "" rc8_ca46_f
 rm factory/prompts/libre.md
 
-# CA-47 : un relecteur n'a jamais d'outil d'écriture, quelle que soit son entrée ; les autres rôles gardent leur liste telle quelle.
+# CA-47 (amendé par D-70, issue 006-09) : un rôle de revue (les trois relecteurs et le code-reviewer) n'a jamais d'outil d'écriture de fichier ni de
+# lancement d'agent (Write, Edit, MultiEdit, NotebookEdit, Agent, Task), quels que soient son entrée et MODE_REVUE ; les autres rôles gardent leur liste telle quelle.
 d="$(rc8_depot ca47)"; cd "$d" || exit 1
-rc8_ca47() { # rc8_ca47 <liste d'outils> <suffixe attendu> : les trois relecteurs déclarent la liste ; leurs enveloppes n'en gardent que la lecture
-  local r; for r in code-reviewer-conformite code-reviewer-qualite code-reviewer-securite; do rc8_entree $r "$r | $1 | sonnet | medium"; done
+rc8_revue="code-reviewer code-reviewer-conformite code-reviewer-qualite code-reviewer-securite"
+rc8_ca47() { # rc8_ca47 <liste d'outils> <suffixe attendu> : les quatre rôles de revue déclarent la liste ; leurs enveloppes n'en gardent que Read, Glob, Grep, Bash
+  local r; for r in $rc8_revue; do rc8_entree $r "$r | $1 | sonnet | medium"; done
   rm -rf .claude/agents; ./factory/sync-claude.sh >/dev/null 2>&1 || return 1
-  for r in code-reviewer-conformite code-reviewer-qualite code-reviewer-securite; do [ "$(rc8_outils $r)" = "tools: Read, Glob, Grep, Bash$2" ] || { rc8_outils $r; return 1; }; done
+  for r in $rc8_revue; do [ "$(rc8_outils $r)" = "tools: Read, Glob, Grep, Bash$2" ] || { echo "$r : $(rc8_outils $r)"; return 1; }; done
 }
-rc8_ecriture='Read, Write, Glob, Edit, MultiEdit, NotebookEdit, Grep, Bash'
-verifier "ca47_relecteurs_declarant_write_edit_multiedit_notebookedit_enveloppes_en_lecture_seule" 0 "" rc8_ca47 "$rc8_ecriture" ""
-verifier "ca47_relecteurs_casse_melangee_et_blancs_enveloppes_en_lecture_seule" 0 "" rc8_ca47 "$(printf ' Read ,\twrite , Glob,  EDIT ,multiEdit\t, NOTEBOOKEDIT ,Grep,Bash ')" ""
+rc8_ecriture='Read, Write, Glob, Edit, MultiEdit, NotebookEdit, Agent, Task, Grep, Bash'
+rc8_casse="$(printf ' Read ,\twrite , Glob,  EDIT ,multiEdit\t, NOTEBOOKEDIT , agent ,\tTASK\t,Grep,Bash ')"
+for rc8_mode in unique parallele; do
+  printf 'MODE_REVUE=%s\n' "$rc8_mode" > .factory.conf
+  verifier "ca47_mode_${rc8_mode}_quatre_roles_de_revue_declarant_les_six_outils_retires_enveloppes_read_glob_grep_bash" 0 "" rc8_ca47 "$rc8_ecriture" ""
+  verifier "ca47_mode_${rc8_mode}_quatre_roles_de_revue_casse_melangee_et_blancs_enveloppes_read_glob_grep_bash" 0 "" rc8_ca47 "$rc8_casse" ""
+done
+rm -f .factory.conf
+rc8_ca47_un() { # rc8_ca47_un <rôle> <outil> : l'outil, seul déclaré entre Read et Grep, est retiré ; Read et Grep restent dans l'ordre
+  rc8_entree "$1" "$1 | Read, $2, Grep | | "; rm -rf .claude/agents; ./factory/sync-claude.sh >/dev/null 2>&1 || return 1
+  [ "$(rc8_outils "$1")" = "tools: Read, Grep" ] || { rc8_outils "$1"; return 1; }
+}
+for rc8_r in code-reviewer code-reviewer-qualite; do
+  for rc8_o in Write Edit MultiEdit NotebookEdit Agent Task agent tASK; do
+    verifier "ca47_${rc8_r}_outil_${rc8_o}_retire_de_l_enveloppe" 0 "" rc8_ca47_un "$rc8_r" "$rc8_o"
+  done
+done
+# Comparaison au nom entier : un outil dont le nom ne fait que contenir Agent ou Task n'est pas retiré.
+rc8_entree code-reviewer 'code-reviewer | Read, TaskList, Agents, mcp__x__Task, Grep | | '
+verifier "ca47_code_reviewer_garde_les_outils_dont_le_nom_contient_seulement_agent_ou_task" 0 "" rc8_ca45 eval '[ "$(rc8_outils code-reviewer)" = "tools: Read, TaskList, Agents, mcp__x__Task, Grep" ]'
+cp "$factory/claude/roles.conf" "$rc8_conf"
 mkdir -p "$HOME/.claude/plugins"; echo '{"plugins":{"savvy-progress@x":[]}}' > "$HOME/.claude/plugins/installed_plugins.json"
-verifier "ca47_relecteurs_en_lecture_seule_suivis_de_l_outil_de_suivi_si_le_plugin_est_installe" 0 "" rc8_ca47 "$rc8_ecriture" ", mcp__savvy-progress__step"
+verifier "ca47_roles_de_revue_en_lecture_seule_suivis_de_l_outil_de_suivi_si_le_plugin_est_installe" 0 "" rc8_ca47 "$rc8_ecriture" ", mcp__savvy-progress__step"
 rm -f "$HOME/.claude/plugins/installed_plugins.json"
+cp "$factory/claude/roles.conf" "$rc8_conf"
 rc8_entree developer "developer | $rc8_ecriture | | "
-verifier "ca47_developer_garde_sa_liste_dans_le_meme_ordre_au_separateur_virgule_espace" 0 "" rc8_ca45 eval '[ "$(rc8_outils developer)" = "tools: $rc8_ecriture" ]'
+verifier "ca47_developer_garde_sa_liste_agent_et_task_compris_dans_le_meme_ordre_au_separateur_virgule_espace" 0 "" rc8_ca45 eval '[ "$(rc8_outils developer)" = "tools: $rc8_ecriture" ]'
+# Rôle de revue dont l'entrée ne déclare que des outils retirés : 64, message exact (numéro de ligne seulement, jamais la valeur), .claude inchangé.
+rc8_ca47_vide() { # rc8_ca47_vide <rôle> <outils> : l'entrée du rôle ne déclare que ces outils retirés
+  cp "$factory/claude/roles.conf" "$rc8_conf"; rm -rf .claude/agents; ./factory/sync-claude.sh >/dev/null 2>&1 || return 1
+  rc8_entree "$1" "$1 | $2 | | "
+  rc8_refus 64 "Erreur : factory/claude/roles.conf, ligne $(grep -n "^$1 " "$rc8_conf" | cut -d: -f1) : outils invalides pour un rôle de revue (aucun outil hors Write, Edit, MultiEdit, NotebookEdit, Agent et Task)."
+}
+verifier "ca47_relecteur_ne_declarant_que_write_et_agent_64_message_au_numero_de_ligne_claude_agents_inchange" 0 "" rc8_ca47_vide code-reviewer-securite 'Write, Agent'
+verifier "ca47_code_reviewer_ne_declarant_que_task_64_message_au_numero_de_ligne_claude_agents_inchange" 0 "" rc8_ca47_vide code-reviewer 'task'
+cp "$factory/claude/roles.conf" "$rc8_conf"
 
 # CA-48 : enveloppes identiques à celles d'avant D-60 (références figées, générées avec les prompts d'avant), hors la ligne de commentaire corrigée.
 # ca48_sorties <dossier de travail> : depuis la racine d'une copie de la factory, enveloppes des huit configurations, concaténées (format de la référence).
@@ -7392,8 +7422,8 @@ verifier "cs02_roles_conf_nom_d_outil_de_64_caracteres_accepte" 0 "" rc8_accepte
 rc8_l1024="developer | Read |$(printf ' %.0s' $(seq 1 1005))|"
 verifier "cs02_roles_conf_ligne_de_1024_caracteres_acceptee" 0 "" eval '[ "${#rc8_l1024}" -eq 1024 ] && rc8_accepte "$rc8_l1024"'
 verifier "cs02_roles_conf_ligne_de_1025_caracteres_refusee" 0 "" rc8_hostile "$rc8_l1024 " "" "$rc8_m_ligne"
-# Comportement choisi (non fixé par le PRD) : un relecteur dont l'entrée ne déclare que des outils d'écriture n'aurait plus aucun outil : refusé (64).
-rc8_relecteur_vide() { cp "$racine_tmp/rc8-conf-livre" "$rc8_conf"; rc8_entree code-reviewer-securite 'code-reviewer-securite | Write, Edit | opus | high'; rc8_refus 64 "Erreur : factory/claude/roles.conf, ligne $(grep -n '^code-reviewer-securite' "$rc8_conf" | cut -d: -f1) : outils invalides pour un relecteur (aucun outil hors Write, Edit, MultiEdit et NotebookEdit)."; }
+# Un rôle de revue dont l'entrée ne déclare que des outils retirés n'aurait plus aucun outil : refusé (64), fixé par D-70 (RG-35).
+rc8_relecteur_vide() { cp "$racine_tmp/rc8-conf-livre" "$rc8_conf"; rc8_entree code-reviewer-securite 'code-reviewer-securite | Write, Edit | opus | high'; rc8_refus 64 "Erreur : factory/claude/roles.conf, ligne $(grep -n '^code-reviewer-securite' "$rc8_conf" | cut -d: -f1) : outils invalides pour un rôle de revue (aucun outil hors Write, Edit, MultiEdit, NotebookEdit, Agent et Task)."; }
 verifier "cs02_roles_conf_relecteur_sans_autre_outil_que_l_ecriture_64_rien_ecrit" 0 "" rc8_relecteur_vide
 cp "$racine_tmp/rc8-conf-livre" "$rc8_conf"
 

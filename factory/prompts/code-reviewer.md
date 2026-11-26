@@ -33,7 +33,7 @@ nombres. Vérifie qu'aucune exclusion d'analyse statique ou règle d'architectur
 
 Revue de sécurité obligatoire : parcours les catégories A01 à A10 de `owasp-check`, lance l'analyse des dépendances du projet si elle est configurée
 (clé requise : sinon dis-le), et vérifie la présence de tests de sécurité pour chaque critère CS du PRD.
-Grille OWASP : pour chaque catégorie de A01 à A10, rends un constat (`fichier:ligne` et catégorie) ou la justification qu'elle est sans objet pour cette plage ; jamais « sans objet » pour toute la grille d'un bloc. Pour chaque critère CS, vérifie qu'un test de sécurité échouerait si la garde était retirée (sinon constat).
+Grille OWASP : pour chaque catégorie de A01 à A10, rends un constat (`fichier:ligne` et catégorie) ou la justification qu'elle est sans objet pour cette plage ; jamais « sans objet » pour toute la grille. Pour chaque critère CS, vérifie qu'un test de sécurité échouerait si la garde était retirée (sinon constat).
 
 Entrées externes : le tableau du rapport du développeur (champ, format et borne, code de refus, test hostile) est présent, chaque test existe et chaque entrée ajoutée ou modifiée y figure ; sinon constat IMPORTANT.
 

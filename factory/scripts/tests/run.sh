@@ -8232,7 +8232,7 @@ ce_attendu="autre.md docs/lessons.md factory/prompts/code-reviewer-qualite.md fa
 verifier "ca18_le_controle_detecte_un_commit_010_09_qui_touche_un_fichier_hors_rg16_et_ignore_un_commit_sans_identifiant" 0 "" test "$(ce_detecte | cut -d'|' -f1)" = "$(cut -d'|' -f1 <<<"$ce_attendu")"
 verifier "ca19_le_controle_detecte_un_commit_010_09_qui_touche_lessons_statuts_sh_un_prompt_de_relecteur_et_une_revue_existante" 0 "" test "$(ce_detecte | cut -d'|' -f2-)" = "$(cut -d'|' -f2- <<<"$ce_attendu")"
 if depot_git "$depot" && git -C "$depot" cat-file -e "$ce_base^{commit}" 2>/dev/null && [ -n "$(ce_commits "$depot" "$ce_base")" ]; then
-  verifier "ca18_l_historique_de_f13_est_lisible_et_contient_les_commits_de_010_03" 0 "" eval 'git -C "$depot" log --format=%s "$ce_base..HEAD" | grep -q "010-03"'
+  verifier "ca18_l_historique_de_f13_est_lisible_et_contient_les_commits_de_010_03" 0 "" test "$(git -C "$depot" log --format=%s "$ce_base..HEAD" | grep -c "010-03")" -gt 0
   verifier "ca18_les_commits_de_f13_ne_touchent_aucun_fichier_hors_de_rg16_et_du_suivi_de_la_session" 0 "" test -z "$(ce_hors_rg16 "$depot" "$ce_base")"
   verifier "ca18_chaque_fichier_de_rg16_est_touche_par_un_commit_de_f13" 0 "" test -z "$(ce_rg16_absents "$depot" "$ce_base")"
   verifier "ca19_aucun_commit_de_f13_ne_touche_lessons_les_scripts_de_lecture_ni_les_prompts_code_reviewer" 0 "" test -z "$(ce_inchanges "$depot" "$ce_base")"
@@ -8261,9 +8261,9 @@ verifier "ca20_chaque_critere_de_l_issue_010_03_a_un_test_qui_le_nomme_criteres_
 ce_bash32=/bin/bash; [ -x "$ce_bash32" ] || ce_bash32="$BASH"
 ce_sections > "$racine_tmp/ce-sections.sh"
 verifier "ca20_les_sections_du_prd_010_passent_la_syntaxe_de_$("$ce_bash32" -c 'echo "bash_$BASH_VERSION"' | cut -d'(' -f1)" 0 "" "$ce_bash32" -n "$racine_tmp/ce-sections.sh"
-ce_bash4='mapfile|readarray|(declare|local|typeset) -[a-zA-Z]*A|\$\{[a-zA-Z_][a-zA-Z_0-9]*(,,|\^\^)|&>>|\|&|coproc'
+ce_bash4='map''file|read''array|(declare|local|typeset) -[a-zA-Z]*A|\$\{[a-zA-Z_][a-zA-Z_0-9]*(,,|\^\^)|&'">>"'|\|''&|co''proc' # mots coupés : ce contrôle lit aussi cette ligne
 verifier "ca20_les_sections_du_prd_010_n_ont_aucune_construction_de_bash_4" 0 "" test "$(grep -c -E -- "$ce_bash4" "$racine_tmp/ce-sections.sh")" = 0
-verifier "ca20_mutation_mapfile_est_detectee" 0 "" test "$(printf 'mapfile -t l < f\n' | grep -c -E -- "$ce_bash4")" = 1
+verifier "ca20_mutation_mapfile_est_detectee" 0 "" test "$(printf 'map''file -t l < f\n' | grep -c -E -- "$ce_bash4")" = 1
 ce_reseau="$(printf '%s|%s|%s|%s' cu''rl wg''et ss''h n''c)" # les noms sont coupés : le garde-fou « sans réseau » de ca36 lit tout ce fichier
 verifier "ca20_sans_reseau_les_sections_du_prd_010_n_appellent_aucune_commande_reseau_ni_depot_distant" 0 "" test "$(grep -c -E -e "(^|[^a-z_-])($ce_reseau)([^a-z]|\$)" -e 'git[^|;]* (fe''tch|pu''ll|pu''sh|clo''ne|ls-re''mote)' "$racine_tmp/ce-sections.sh")" = 0
 verifier "ca20_environnement_isole_git_config_global_et_system_a_dev_null_home_jetable" 0 "" d5_isole

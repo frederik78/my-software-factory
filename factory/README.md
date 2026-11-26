@@ -329,7 +329,7 @@ mon-projet/
 │   ├── reviews/   un rapport de revue par issue : NNN-NN.md
 │   ├── agents/    configuration lue par les skills (tracker d'issues, docs du domaine)
 │   ├── constats-recurrents.md  défauts récurrents relevés en revue, tenu par la session seule (modèle : factory/templates/docs/constats-recurrents.md)
-│   └── lessons.md leçons du projet
+│   └── lessons.md leçons de processus
 ├── scripts/       liens vers factory/scripts/ (fin-issue, verify-clean, criteres-sans-test, couverture-prd, etat-issues, statuts, dashboard, config-factory, verdict-revue, notifier et les bibliothèques `lib-*`)
 └── factory/       la factory (skills, prompts, scripts, modèles, stacks)
 ```

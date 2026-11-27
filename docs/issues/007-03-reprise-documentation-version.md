@@ -27,3 +27,7 @@ Un test par critère qui échoue puis réussit (RED constaté), suite verte, `sc
 
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
+- 2026-11-27 : reprise (RG-11) par `factory/scripts/tests/reprise-branches.sh --ecrire` (commit cb845af, une ligne `branche:` par fichier) : `REPRISE : 3 retenu(s), 0 non vérifié(s)` ; aucune issue au nom non vérifié. Preuves lues par `git log --first-parent --merges --format='%h %s' develop` (aucune branche locale 005-0x) :
+- 2026-11-27 : reprise : 005-01 branche: feat/005-01-format-consolide-et-retouches ; preuve : fusion dans develop c89764b (Merge branch 'feat/005-01-format-consolide-et-retouches' into develop).
+- 2026-11-27 : reprise : 005-02 branche: feat/005-02-avis-a16-revue-mal-formee ; preuve : fusion dans develop f8bb44a (Merge branch 'feat/005-02-avis-a16-revue-mal-formee' into develop).
+- 2026-11-27 : reprise : 005-03 branche: feat/005-03-documentation-version-non-regression ; preuve : fusion dans develop 3de854b (Merge branch 'feat/005-03-documentation-version-non-regression' into develop).

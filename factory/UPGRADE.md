@@ -13,7 +13,7 @@ quelle version il a été initialisé ; `factory/VERSION` donne celle du dossier
    reprendre à la main ce qui vous intéresse : `AGENTS.md`, `.claude/settings.json`, `docs/agents/*`, et pour la stack du projet `diff -r factory/stacks/<stack>/.github .github` (CI, Dependabot).
 5. Lancer `factory/scripts/tests/run.sh`, puis `scripts/verify-clean.sh`.
 
-## Dépendances entre besoins : erreur E15, avis A18 et carte du dashboard (1.26.0)
+## Dépendances entre besoins : erreur E15, avis A18 et carte du dashboard (1.27.0)
 Remplacez `factory/` : aucune migration de données et aucun nouveau lien dans `scripts/` (le dashboard lit désormais `scripts/lib-constats.sh` et `scripts/lib-besoins.sh`, créés par `./factory/init-projet.sh` depuis 1.24.0 ; s'ils manquent, relancez-le). Une colonne « Dépend de » absente, vide ou à `-` ne change rien.
 À savoir : `scripts/statuts.sh` contrôle désormais la colonne « Dépend de » de `backlog.md` ; une faute de frappe (`F-99`), un cycle ou plus de 64 identifiants donnent l'erreur E15 (code 1), à corriger à la main dans votre backlog (le contrôle ne le modifie jamais) ; un besoin démarré dont une dépendance n'est pas `Fait` donne l'avis A18. Le dashboard affiche « dépend de <id> (<statut>) » sur la carte du besoin et lit les colonnes du tableau par leur nom. La phrase de l'en-tête de votre `backlog.md` qui dit la colonne « pas encore contrôlée par la machine à états » est à vous : mettez-la à jour si vous le souhaitez.
 

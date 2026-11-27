@@ -8387,12 +8387,13 @@ verifier "ca17_mutation_version_non_incrementee_est_rejetee" 1 "" ce_version_ok 
 verifier "ca17_mutation_version_differente_de_la_premiere_entree_du_changelog_est_rejetee" 1 "" ce_version_ok "$(awk -F. '{ print $1 "." $2 "." ($3 + 1) }' <<<"$ce_v")"
 
 # CA-18, CA-19 : les commits de F-13 (sujet qui nomme une issue 010-0x) ne touchent que les fichiers de RG-16, plus les fichiers de suivi tenus par la session
-# (docs/issues/, docs/reviews/ : statuts, notes et revues des issues, hors du périmètre de RG-16) ; ils ne touchent ni docs/lessons.md, ni les scripts de lecture,
+# (docs/issues/, docs/reviews/ : statuts, notes et revues des issues ; backlog.md à la racine, lui seul : statuts et décisions des besoins, D-83 ; hors du périmètre
+# de RG-16) ; ils ne touchent ni docs/lessons.md, ni les scripts de lecture,
 # ni les prompts code-reviewer*.md, ni une revue présente avant F-13. Limite assumée : un commit de F-13 dont le sujet ne nomme pas son issue ne lui est pas attribué.
 ce_base="0a1c42d^" # juste avant le premier commit de F-13 (« docs: issue 010-01 en cours »)
 ce_commits() { git -C "$1" log --no-merges --format='%H %s' "$2..HEAD" | awk '{ h = $1; $1 = ""; if ($0 ~ /010-0[1-9]/) print h }'; } # ce_commits <dépôt> <base>
 ce_fichiers() { # ce_fichiers <dépôt> <base> : fichiers touchés par les commits de F-13, hors fichiers de suivi de la session
-  local c; for c in $(ce_commits "$1" "$2"); do git -C "$1" show --no-renames --name-only --format= "$c"; done | sort -u | grep -v -e '^docs/issues/' -e '^docs/reviews/' || true
+  local c; for c in $(ce_commits "$1" "$2"); do git -C "$1" show --no-renames --name-only --format= "$c"; done | sort -u | grep -v -e '^docs/issues/' -e '^docs/reviews/' -e '^backlog\.md$' || true
 }
 ce_rg16="AGENTS.md docs/constats-recurrents.md factory/CHANGELOG.md factory/README.md factory/UPGRADE.md factory/VERSION factory/prompts/briefs/developer.md factory/prompts/briefs/relecteurs.md factory/prompts/briefs/reviewer.md factory/scripts/tests/run.sh factory/skills/deliver/SKILL.md factory/templates/AGENTS.md factory/templates/docs/constats-recurrents.md"
 ce_hors_rg16() { local f; for f in $(ce_fichiers "$1" "$2"); do case " $ce_rg16 " in *" $f "*) ;; *) echo "$f" ;; esac; done; } # ce_hors_rg16 <dépôt> <base> : fichiers touchés hors RG-16
@@ -8407,16 +8408,18 @@ ce_revues_modifiees() { # ce_revues_modifiees <dépôt> <base> : revues présent
     while read -r f; do git -C "$1" cat-file -e "$2:$f" 2>/dev/null && echo "$f"; done
 }
 # Les contrôles voient une violation (dépôt jetable) : un commit « 010-09 » qui touche statuts.sh, un code-reviewer-*.md, docs/lessons.md, une revue existante et un
-# fichier hors RG-16 est détecté ; un commit sans identifiant (dashboard.sh) n'est pas attribué à F-13 (limite bornée).
+# fichier hors RG-16 est détecté ; un commit sans identifiant (dashboard.sh) n'est pas attribué à F-13 (limite bornée). Le même commit touche backlog.md (suivi de la
+# session, D-83, non signalé), docs/backlog.md et backlog.md.bak (homonymes hors de la racine ou suffixés : signalés).
 ce_j="$racine_tmp/ce-j"; mkdir -p "$ce_j/factory/scripts" "$ce_j/factory/prompts" "$ce_j/docs/reviews"; git -C "$ce_j" init -q -b develop .
 for ce_f in factory/scripts/statuts.sh factory/scripts/dashboard.sh factory/prompts/code-reviewer-qualite.md docs/lessons.md docs/reviews/003-01.md AGENTS.md; do printf 'a\n' > "$ce_j/$ce_f"; done
 git -C "$ce_j" add -A; git -C "$ce_j" -c user.name=t -c user.email=t@t commit -q -m "base"
-for ce_f in factory/scripts/statuts.sh factory/prompts/code-reviewer-qualite.md docs/lessons.md docs/reviews/003-01.md AGENTS.md autre.md; do printf 'b\n' > "$ce_j/$ce_f"; done
+for ce_f in factory/scripts/statuts.sh factory/prompts/code-reviewer-qualite.md docs/lessons.md docs/reviews/003-01.md AGENTS.md autre.md backlog.md docs/backlog.md backlog.md.bak; do printf 'b\n' > "$ce_j/$ce_f"; done
 git -C "$ce_j" add -A; git -C "$ce_j" -c user.name=t -c user.email=t@t commit -q -m "feat: touche tout (010-09)"
 printf 'b\n' > "$ce_j/factory/scripts/dashboard.sh"; git -C "$ce_j" add -A; git -C "$ce_j" -c user.name=t -c user.email=t@t commit -q -m "feat: sans identifiant d'issue"
 ce_detecte() { echo "$(ce_hors_rg16 "$ce_j" HEAD~2 | tr '\n' ' ')|$(ce_inchanges "$ce_j" HEAD~2 | tr '\n' ' ')|$(ce_revues_modifiees "$ce_j" HEAD~2 | tr '\n' ' ')"; }
-ce_attendu="autre.md docs/lessons.md factory/prompts/code-reviewer-qualite.md factory/scripts/statuts.sh |docs/lessons.md factory/prompts/code-reviewer-qualite.md factory/scripts/statuts.sh |docs/reviews/003-01.md "
+ce_attendu="autre.md backlog.md.bak docs/backlog.md docs/lessons.md factory/prompts/code-reviewer-qualite.md factory/scripts/statuts.sh |docs/lessons.md factory/prompts/code-reviewer-qualite.md factory/scripts/statuts.sh |docs/reviews/003-01.md "
 verifier "ca18_le_controle_detecte_un_commit_010_09_qui_touche_un_fichier_hors_rg16_et_ignore_un_commit_sans_identifiant" 0 "" test "$(ce_detecte | cut -d'|' -f1)" = "$(cut -d'|' -f1 <<<"$ce_attendu")"
+verifier "ca18_backlog_md_a_la_racine_est_du_suivi_de_la_session_mais_ni_docs_backlog_md_ni_backlog_md_bak" 0 "" test "$(ce_hors_rg16 "$ce_j" HEAD~2 | grep -e backlog -e statuts.sh | tr '\n' ' ')" = "backlog.md.bak docs/backlog.md factory/scripts/statuts.sh "
 verifier "ca19_le_controle_detecte_un_commit_010_09_qui_touche_lessons_statuts_sh_un_prompt_de_relecteur_et_une_revue_existante" 0 "" test "$(ce_detecte | cut -d'|' -f2-)" = "$(cut -d'|' -f2- <<<"$ce_attendu")"
 if depot_git "$depot" && git -C "$depot" cat-file -e "$ce_base^{commit}" 2>/dev/null && [ -n "$(ce_commits "$depot" "$ce_base")" ]; then
   verifier "ca18_l_historique_de_f13_est_lisible_et_contient_les_commits_de_010_03" 0 "" test "$(git -C "$depot" log --format=%s "$ce_base..HEAD" | grep -c "010-03")" -gt 0

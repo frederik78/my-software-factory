@@ -28,5 +28,5 @@ Un test par critère qui échoue puis réussit (RED constaté), suite verte, `sc
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-26 (livraison) : cas existant réécrit et déclaré dans le test : `ca20_factory/UPGRADE.md : la section 1.25.0 est la première des sections de version` (PRD 005) devient « la section 1.25.0 n'est précédée que de sections de versions plus récentes », la section 1.26.0 la précédant désormais.
-- 2026-11-26 : les « commits de F-13 » de CA-18 et CA-19 sont ceux dont le sujet nomme `010-0x` ; les fichiers de suivi de la session (`docs/issues/`, `docs/reviews/`) sont hors de la liste de RG-16.
+- 2026-11-26 : les « commits de F-13 » de CA-18 et CA-19 sont ceux dont le sujet nomme `010-0x` ; les fichiers de suivi de la session (`docs/issues/`, `docs/reviews/`, et `backlog.md` depuis D-83) sont hors de la liste de RG-16.
 - 2026-11-26 (D-78, décision de l'utilisateur) : recueil absent créé à partir du modèle ; version 1.26.0, fusionnée avant 011-03 (1.27.0).

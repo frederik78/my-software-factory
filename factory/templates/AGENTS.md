@@ -66,7 +66,7 @@ Pas de code de production sans un test RED préalable qui échoue. Cycle : RED, 
 
 ## Processus (factory)
 Les besoins sont inventoriés dans `backlog.md` (statuts, priorités, décisions) ; le détail est dans `docs/prd/` (le QUOI : comportement, contrats,
-critères) ; le suivi dans `docs/issues/` (une issue = un fichier) ; les revues dans `docs/reviews/` ; les leçons dans `docs/lessons.md`.
+critères) ; le suivi dans `docs/issues/` (une issue = un fichier) ; les revues dans `docs/reviews/` ; les leçons de processus dans `docs/lessons.md` ; les constats récurrents des relecteurs (défauts de code ou de livrable, distincts des leçons de processus) dans `docs/constats-recurrents.md`, tenu par la session seule (voir `factory/README.md`).
 Voir `factory/README.md`. Idée, puis cadrage (grill-me), ADR, PRD, issues, `/deliver` (TDD, revue, corrections, vérification), PR.
 Rôles : `spec-writer`, `developer`, `code-reviewer` (prompts dans `factory/prompts/`), coordonnés par la session principale (voir « Orchestration » ci-dessous).
 Sécurité : la checklist `owasp-check` (`factory/skills/`) s'applique à chaque rôle ; toute vulnérabilité OWASP avérée est BLOQUANTE.

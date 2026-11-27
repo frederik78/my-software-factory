@@ -3,7 +3,7 @@ id: 007-03
 titre: Reprise des issues existantes, documentation, version et tests réunis
 prd: docs/prd/007-champ-branche-renseigne.md
 besoin: F-06
-statut: À faire
+statut: En cours
 depend_de: [007-01, 007-02]
 criteres: [CA-15, CA-16, CA-17, CA-18, CA-19, CS-04]
 branche: feat/007-03-reprise-documentation-version

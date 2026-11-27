@@ -8882,20 +8882,27 @@ else
   ok "ca19_backlog_non_modifie : historique Git de 011-03 absent (copie propre) : comparaison des commits non faite"
 fi
 
-# ca20 : version suivante libre, CHANGELOG, UPGRADE, README
-dd_v="$(lire_depot "$depot" factory/VERSION | head -n1)"; dd_cl="$(lire_depot "$depot" factory/CHANGELOG.md)"
-dd_entree="$(awk '/^## /{p = ($0 == "## 1.26.0")} p' <<<"$dd_cl")"
-dd_up="$(lire_depot "$depot" factory/UPGRADE.md | awk -v v="(1.26.0)" 'index($0, v) && /^## / { p = 1; print; next } /^## / { p = 0 } p')"
-verifier "ca20_version : factory/VERSION ($dd_v) est au moins 1.26.0, la suivante libre après 1.25.0" 0 "" plus_recente_ou_egale "$dd_v" "1.26.0"
-verifier "ca20_version : le CHANGELOG a une entrée 1.26.0, une seule fois" 0 "" test "$(grep -c -x '## 1.26.0' <<<"$dd_cl")" = 1
+# ca20 : version suivante libre (1.27.0, après 1.26.0 de 010-03, fusionnée avant : D-79), CHANGELOG, UPGRADE, README
+dd_v="$(lire_depot "$depot" factory/VERSION | head -n1)"; dd_cl="$(lire_depot "$depot" factory/CHANGELOG.md)"; dd_upgrade="$(lire_depot "$depot" factory/UPGRADE.md)"
+dd_entree="$(awk '/^## /{p = ($0 == "## 1.27.0")} p' <<<"$dd_cl")"
+dd_up="$(awk -v v="(1.27.0)" 'index($0, v) && /^## / { p = 1; print; next } /^## / { p = 0 } p' <<<"$dd_upgrade")"
+verifier "ca20_version : factory/VERSION ($dd_v) est au moins 1.27.0, la suivante libre après 1.26.0" 0 "" plus_recente_ou_egale "$dd_v" "1.27.0"
+verifier "ca20_version : le CHANGELOG a une entrée 1.27.0, une seule fois" 0 "" test "$(grep -c -x '## 1.27.0' <<<"$dd_cl")" = 1
+verifier "ca20_version : l'entrée 1.27.0 du CHANGELOG n'est précédée que de plus récentes ni suivie que de plus anciennes (1.26.0 de 010-03 en dessous)" 0 "" version_a_sa_place 1.27.0 "$dd_cl"
+verifier "ca20_version : l'entrée 1.27.0 du CHANGELOG ne décrit pas le recueil des constats récurrents (entrée 1.26.0 de 010-03)" 1 "" contient "$dd_entree" 'constats-recurrents.md'
 for dd_m in 'Dépend de' 'E15' 'A18' 'dépend de <id> (<statut>)' 'lues par leur nom' 'scripts/dashboard.sh' 'fin-issue.sh' 'Migration : remplacer `factory/`' 'aucune migration de données'; do
-  verifier "ca20_changelog : entrée 1.26.0 : « $dd_m »" 0 "" contient "$dd_entree" "$dd_m"
+  verifier "ca20_changelog : entrée 1.27.0 : « $dd_m »" 0 "" contient "$dd_entree" "$dd_m"
 done
 for dd_m in 'remplacez `factory/`' 'aucune migration de données' 'E15' 'A18' 'dépend de <id> (<statut>)' 'pas encore contrôlée'; do
-  verifier "ca20_upgrade : factory/UPGRADE.md, section 1.26.0 : « $dd_m »" 0 "" contient "$dd_up" "$dd_m"
+  verifier "ca20_upgrade : factory/UPGRADE.md, section 1.27.0 : « $dd_m »" 0 "" contient "$dd_up" "$dd_m"
 done
-verifier "ca20_upgrade : la première section de version de factory/UPGRADE.md est celle de factory/VERSION ($dd_v)" 0 "" test "$(lire_depot "$depot" factory/UPGRADE.md | grep -m1 -E '^## .*\([0-9]+\.[0-9]+\.[0-9]+\)$' | sed -E 's/.*\(([0-9.]+)\)$/\1/')" = "$dd_v"
-verifier "ca20_readme : factory/README.md mentionne la nouveauté (1.26.0) : « Dépendances entre besoins (1.26.0) »" 0 "" contient "$dd_rd" "**Dépendances entre besoins (1.26.0)**"
+verifier "ca20_upgrade : la première section de version de factory/UPGRADE.md est celle de factory/VERSION ($dd_v)" 0 "" test "$(grep -m1 -E '^## .*\([0-9]+\.[0-9]+\.[0-9]+\)$' <<<"$dd_upgrade" | sed -E 's/.*\(([0-9.]+)\)$/\1/')" = "$dd_v"
+verifier "ca20_upgrade : la section 1.27.0 de factory/UPGRADE.md n'est précédée que de versions plus récentes ni suivie que de plus anciennes" 0 "" version_a_sa_place 1.27.0 "$dd_upgrade"
+verifier "ca20_readme : factory/README.md mentionne la nouveauté (1.27.0) : « Dépendances entre besoins (1.27.0) »" 0 "" contient "$dd_rd" "**Dépendances entre besoins (1.27.0)**"
+for dd_m in 'E15 et A18) (1.27.0)' "dont une dépendance n'est pas \`Fait\`) (1.27.0)" '**dépendances entre besoins** (1.27.0)' 'partagée avec le dashboard (1.27.0)' 'est contrôlée (1.27.0)'; do
+  verifier "ca20_readme : factory/README.md, guides des scripts : « $dd_m »" 0 "" contient "$dd_rd" "$dd_m"
+done
+verifier "ca20_readme : factory/README.md ne cite 1.26.0 que pour la nouveauté de 010-03 (« Constats récurrents (1.26.0) »), jamais pour ce besoin" 0 "" test "$(grep -F '(1.26.0)' <<<"$dd_rd")" = "**Constats récurrents (1.26.0)**"
 
 
 # ca21 : les cas du PRD 011 (CA-01 à CA-22, CS-01 à CS-04) sont dans la suite, nommés par leur identifiant ; dépôts jetables isolés ; criteres-sans-test.sh OK pour les trois issues

@@ -6407,6 +6407,29 @@ for rp_f in AGENTS.md factory/templates/AGENTS.md; do
   verifier "ca17_$rp_f : la ligne de scripts/statuts.sh énumère les avis A01 à A17" 0 "" contient "$(lire_depot "$depot" "$rp_f" | grep -F -e '- `scripts/statuts.sh')" "avis A01 à A17"
 done
 
+# ca18 : version suivante libre 1.29.0 (1.27.0 et 1.28.0 sont prises par d'autres besoins), entrée du CHANGELOG et section d'UPGRADE (consigne de remplissage, A17,
+# migration « remplacer factory/ », aucune migration de données), nouveauté dans le README. Les tests de place comparent la version à ses voisines : une version
+# publiée ensuite au-dessus (1.30.0) ne les rend pas faux.
+rp_v="$(lire_depot "$depot" factory/VERSION | head -n1)"; rp_cl="$(lire_depot "$depot" factory/CHANGELOG.md)"; rp_upgrade="$(lire_depot "$depot" factory/UPGRADE.md)"
+rp_entree="$(awk '/^## /{p = ($0 == "## 1.29.0")} p' <<<"$rp_cl")"
+rp_up="$(awk -v v="(1.29.0)" 'index($0, v) && /^## / { p = 1; print; next } /^## / { p = 0 } p' <<<"$rp_upgrade")"
+rp_version_ok() { plus_recente_ou_egale "$1" "1.29.0" && [ "$1" = "$(titres_de_version <<<"$rp_cl" | head -n1)" ]; } # au moins 1.29.0 et version de la première entrée du CHANGELOG
+verifier "ca18_factory/VERSION ($rp_v) est au moins 1.29.0 et celle de la première entrée du CHANGELOG" 0 "" rp_version_ok "$rp_v"
+verifier "ca18_mutation : une version 1.28.0 est rejetée" 1 "" rp_version_ok 1.28.0
+verifier "ca18_le CHANGELOG a une entrée 1.29.0, une seule fois" 0 "" test "$(grep -c -x '## 1.29.0' <<<"$rp_cl")" = 1
+verifier "ca18_l'entrée 1.29.0 du CHANGELOG n'est précédée que de versions plus récentes ni suivie que de plus anciennes" 0 "" version_a_sa_place 1.29.0 "$rp_cl"
+verifier "ca18_robustesse : une entrée 1.30.0 en tête du CHANGELOG garde 1.29.0 à sa place" 0 "" version_a_sa_place 1.29.0 "$(printf '# Historique des versions\n\n## 1.30.0\n- suivante\n\n%s\n' "$(sed 1d <<<"$rp_cl")")"
+verifier "ca18_mutation : une entrée plus ancienne (1.28.9) placée avant 1.29.0 est rejetée" 1 "" version_a_sa_place 1.29.0 "$(printf '## 1.28.9\n- x\n\n%s\n' "$rp_cl")"
+for rp_m in '`branche: feat/<prd>-<nn>-<slug>`' 'à la création' '`<type>/<id>-<slug>`' 'avis A17' '`<statut> sans champ branche renseigné`' 'démarrée et non terminée' 'jamais une erreur' 'reprise' 'Migration : remplacer `factory/`' 'Aucune migration de données'; do
+  verifier "ca18_entrée 1.29.0 du CHANGELOG : « $rp_m »" 0 "" contient "$rp_entree" "$rp_m"
+done
+verifier "ca18_factory/UPGRADE.md : une section 1.29.0, à sa place (précédée de versions plus récentes seulement)" 0 "" version_a_sa_place 1.29.0 "$rp_upgrade"
+verifier "ca18_robustesse : une section 1.30.0 en tête d'UPGRADE garde 1.29.0 à sa place" 0 "" version_a_sa_place 1.29.0 "$(printf '## Suivante (1.30.0)\nx\n\n%s\n' "$rp_upgrade")"
+for rp_m in 'Remplacez `factory/`' 'Aucune migration de données' 'A17' '`docs/issues/_template.md`' '`branche: feat/<prd>-<nn>-<slug>`'; do
+  verifier "ca18_factory/UPGRADE.md, section 1.29.0 : « $rp_m »" 0 "" contient "$rp_up" "$rp_m"
+done
+verifier "ca18_factory/README.md mentionne la nouveauté (Champ branche rempli à la création, 1.29.0)" 0 "" test "$(grep -c -x -F '**Champ branche rempli à la création et avis A17 (1.29.0)**' <<<"$rp_readme")" = 1
+
 # PRD 009, issue 009-02 : règles de l'orchestrateur sans clé (1, 2, 6, 7, 8) dans AGENTS.md, son modèle et la skill deliver.
 echo "règles de l'orchestrateur sans clé (PRD 009, issue 009-02)"
 o9_agents="$(lire_depot "$depot" AGENTS.md)"; o9_modele="$(lire_depot "$depot" factory/templates/AGENTS.md)"; o9_deliver="$(lire_depot "$depot" factory/skills/deliver/SKILL.md)"

@@ -6326,6 +6326,7 @@ rp_lancer() { "$rp_outil" "$@" > "$racine_tmp/rp.out" 2> "$racine_tmp/rp.err"; r
 rp_lignes_changees() { diff "$racine_tmp/rp-avant/$1" "docs/issues/$1" | grep -c '^[<>]'; } # rp_lignes_changees <fichier> : lignes retirées et ajoutées par la reprise
 # cs04 : noms de branche et messages de fusion hostiles : aucun n'est écrit, le fichier reste intact, l'issue est nommée « NON VERIFIE » (à reporter dans les Notes).
 pr_depot
+rp_fixture="$PWD"
 a17_issue 007-71 "En cours" "branche:"; git branch 'feat/007-71-$(touch${IFS}marque)'
 a17_issue 007-72 "Fait" "branche:"; rp_fusion "Merge branch 'feat/007-72-a;touch marque' into develop"
 a17_issue 007-73 "Fait" "branche:"; rp_fusion "Merge branch 'feat/007-73-a..b' into develop"
@@ -6429,6 +6430,23 @@ for rp_m in 'Remplacez `factory/`' 'Aucune migration de données' 'A17' '`docs/i
   verifier "ca18_factory/UPGRADE.md, section 1.29.0 : « $rp_m »" 0 "" contient "$rp_up" "$rp_m"
 done
 verifier "ca18_factory/README.md mentionne la nouveauté (Champ branche rempli à la création, 1.29.0)" 0 "" test "$(grep -c -x -F '**Champ branche rempli à la création et avis A17 (1.29.0)**' <<<"$rp_readme")" = 1
+
+# ca19 : les cas de CA-01 à CA-18 et CS-01 à CS-04 du PRD 007 figurent dans les sections du PRD 007 de cette suite (de la ligne « echo … (PRD 007, issue 007-0x) »
+# jusqu'à la section d'un autre PRD), chacun nommé par son identifiant ; la suite isole Git (configuration globale et système, HOME) et travaille dans des dépôts jetables.
+rp_criteres_manquants() { # rp_criteres_manquants <texte de run.sh> : identifiants du PRD 007 sans cas nommé dans ses sections
+  local noms c
+  noms="$(awk 'index($0, "echo \"") == 1 && index($0, "(PRD 007, issue 007-0") { p = 1 } /^# PRD / && !index($0, "PRD 007") { p = 0 } p' <<<"$1" \
+    | grep -oE '(verifier|verdict_cas|st_cas|ok) "(ca|cs)[0-9]{2}_' | sed 's/.*"//' | sort -u)"
+  for c in ca01 ca02 ca03 ca04 ca05 ca06 ca07 ca08 ca09 ca10 ca11 ca12 ca13 ca14 ca15 ca16 ca17 ca18 cs01 cs02 cs03 cs04; do
+    grep -qx "${c}_" <<<"$noms" || printf '%s ' "$c"
+  done
+}
+rp_suite="$(lire_depot "$depot" factory/scripts/tests/run.sh)"
+rp_manquants="$(rp_criteres_manquants "$rp_suite")"
+verifier "ca19_run.sh : un cas nommé pour chacun de CA-01 à CA-18 et CS-01 à CS-04 dans les sections du PRD 007 (manquants : ${rp_manquants:-aucun})" 0 "" test -z "$rp_manquants"
+verifier "ca19_mutation : les cas ca11_ retirés des sections du PRD 007 sont signalés" 0 "" test "$(rp_criteres_manquants "$(grep -v '"ca11_' <<<"$rp_suite")")" = "ca11 "
+verifier "ca19_run.sh : Git isolé (GIT_CONFIG_GLOBAL et GIT_CONFIG_SYSTEM à /dev/null, HOME sous le dossier temporaire de la suite)" 0 "" grep -qxF 'export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null HOME="$racine_tmp/home"; mkdir -p "$HOME"' <<<"$rp_suite"
+verifier "ca19_procédure de reprise : éprouvée dans un dépôt jetable sous le dossier temporaire de la suite (pas le dépôt réel)" 0 "" test "$(cd "$rp_fixture/.." && pwd -P)" = "$(cd "$racine_tmp" && pwd -P)" -a ! -e "$rp_fixture/.factory-depot"
 
 # PRD 009, issue 009-02 : règles de l'orchestrateur sans clé (1, 2, 6, 7, 8) dans AGENTS.md, son modèle et la skill deliver.
 echo "règles de l'orchestrateur sans clé (PRD 009, issue 009-02)"

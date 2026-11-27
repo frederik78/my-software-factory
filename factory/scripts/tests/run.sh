@@ -6316,6 +6316,37 @@ a13_golden() { # a13_golden : le golden ca41 n'a changé, depuis sa version d'av
 }
 verifier "ca13_a17 : la référence ca41-sorties.txt ne diffère de celle d'avant l'avis que par des lignes A17 et des récapitulatifs" 0 "" a13_golden
 
+# PRD 007, issue 007-03 : reprise des issues existantes au champ branche vide (procédure factory/scripts/tests/reprise-branches.sh), documentation, version, tests réunis.
+echo "reprise du champ branche des issues existantes, documentation et version (PRD 007, issue 007-03)"
+rp_outil="$ici/reprise-branches.sh"
+rp_fusion() { # rp_fusion <message> : un commit de fusion dans develop, avec ce message (la branche fusionnée est supprimée, comme après une PR)
+  gd_ checkout -q -b rp-tmp && gd_ commit -q --allow-empty -m x && gd_ checkout -q develop && gd_ merge -q --no-ff -m "$1" rp-tmp && git branch -q -D rp-tmp
+}
+rp_lancer() { "$rp_outil" "$@" > "$racine_tmp/rp.out" 2> "$racine_tmp/rp.err"; rp_code=$?; } # rp_lancer [--ecrire] : la procédure dans le dépôt courant
+rp_lignes_changees() { diff "$racine_tmp/rp-avant/$1" "docs/issues/$1" | grep -c '^[<>]'; } # rp_lignes_changees <fichier> : lignes retirées et ajoutées par la reprise
+# cs04 : noms de branche et messages de fusion hostiles : aucun n'est écrit, le fichier reste intact, l'issue est nommée « NON VERIFIE » (à reporter dans les Notes).
+pr_depot
+a17_issue 007-71 "En cours" "branche:"; git branch 'feat/007-71-$(touch${IFS}marque)'
+a17_issue 007-72 "Fait" "branche:"; rp_fusion "Merge branch 'feat/007-72-a;touch marque' into develop"
+a17_issue 007-73 "Fait" "branche:"; rp_fusion "Merge branch 'feat/007-73-a..b' into develop"
+a17_issue 007-74 "Fait" "branche:"; rp_fusion "Merge branch 'feat/007-74-$(printf 'a%.0s' $(seq 1 200))' into develop"
+a17_issue 007-75 "Fait" "branche:"; rp_fusion "Merge branch '007-75-sans-type' into develop"
+a17_issue 007-76 "Fait" "branche:"; rp_fusion "Merge branch 'feat/007-76-a b' into develop"
+a17_issue 007-77 "En revue" "branche:"; git branch 'feat/007-77-a;touch${IFS}marque'
+a17_issue 007-78 "Fait" "branche:"; rp_fusion "Merge branch 'feat/007-78-*' into develop"
+a17_issue 007-79 "En cours" "branche:"; git branch feat/007-79-a; git branch feat/007-79-b
+# Témoins : un nom vérifié de chaque source est écrit (fusion dans develop, branche locale existante, branche prévue d'une issue non démarrée).
+a17_issue 007-81 "Fait" "branche:"; rp_fusion "Merge branch 'feat/007-81-ok' into develop"
+a17_issue 007-82 "En cours" "branche:"; git branch feat/007-82-ok
+a17_issue 007-83 "À faire" "branche:"
+rm -rf "$racine_tmp/rp-avant"; cp -R docs/issues "$racine_tmp/rp-avant"
+rp_lancer --ecrire
+verifier "cs04_reprise : code 0, rien sur la sortie d'erreur, le fichier « marque » n'existe pas" 0 "" test "$rp_code|$(wc -c < "$racine_tmp/rp.err" | tr -d ' ')|$([ -e marque ] && echo existe)" = "0|0|"
+verifier "cs04_reprise : aucun nom hostile écrit (\$(…), ;, espace, .., plus de 200 caractères, sans préfixe <type>/, *, deux candidats) : les 9 fichiers sont intacts" 0 "" test "$(for rp_i in 71 72 73 74 75 76 77 78 79; do cmp -s "$racine_tmp/rp-avant/007-$rp_i-x.md" "docs/issues/007-$rp_i-x.md" && printf o; done)" = "ooooooooo"
+verifier "cs04_reprise : chaque issue au nom non vérifié est nommée sur une ligne « NON VERIFIE <fichier> : <raison> »" 0 "" test "$(for rp_i in 71 72 73 74 75 76 77 78 79; do grep -a -c "^NON VERIFIE docs/issues/007-$rp_i-x\.md : " "$racine_tmp/rp.out"; done | paste -sd+ -)|$(grep -a -c '^NON VERIFIE ' "$racine_tmp/rp.out")" = "1+1+1+1+1+1+1+1+1|9"
+verifier "cs04_reprise : aucun nom hostile n'est recopié dans la sortie" 0 "" test "$(grep -a -c -e touch -e '\.\.' -e sans-type -e aaaaaaaaaa -e '-a b' -e '\*' "$racine_tmp/rp.out")" = 0
+verifier "cs04_reprise : témoins écrits, une seule ligne changée chacun (fusion dans develop, branche locale, branche prévue d'une issue À faire) ; récapitulatif" 0 "" test "$(grep -c -x 'branche: feat/007-81-ok' docs/issues/007-81-x.md)$(grep -c -x 'branche: feat/007-82-ok' docs/issues/007-82-x.md)$(grep -c -x 'branche: feat/007-83-x' docs/issues/007-83-x.md)|$(rp_lignes_changees 007-81-x.md)$(rp_lignes_changees 007-82-x.md)$(rp_lignes_changees 007-83-x.md)|$(tail -1 "$racine_tmp/rp.out")" = "111|222|REPRISE : 3 retenu(s), 9 non vérifié(s)"
+
 # PRD 009, issue 009-02 : règles de l'orchestrateur sans clé (1, 2, 6, 7, 8) dans AGENTS.md, son modèle et la skill deliver.
 echo "règles de l'orchestrateur sans clé (PRD 009, issue 009-02)"
 o9_agents="$(lire_depot "$depot" AGENTS.md)"; o9_modele="$(lire_depot "$depot" factory/templates/AGENTS.md)"; o9_deliver="$(lire_depot "$depot" factory/skills/deliver/SKILL.md)"

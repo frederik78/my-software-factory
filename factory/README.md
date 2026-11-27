@@ -394,6 +394,11 @@ Le corps contient Objectif, Périmètre (dans / hors), Critères d'acceptation (
 - *Borne* : au-delà de 40 lignes, la session fusionne d'abord les plus anciennes lignes de règle en règles générales, puis ajoute ; la borne est contrôlée par un test de `factory/scripts/tests/run.sh`.
 - *Mise à jour* : remplacer `factory/` ; copier `factory/templates/docs/constats-recurrents.md` vers `docs/constats-recurrents.md` ; les briefs sont repris au prochain lancement.
 
+**Champ branche rempli à la création et avis A17 (1.29.0)**
+- *À la création* : le modèle d'issue porte `branche: feat/<prd>-<nn>-<slug>` ; le champ reçoit la branche prévue `<type>/<id>-<slug>` (nom du fichier sans `.md`, `feat` par défaut), qui n'a pas à exister encore. Le champ rempli l'emporte sur la déduction du dashboard.
+- *Avis A17* : `scripts/statuts.sh` signale une issue démarrée et non terminée (`En cours`, `En revue`) dont le champ `branche:` est vide, par exemple `AVIS A17 issue 009-02 : En cours sans champ branche renseigné` ; un avis, jamais une erreur. Le dashboard continue de déduire la branche par convention.
+- *Mise à jour* : remplacer `factory/` ; aucune migration de données ; un projet qui a son propre `docs/issues/_template.md` y reprend la ligne du modèle.
+
 ## 15. Exemple de session
 
 Messages indicatifs à écrire dans Claude Code, dans l'ordre (adaptez les noms) :

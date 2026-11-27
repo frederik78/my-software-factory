@@ -3,12 +3,12 @@ id: 010-03
 titre: Constats récurrents : écriture par la session, documentation, version et non-régression
 prd: docs/prd/010-constats-recurrents.md
 besoin: F-13
-statut: En cours
+statut: Fait
 depend_de: [010-01, 010-02]
 criteres: [CA-11, CA-12, CA-13, CA-14, CA-16, CA-17, CA-18, CA-19, CA-20, CS-04]
 branche: feat/010-03-ecriture-documentation-version
-commits: []
-revue: CHANGEMENTS DEMANDÉS (itération 3, docs/reviews/010-03.md)
+commits: [292529e, 59e1dd2, caee494, d9e8878, 51f667f, 4e6c01f, 1b90a03, fc3fcf5, b7ae9b9, 3206422, eab5739, 08d96ab, dc6f327, 1325a76, 76c94af, f0dc532, 8900cb1, 26fea15, 4caf386, 8e7d6ed, 886c1ee, f6c43a5, 44e5d09, ae79381, 47aa10b, e064b73, bff95e4, 757c35f, 7f35bde, 37fc95f]
+revue: APPROUVÉ (itération 5, docs/reviews/010-03.md)
 ---
 
 ## Objectif

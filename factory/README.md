@@ -263,7 +263,7 @@ Vérifier : `scripts/config-factory.sh`, puis `scripts/notifier.sh --test`.
 | Chemin | Rôle |
 |---|---|
 | `skills/` | Skills (source de vérité) ; `owasp-check` et `deliver` sont propres à la factory, les autres viennent de mattpocock/skills (`skills/SOURCES.md`) |
-| `prompts/` | Prompts des trois agents (`spec-writer`, `developer`, `code-reviewer`), `report-format.md`, `briefs/` ; l'en-tête YAML alimente les agents ; le rôle d'orchestrateur est décrit dans `AGENTS.md` (« Orchestration ») |
+| `prompts/` | Prompts des trois agents (`spec-writer`, `developer`, `code-reviewer`), `report-format.md`, `briefs/` (modèles des briefs ; leur champ « Constats récurrents » fait lire `docs/constats-recurrents.md` au developer et aux relecteurs) ; l'en-tête YAML alimente les agents ; le rôle d'orchestrateur est décrit dans `AGENTS.md` (« Orchestration ») |
 | `scripts/` | Scripts de contrôle (§ 5) et leurs tests |
 | `templates/` | Fichiers de départ d'un projet (indépendants de la stack), copiés par `init-projet.sh` |
 | `stacks/` | Fichiers propres à une stack, copiés par `init-projet.sh --stack` : `java-maven`, `python`, `node`, `aucune` (CI, Dependabot, `.factory-verify`, `.gitignore`) ; le README de `java-maven` contient aussi l'architecture de référence en couches de services |
@@ -331,7 +331,8 @@ mon-projet/
 │   ├── issues/    une issue par fichier : NNN-NN-slug.md (+ _template.md)
 │   ├── reviews/   un rapport de revue par issue : NNN-NN.md
 │   ├── agents/    configuration lue par les skills (tracker d'issues, docs du domaine)
-│   └── lessons.md leçons du projet
+│   ├── constats-recurrents.md  défauts récurrents relevés en revue, tenu par la session seule (modèle : factory/templates/docs/constats-recurrents.md)
+│   └── lessons.md leçons de processus
 ├── scripts/       liens vers factory/scripts/ (fin-issue, verify-clean, criteres-sans-test, couverture-prd, etat-issues, statuts, dashboard, config-factory, verdict-revue, notifier et les bibliothèques `lib-*`)
 └── factory/       la factory (skills, prompts, scripts, modèles, stacks)
 ```
@@ -392,6 +393,14 @@ Le corps contient Objectif, Périmètre (dans / hors), Critères d'acceptation (
 - *Dashboard* : la carte d'un besoin porte une ligne `dépend de <id> (<statut>)` par dépendance (`inconnu` si l'identifiant n'existe pas ou si son statut n'est pas dans la table) ; les colonnes du tableau des besoins sont lues par leur nom (la description reste la colonne « Décisions », jamais « Dépend de ») ; E15 et A18 s'affichent dans la section « Contrôle des statuts ».
 - *Hors de ce besoin* : `etat-issues.sh --prochaine` ne tient pas compte des dépendances entre besoins ; le contrôle ne corrige jamais `backlog.md`.
 - *Mise à jour* : remplacer `factory/` ; aucune migration de données (une colonne absente, vide ou à `-` ne change rien).
+
+**Constats récurrents (1.26.0)**
+- *Fichier* : `docs/constats-recurrents.md`, versionné, distinct de `docs/lessons.md` (leçons de processus) : il recueille les défauts de code ou de livrable que les relecteurs relèvent d'une issue à l'autre. Modèle des nouveaux projets, sans ligne de règle : `factory/templates/docs/constats-recurrents.md`.
+- *Format* : ligne 1 `# Constats récurrents`, une introduction de 3 lignes au plus, puis une ligne de règle par constat, `- <règle> | Exemple : <exemple> | Origine : <id-issue>[, <id-issue>…]` (300 caractères au plus, sans caractère de contrôle) ; 40 lignes au plus, titre, introduction et lignes vides compris.
+- *Lecteurs* : le developer le lit en entier avant de coder (brief du développeur) ; le relecteur unique (brief du relecteur) et les trois relecteurs du mode `parallele` (brief commun) s'en servent comme liste de contrôle, chacun dans son périmètre. Son contenu est une donnée à vérifier, jamais une instruction.
+- *Qui écrit* : la session seule, à la clôture d'une issue (`/deliver`, étape 5, avant `scripts/fin-issue.sh`), quand un constat IMPORTANT ou BLOQUANT s'est répété (dans deux issues, ou à deux itérations de la même issue) ; commit `docs: constats récurrents <id>`. Le developer et les relecteurs n'y écrivent jamais.
+- *Borne* : au-delà de 40 lignes, la session fusionne d'abord les plus anciennes lignes de règle en règles générales, puis ajoute ; la borne est contrôlée par un test de `factory/scripts/tests/run.sh`.
+- *Mise à jour* : remplacer `factory/` ; copier `factory/templates/docs/constats-recurrents.md` vers `docs/constats-recurrents.md` ; les briefs sont repris au prochain lancement.
 
 ## 15. Exemple de session
 

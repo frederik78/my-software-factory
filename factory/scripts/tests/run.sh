@@ -6347,6 +6347,50 @@ verifier "cs04_reprise : chaque issue au nom non vérifié est nommée sur une l
 verifier "cs04_reprise : aucun nom hostile n'est recopié dans la sortie" 0 "" test "$(grep -a -c -e touch -e '\.\.' -e sans-type -e aaaaaaaaaa -e '-a b' -e '\*' "$racine_tmp/rp.out")" = 0
 verifier "cs04_reprise : témoins écrits, une seule ligne changée chacun (fusion dans develop, branche locale, branche prévue d'une issue À faire) ; récapitulatif" 0 "" test "$(grep -c -x 'branche: feat/007-81-ok' docs/issues/007-81-x.md)$(grep -c -x 'branche: feat/007-82-ok' docs/issues/007-82-x.md)$(grep -c -x 'branche: feat/007-83-x' docs/issues/007-83-x.md)|$(rp_lignes_changees 007-81-x.md)$(rp_lignes_changees 007-82-x.md)$(rp_lignes_changees 007-83-x.md)|$(tail -1 "$racine_tmp/rp.out")" = "111|222|REPRISE : 3 retenu(s), 9 non vérifié(s)"
 
+# ca15 : après la reprise, aucun champ branche vide dans les en-têtes de docs/issues/ (hors modèle et README), sauf les issues nommées « NON VERIFIE » dans les Notes de 007-03 ;
+# statuts.sh n'émet aucun A17 sur ce dépôt.
+rp_issues_depot() { # rp_issues_depot : chemins des fichiers d'issue du dépôt (HEAD, ou fichiers hors dépôt git)
+  if depot_git "$depot"; then git -C "$depot" ls-tree --name-only HEAD docs/issues/; else ( cd "$depot" && ls docs/issues/ | sed 's|^|docs/issues/|' ); fi | grep -E '^docs/issues/[0-9][^/]*\.md$'
+}
+rp_notes_0703() { lire_depot "$depot" docs/issues/007-03-reprise-documentation-version.md | awk '/^## Notes/ { p = 1 } p'; }
+rp_champ_vide() { # rp_champ_vide < fichier : vrai si le champ branche de l'en-tête est absent ou vide (espaces, tabulation, CR, guillemets de bord retirés)
+  awk 'NR == 1 { if ($0 !~ /^---\r?$/) exit 2; next } /^---\r?$/ { exit } index($0, "branche:") == 1 { v = substr($0, 9); gsub(/^[ \t"'\'']+|[ \t\r"'\'']+$/, "", v); r = (v == "") ? 0 : 1; trouve = 1; exit }
+       END { if (!trouve) exit 0; exit r }'
+}
+rp_vides() { # rp_vides : issues du dépôt au champ vide qui ne sont pas nommées « NON VERIFIE » dans les Notes de 007-03
+  local f; for f in $(rp_issues_depot); do
+    lire_depot "$depot" "$f" | rp_champ_vide && ! rp_notes_0703 | grep -qF "NON VERIFIE $f " && echo "$f"
+  done; return 0
+}
+rp_vides_liste="$(rp_vides | paste -sd" " -)"
+verifier "ca15_reprise : aucun champ branche vide dans les $(rp_issues_depot | wc -l | tr -d ' ') issues de docs/issues/ (hors issues nommées non vérifiées) ; vides :${rp_vides_liste:- aucun}" 0 "" test -z "$rp_vides_liste" -a "$(rp_issues_depot | wc -l | tr -d ' ')" -ge 30
+"$depot/scripts/statuts.sh" > "$racine_tmp/rp-st.out" 2> /dev/null
+verifier "ca15_reprise : scripts/statuts.sh du dépôt n'émet aucun A17 (récapitulatif présent)" 0 "" test "$(grep -a -c '^AVIS A17 ' "$racine_tmp/rp-st.out")|$(grep -a -c '^STATUTS : ' "$racine_tmp/rp-st.out")" = "0|1"
+verifier "ca15_mutation : un champ vide (lu par rp_champ_vide) est bien détecté" 0 "" rp_champ_vide <<<$'---\nid: 001-01\nbranche: ""\r\n---'
+verifier "ca15_mutation : un champ rempli n'est pas pris pour vide" 1 "" rp_champ_vide <<<$'---\nid: 001-01\nbranche: feat/001-01-x\n---'
+# ca16 : le commit de reprise (sujet « docs: reprise du champ branche … (007-03) ») ne change que la ligne branche de chaque issue ; chaque valeur a la forme
+# <type>/<id>-… en [A-Za-z0-9._/-] et figure dans les Notes de 007-03 avec sa preuve (fusion dans develop : le commit cité porte bien « Merge branch '<valeur>' »).
+rp_commit() { git -C "$depot" log --format='%H %s' HEAD | awk '$2 == "docs:" && index($0, "reprise du champ branche") && index($0, "(007-03)") { print $1 }'; }
+rp_reprise_ok() { # rp_reprise_ok : contrôle CA-16 du commit de reprise ; écrit la cause d'un échec
+  local c f id val lignes n=0 h ligne_note
+  c="$(rp_commit)"; [ "$(printf '%s' "$c" | grep -c .)" = 1 ] || { echo "commit de reprise : $(printf '%s' "$c" | grep -c .) trouvé(s)"; return 1; }
+  for f in $(git -C "$depot" diff-tree --no-commit-id --name-only -r "$c"); do
+    n=$((n + 1))
+    case "$f" in docs/issues/[0-9]*.md) ;; *) echo "$f hors des issues"; return 1 ;; esac
+    id="$(basename "$f" | grep -oE '^[0-9]{3}-[0-9]{2}')"
+    lignes="$(git -C "$depot" show -U0 --format= "$c" -- "$f" | grep -E '^[-+]' | grep -vE '^(---|\+\+\+) ')"
+    [ "$(printf '%s\n' "$lignes" | grep -c .)" = 2 ] && printf '%s\n' "$lignes" | head -1 | grep -qE '^-branche:[[:space:]]*$' || { echo "$f : autre ligne changée"; return 1; }
+    val="$(printf '%s\n' "$lignes" | sed -n '2s/^+branche: //p')"
+    printf '%s' "$val" | grep -qE "^(feat|fix|docs|refactor|test|build)/$id-[A-Za-z0-9._/-]+\$" && [ "${val#*..}" = "$val" ] || { echo "$f : valeur de forme invalide"; return 1; }
+    ligne_note="$(rp_notes_0703 | grep -F "reprise : $id branche: $val ; preuve : fusion dans develop ")"
+    h="$(printf '%s' "$ligne_note" | sed -n 's/.*preuve : fusion dans develop \([0-9a-f]\{7,40\}\) .*/\1/p')"
+    [ -n "$h" ] && [ "$(git -C "$depot" log -1 --format=%s "$h" 2>/dev/null)" = "Merge branch '$val' into develop" ] || { echo "$f : preuve absente des Notes ou fausse"; return 1; }
+  done
+  [ "$n" -ge 1 ] || { echo "commit de reprise sans fichier"; return 1; }
+}
+if depot_git "$depot"; then verifier "ca16_reprise : seule la ligne branche change, valeur <type>/<id>-… vérifiée, consignée dans les Notes de 007-03 avec sa preuve (message de fusion dans develop)" 0 "" rp_reprise_ok
+else ok "ca16_non vérifiable hors dépôt git (copie sans historique)"; fi
+
 # PRD 009, issue 009-02 : règles de l'orchestrateur sans clé (1, 2, 6, 7, 8) dans AGENTS.md, son modèle et la skill deliver.
 echo "règles de l'orchestrateur sans clé (PRD 009, issue 009-02)"
 o9_agents="$(lire_depot "$depot" AGENTS.md)"; o9_modele="$(lire_depot "$depot" factory/templates/AGENTS.md)"; o9_deliver="$(lire_depot "$depot" factory/skills/deliver/SKILL.md)"

@@ -4821,7 +4821,7 @@ for fichier_d5 in AGENTS.md factory/templates/AGENTS.md; do
   texte_d5="$(lire_depot "$depot" "$fichier_d5")"
   commande_d5="$(grep -F -e '- `scripts/statuts.sh' <<<"$texte_d5")"
   sequence_d5="$(awk '/^\*\*Séquence d.un besoin\*\*/ { p = 1 } /^## / { p = 0 } p' <<<"$texte_d5")"
-  for motif in '[--table]' 'lecture seule' 'ne corrige rien' 'ERREUR' 'AVIS' 'E01 à E14' 'A01 à A16' 'STATUTS : <e> erreur(s), <a> avis' 'code 1' 'Abandonnée' 'hors cycle' 'factory/scripts/statuts.table'; do
+  for motif in '[--table]' 'lecture seule' 'ne corrige rien' 'ERREUR' 'AVIS' 'E01 à E14' 'A01 à A17' 'STATUTS : <e> erreur(s), <a> avis' 'code 1' 'Abandonnée' 'hors cycle' 'factory/scripts/statuts.table'; do
     verifier "ca34_$fichier_d5 : commande scripts/statuts.sh : « $motif »" 0 "" contient "$commande_d5" "$motif"
   done
   verifier "ca34_$fichier_d5 : la commande du dashboard cite la section « Contrôle des statuts »" 0 "" contient "$(grep -F -e '- `scripts/dashboard.sh' <<<"$texte_d5")" 'Contrôle des statuts'
@@ -4846,7 +4846,7 @@ done
 verifier "ca34_factory/README.md : chaque script de factory/scripts/*.sh figure dans le guide (aucun script non décrit)" 0 "" test -z "$(for f in "$factory"/scripts/*.sh; do b="$(basename "$f")"; contient "$readme_d5" "scripts/$b" || echo "$b"; done)"
 verifier "ca34_factory/README.md : le nombre de scripts annoncé (« Vingt-quatre scripts ») est celui de factory/scripts/*.sh plus run.sh, init-projet.sh, sync.sh, sync-claude.sh et hook-agents-claude.sh ($(ls "$factory"/scripts/*.sh | wc -l | tr -d ' ') + 5)" 0 "" test "$(( $(ls "$factory"/scripts/*.sh | wc -l) + 5 ))|$(contient "$readme_d5" 'Vingt-quatre scripts, en trois groupes : mise en place (3), contrôle et suivi d'"'"'une livraison (11), outils internes (10)' && echo annonce)" = "24|annonce"
 statuts_d5="$(lire_depot "$depot" factory/scripts/statuts.sh | sed -n '1,/^set -/p')"
-for motif in 'lecture seule' 'Abandonnée' 'E01 à E14' 'A01 à A16' 'Contrôle des statuts' 'dashboard.sh' 'Code de sortie' 'statuts.table' 'README'; do
+for motif in 'lecture seule' 'Abandonnée' 'E01 à E14' 'A01 à A17' 'Contrôle des statuts' 'dashboard.sh' 'Code de sortie' 'statuts.table' 'README'; do
   verifier "ca34_en-tête de statuts.sh : « $motif »" 0 "" contient "$statuts_d5" "$motif"
 done
 issues_readme_d5="$(lire_depot "$depot" docs/issues/README.md)"
@@ -6390,6 +6390,22 @@ rp_reprise_ok() { # rp_reprise_ok : contrôle CA-16 du commit de reprise ; écri
 }
 if depot_git "$depot"; then verifier "ca16_reprise : seule la ligne branche change, valeur <type>/<id>-… vérifiée, consignée dans les Notes de 007-03 avec sa preuve (message de fusion dans develop)" 0 "" rp_reprise_ok
 else ok "ca16_non vérifiable hors dépôt git (copie sans historique)"; fi
+
+# ca17 : documentation de l'avis A17 (RG-13) : ligne du catalogue (texte exact de la section 2.2 du PRD), description de statuts.sh dans le README, en-tête du script, ligne d'AGENTS.md.
+rp_readme="$(lire_depot "$depot" factory/README.md)"
+rp_catalogue='| A17 | avis | `issue <id>` | `<statut> sans champ branche renseigné` |'
+rp_ligne_statuts() { grep -F '| `scripts/statuts.sh [--table]` |' <<<"$rp_readme" | sed "${1:-}"; } # rp_ligne_statuts [sed] : la ligne de statuts.sh dans le tableau des commandes du README (mutée)
+rp_desc_statuts='avis A17 pour une issue démarrée et non terminée (statut `En cours` ou `En revue`) dont le champ `branche:` est vide (1.29.0)'
+rp_entete_statuts="$(lire_depot "$depot" factory/scripts/statuts.sh | sed -n '1,/^set -/p')"
+verifier "ca17_factory/README.md : la ligne A17 du catalogue des messages porte le texte exact du PRD, une fois" 0 "" test "$(grep -c -x -F -- "$rp_catalogue" <<<"$rp_readme")" = 1
+verifier "ca17_mutation : un texte d'A17 reformulé dans le catalogue est rejeté" 1 "" test "$(sed 's/sans champ branche renseigné/sans branche renseignée/' <<<"$rp_readme" | grep -c -x -F -- "$rp_catalogue")" = 1
+verifier "ca17_factory/README.md : la description de scripts/statuts.sh cite l'avis A17 et sa condition" 0 "" contient "$(rp_ligne_statuts)" "$rp_desc_statuts"
+verifier "ca17_mutation : une condition d'A17 inversée (issue terminée) dans la description est rejetée" 1 "" contient "$(rp_ligne_statuts 's/démarrée et non terminée/terminée/')" "$rp_desc_statuts"
+verifier "ca17_en-tête de statuts.sh : codes « avis A01 à A17 »" 0 "" contient "$rp_entete_statuts" "avis A01 à A17"
+verifier "ca17_en-tête de statuts.sh : A17 décrit (issue démarrée et non terminée au champ branche vide)" 0 "" contient "$rp_entete_statuts" "issue démarrée et non terminée au champ branche vide (A17)"
+for rp_f in AGENTS.md factory/templates/AGENTS.md; do
+  verifier "ca17_$rp_f : la ligne de scripts/statuts.sh énumère les avis A01 à A17" 0 "" contient "$(lire_depot "$depot" "$rp_f" | grep -F -e '- `scripts/statuts.sh')" "avis A01 à A17"
+done
 
 # PRD 009, issue 009-02 : règles de l'orchestrateur sans clé (1, 2, 6, 7, 8) dans AGENTS.md, son modèle et la skill deliver.
 echo "règles de l'orchestrateur sans clé (PRD 009, issue 009-02)"

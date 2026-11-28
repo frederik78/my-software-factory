@@ -78,7 +78,7 @@ Usage : `scripts/verdict-revue.sh <fichier-de-revue>` ; le chemin est un argumen
 
 ### 2.7 Propagation (D-05)
 - **RG-16** `factory/prompts/report-format.md` : rapport du reviewer, première ligne `VERDICT: …`, section `## Verdict` de même valeur ; mention de la section `## Pour l'humain` écrite par la session.
-- **RG-17** `factory/prompts/code-reviewer.md` : consigne de commencer le rapport par la ligne `VERDICT:` (deux valeurs seules) ; sa dernière phrase (« Conclus par APPROUVÉ ou CHANGEMENTS DEMANDÉS ») est alignée.
+- **RG-17** `factory/prompts/code-reviewer.md` : consigne de commencer le rapport par la ligne `VERDICT:` (deux valeurs seules) ; sa phrase de fin est alignée : elle dit que la section `## Verdict` reprend la valeur de la première ligne `VERDICT:` (formulation fixée par D-76, PRD 006, qui remplace « Conclus par … »).
 - **RG-18** `factory/README.md` : description du script, de la ligne de verdict, de la carte et de la liste d'escalade ; version affichée mise à jour.
 - **RG-19** `CHANGELOG.md` : entrée 1.22.0 ; `factory/VERSION` : `1.22.0`.
 - **RG-20** Migration « remplacer `factory/` » : documentée (README/CHANGELOG) ; les projets ayant leur propre `AGENTS.md` y ajoutent la section d'escalade à la main ; leurs anciennes revues restent telles quelles. Pas d'ADR (D-05).

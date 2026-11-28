@@ -8962,7 +8962,8 @@ for dd_m in 'Dépend de' 'E15' 'A18' 'dépend de <id> (<statut>)' 'lues par leur
   'sauf un tableau sans en-tête (changement de comportement ci-dessus)'; do
   verifier "ca20_changelog : entrée 1.27.0 : « $dd_m »" 0 "" contient "$dd_entree" "$dd_m"
 done
-for dd_m in 'remplacez `factory/`' 'aucune migration de données' 'E15' 'A18' 'dépend de <id> (<statut>)' 'pas encore contrôlée'; do
+for dd_m in 'remplacez `factory/`' 'aucune migration de données' 'E15' 'A18' 'dépend de <id> (<statut>)' 'pas encore contrôlée' \
+  "Changement de comportement du dashboard : un tableau sans en-tête (première ligne sans cellule « ID », ou non suivie d'une ligne de séparation) est lu aux positions historiques"; do
   verifier "ca20_upgrade : factory/UPGRADE.md, section 1.27.0 : « $dd_m »" 0 "" contient "$dd_up" "$dd_m"
 done
 verifier "ca20_upgrade : la première section de version de factory/UPGRADE.md est celle de factory/VERSION ($dd_v)" 0 "" test "$(grep -m1 -E '^## .*\([0-9]+\.[0-9]+\.[0-9]+\)$' <<<"$dd_upgrade" | sed -E 's/.*\(([0-9.]+)\)$/\1/')" = "$dd_v"

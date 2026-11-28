@@ -22,7 +22,8 @@ trap 'rm -rf "$racine_tmp"' EXIT
 # Environnement Git isolé : ni configuration globale ou système de l'utilisateur, ni son HOME ; les dépôts de test sont créés sous $racine_tmp.
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null HOME="$racine_tmp/home"; mkdir -p "$HOME"
 # Garde-fou d'écriture (PRD 014) : une fonction d'aide qui crée un dépôt de test, écrit backlog.md, docs/issues/ ou docs/reviews/, ou commite, commence par
-# « garde_ecriture <son nom> ». Hors du dossier temporaire : rien écrit, ligne fixe sur la sortie d'erreur, code 2.
+# « garde_ecriture <son nom> [dossier visé...] » (une enveloppe de git : « garde_git <son nom> "$@" »). Si le dossier courant ou un dossier visé n'est pas sous le
+# dossier temporaire : rien écrit, ligne fixe sur la sortie d'erreur, code 2 (exit : le shell appelant s'arrête).
 garde_chemin=""
 garde_physique() { # garde_physique <dossier> : dans garde_chemin, le chemin physique (liens et .. résolus) du dossier ou, s'il n'existe pas, de son plus proche ancêtre ; faux si impossible
   local d="$1" retour="$PWD" ancien="${OLDPWD:-}" # cd dans ce shell plutôt qu'un sous-shell (coût) : dossier courant et OLDPWD rétablis
@@ -36,12 +37,29 @@ garde_physique() { # garde_physique <dossier> : dans garde_chemin, le chemin phy
   OLDPWD="$ancien"
 }
 garde_sous() { case "$1/" in "$2"/*) return 0 ;; esac; return 1; } # garde_sous <chemin> <dossier> (physiques) : égal au dossier ou dessous, composant par composant
-garde_ecriture() { # garde_ecriture <fonction>
-  local racine
-  [ -d "${racine_tmp:-}" ] && garde_physique "$racine_tmp" && racine="$garde_chemin" && garde_physique . && garde_sous "$garde_chemin" "$racine" && return 0
-  printf 'GARDE-FOU : écriture refusée hors du dossier temporaire de la suite (%s)\n' "$1" >&2; exit 2
+garde_ecriture() { # garde_ecriture <fonction> [dossier visé...] : rend 0 si le dossier courant et chaque dossier visé sont sous le dossier temporaire, sinon refus
+  local nom="$1" racine cible; shift
+  [ -d "${racine_tmp:-}" ] && garde_physique "$racine_tmp" && racine="$garde_chemin" || garde_refus "$nom"
+  for cible in . "$@"; do garde_physique "$cible" && garde_sous "$garde_chemin" "$racine" || garde_refus "$nom"; done
 }
-
+garde_refus() { printf 'GARDE-FOU : écriture refusée hors du dossier temporaire de la suite (%s)\n' "$1" >&2; exit 2; }
+garde_git() { # garde_git <fonction> <arguments de git...> : garde_ecriture sur les dossiers que git va lire ou modifier (-C cumulés, --git-dir, --work-tree, GIT_DIR, GIT_WORK_TREE)
+  local nom="$1" base="" depot="${GIT_DIR:-.}" arbre="${GIT_WORK_TREE:-.}"; shift
+  while [ "$#" -gt 0 ]; do # options globales seulement, avant la sous-commande (« commit -C <commit> » n'est pas un dossier)
+    case "$1" in
+      -C) [ "$#" -ge 2 ] || break; case "$2" in /*) base="$2" ;; ?*) base="${base:-.}/$2" ;; esac; shift 2 ;;
+      -c|--namespace) [ "$#" -ge 2 ] || break; shift 2 ;;
+      --git-dir=*) depot="${1#*=}"; shift ;;
+      --work-tree=*) arbre="${1#*=}"; shift ;;
+      --git-dir|--work-tree) [ "$#" -ge 2 ] || break; if [ "$1" = --git-dir ]; then depot="$2"; else arbre="$2"; fi; shift 2 ;;
+      -*) shift ;;
+      *) break ;;
+    esac
+  done
+  case "$depot" in /*) ;; *) depot="${base:-.}/$depot" ;; esac # relatifs à -C, comme pour git
+  case "$arbre" in /*) ;; *) arbre="${base:-.}/$arbre" ;; esac
+  garde_ecriture "$nom" "${base:-.}" "$depot" "$arbre"
+}
 total=0; echecs=0
 recapitulatif="" # une ligne « - <nom> : <raison> » par échec compté, dans l'ordre, écrite avant le résumé (PRD 012)
 ok()  { total=$((total + 1)); printf '  ok   %s\n' "$1"; }
@@ -113,6 +131,7 @@ nouveau_projet() {
   printf '%s' "$d"
 }
 issue_id() { # issue_id <projet> <id> <statut> <prd> <criteres> <depend_de>
+  garde_ecriture issue_id "$1/docs/issues"
   printf -- '---\nid: %s\ntitre: T%s\nprd: %s\nstatut: %s\ndepend_de: %s\ncriteres: %s\nbranche:\n---\n' "$2" "$2" "$4" "$3" "$6" "$5" > "$1/docs/issues/$2-x.md"
 }
 
@@ -901,8 +920,9 @@ rm -f generation-en-cours dashboard.html*
 echo "dashboard.sh : statut lu sur la branche de l'issue"
 p="$(nouveau_projet)"; cd "$p" || exit 1
 git init -q -b develop .; printf 'dashboard.html\n' > .gitignore; rm -f docs/issues/[0-9]*.md
-gd_() { garde_ecriture gd_; git -c user.name=t -c user.email=t@t "$@"; }
+gd_() { garde_git gd_ "$@"; git -c user.name=t -c user.email=t@t "$@"; }
 issue_b() { # issue_b <id> <statut> <branche> [dépendances] : écrit l'issue
+  garde_ecriture issue_b "${DOSSIER_B:-docs/issues}"
   printf -- '---\nid: %s\ntitre: T%s\nbesoin: F-01\nstatut: %s\nbranche: %s\ndepend_de: [%s]\n---\n' "$1" "$1" "$2" "$3" "${4:-}" > "${DOSSIER_B:-docs/issues}/$1-x.md"
 }
 sur_branche() { # sur_branche <branche> <id> <statut> <branche de l'en-tête> : crée la branche avec ce statut d'issue
@@ -9112,6 +9132,20 @@ verifier "ca02_commit_tout_sous_le_dossier_temporaire" 0 "" gf_dans "$gf_j" comm
 verifier_exact "ca02_commit_tout_un_commit_de_plus" 0 "$((gf_n + 3))" gf_commits
 verifier_exact "ca02_arbre_propre_apres_les_commits" 0 "" git -C "$gf_j" status --porcelain
 rm -rf "$gf_j"
+
+# CA-03 : dossier courant sous le dossier temporaire, dossier visé dans le dépôt factice (argument, DOSSIER_B, options et variables de Git) : refus, dépôt identique.
+gf_f="$(gf_factice)"; gf_avant="$(gf_etat "$gf_f")"; gf_j="$(mktemp -d "$racine_tmp/gf-courant.XXXXXX")"
+gf_issue_b() { DOSSIER_B="$1/docs/issues" issue_b 001-01 "En cours" ""; } # gf_issue_b <dossier> : issue_b avec DOSSIER_B vers ce dossier
+gf_git_dir() { GIT_DIR="$1/.git" GIT_WORK_TREE="$1" gd_ commit -q --allow-empty -m backlog; } # gf_git_dir <dossier> : commit par l'enveloppe, dépôt désigné par GIT_DIR et GIT_WORK_TREE
+verifier_exact "ca03_issue_id_vers_le_depot_factice_refuse" 2 "$(gf_refus issue_id)" gf_dans "$gf_j" issue_id "$gf_f" 001-01 "En cours" docs/prd/1.md "[CA-1]" "[]"
+verifier_exact "ca03_issue_b_avec_DOSSIER_B_vers_le_depot_factice_refuse" 2 "$(gf_refus issue_b)" gf_dans "$gf_j" gf_issue_b "$gf_f"
+verifier_exact "ca03_enveloppe_gd_-C_depot_factice_add_refuse" 2 "$(gf_refus gd_)" gf_dans "$gf_j" gd_ -C "$gf_f" add -A
+verifier_exact "ca03_enveloppe_gd_-C_depot_factice_commit_refuse" 2 "$(gf_refus gd_)" gf_dans "$gf_j" gd_ -C "$gf_f" commit -q --allow-empty -m backlog
+verifier_exact "ca03_enveloppe_gd_-C_relatifs_cumules_vers_le_depot_factice_refuse" 2 "$(gf_refus gd_)" gf_dans "$gf_j" gd_ -C .. -C "../${gf_f##*/}" -c core.x=y commit -q --allow-empty -m backlog
+verifier_exact "ca03_enveloppe_gd_--git-dir_--work-tree_vers_le_depot_factice_refuse" 2 "$(gf_refus gd_)" gf_dans "$gf_j" gd_ --git-dir="$gf_f/.git" --work-tree "$gf_f" commit -q --allow-empty -m backlog
+verifier_exact "ca03_enveloppe_gd_GIT_DIR_GIT_WORK_TREE_vers_le_depot_factice_refuse" 2 "$(gf_refus gd_)" gf_dans "$gf_j" gf_git_dir "$gf_f"
+verifier_exact "ca03_depot_factice_identique_avant_et_apres" 0 "$gf_avant" gf_etat "$gf_f"
+rm -rf "$gf_f"
 # Fin de la suite : récapitulatif des échecs (s'il y en a) juste avant la ligne de résumé, que lisent verify-clean.sh et fin-issue.sh (PRD 012).
 # (Le début de la ligne ci-dessus est un repère lu par r12_suite : d'ici à la fin, recopié dans la suite factice ; unique, ne pas le changer.)
 echo

@@ -135,11 +135,11 @@ besoins_backlog() { # lignes « id SEP besoin SEP priorité SEP statut SEP prd S
       sub(/[[:space:]]+$/, ""); sub(/\|$/, "")  # « | » final facultatif (et fin de ligne \r) : aucune cellule fantôme
       for (i = 2; i <= NF; i++) { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $i); gsub(/\001/, "|", $i) }
     }
-    function positions_historiques() { cid = 2; clib = 3; cpri = 4; cst = 5; cprd = 6; cdec = 0; cdep = 0; cdepder = 0 }
+    function positions_historiques() { cid = 2; clib = 3; cpri = 4; cst = 5; cprd = 6; cdec = 0; cdep = 0; split("", coldep) }
     function besoin() {  # la ligne courante (normalisée) est une ligne de données
       if ($cid ~ /^[-: ]+$/ || $cid == "" || $clib == "") return
       n++; id[n] = $cid; lib[n] = $clib; pri[n] = $cpri; st[n] = $cst; prd[n] = $cprd
-      dec[n] = (cdec ? $cdec : (NF == cdepder ? "" : $NF)); dep[n] = (cdep ? $cdep : "")
+      dec[n] = (cdec ? $cdec : ((NF in coldep) ? "" : $NF)); dep[n] = (cdep ? $cdep : "")
       if (!($cid in statut)) statut[$cid] = $cst
     }
     function vider() {  # première ligne en attente non suivie d une séparation : une donnée, aux positions historiques
@@ -154,7 +154,9 @@ besoins_backlog() { # lignes « id SEP besoin SEP priorité SEP statut SEP prd S
         if (separation) {
           $0 = attente; attente = ""; normaliser()
           cid = colonne("ID", 2); clib = colonne("Besoin", 3); cpri = colonne("Priorité", 4); cst = colonne("Statut", 5); cprd = colonne("PRD", 6)
-          cdec = colonne("Décisions", 0); cdep = colonne("Dépend de", 0, 1); cdepder = colonne("Dépend de", 0); next
+          cdec = colonne("Décisions", 0); cdep = colonne("Dépend de", 0, 1)
+          split("", coldep); for (k = 2; k <= NF; k++) if ($k == "Dépend de") coldep[k] = 1  # toutes les colonnes « Dépend de » : jamais une description
+          next
         }
         vider(); $0 = courant
       }

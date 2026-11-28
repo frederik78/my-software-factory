@@ -8870,6 +8870,11 @@ bs_depot
 { a18_ligne F-01 Fait '-' D1; printf '\n| F-05 | ID | P5 | À faire | `docs/prd/p.md` | D5 |\n'; } | dp_backlog
 dd_page
 verifier "ca17_id_en_fin_de_fichier : la ligne « ID » en fin de fichier reste la carte F-05, exacte (code $dd_code)" 0 "" test "$dd_code|$(tail -n 1 backlog.md)|$(dd_carte F-05)" = "0|| F-05 | ID | P5 | À faire | \`docs/prd/p.md\` | D5 ||<div class=\"carte\"><strong>F-05</strong> <span class=\"titre\">ID</span><span class=\"detail\">P5</span>$dd_pp<span class=\"detail desc\">D5</span></div>"
+# ca17 : ligne courte sous un en-tête qui répète « Dépend de » : sa dernière cellule est dans la première colonne « Dépend de », jamais la description (D-88)
+bs_depot
+printf '%s\n' '| F-01 | B1 | P1 | Fait | `docs/prd/p.md` | - | x | - |' '| F-02 | B2 | P2 | À faire | `docs/prd/p.md` | F-01 |' | dp_backlog '| ID | Besoin | Priorité | Statut | PRD | Dépend de | X | Dépend de |'
+dd_page
+verifier "ca17_ligne_courte_depend_de : la cellule F-01 de la première colonne « Dépend de », dernière de la ligne courte, n'est pas la description : carte F-02 exacte (code $dd_code)" 0 "" test "$dd_code|$(dd_carte F-02)" = "0|<div class=\"carte\"><strong>F-02</strong> <span class=\"titre\">B2</span><span class=\"detail\">P2</span>$dd_pp<span class=\"detail\">dépend de F-01 (Fait)</span></div>"
 dd_permuter() { # dd_permuter : réécrit les lignes des tableaux de « ## Besoins fonctionnels » de backlog.md, cellules dans l'ordre inverse (même contenu, autres positions)
   awk '/^## / { actif = ($0 ~ /^## Besoins fonctionnels/) } actif && /^\|/ { gsub(/\\\|/, "\001"); sub(/[[:space:]]+$/, ""); sub(/^\|/, ""); sub(/\|$/, ""); n = split($0, c, "|"); l = "|"; for (k = n; k >= 1; k--) l = l c[k] "|"; gsub(/\001/, "\\|", l); print l; next } { print }' backlog.md > backlog.permute && mv backlog.permute backlog.md
 }

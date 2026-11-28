@@ -9152,6 +9152,14 @@ gf_etat() { # gf_etat <dossier> : HEAD, nombre de commits, références, status 
 }
 gf_dans() { cd "$1" || return 99; shift; "$@" </dev/null; } # gf_dans <dossier> <commande...> : la commande lancée depuis ce dossier (dans le sous-shell de verifier)
 gf_pr_revue() { local pr_c=abc1234; pr_revue "$@"; } # gf_pr_revue <id> <contenu printf> : pr_revue (fichier sous docs/reviews/), le commit de preuve de l'issue fixé ici
+# Le relevé d'état d'un dossier absent échoue : il ne relève jamais à sa place le dépôt courant (la comparaison avant / après réussirait à tort).
+gf_j="$(gf_factice "$racine_tmp" gf-releve)"
+gf_releve_absent() { # depuis le dépôt gf_j : 1 si le relevé d'un dossier absent échoue sans contenir le HEAD de gf_j ; 2 s'il réussit ; 3 s'il relève gf_j
+  local releve; releve="$(gf_etat "$racine_tmp/gf-absent")" && return 2
+  case "$releve" in *"$(git -C "$gf_j" rev-parse HEAD)"*) return 3 ;; esac; return 1
+}
+verifier "ca01_releve_d_etat_d_un_dossier_absent_echoue_sans_relever_le_depot_courant" 1 "" gf_dans "$gf_j" gf_releve_absent
+rm -rf "$gf_j"
 
 # CA-01 : depuis un dépôt factice, chaque fonction d'aide d'écriture refuse (code 2, ligne du catalogue qui la nomme) et le dépôt ne change pas.
 gf_f="$(gf_factice)"; gf_avant="$(gf_etat "$gf_f")"

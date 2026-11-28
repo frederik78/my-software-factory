@@ -33,7 +33,7 @@ garde_physique() { # garde_physique <dossier> : dans garde_chemin, le chemin phy
   local d="$1" retour="$PWD" ancien="${OLDPWD:-}" # cd dans ce shell plutôt qu'un sous-shell (coût) : dossier courant et OLDPWD rétablis
   [ -n "$d" ] || return 1
   while [ ! -d "$d" ]; do
-    case "$d" in ..|*/..) return 1 ;; */*) d="${d%/*}"; d="${d:-/}" ;; *) d=. ;; esac # un .. sous un dossier absent : refusé
+    case "$d" in .|/|..|*/..) return 1 ;; */*) d="${d%/*}"; d="${d:-/}" ;; *) d=. ;; esac # chaque tour raccourcit d ; . ou / illisible, .. sous un absent : refusé
   done
   CDPATH= cd -P -- "$d" 2>/dev/null || return 1
   garde_chemin="$PWD"
@@ -62,7 +62,9 @@ garde_git() { # garde_git <fonction> [arguments de git...] : garde_ecriture sur 
       --git-dir=*) depot="${1#*=}"; options+=("$1"); shift ;;
       --work-tree=*) arbre="${1#*=}"; options+=("$1"); shift ;;
       --git-dir|--work-tree) [ "$#" -ge 2 ] || break; if [ "$1" = --git-dir ]; then depot="$2"; else arbre="$2"; fi; options+=("$1" "$2"); shift 2 ;;
-      -*) options+=("$1"); shift ;;
+      --namespace=*|-P|--no-pager|-p|--paginate|--bare|--no-replace-objects|--literal-pathspecs|--glob-pathspecs|--noglob-pathspecs|--icase-pathspecs|--no-optional-locks)
+        options+=("$1"); shift ;;
+      -*) garde_refus "$nom" ;; # autre option globale (une valeur à part pourrait masquer un -C) : fermé par défaut
       *) break ;;
     esac
   done
@@ -9281,7 +9283,24 @@ verifier_exact "cs01_fichier_git_vers_un_depot_dehors_gd_-C_commit_refuse" 2 "$(
 verifier_exact "cs01_fichier_git_vers_un_depot_dehors_commit_tout_refuse" 2 "$(gf_refus commit_tout)" gf_dans "$gf_d" commit_tout
 verifier_exact "cs01_fichier_git_vers_un_depot_dehors_depot_factice_identique" 0 "$gf_avant" gf_etat "$gf_f"
 verifier "cs01_hors_depot_l_enveloppe_garde_l_echec_de_git (RG-05)" 128 "" gf_dans "$racine_tmp" gd_ status
-rm -rf "$gf_f" "$gf_d" "$gf_x"
+# Option globale de git inconnue de l'enveloppe (elle pourrait prendre une valeur et masquer un -C qui suit) : refus, fermé par défaut.
+verifier_exact "cs01_enveloppe_option_globale_inconnue_refusee" 2 "$(gf_refus gd_)" gf_dans "$racine_tmp" gd_ --inconnue status
+verifier_exact "cs01_enveloppe_option_a_valeur_qui_masquerait_-C_refusee" 2 "$(gf_refus gd_)" gf_dans "$racine_tmp" gd_ --attr-source HEAD -C "$gf_f" commit -q --allow-empty -m backlog
+verifier_exact "cs01_enveloppe_option_inconnue_depot_factice_identique" 0 "$gf_avant" gf_etat "$gf_f"
+# Dossier courant illisible (sans droit de traversée, sous le dossier temporaire de la suite) : garde_physique échoue et la fonction refuse, sans boucle sans fin.
+gf_y="$(mktemp -d "$racine_tmp/gf-illisible.XXXXXX")"
+gf_ecrire_extrait "$gf_y" av_backlog <<'EOF_ILLISIBLE'
+cd "$1" && chmod 000 "$1" || exit 99
+( garde_physique . ); echo "garde_physique $?"
+( av_backlog "F-01=Fait" ) 2>&1; echo "av_backlog $?"
+EOF_ILLISIBLE
+gf_illisible() { # l'extrait dans son propre groupe de processus, tué en entier (sous-shells compris) au bout de 10 s : code 142
+  perl -e '$p = fork; if (!$p) { setpgrp(0, 0); exec @ARGV } $SIG{ALRM} = sub { kill "KILL", -$p; exit 142 }; alarm 10; waitpid($p, 0); exit($? >> 8)' \
+    env -u FACTORY_TESTS_EN_COURS bash "$gf_y/factory/scripts/tests/run.sh" "$gf_y/d"; local c=$?; chmod 755 "$gf_y/d"; return "$c"
+}
+mkdir "$gf_y/d"
+verifier_exact "cs01_dossier_courant_illisible_refus_sans_boucle_sans_fin" 0 "garde_physique 1"$'\n'"$(gf_refus av_backlog)"$'\n'"av_backlog 2" gf_dans "$racine_tmp" gf_illisible
+rm -rf "$gf_f" "$gf_d" "$gf_x" "$gf_y"
 
 # CS-02 : dossier temporaire non reconnu (RG-02). Un extrait (en-tête de run.sh, définitions de av_backlog, rat_depot, rat_commit, gd_ et nouveau_projet)
 # est lancé depuis le dépôt factice, qui est donc le dossier de lancement ; chaque cas donne une valeur à racine_tmp et appelle les trois fonctions.

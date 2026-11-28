@@ -8806,6 +8806,13 @@ dd_page
 verifier "ca16_statut_de_la_dependance : F-99 absent et F-03 à statut hors table = « inconnu », F-04 = « Abandonnée », F-05 = « En cours », dans l'ordre de la cellule (code $dd_code)" 0 "" test "$dd_code|$(dd_liens F-10 | tr '\n' '/')" = "0|dépend de F-99 (inconnu)/dépend de F-03 (inconnu)/dépend de F-04 (Abandonnée)/dépend de F-05 (En cours)/"
 verifier "ca16_aucune_valeur_libre : le statut hors table « Zut » n'apparaît pas sur la carte qui en dépend" 0 "" test "$(dd_carte F-10 | grep -c Zut)" = 0
 
+# ca16 : identifiant en double (RG-16 bis, D-79) : la ligne « dépend de » prend le statut de sa première ligne (« inconnu » s'il est hors table) ; chaque ligne garde sa carte
+bs_depot
+{ a18_ligne F-01 Fait '-' Premiere; a18_ligne F-01 "À faire" '-' Seconde; a18_ligne F-02 Zut '-'; a18_ligne F-02 "En cours" '-'; a18_ligne F-10 "À faire" 'F-01, F-02'; } | dp_backlog
+dd_page
+verifier "ca16_identifiant_en_double : F-01 (Fait puis À faire) donne « Fait », F-02 (Zut puis En cours) donne « inconnu » : statut de la première ligne (code $dd_code)" 0 "" test "$dd_code|$(dd_liens F-10 | tr '\n' '/')" = "0|dépend de F-01 (Fait)/dépend de F-02 (inconnu)/"
+verifier "ca16_identifiant_en_double : chaque ligne garde sa carte (deux cartes F-01, descriptions Premiere puis Seconde)" 0 "" test "$(awk '/<section id="besoins"/ { s = 1 } s && /<\/section>/ { exit } s && /<strong>F-01<\/strong>/' "$racine_tmp/dd.html" | grep -o 'detail desc">[^<]*' | sort | tr '\n' '/')" = 'detail desc">Premiere/detail desc">Seconde/'
+
 # ca17 : la description est « Décisions », jamais « Dépend de » ; colonnes lues par leur nom
 st_depot
 printf '%s\n' '| F-01 | B | P1 | À faire | | F-02 |' '| F-02 | B | P1 | À faire | | - |' | dp_backlog '| ID | Besoin | Priorité | Statut | PRD | Dépend de |'
@@ -8823,6 +8830,14 @@ verifier "ca17_en_tete_une_fois : une ligne dont la cellule Besoin vaut « ID »
 verifier "ca17_en_tete_une_fois : une ligne dont la cellule Décisions vaut « ID » reste une carte (F-03), exacte" 0 "" test "$(dd_carte F-03)" = "<div class=\"carte\"><strong>F-03</strong> <span class=\"titre\">B3</span><span class=\"detail\">P3</span>$dd_pp<span class=\"detail\">dépend de F-01 (Fait)</span><span class=\"detail desc\">ID</span></div>"
 verifier "ca17_en_tete_une_fois : la ligne suivante (F-04) est lue dans ses colonnes, carte exacte" 0 "" test "$(dd_carte F-04)" = "<div class=\"carte\"><strong>F-04</strong> <span class=\"titre\">B4</span><span class=\"detail\">P4</span>$dd_pp<span class=\"detail\">dépend de F-01 (Fait)</span><span class=\"detail desc\">Décision F-04</span></div>"
 verifier "ca17_en_tete_une_fois : le second tableau est lu par son propre en-tête (F-05, carte exacte), aucune carte « ID » ni « B… » en identifiant" 0 "" test "$(dd_carte F-05)|$(grep -c '<strong>ID</strong>\|<strong>B[0-9]</strong>' "$racine_tmp/dd.html")" = "<div class=\"carte\"><strong>F-05</strong> <span class=\"titre\">B5</span><span class=\"detail\">P5</span><span class=\"detail\">dépend de F-04 (À faire)</span><span class=\"detail desc\">D5</span></div>|0"
+# ca17 : un nom de colonne attendu absent de l'en-tête (RG-16 bis, D-79) : colonne lue à sa position historique (Besoin 2e, Priorité 3e, Statut 4e, PRD 5e) ;
+# les colonnes nommées restent lues par leur nom (second tableau : ID et Besoin permutés, Statut et PRD sans nom)
+bs_depot
+{ printf '| F-01 | B1 | P1 | Fait | `docs/prd/p.md` | - | D1 |\n| F-02 | B2 | P2 | À faire | `docs/prd/p.md` | F-01 | D2 |\n'
+  printf '\n| Besoin | ID | Priorité | X | Y | Dépend de | Décisions |\n|--|--|--|--|--|--|--|\n| B3 | F-03 | P3 | Fait | `docs/prd/p.md` | - | D3 |\n| B4 | F-04 | P4 | À faire | `docs/prd/p.md` | F-03 | D4 |\n'; } | dp_backlog '| ID | Libellé | Prio | État | Chemin | Dépend de | Décisions |'
+dd_page
+verifier "ca17_nom_absent : sans les noms Besoin, Priorité, Statut et PRD, la carte F-02 est lue aux positions historiques, exacte (code $dd_code)" 0 "" test "$dd_code|$(dd_carte F-02)" = "0|<div class=\"carte\"><strong>F-02</strong> <span class=\"titre\">B2</span><span class=\"detail\">P2</span>$dd_pp<span class=\"detail\">dépend de F-01 (Fait)</span><span class=\"detail desc\">D2</span></div>"
+verifier "ca17_nom_absent : ID et Besoin lus par leur nom, Statut et PRD sans nom à leur position historique : carte F-04 exacte, aucune carte B3 ni B4 en identifiant" 0 "" test "$(dd_carte F-04)|$(grep -c '<strong>B[0-9]</strong>' "$racine_tmp/dd.html")" = "<div class=\"carte\"><strong>F-04</strong> <span class=\"titre\">B4</span><span class=\"detail\">P4</span>$dd_pp<span class=\"detail\">dépend de F-03 (Fait)</span><span class=\"detail desc\">D4</span></div>|0"
 dd_permuter() { # dd_permuter : réécrit les lignes des tableaux de « ## Besoins fonctionnels » de backlog.md, cellules dans l'ordre inverse (même contenu, autres positions)
   awk '/^## / { actif = ($0 ~ /^## Besoins fonctionnels/) } actif && /^\|/ { gsub(/\\\|/, "\001"); sub(/[[:space:]]+$/, ""); sub(/^\|/, ""); sub(/\|$/, ""); n = split($0, c, "|"); l = "|"; for (k = n; k >= 1; k--) l = l c[k] "|"; gsub(/\001/, "\\|", l); print l; next } { print }' backlog.md > backlog.permute && mv backlog.permute backlog.md
 }

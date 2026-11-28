@@ -9307,6 +9307,16 @@ for gf_fn in rat_depot st_depot bs_depot av_backlog av_issue st_backlog rat_comm
   verifier "ca04_inventaire_recense_$gf_fn" 0 "" grep -qx -- "$gf_fn" "$racine_tmp/gf-noms.txt"
 done
 verifier_exact "ca04_chaque_fonction_recensee_refuse_depuis_un_depot_factice_sans_rien_ecrire ($(wc -l < "$racine_tmp/gf-noms.txt" | tr -d ' ') fonctions)" 0 "" gf_controle_inventaire "$ici/run.sh"
+
+# CS-03 : sur une copie de run.sh où le garde-fou d'une seule fonction est retiré (ou placé après son écriture), le cas d'inventaire échoue en la nommant.
+gf_copie() { awk "$2" "$ici/run.sh" > "$racine_tmp/gf-copie-$1.sh" && ! cmp -s "$ici/run.sh" "$racine_tmp/gf-copie-$1.sh" && printf '%s' "$racine_tmp/gf-copie-$1.sh"; } # gf_copie <nom> <programme awk> : copie modifiée (faux si inchangée)
+gf_cs03() { local c; c="$(gf_copie "$1" "$2")" || { echo "copie inchangée"; return 64; }; gf_controle_inventaire "$c"; } # gf_cs03 <nom> <programme awk>
+verifier_exact "cs03_garde_fou_retire_de_av_issue_inventaire_en_echec_qui_la_nomme" 1 "ne refuse pas : av_issue" gf_cs03 av_issue '!/^[ \t]*garde_ecriture av_issue \|\| return \$\?;?$/'
+verifier_exact "cs03_garde_fou_retire_de_l_enveloppe_gd_inventaire_en_echec_qui_la_nomme" 1 "ne refuse pas : gd_" gf_cs03 gd_ '{ sub(/garde_git gd_ "\$@" \|\| return \$\?; ?/, "") } 1'
+verifier_exact "cs03_garde_fou_de_av_backlog_place_apres_l_ecriture_inventaire_en_echec_qui_la_nomme" 1 "ne refuse pas : av_backlog" gf_cs03 av_backlog \
+  '/^(av_backlog\(\) \{|[ \t]*function av_backlog \(\))/ { f = 1 } f && /^[ \t]*garde_ecriture av_backlog \|\| return/ { next } 1; f && /\} > backlog\.md;?$/ { print "  garde_ecriture av_backlog || return $?"; f = 0 }'
+verifier_exact "cs03_garde_fou_de_rat_issue_remplace_par_la_ligne_du_catalogue_et_le_code_0_inventaire_en_echec_qui_la_nomme" 1 "ne refuse pas : rat_issue" gf_cs03 rat_issue \
+  '/^[ \t]*garde_ecriture rat_issue \|\| return \$\?;?$/ { print "  echo \"GARDE-FOU : écriture refusée hors du dossier temporaire de la suite (rat_issue)\" >&2; return 0"; next } 1'
 # Fin de la suite : récapitulatif des échecs (s'il y en a) juste avant la ligne de résumé, que lisent verify-clean.sh et fin-issue.sh (PRD 012).
 # (Le début de la ligne ci-dessus est un repère lu par r12_suite : d'ici à la fin, recopié dans la suite factice ; unique, ne pas le changer.)
 echo

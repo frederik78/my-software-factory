@@ -8865,6 +8865,11 @@ bs_depot
 printf '%s\n' '| F-01 | B1 | P1 | Fait | `docs/prd/p.md` | - | - |' '| F-02 | B2 | P2 | À faire | `docs/prd/p.md` | F-01 | F-09 |' | dp_backlog '| ID | Besoin | Priorité | Statut | PRD | Dépend de | Dépend de |'
 dd_page
 verifier "ca17_depend_de_repete : la seconde colonne « Dépend de » (dernière) n'est pas la description : carte F-02 exacte, sans description (code $dd_code)" 0 "" test "$dd_code|$(dd_carte F-02)" = "0|<div class=\"carte\"><strong>F-02</strong> <span class=\"titre\">B2</span><span class=\"detail\">P2</span>$dd_pp<span class=\"detail\">dépend de F-01 (Fait)</span></div>"
+# ca17 : la dernière ligne du fichier est la première ligne d'un tableau et a une cellule « ID » : aucune séparation ne la suit, elle reste une carte (RG-16 bis, D-88)
+bs_depot
+{ a18_ligne F-01 Fait '-' D1; printf '\n| F-05 | ID | P5 | À faire | `docs/prd/p.md` | D5 |\n'; } | dp_backlog
+dd_page
+verifier "ca17_id_en_fin_de_fichier : la ligne « ID » en fin de fichier reste la carte F-05, exacte (code $dd_code)" 0 "" test "$dd_code|$(tail -n 1 backlog.md)|$(dd_carte F-05)" = "0|| F-05 | ID | P5 | À faire | \`docs/prd/p.md\` | D5 ||<div class=\"carte\"><strong>F-05</strong> <span class=\"titre\">ID</span><span class=\"detail\">P5</span>$dd_pp<span class=\"detail desc\">D5</span></div>"
 dd_permuter() { # dd_permuter : réécrit les lignes des tableaux de « ## Besoins fonctionnels » de backlog.md, cellules dans l'ordre inverse (même contenu, autres positions)
   awk '/^## / { actif = ($0 ~ /^## Besoins fonctionnels/) } actif && /^\|/ { gsub(/\\\|/, "\001"); sub(/[[:space:]]+$/, ""); sub(/^\|/, ""); sub(/\|$/, ""); n = split($0, c, "|"); l = "|"; for (k = n; k >= 1; k--) l = l c[k] "|"; gsub(/\001/, "\\|", l); print l; next } { print }' backlog.md > backlog.permute && mv backlog.permute backlog.md
 }

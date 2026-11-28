@@ -1,0 +1,160 @@
+<title>Dashboard factory, maquette F-36</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&display=swap">
+<style>
+/* Maquette F-36 : même HTML que dashboard.sh (colonne, carte, strong, titre, detail), seul le CSS change. Deux palettes : sombre (néon) et claire (même style, teintes assombries). */
+:root{
+  --police:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+  --fond:#f4f3f8;--colonne:#ffffff;--carte:#fbfaff;--texte:#1c1830;--discret:#5b5675;--accent:#6d28d9;--trait:#e2def0;
+  --st-afaire:#9d4edd;--st-clarification:#b7791f;--st-specifie:#2563eb;--st-encours:#15803d;--st-enrevue:#c2410c;--st-fait:#0f766e;
+  --pastille:#ede9fe;--pastille-texte:#5b21b6;--pastille2:#ccfbf1;--pastille2-texte:#0f766e;--alerte:#b91c1c;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --fond:#07060f;--colonne:#0c0b1a;--carte:#0f0e22;--texte:#e9e6ff;--discret:#a39fc4;--accent:#b794ff;--trait:#26234a;
+  --st-afaire:#c026d3;--st-clarification:#eab308;--st-specifie:#3b82f6;--st-encours:#22c55e;--st-enrevue:#f97316;--st-fait:#14b8a6;
+  --pastille:#2e1065;--pastille-texte:#d8b4fe;--pastille2:#134e4a;--pastille2-texte:#5eead4;--alerte:#f87171;color-scheme:dark}}
+:root[data-theme="dark"]{
+  --fond:#07060f;--colonne:#0c0b1a;--carte:#0f0e22;--texte:#e9e6ff;--discret:#a39fc4;--accent:#b794ff;--trait:#26234a;
+  --st-afaire:#c026d3;--st-clarification:#eab308;--st-specifie:#3b82f6;--st-encours:#22c55e;--st-enrevue:#f97316;--st-fait:#14b8a6;
+  --pastille:#2e1065;--pastille-texte:#d8b4fe;--pastille2:#134e4a;--pastille2-texte:#5eead4;--alerte:#f87171;color-scheme:dark}
+body{background:var(--fond);color:var(--texte);font-family:var(--police);font-size:13px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 40px}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:16px}
+h1{font-size:18px;margin:0;letter-spacing:.02em}
+h2{font-size:12px;text-transform:uppercase;letter-spacing:.12em;color:var(--discret);margin:22px 0 10px}
+.bascule{display:flex;gap:6px}
+.bascule button{font:inherit;font-size:12px;padding:6px 12px;border-radius:6px;border:1px solid var(--trait);background:var(--colonne);color:var(--texte);cursor:pointer}
+.bascule button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
+.bascule button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.note{color:var(--discret);font-size:12px;max-width:80ch;margin:0}
+.kanban{display:flex;gap:12px;overflow-x:auto;padding-bottom:8px;align-items:flex-start}
+.colonne{--c:var(--trait);flex:0 0 230px;background:var(--colonne);border:1px solid color-mix(in srgb,var(--c) 55%,transparent);border-radius:8px;box-shadow:0 0 0 1px color-mix(in srgb,var(--c) 10%,transparent),0 0 18px color-mix(in srgb,var(--c) 12%,transparent)}
+.colonne h3{margin:0;padding:9px 12px;font-size:12px;text-transform:uppercase;letter-spacing:.1em;display:flex;justify-content:space-between;border-bottom:1px solid color-mix(in srgb,var(--c) 45%,transparent);background:color-mix(in srgb,var(--c) 14%,transparent);border-radius:8px 8px 0 0}
+.colonne h3 .n{color:var(--discret);font-variant-numeric:tabular-nums}
+.cartes{display:grid;gap:8px;padding:10px}
+.carte{background:var(--carte);border:1px solid var(--trait);border-radius:7px;padding:9px 10px;display:grid;gap:5px}
+.carte:hover{border-color:color-mix(in srgb,var(--accent) 60%,transparent)}
+.carte strong{color:var(--accent);font-weight:700;font-size:12px}
+.carte .titre{line-height:1.45}
+.carte .detail{justify-self:start;font-size:11px;padding:2px 7px;border-radius:5px;background:var(--pastille);color:var(--pastille-texte)}
+.carte .detail.lien{background:var(--pastille2);color:var(--pastille2-texte)}
+.carte .detail.desc{background:none;padding:0;color:var(--discret);border-top:1px dashed var(--trait);padding-top:5px;justify-self:stretch}
+.carte .detail.alerte{background:none;padding:0;color:var(--alerte)}
+.vide{color:var(--discret);font-size:11px;text-align:center;padding:10px;border:1px dashed var(--trait);border-radius:6px}
+.afaire{--c:var(--st-afaire)}.clarif{--c:var(--st-clarification)}.specifie{--c:var(--st-specifie)}.encours{--c:var(--st-encours)}.enrevue{--c:var(--st-enrevue)}.fait{--c:var(--st-fait)}
+.bloc{background:var(--colonne);border:1px solid var(--trait);border-radius:8px;padding:4px 14px 10px;margin-top:14px}
+.bloc h2{margin:10px 0 8px}
+.liste{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.liste li{line-height:1.5;overflow-wrap:anywhere}
+.liste code{color:var(--accent);font-size:12px}
+.point{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px;vertical-align:1px}
+.point.actif{background:var(--st-encours);box-shadow:0 0 8px var(--st-encours)}
+.point.attente{background:var(--st-clarification)}
+.alerte{color:var(--alerte)}
+.niveau{font-size:10px;font-weight:700;letter-spacing:.08em;padding:1px 6px;border-radius:4px;margin-right:6px}
+.niveau.avis{background:color-mix(in srgb,var(--st-clarification) 22%,transparent);color:var(--st-clarification)}
+.niveau.erreur{background:color-mix(in srgb,var(--alerte) 22%,transparent);color:var(--alerte)}
+.nouveau{font-size:10px;letter-spacing:.04em;text-transform:none;color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 50%,transparent);border-radius:4px;padding:0 5px;margin-left:6px}
+@media (prefers-reduced-motion:no-preference){.carte{transition:border-color .15s}}
+</style>
+
+<header>
+  <div>
+    <h1>My Software Factory : dashboard</h1>
+    <p class="note">Maquette du besoin F-36. Le HTML est celui de <code>dashboard.sh</code>, seul le CSS change. Les données sont des exemples tirés du backlog du 2026-11-28.</p>
+  </div>
+  <div class="bascule" role="group" aria-label="Thème">
+    <button type="button" id="t-sombre" data-t="dark">Sombre</button>
+    <button type="button" id="t-clair" data-t="light">Clair</button>
+    <button type="button" id="t-auto" data-t="">Auto</button>
+  </div>
+</header>
+
+<section class="bloc" id="agents-actifs"><h2>Agents actifs</h2>
+  <ul class="liste">
+    <li><span class="point actif"></span><strong>conformité</strong> sur <code>feat/007-03-reprise-documentation-version</code> · revue 1 · il y a 2 min</li>
+    <li><span class="point attente"></span><strong>developer</strong> sur <code>feat/014-01-garde-fou-ecriture</code> · sans nouvelles depuis 12 min</li>
+  </ul>
+</section>
+
+<section class="bloc" id="en-cours"><h2>En cours</h2>
+  <ul class="liste">
+    <li><strong>007-03</strong> En revue · worktree <code>feat-007-03-reprise-documentation-version</code> · 12 commits · arbre propre</li>
+    <li><strong>006-07</strong> En cours · worktree <code>feat-006-07-documentation-version-non-regression</code> · 1 fichier modifié · <span class="alerte">en pause (D-97)</span></li>
+  </ul>
+</section>
+
+<h2>Besoins</h2>
+<div class="kanban">
+  <section class="colonne afaire"><h3>À faire <span class="n">2</span></h3><div class="cartes">
+    <div class="carte"><strong>F-20</strong> <span class="titre">worktree-issue.sh ne touche que la branche que l'issue nomme exactement</span><span class="detail">P2</span><span class="detail desc">Revue 5 de 009-03</span></div>
+    <div class="carte"><strong>F-36</strong> <span class="titre">Style kanban néon du dashboard, deux thèmes</span><span class="detail">P3</span><span class="detail lien">dépend de F-08 (Fait)</span></div>
+  </div></section>
+  <section class="colonne clarif"><h3>En clarification <span class="n">0</span></h3><div class="cartes"><div class="vide">aucun besoin</div></div></section>
+  <section class="colonne specifie"><h3>Spécifié <span class="n">3</span></h3><div class="cartes">
+    <div class="carte"><strong>F-27</strong> <span class="titre">La suite complète ne tourne qu'une fois par commit</span><span class="detail">P1</span><span class="detail">PRD : docs/prd/013-cout-des-livraisons.md</span><span class="detail lien">dépend de F-24 (Spécifié)</span></div>
+    <div class="carte"><strong>F-32</strong> <span class="titre">Les tests n'écrivent jamais hors de leur dossier jetable</span><span class="detail">P1</span><span class="detail">0/2 issues Fait</span></div>
+    <div class="carte"><strong>F-33</strong> <span class="titre">Limite de travail en cours par colonne</span><span class="detail">P2</span><span class="detail lien">dépend de F-09 (Fait)</span></div>
+  </div></section>
+  <section class="colonne encours"><h3>En cours <span class="n">2</span></h3><div class="cartes">
+    <div class="carte"><strong>F-06</strong> <span class="titre">Champ branche renseigné à la création des issues</span><span class="detail">P2</span><span class="detail">2/3 issues Fait</span><span class="detail desc">Cadrage du 2026-11-19 : D-42, D-43</span></div>
+    <div class="carte"><strong>F-02</strong> <span class="titre">Revue par plusieurs relecteurs en parallèle</span><span class="detail">P2</span><span class="detail">8/9 issues Fait</span></div>
+  </div></section>
+  <section class="colonne enrevue"><h3>En revue <span class="n">0</span></h3><div class="cartes"><div class="vide">aucun besoin</div></div></section>
+  <section class="colonne fait"><h3>Fait <span class="n">2</span></h3><div class="cartes">
+    <div class="carte"><strong>F-15</strong> <span class="titre">Dépendances entre besoins contrôlées et affichées</span><span class="detail">P2</span><span class="detail">3/3 issues Fait</span></div>
+    <div class="carte"><strong>F-13</strong> <span class="titre">Recueil des constats récurrents</span><span class="detail">P2</span><span class="detail">3/3 issues Fait</span></div>
+  </div></section>
+</div>
+
+<h2>Issues</h2>
+<div class="kanban">
+  <section class="colonne afaire"><h3>À faire <span class="n">2</span></h3><div class="cartes">
+    <div class="carte"><strong>014-01</strong> <span class="titre">Garde-fou des tests : fonctions d'aide d'écriture bornées au dossier temporaire</span><span class="detail">prochaine</span></div>
+    <div class="carte"><strong>014-02</strong> <span class="titre">Arrêt sur commande introuvable</span><span class="detail lien">dépend de 014-01 (À faire)</span></div>
+  </div></section>
+  <section class="colonne encours"><h3>En cours <span class="n">1</span></h3><div class="cartes">
+    <div class="carte"><strong>006-07</strong> <span class="titre">Revue parallèle : documentation, version, non-régression</span><span class="detail alerte">en pause (D-97)</span></div>
+  </div></section>
+  <section class="colonne enrevue"><h3>En revue <span class="n">1</span></h3><div class="cartes">
+    <div class="carte"><strong>007-03</strong> <span class="titre">Reprise des issues existantes, documentation, version et tests réunis</span><span class="detail">revue 1 : 2/3 relecteurs APPROUVÉ</span></div>
+  </div></section>
+  <section class="colonne fait"><h3>Fait <span class="n">2</span></h3><div class="cartes">
+    <div class="carte"><strong>011-03</strong> <span class="titre">Dépendances entre besoins : dashboard, documentation, version</span><span class="detail">FIN-ISSUE OK, 4 itérations</span></div>
+    <div class="carte"><strong>012-01</strong> <span class="titre">Récapitulatif des échecs de la suite</span><span class="detail">fusionnée</span></div>
+  </div></section>
+</div>
+
+<section class="bloc" id="autres-travaux"><h2>Autres travaux</h2>
+  <ul class="liste">
+    <li><code>build/retro-environnement</code> · 3 commits non fusionnés · dernier commit le 2026-11-20</li>
+  </ul>
+</section>
+
+<section class="bloc" id="pilotage"><h2>Pilotage <span class="nouveau">nouveau, PRD 016</span></h2>
+  <ul class="liste">
+    <li>Temps de cycle (4 semaines) : moyen 1,8 j, médian 1,2 j, sur 14 issue(s)</li>
+    <li>Débit (issues passées à Fait par semaine, la plus ancienne d'abord) : 2 · 5 · 4 · 3</li>
+  </ul>
+</section>
+
+<section class="bloc" id="controle-statuts"><h2>Contrôle des statuts</h2>
+  <ul class="liste">
+    <li><span class="niveau avis">AVIS</span> A05 issue 011-03 : Fait sans commit déclaré</li>
+    <li><span class="niveau avis">AVIS</span> A19 colonne issues En revue : 4 pour une limite de 3 <span class="nouveau">exemple PRD 016</span></li>
+    <li><span class="niveau erreur">ERREUR</span> E07 besoin F-15 : statut En revue en retard (attendu : Fait) <span class="nouveau">exemple</span></li>
+  </ul>
+  <p class="note">STATUTS : 1 erreur(s), 2 avis</p>
+</section>
+
+<script>
+(function(){
+  var b=document.querySelectorAll('.bascule button');
+  function appliquer(t){
+    if(t){document.documentElement.setAttribute('data-theme',t)}else{document.documentElement.removeAttribute('data-theme')}
+    b.forEach(function(x){x.setAttribute('aria-pressed',String(x.dataset.t===t))});
+  }
+  b.forEach(function(x){x.addEventListener('click',function(){appliquer(x.dataset.t)})});
+  appliquer(location.hash==='#sombre'?'dark':'light');
+})();
+</script>

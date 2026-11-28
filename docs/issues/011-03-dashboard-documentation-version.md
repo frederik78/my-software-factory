@@ -3,7 +3,7 @@ id: 011-03
 titre: Dépendances entre besoins : dashboard, documentation, version et non-régression
 prd: docs/prd/011-dependances-entre-besoins.md
 besoin: F-15
-statut: En revue
+statut: Fait
 depend_de: [011-02]
 criteres: [CA-15, CA-16, CA-17, CA-18, CA-19, CA-20, CA-21, CA-22, CS-03]
 branche: feat/011-03-dashboard-documentation-version
@@ -38,3 +38,4 @@ Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-28 : itération 2 (revue 1). En-tête du tableau des besoins : la première ligne de chaque tableau de la section, lue une seule fois, si elle a une cellule « ID » ; un tableau sans en-tête est lu aux positions historiques, sans « Décisions » (choix non fixé par le PRD : develop gardait l'index « Décisions » du dernier en-tête vu). Un nom repris se lit dans sa dernière colonne, sauf « Dépend de » (la première), comme besoins_lire. Lecteurs du tableau non partagés avec lib-besoins.sh (besoins_lire exige ID, Statut et PRD et ne lit que le premier tableau ; le dashboard lit tous les tableaux de la section, avec repli sur les positions) : renvoyé au besoin F-23. Harnais de brouillon iso.sh (commit 277070e) retiré par un commit.
 - 2026-11-28 : itération 3 (revue 2). Une ligne n'est l'en-tête d'un tableau des besoins que si elle a une cellule « ID » et qu'une ligne de séparation (|--|) la suit ; sinon le tableau est lu aux positions historiques (constat 11). Sans « Décisions », la dernière cellule n'est jamais la description si sa colonne s'appelle « Dépend de », même répétée (constat 10). Cas ca17_tableau_sans_en_tete (mutation m3 tuée), ca17_en_tete_avec_separation, ca17_depend_de_repete ; CHANGELOG 1.27.0 nomme le changement de comportement d'un tableau sans en-tête (constat 12).
 - 2026-11-28 : FIN-ISSUE OK 011-03 4ad1256 : 3577 tests, 0 échec, 0 ignoré (lancé par la session dans une session de processus isolée, signal HUP par défaut : les cas ca09_HUP échouent sous nohup, et les arrêts en code 137 précédents venaient du même groupe de processus)
+- 2026-11-28 : FIN-ISSUE OK 011-03 71d1abf : 3580 tests, 0 échec, 0 ignoré ; revue APPROUVÉ (itération 4)

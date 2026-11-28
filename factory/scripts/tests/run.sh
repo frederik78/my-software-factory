@@ -8947,7 +8947,9 @@ verifier "ca20_version : factory/VERSION ($dd_v) est au moins 1.27.0, la suivant
 verifier "ca20_version : le CHANGELOG a une entrée 1.27.0, une seule fois" 0 "" test "$(grep -c -x '## 1.27.0' <<<"$dd_cl")" = 1
 verifier "ca20_version : l'entrée 1.27.0 du CHANGELOG n'est précédée que de plus récentes ni suivie que de plus anciennes (1.26.0 de 010-03 en dessous)" 0 "" version_a_sa_place 1.27.0 "$dd_cl"
 verifier "ca20_version : l'entrée 1.27.0 du CHANGELOG ne décrit pas le recueil des constats récurrents (entrée 1.26.0 de 010-03)" 1 "" contient "$dd_entree" 'constats-recurrents.md'
-for dd_m in 'Dépend de' 'E15' 'A18' 'dépend de <id> (<statut>)' 'lues par leur nom' 'scripts/dashboard.sh' 'fin-issue.sh' 'Migration : remplacer `factory/`' 'aucune migration de données'; do
+for dd_m in 'Dépend de' 'E15' 'A18' 'dépend de <id> (<statut>)' 'lues par leur nom' 'scripts/dashboard.sh' 'fin-issue.sh' 'Migration : remplacer `factory/`' 'aucune migration de données' \
+  "Changement de comportement du dashboard : un tableau sans en-tête (première ligne sans cellule « ID », ou non suivie d'une ligne de séparation) est lu aux positions historiques" \
+  'sauf un tableau sans en-tête (changement de comportement ci-dessus)'; do
   verifier "ca20_changelog : entrée 1.27.0 : « $dd_m »" 0 "" contient "$dd_entree" "$dd_m"
 done
 for dd_m in 'remplacez `factory/`' 'aucune migration de données' 'E15' 'A18' 'dépend de <id> (<statut>)' 'pas encore contrôlée'; do

@@ -9148,7 +9148,7 @@ gf_factice() { # gf_factice [dossier parent] [nom] : dépôt factice (voir gf_in
 }
 gf_arbre() { (cd "$1" && find . -name .git -prune -o -print | LC_ALL=C sort && find . -name .git -prune -o -type f -exec cksum {} + | LC_ALL=C sort); } # gf_arbre <dossier> : arborescence et empreintes, hors .git
 gf_etat() { # gf_etat <dossier> : HEAD, nombre de commits, références, status --porcelain --ignored, puis gf_arbre
-  ( cd "$1" && git rev-parse -q --verify HEAD; git rev-list --count --all; git for-each-ref; git status --porcelain --ignored ) 2>&1; gf_arbre "$1" 2>&1
+  ( cd "$1" || exit 1; git rev-parse -q --verify HEAD; git rev-list --count --all; git for-each-ref; git status --porcelain --ignored ) 2>&1 || return 1; gf_arbre "$1" 2>&1
 }
 gf_dans() { cd "$1" || return 99; shift; "$@" </dev/null; } # gf_dans <dossier> <commande...> : la commande lancée depuis ce dossier (dans le sous-shell de verifier)
 gf_pr_revue() { local pr_c=abc1234; pr_revue "$@"; } # gf_pr_revue <id> <contenu printf> : pr_revue (fichier sous docs/reviews/), le commit de preuve de l'issue fixé ici

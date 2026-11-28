@@ -6340,13 +6340,37 @@ a17_issue 007-79 "En cours" "branche:"; git branch feat/007-79-a; git branch fea
 a17_issue 007-81 "Fait" "branche:"; rp_fusion "Merge branch 'feat/007-81-ok' into develop"
 a17_issue 007-82 "En cours" "branche:"; git branch feat/007-82-ok
 a17_issue 007-83 "À faire" "branche:"
+# Borne de 200 caractères (BRANCHE_LONGUEUR_MAX) : 12 caractères de « feat/007-8x- » plus la suite ; 200 exactement est retenu, 201 est refusé.
+rp_nom200="feat/007-84-$(printf 'b%.0s' $(seq 1 188))"; rp_nom201="feat/007-85-$(printf 'a%.0s' $(seq 1 189))"
+a17_issue 007-84 "Fait" "branche:"; rp_fusion "Merge branch '$rp_nom200' into develop"
+a17_issue 007-85 "Fait" "branche:"; rp_fusion "Merge branch '$rp_nom201' into develop"
+# Écriture limitée à l'en-tête : une ligne « branche: » des Notes reste telle quelle.
+a17_issue 007-86 "Fait" "branche:" "branche: feat/007-86-notes"; rp_fusion "Merge branch 'feat/007-86-ok' into develop"
+# Fin de ligne CRLF sur la ligne branche : seule cette ligne change, et garde son CR. Un fichier entièrement en CRLF a un en-tête non fermé pour
+# lib-issues.sh (« --- » exact) : il n'est pas écrit. Une ligne « ---\r » au milieu de l'en-tête ne le ferme pas (même lecture que lib-issues.sh).
+a17_issue 007-87 "Fait" $'branche:\r'; rp_fusion "Merge branch 'feat/007-87-ok' into develop"
+a17_issue 007-89 "Fait" "branche:"; awk '{ printf "%s\r\n", $0 }' docs/issues/007-89-x.md > rp.tmp && mv rp.tmp docs/issues/007-89-x.md; rp_fusion "Merge branch 'feat/007-89-ok' into develop"
+a17_issue 007-90 "Fait" $'---\r\nbranche:'; rp_fusion "Merge branch 'feat/007-90-ok' into develop"
+# Champ absent de l'en-tête : rien n'est ajouté, même avec une fusion qui le désigne.
+a17_issue 007-88 "Fait" ""; rp_fusion "Merge branch 'feat/007-88-ok' into develop"
 rm -rf "$racine_tmp/rp-avant"; cp -R docs/issues "$racine_tmp/rp-avant"
 rp_lancer --ecrire
 verifier "cs04_reprise : code 0, rien sur la sortie d'erreur, le fichier « marque » n'existe pas" 0 "" test "$rp_code|$(wc -c < "$racine_tmp/rp.err" | tr -d ' ')|$([ -e marque ] && echo existe)" = "0|0|"
-verifier "cs04_reprise : aucun nom hostile écrit (\$(…), ;, espace, .., plus de 200 caractères, sans préfixe <type>/, *, deux candidats) : les 9 fichiers sont intacts" 0 "" test "$(for rp_i in 71 72 73 74 75 76 77 78 79; do cmp -s "$racine_tmp/rp-avant/007-$rp_i-x.md" "docs/issues/007-$rp_i-x.md" && printf o; done)" = "ooooooooo"
-verifier "cs04_reprise : chaque issue au nom non vérifié est nommée sur une ligne « NON VERIFIE <fichier> : <raison> »" 0 "" test "$(for rp_i in 71 72 73 74 75 76 77 78 79; do grep -a -c "^NON VERIFIE docs/issues/007-$rp_i-x\.md : " "$racine_tmp/rp.out"; done | paste -sd+ -)|$(grep -a -c '^NON VERIFIE ' "$racine_tmp/rp.out")" = "1+1+1+1+1+1+1+1+1|9"
+verifier "cs04_reprise : aucun nom hostile écrit (\$(…), ;, espace, .., plus de 200 caractères, 201 caractères, sans préfixe <type>/, *, deux candidats, champ absent, fichier en CRLF) : les 12 fichiers sont intacts" 0 "" test "$(for rp_i in 71 72 73 74 75 76 77 78 79 85 88 89; do cmp -s "$racine_tmp/rp-avant/007-$rp_i-x.md" "docs/issues/007-$rp_i-x.md" && printf o; done)" = "oooooooooooo"
+rp_non_verifies_attendus() { # les lignes « NON VERIFIE » attendues, raison comprise, dans l'ordre des fichiers
+  local rp_i; for rp_i in 71 72 73 74 75 76 77 78; do echo "NON VERIFIE docs/issues/007-$rp_i-x.md : nom non vérifié"; done
+  echo "NON VERIFIE docs/issues/007-79-x.md : plusieurs candidats"
+  echo "NON VERIFIE docs/issues/007-85-x.md : nom non vérifié"
+  echo "NON VERIFIE docs/issues/007-88-x.md : champ absent de l'en-tête"
+  echo "NON VERIFIE docs/issues/007-89-x.md : en-tête non fermé"
+}
+verifier "cs04_reprise : chaque issue non retenue est nommée sur une ligne « NON VERIFIE <fichier> : <raison> », raison exacte (nom non vérifié, plusieurs candidats, champ absent de l'en-tête, en-tête non fermé), aucune autre" 0 "" diff <(rp_non_verifies_attendus) <(grep -a '^NON VERIFIE ' "$racine_tmp/rp.out")
 verifier "cs04_reprise : aucun nom hostile n'est recopié dans la sortie" 0 "" test "$(grep -a -c -e touch -e '\.\.' -e sans-type -e aaaaaaaaaa -e '-a b' -e '\*' "$racine_tmp/rp.out")" = 0
-verifier "cs04_reprise : témoins écrits, une seule ligne changée chacun (fusion dans develop, branche locale, branche prévue d'une issue À faire) ; récapitulatif" 0 "" test "$(grep -c -x 'branche: feat/007-81-ok' docs/issues/007-81-x.md)$(grep -c -x 'branche: feat/007-82-ok' docs/issues/007-82-x.md)$(grep -c -x 'branche: feat/007-83-x' docs/issues/007-83-x.md)|$(rp_lignes_changees 007-81-x.md)$(rp_lignes_changees 007-82-x.md)$(rp_lignes_changees 007-83-x.md)|$(tail -1 "$racine_tmp/rp.out")" = "111|222|REPRISE : 3 retenu(s), 9 non vérifié(s)"
+verifier "cs04_reprise : témoins écrits, une seule ligne changée chacun (fusion dans develop, branche locale, branche prévue d'une issue À faire) ; récapitulatif" 0 "" test "$(grep -c -x 'branche: feat/007-81-ok' docs/issues/007-81-x.md)$(grep -c -x 'branche: feat/007-82-ok' docs/issues/007-82-x.md)$(grep -c -x 'branche: feat/007-83-x' docs/issues/007-83-x.md)|$(rp_lignes_changees 007-81-x.md)$(rp_lignes_changees 007-82-x.md)$(rp_lignes_changees 007-83-x.md)|$(tail -1 "$racine_tmp/rp.out")" = "111|222|REPRISE : 7 retenu(s), 12 non vérifié(s)"
+verifier "cs04_reprise : borne de 200 caractères : le nom de ${#rp_nom200} caractères est retenu et écrit, celui de ${#rp_nom201} n'est pas écrit" 0 "" test "${#rp_nom200}|${#rp_nom201}|$(grep -c -x -F "branche: $rp_nom200" docs/issues/007-84-x.md)|$(rp_lignes_changees 007-84-x.md)|$(cmp -s "$racine_tmp/rp-avant/007-85-x.md" docs/issues/007-85-x.md && echo intact)" = "200|201|1|2|intact"
+verifier "cs04_reprise : écriture limitée à l'en-tête : la ligne « branche: » des Notes reste intacte, seule celle de l'en-tête est écrite" 0 "" test "$(grep -c -x 'branche: feat/007-86-ok' docs/issues/007-86-x.md)|$(grep -c -x 'branche: feat/007-86-notes' docs/issues/007-86-x.md)|$(rp_lignes_changees 007-86-x.md)" = "1|1|2"
+verifier "cs04_reprise : ligne « --- » suivie d'un CR au milieu de l'en-tête : le champ qui la suit est écrit (RETENU), comme lib-issues.sh le lit" 0 "" test "$(grep -c -x 'branche: feat/007-90-ok' docs/issues/007-90-x.md)|$(rp_lignes_changees 007-90-x.md)|$(grep -a -c -x -F 'RETENU docs/issues/007-90-x.md feat/007-90-ok : fusion dans develop '"$(git log -1 --format=%h --grep="feat/007-90-ok" develop)" "$racine_tmp/rp.out")" = "1|2|1"
+verifier "cs04_reprise : fin de ligne CRLF conservée : la ligne écrite garde son CR, aucune autre ligne ne change" 0 "" test "$(grep -c -x -F "branche: feat/007-87-ok"$'\r' docs/issues/007-87-x.md)|$(rp_lignes_changees 007-87-x.md)|$(tr -cd '\r' < docs/issues/007-87-x.md | wc -c | tr -d ' ')" = "1|2|$(tr -cd '\r' < "$racine_tmp/rp-avant/007-87-x.md" | wc -c | tr -d ' ')"
 
 # ca15 : après la reprise, aucun champ branche vide dans les en-têtes de docs/issues/ (hors modèle et README), sauf les issues nommées « NON VERIFIE » dans les Notes de 007-03 ;
 # statuts.sh n'émet aucun A17 sur ce dépôt.

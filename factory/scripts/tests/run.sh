@@ -25,7 +25,7 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null HOME="$racine_tmp
 # « garde_ecriture <son nom> [dossier visé...] || return $? » (une enveloppe de git : « garde_git <son nom> "$@" || return $? »). Si le dossier courant ou un
 # dossier visé n'est pas sous le dossier temporaire : rien écrit, ligne fixe sur la sortie d'erreur, code 2 (exit : le shell appelant s'arrête). Dans un extrait
 # sans cet en-tête, le garde-fou est introuvable (127) et « || return $? » fait rendre la fonction sans rien écrire (fermé par défaut, bash 3.2 compris).
-garde_chemin=""
+garde_lancement="$(pwd -P)" garde_depot="$(cd "$factory/.." && pwd -P)" garde_chemin="" # dossier de lancement et dépôt de la factory, jamais sous le dossier temporaire
 garde_physique() { # garde_physique <dossier> : dans garde_chemin, le chemin physique (liens et .. résolus) du dossier ou, s'il n'existe pas, de son plus proche ancêtre ; faux si impossible
   local d="$1" retour="$PWD" ancien="${OLDPWD:-}" # cd dans ce shell plutôt qu'un sous-shell (coût) : dossier courant et OLDPWD rétablis
   [ -n "$d" ] || return 1
@@ -40,8 +40,13 @@ garde_physique() { # garde_physique <dossier> : dans garde_chemin, le chemin phy
 garde_sous() { case "$1/" in "$2"/*) return 0 ;; esac; return 1; } # garde_sous <chemin> <dossier> (physiques) : égal au dossier ou dessous, composant par composant
 garde_ecriture() { # garde_ecriture <fonction> [dossier visé...] : rend 0 si le dossier courant et chaque dossier visé sont sous le dossier temporaire, sinon refus
   local nom="$1" racine cible; shift
-  [ -d "${racine_tmp:-}" ] && garde_physique "$racine_tmp" && racine="$garde_chemin" || garde_refus "$nom"
+  garde_racine && racine="$garde_chemin" || garde_refus "$nom"
   for cible in . "$@"; do garde_physique "$cible" && garde_sous "$garde_chemin" "$racine" || garde_refus "$nom"; done
+}
+garde_racine() { # garde_racine : dans garde_chemin, le chemin physique du dossier temporaire s'il est reconnu (RG-02 du PRD 014) ; faux sinon
+  [ -d "${racine_tmp:-}" ] && garde_physique "$racine_tmp" || return 1 # variable absente ou vide, dossier inexistant
+  case "${garde_chemin##*/}" in factory-tests.?*) ;; *) return 1 ;; esac # nom de mktemp ; « / » n'a pas de nom et tombe ici
+  [ -n "${garde_lancement:-}" ] && [ -n "${garde_depot:-}" ] && ! garde_sous "$garde_lancement" "$garde_chemin" && ! garde_sous "$garde_depot" "$garde_chemin"
 }
 garde_refus() { printf 'GARDE-FOU : écriture refusée hors du dossier temporaire de la suite (%s)\n' "$1" >&2; exit 2; }
 garde_git() { # garde_git <fonction> <arguments de git...> : garde_ecriture sur les dossiers que git va lire ou modifier (-C cumulés, --git-dir, --work-tree, GIT_DIR, GIT_WORK_TREE)
@@ -61,6 +66,7 @@ garde_git() { # garde_git <fonction> <arguments de git...> : garde_ecriture sur 
   case "$arbre" in /*) ;; *) arbre="${base:-.}/$arbre" ;; esac
   garde_ecriture "$nom" "${base:-.}" "$depot" "$arbre"
 }
+
 total=0; echecs=0
 recapitulatif="" # une ligne « - <nom> : <raison> » par échec compté, dans l'ordre, écrite avant le résumé (PRD 012)
 ok()  { total=$((total + 1)); printf '  ok   %s\n' "$1"; }
@@ -2523,8 +2529,10 @@ for f in factory/README.md factory/UPGRADE.md; do
   done
 done
 
+cd "$racine_tmp" || exit 1 # quitte ce dépôt : les fonctions d'aide d'écriture qui suivent refusent d'agir hors du dossier temporaire (PRD 014)
 echo "dashboard.sh et etat-issues.sh : rattachement d'une issue à sa branche par convention (PRD 003)"
 rat_depot() { # rat_depot : dépôt git jetable (branche develop, un commit sans issue), on s'y place ; les issues s'écrivent avec issue_b / rat_issue puis rat_commit
+  garde_ecriture rat_depot || return $?
   p="$(nouveau_projet)"; cd "$p" || exit 1
   git init -q -b develop .; printf 'dashboard.html\n' > .gitignore; rm -f docs/issues/[0-9]*.md
 }
@@ -9189,6 +9197,41 @@ done
 verifier_exact "cs01_depot_factice_identique_avant_et_apres" 0 "$gf_avant" gf_etat "$gf_f"
 verifier_exact "cs01_dossier_frere_identique_avant_et_apres" 0 "$gf_avant_frere" gf_etat "$gf_frere"
 rm -rf "$gf_f" "$gf_frere" "$racine_tmp/gf-lien" "$racine_tmp/gf-p"
+
+# CS-02 : dossier temporaire non reconnu (RG-02). Un extrait (en-tête de run.sh, définitions de av_backlog, rat_depot, rat_commit, gd_ et nouveau_projet)
+# est lancé depuis le dépôt factice, qui est donc le dossier de lancement ; chaque cas donne une valeur à racine_tmp et appelle les trois fonctions.
+# Arborescence hors du dossier temporaire de la suite : <base>/factory-tests.parent/factory-tests.factice (dépôt factice), <base>/autre/d (dossier mal nommé),
+# <base>/factory-tests.depot (dépôt de la factory de l'extrait), <base>/factory-tests.ext/w (sous un dossier bien nommé). Les noms en factory-tests.* isolent chaque règle : seule celle visée par le cas refuse.
+gf_base="$(mktemp -d "${TMPDIR:-/tmp}/garde-cs02.XXXXXX")"; gf_f="$gf_base/factory-tests.parent/factory-tests.factice"; gf_x="$gf_base/factory-tests.depot"
+mkdir -p "$gf_f" "$gf_base/autre/d" "$gf_base/factory-tests.ext/w" "$gf_x/w" "$gf_x/factory/scripts/tests" \
+  && gf_init "$gf_f" && gf_init "$gf_base/autre/d" && gf_init "$gf_base/factory-tests.ext/w" && gf_init "$gf_x/w"
+gf_normalise "$ici/run.sh" > "$racine_tmp/gf-normalise.txt"
+{ sed -n "1,/^# Vérifications de documentation sur ce dépôt/p" "$ici/run.sh" | sed '$d'
+  gf_definitions "$racine_tmp/gf-normalise.txt" av_backlog rat_depot rat_commit gd_ nouveau_projet
+  cat <<'EOF_CS02'
+gf_essai() { # gf_essai <cas> <dossier temporaire, « - » = variable absente> <dossier courant> : une ligne « <cas> <fonction> <code> » par fonction
+  local f; for f in av_backlog rat_depot rat_commit; do
+    ( trap - EXIT; cd "$3" || exit 99; if [ "$2" = - ]; then unset racine_tmp; else racine_tmp="$2"; fi; "$f" "F-01=Fait" ) </dev/null >/dev/null 2>&1; echo "$1 $f $?"
+  done
+}
+b="$1"; f="$b/factory-tests.parent/factory-tests.factice"
+gf_essai absente - "$f"; gf_essai vide "" "$f"; gf_essai inexistant "$b/factory-tests.absent" "$f"; gf_essai racine_du_systeme / "$f"
+gf_essai inexistant_sous_un_dossier_bien_nomme "$b/factory-tests.ext/factory-tests.absent" "$b/factory-tests.ext/w"
+gf_essai depot_factice "$f" "$f"; gf_essai ancetre_du_depot_factice "$b/factory-tests.parent" "$f"
+gf_essai nom_autre "$b/autre" "$f"; gf_essai nom_autre_dossier_courant_dessous "$b/autre" "$b/autre/d"
+gf_essai depot_de_la_factory "$b/factory-tests.depot" "$b/factory-tests.depot/w"
+EOF_CS02
+} > "$gf_x/factory/scripts/tests/run.sh"
+gf_arbre() { (cd "$1" && find . -name .git -prune -o -print | LC_ALL=C sort && find . -name .git -prune -o -type f -exec cksum {} + | LC_ALL=C sort); } # gf_arbre <dossier> : arborescence et empreintes, hors .git
+gf_avant="$(gf_etat "$gf_f")"; gf_avant_base="$(gf_arbre "$gf_base")"
+gf_cs02() { env -u FACTORY_TESTS_EN_COURS bash "$gf_x/factory/scripts/tests/run.sh" "$gf_base"; } # depuis le dépôt factice (gf_dans)
+gf_attendu=""; for gf_cas in absente vide inexistant racine_du_systeme inexistant_sous_un_dossier_bien_nomme depot_factice ancetre_du_depot_factice nom_autre nom_autre_dossier_courant_dessous depot_de_la_factory; do
+  for gf_fn in av_backlog rat_depot rat_commit; do gf_attendu="$gf_attendu$gf_cas $gf_fn 2"$'\n'; done
+done
+verifier_exact "cs02_dossier_temporaire_non_reconnu_refus_code_2_pour_chaque_cas_et_fonction" 0 "${gf_attendu%$'\n'}" gf_dans "$gf_f" gf_cs02
+verifier_exact "cs02_depot_factice_identique_avant_et_apres" 0 "$gf_avant" gf_etat "$gf_f"
+verifier_exact "cs02_aucun_dossier_ni_fichier_cree_sous_la_base" 0 "$gf_avant_base" gf_arbre "$gf_base"
+rm -rf "$gf_base"
 # Fin de la suite : récapitulatif des échecs (s'il y en a) juste avant la ligne de résumé, que lisent verify-clean.sh et fin-issue.sh (PRD 012).
 # (Le début de la ligne ci-dessus est un repère lu par r12_suite : d'ici à la fin, recopié dans la suite factice ; unique, ne pas le changer.)
 echo

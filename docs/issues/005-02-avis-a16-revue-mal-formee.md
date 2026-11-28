@@ -7,7 +7,7 @@ statut: Fait
 depend_de: [005-01, 004-06]
 criteres: [CA-09, CA-10, CA-11, CA-12, CA-13, CA-14, CA-15, CA-16, CS-01, CS-02, CS-03, CS-04, CS-05]
 criteres_justification: Treize critères sur un seul avis (A16) : définition, périmètre, bornes et valeurs hostiles se testent sur la même fonction ; les scinder ferait couvrir un même code par deux issues.
-branche:
+branche: feat/005-02-avis-a16-revue-mal-formee
 commits: [c81ebae, 23ab44f, 0984ae0, 12c8126, fb2edeb, f9d1256]
 revue: APPROUVÉ (itération 2, docs/reviews/005-02.md)
 ---

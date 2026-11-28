@@ -3,7 +3,7 @@
 #
 # Usage : scripts/statuts.sh            contrôle de l'état courant : statuts inconnus (E05 besoin, E10 issue), backlog illisible (E01, E02, E03, E04),
 #                                       fichiers d'issue illisibles (E14) ou sans identifiant (E11), preuves d'une issue (A01 à A07 et A16 : revue, FIN-ISSUE OK, commits ;
-#                                       lib-preuves.sh ; A16 : fichier de revue mal formé, plus d'une ligne VERDICT: ou première ligne autre), branche retenue d'une issue démarrée (A08), raison d'une issue Abandonnée (E13), dépendances (A09 à A11) ;
+#                                       lib-preuves.sh ; A16 : fichier de revue mal formé, plus d'une ligne VERDICT: ou première ligne autre), branche retenue d'une issue démarrée (A08), issue démarrée et non terminée au champ branche vide (A17), raison d'une issue Abandonnée (E13), dépendances (A09 à A11) ;
 #                                       besoins (lib-besoins.sh, lib-fusion.sh) : issue sans besoin connu (E12), besoin sans PRD (E06), en retard (E07), en avance (A12), Fait non
 #                                       justifié par la fusion dans la branche locale develop (E08, A13), Abandonnée (E09, A15), PRD d'une issue (A14) ;
 #                                       dépendances entre besoins (colonne « Dépend de » du backlog, repérée par son nom ; lib-besoins.sh) : dépendance inconnue du backlog,

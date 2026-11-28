@@ -155,7 +155,7 @@ Vingt-quatre scripts, en trois groupes : mise en place (3), contrôle et suivi d
 | `scripts/criteres-sans-test.sh <issue>` | « Chaque critère de l'issue a-t-il un test qui le nomme ? » (`--tous` : toutes les issues commencées). Seuls comptent le nom ou le titre d'une déclaration : classe, méthode, `@DisplayName` (Java, Kotlin), `def test_…`, `class Test…` (Python), `it(`, `test(`, `describe(` (Node), appel `verifier "…"` ou `verdict_cas "…"` en début de ligne d'un `.sh` (tests bash, clés `DOSSIER_TESTS` et `TESTS_BASH_FONCTIONS`) ; un commentaire, une chaîne ou un autre type de fichier ne compte pas | `OK` ou la liste des critères sans test ; une issue sans aucun critère est une erreur, sauf si son champ `criteres_justification:` en donne la raison (refactorisation sans changement de comportement) |
 | `scripts/couverture-prd.sh <prd>` | « Chaque critère du PRD est-il couvert par exactement une issue ? » | `OK`, ou critères sans issue, en double, ou inconnus du PRD |
 | `scripts/etat-issues.sh` | « Où en sont les issues ? » Lit leurs en-têtes ; `--statut S` filtre ; `--prochaine` donne la première issue prête (statut effectif `À faire`, donc pas déjà commencée sur sa branche, et toutes ses dépendances `Fait`, ici ou sur leur branche) ; la colonne `Branche` indique `<nom> (déduite)` ou `ambiguë : <liste>` quand le champ `branche:` est vide (rattachement par convention) | Tableau Markdown, ou un identifiant |
-| `scripts/statuts.sh [--table]` | « Les statuts sont-ils cohérents avec leurs preuves ? » Contrôle l'état courant des statuts des besoins (`backlog.md`) et des issues (`docs/issues/`) : statuts inconnus, preuves d'une issue terminée (revue, `FIN-ISSUE OK`, commits), branche d'une issue démarrée, dépendances, besoin en retard ou en avance sur ses issues, `Fait` non justifié par la fusion dans `develop`, raison d'un abandon (`Abandonnée`, statut hors cycle). **Lecture seule** : il ne corrige rien et n'écrit aucun fichier. `--table` affiche les statuts et les transitions légales (source unique : `scripts/statuts.table`). `/deliver` le lance à chaque changement de statut ; le dashboard l'exécute une fois par génération | Une ligne `ERREUR\|AVIS <code> <objet> : <texte>` par constat (erreurs avant avis), puis `STATUTS : <e> erreur(s), <a> avis` ; code 0 sans erreur (les avis sont permis), 1 s'il y a au moins une erreur, 64 pour un mauvais usage ; catalogue des messages ci-dessous (1.24.0) ; avis A16 pour un fichier de revue mal formé (plus d'une ligne `VERDICT:`, ou première ligne qui n'est pas la ligne de verdict) (1.25.0) ; colonne « Dépend de » du backlog contrôlée : erreur E15 (dépendance inconnue, en cycle, plus de 64 identifiants), avis A18 (besoin démarré dont une dépendance n'est pas `Fait`) (1.27.0) |
+| `scripts/statuts.sh [--table]` | « Les statuts sont-ils cohérents avec leurs preuves ? » Contrôle l'état courant des statuts des besoins (`backlog.md`) et des issues (`docs/issues/`) : statuts inconnus, preuves d'une issue terminée (revue, `FIN-ISSUE OK`, commits), branche d'une issue démarrée, dépendances, besoin en retard ou en avance sur ses issues, `Fait` non justifié par la fusion dans `develop`, raison d'un abandon (`Abandonnée`, statut hors cycle). **Lecture seule** : il ne corrige rien et n'écrit aucun fichier. `--table` affiche les statuts et les transitions légales (source unique : `scripts/statuts.table`). `/deliver` le lance à chaque changement de statut ; le dashboard l'exécute une fois par génération | Une ligne `ERREUR\|AVIS <code> <objet> : <texte>` par constat (erreurs avant avis), puis `STATUTS : <e> erreur(s), <a> avis` ; code 0 sans erreur (les avis sont permis), 1 s'il y a au moins une erreur, 64 pour un mauvais usage ; catalogue des messages ci-dessous (1.24.0) ; avis A16 pour un fichier de revue mal formé (plus d'une ligne `VERDICT:`, ou première ligne qui n'est pas la ligne de verdict) (1.25.0) ; colonne « Dépend de » du backlog contrôlée : erreur E15 (dépendance inconnue, en cycle, plus de 64 identifiants), avis A18 (besoin démarré dont une dépendance n'est pas `Fait`) (1.27.0); avis A17 pour une issue démarrée et non terminée (statut `En cours` ou `En revue`) dont le champ `branche:` est vide (1.29.0) |
 | `scripts/dashboard.sh` | « Où en est le projet, d'un coup d'œil ? » Écrit `dashboard.html` (à ouvrir dans un navigateur, rafraîchi toutes les 30 s ; `--attente S` change le délai) en Kanban : un encart « En cours » en haut (issues `En cours` et `En revue`, référence et titre), puis les besoins et les issues en colonnes, une par statut du cycle dans l'ordre (en-tête coloré « Statut (n) », « — » si la colonne est vide, colonne « (autre) » seulement pour un statut hors cycle) ; une carte d'issue montre la référence, le titre, le besoin `F-xx`, les dépendances et le dernier commit de sa branche et les marqueurs « prochaine » (la même issue que `etat-issues.sh --prochaine`), « bloquée » (`À faire` dont une dépendance n'est pas `Fait`, ici ou sur sa branche) et « empilée sur <branche> » (`À faire` dont les dépendances sont `Fait`, dont une au moins seulement sur sa branche, non fusionnée) ; le statut d'une issue est le plus avancé entre le dossier courant et sa branche, car `En cours` est commité sur la branche de l'issue ; **rattachement par convention** (1.22.0) : le champ `branche:` rempli est prioritaire (même s'il nomme une branche absente : statut du dossier courant) ; s'il est vide, l'issue est rattachée à la branche locale `<type>/<id>-<suffixe>` (type quelconque : `feat`, `fix`, `docs`, `refactor`…, identifiant de l'issue suivi d'un tiret, suffixe non vide) et la carte porte `branche : <nom> (déduite)` ; si plusieurs branches conviennent, aucune n'est retenue et la carte porte `branche ambiguë : <liste>` ; les signaux Git et l'encart « Autres travaux » suivent la même branche ; **avancement** : la carte d'un besoin affiche le compte de ses issues par statut effectif (`5/6 Fait · 1 En cours`) et `à vérifier : <motif>` quand le statut du backlog diverge (`backlog.md` n'est jamais modifié) ; **dépendances entre besoins** (1.27.0) : la carte d'un besoin porte une ligne `dépend de <id> (<statut>)` par identifiant de sa colonne « Dépend de » (64 au plus, dans l'ordre de la cellule ; `<statut>` est celui de la ligne du backlog de la dépendance, `inconnu` si l'identifiant n'existe pas ou si son statut n'est pas dans la table), rien pour une cellule vide ou `-` ; les colonnes du tableau des besoins sont lues par leur nom d'en-tête, quelle que soit leur position (la description de la carte est la colonne « Décisions », jamais « Dépend de ») ; en bas de page, la section « Contrôle des statuts » (1.24.0) : résultat de `scripts/statuts.sh` exécuté une fois par génération (récapitulatif et constats échappés en HTML, « Aucune incohérence. » ou « Contrôle indisponible »), sans effet sur le code de sortie ni sur les colonnes et les cartes ; en haut, le bandeau « Agents actifs » (journal `<git-common-dir>/factory-agents.log` écrit par les hooks : rôle, description, `depuis 12 min`, ou `sans nouvelles depuis 45 min` au-delà de `AGENTS_SILENCE_MINUTES`, retiré au-delà de `AGENTS_RETRAIT_MINUTES`) ; sur une issue qui a un worktree, `3 fichiers non commités · activité il y a 2 min` ; limites : une preuve d'activité, pas un état ; l'âge d'activité ne voit pas la modification d'un fichier existant dans un dossier entièrement non suivi (git status le montre comme `dir/`, `-uall` serait trop coûteux) ; après les issues, l'encart « Autres travaux » : une ligne par worktree dont la branche n'est la branche retenue d'aucune issue (une branche ambiguë y reste ; ni `develop`, ni `main`), avec la branche et le même signal, « Aucun autre travail. » sinon ; une carte de besoin, l'ID, le libellé, la priorité, le PRD et ses décisions (colonne « Décisions ») ; une carte d'issue ajoute le premier paragraphe de son `## Objectif`, sur 3 lignes au plus. Kanban dans un viewport à ascenseurs (70 % de la hauteur, en-têtes de colonnes fixes), colonne « Fait » de la plus récente à la moins récente. Mise en page CSS seule, Pico CSS embarqué (colonnes de largeur égale, défilement horizontal sur écran étroit, impression lisible) ; `--sortie F` change le fichier (son dossier doit exister, sinon code 64) ; `--boucle S` régénère toutes les S secondes jusqu'à Ctrl-C (la page ne reste à jour que tant que `--boucle` tourne : sans elle, une seule génération) ; thème `DASHBOARD_THEME` (ou `--theme`) : `clair` (défaut), `sombre` ou `auto` (suit `prefers-color-scheme` du navigateur), l'impression restant claire. Aucun modèle, aucun JavaScript, tout texte lu est échappé HTML | Fichier HTML (non versionné) |
 | `scripts/worktree-issue.sh creer\|nettoyer\|lister\|initialiser` | « Comment isoler une issue ? » `initialiser <source> <conteneur>` crée la structure bare ; `creer` fait un `git worktree` sur la branche de l'issue (option `--base` pour des branches empilées), après un fetch si possible, et avertit d'une base en retard ; `nettoyer` le supprime une fois la branche fusionnée, y compris sur `origin` (option `--branche`), et refuse sauf `--force` un dossier sorti de sa branche ou contenant des fichiers ignorés hors artefacts connus. Mise à jour : `git pull` dans le worktree `develop` | Dossier, branche et base |
 | `scripts/config-factory.sh` | « Quelle configuration s'applique ? » Sans option : `CLÉ=valeur` pour chaque clé connue (rien d'autre) ; `--max-iterations` : la limite des revues (`/deliver` la lit au départ) | Valeurs ; code 64 si `MAX_ITERATIONS_REVUE` n'est pas un entier >= 1 |
@@ -181,6 +181,58 @@ Vingt-quatre scripts, en trois groupes : mise en place (3), contrôle et suivi d
 **Qui lance quoi** : vous, `init-projet.sh`, `sync.sh` et `nettoyer` après une fusion ; la session principale pendant `/deliver`, `etat-issues.sh`, `statuts.sh`, `dashboard.sh`, `couverture-prd.sh`, `verify-clean.sh`, `criteres-sans-test.sh`, `fin-issue.sh` et `worktree-issue.sh creer` ;
 les agents, `fin-issue.sh` (le développeur avant son rapport), `verify-clean.sh` (le relecteur pour confirmer) et `criteres-sans-test.sh`.
 **Pourquoi des scripts** : ce qui se vérifie mécaniquement est confié à des scripts testés, pas au jugement d'un modèle ; la session ne croit jamais un rapport d'agent sans le recouper avec eux.
+
+### Machines à états des statuts (illustration)
+Les statuts et leurs transitions légales sont définis une seule fois dans `scripts/statuts.table` ; `scripts/statuts.sh --table` les affiche, et `scripts/statuts.sh` contrôle qu'aucun besoin ni aucune issue ne s'en écarte. Les deux schémas ci-dessous reprennent cette table : en cas d'écart, c'est la table qui fait foi.
+
+Issue (une issue = un fichier de `docs/issues/`) :
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> AFaire
+    AFaire: À faire
+    EnCours: En cours
+    EnRevue: En revue
+    Fait: Fait
+    Abandonnee: Abandonnée (hors cycle)
+    AFaire --> EnCours: /deliver démarre l'issue (branche retenue)
+    EnCours --> EnRevue: le developer a livré, vérification de la session faite
+    EnRevue --> EnCours: la revue demande des corrections (BLOQUANT ou IMPORTANT)
+    EnRevue --> Fait: revue APPROUVÉ et FIN-ISSUE OK
+    AFaire --> Abandonnee: décision de l'utilisateur
+    EnCours --> Abandonnee: décision de l'utilisateur
+    EnRevue --> Abandonnee: décision de l'utilisateur
+    Fait --> [*]
+```
+
+Besoin (une ligne du tableau « Besoins fonctionnels » de `backlog.md`) :
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> AFaire
+    AFaire: À faire
+    Clarif: En clarification
+    Specifie: Spécifié
+    EnCours: En cours
+    EnRevue: En revue
+    Fait: Fait
+    Abandonnee: Abandonnée (hors cycle)
+    AFaire --> Clarif: l'orchestrateur ouvre le cadrage
+    Clarif --> Specifie: l'utilisateur valide le PRD
+    Specifie --> EnCours: la première issue du besoin passe En cours
+    EnCours --> EnRevue: toutes ses issues sont Fait
+    EnRevue --> Fait: chaque issue Fait est fusionnée dans develop
+    AFaire --> Abandonnee: décision de l'utilisateur
+    Clarif --> Abandonnee: décision de l'utilisateur
+    Specifie --> Abandonnee: décision de l'utilisateur
+    EnCours --> Abandonnee: décision de l'utilisateur
+    EnRevue --> Abandonnee: décision de l'utilisateur
+    Fait --> [*]
+```
+
+Chaque transition exige une preuve (colonne « preuve » de la table : branche retenue, fichier de revue, ligne `FIN-ISSUE OK`, fusion lue dans Git…) ; une transition sans sa preuve, ou un statut en retard sur ses issues, est signalé par une erreur ou un avis de `scripts/statuts.sh` (section suivante). Les statuts d'un besoin restent décidés par l'utilisateur : le contrôle ne modifie jamais `backlog.md`.
 
 ### Contrôle des statuts : sortie, codes et messages (1.24.0)
 `scripts/statuts.sh` ne modifie jamais `backlog.md`, une issue, une revue, un PRD, les refs ni l'index (lecture seule) et ne corrige rien : il dit ce qui est incohérent, vous décidez. Une ligne par constat, `ERREUR <code> <objet> : <texte>` ou `AVIS <code> <objet> : <texte>`
@@ -224,6 +276,7 @@ le code de sortie du dashboard ne dépend pas du résultat. `/deliver` lance le 
 | A14 | avis | `issue <id>` | `PRD <chemin> non listé dans le backlog pour le besoin <id>` \| `PRD <chemin> introuvable` |
 | A15 | avis | `besoin <id>` | `Abandonnée alors que l'issue <id> est <statut>` |
 | A16 | avis | `issue <id>` | `fichier de revue mal formé <chemin> : <cause>` ; causes : `plus d'une ligne VERDICT:`, `la première ligne n'est pas la ligne VERDICT:` |
+| A17 | avis | `issue <id>` | `<statut> sans champ branche renseigné` |
 | A18 | avis | `besoin <id>` | `statut <statut> alors que la dépendance <id> est <statut de la dépendance>` |
 
 ### Configuration du projet : limite des revues et notification
@@ -401,6 +454,11 @@ Le corps contient Objectif, Périmètre (dans / hors), Critères d'acceptation (
 - *Qui écrit* : la session seule, à la clôture d'une issue (`/deliver`, étape 5, avant `scripts/fin-issue.sh`), quand un constat IMPORTANT ou BLOQUANT s'est répété (dans deux issues, ou à deux itérations de la même issue) ; commit `docs: constats récurrents <id>`. Le developer et les relecteurs n'y écrivent jamais.
 - *Borne* : au-delà de 40 lignes, la session fusionne d'abord les plus anciennes lignes de règle en règles générales, puis ajoute ; la borne est contrôlée par un test de `factory/scripts/tests/run.sh`.
 - *Mise à jour* : remplacer `factory/` ; copier `factory/templates/docs/constats-recurrents.md` vers `docs/constats-recurrents.md` ; les briefs sont repris au prochain lancement.
+
+**Champ branche rempli à la création et avis A17 (1.29.0)**
+- *À la création* : le modèle d'issue porte `branche: feat/<prd>-<nn>-<slug>` ; le champ reçoit la branche prévue `<type>/<id>-<slug>` (nom du fichier sans `.md`, `feat` par défaut), qui n'a pas à exister encore. Le champ rempli l'emporte sur la déduction du dashboard.
+- *Avis A17* : `scripts/statuts.sh` signale une issue démarrée et non terminée (`En cours`, `En revue`) dont le champ `branche:` est vide, par exemple `AVIS A17 issue 009-02 : En cours sans champ branche renseigné` ; un avis, jamais une erreur. Le dashboard continue de déduire la branche par convention.
+- *Mise à jour* : remplacer `factory/` ; aucune migration de données ; un projet qui a son propre `docs/issues/_template.md` y reprend la ligne du modèle.
 
 ## 15. Exemple de session
 

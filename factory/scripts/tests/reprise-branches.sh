@@ -11,10 +11,11 @@
 # Un nom est retenu s'il est le SEUL candidat et qu'il se vérifie : <type>/<id>-<suite non vide>, <type> du modèle de branches d'AGENTS.md
 # (feat, fix, docs, refactor, test, build), caractères [A-Za-z0-9._/-] seulement, sans « .. », 200 caractères au plus.
 # Sortie : « RETENU <fichier> <nom> : <preuve> » ou « NON VERIFIE <fichier> : <raison> » par issue au champ vide, puis « REPRISE : <r> retenu(s), <n> non vérifié(s) ».
-# Avec --ecrire, la ligne « branche: » vide de l'en-tête des issues retenues reçoit le nom ; aucune autre ligne n'est touchée (fin de ligne CRLF conservée).
+# Avec --ecrire, la ligne « branche: » vide de l'en-tête des issues retenues reçoit le nom ; aucune autre ligne n'est touchée (un CR en fin de cette ligne est conservé).
+# L'en-tête est délimité comme dans lib-issues.sh : lignes « --- » exactes ; un fichier entièrement en CRLF a donc un en-tête non fermé (NON VERIFIE, intact).
 # Sécurité (CS-04) : noms de branche, messages de fusion, champs et noms de fichier sont des données non fiables : jamais évalués, jamais passés à un shell
 # ni utilisés comme motif ou option ; un nom non vérifié n'est jamais recopié dans la sortie ; un fichier refusé (lien symbolique, plus de 1 Mio) n'est pas lu.
-# Code de sortie : 0 ; 64 pour un mauvais usage.
+# Code de sortie : 0 ; 1 si la table des statuts est illisible (table_exiger, message sur la sortie d'erreur) ; 64 pour un mauvais usage.
 set -uo pipefail
 
 ecrire=0
@@ -64,8 +65,8 @@ candidat_de() { case "${1#*/}" in "$2"-*) return 0 ;; esac; return 1; }
 ecrire_champ() {
   local tmp; tmp="$(mktemp "${TMPDIR:-/tmp}/reprise.XXXXXX")" || return 1
   NOM_BRANCHE="$2" awk '
-    NR == 1 { entete = ($0 == "---" || $0 == "---\r"); print; next }
-    entete && ($0 == "---" || $0 == "---\r") { entete = 0 }
+    NR == 1 { entete = ($0 == "---"); print; next }
+    entete && $0 == "---" { entete = 0 }
     entete && !fait && index($0, "branche:") == 1 { cr = sub(/\r$/, ""); print "branche: " ENVIRON["NOM_BRANCHE"] (cr ? "\r" : ""); fait = 1; next }
     { print }
   ' "$1" > "$tmp" && cat "$tmp" > "$1"
@@ -81,7 +82,7 @@ for i in "${!ent_fichiers[@]}"; do
   [ -z "${ent_branches[$i]}" ] || continue
   id="${ent_ids[$i]}"
   issue_id_deductible "$id" || { echo "NON VERIFIE $aff : identifiant inutilisable"; non_verifies=$((non_verifies + 1)); continue; }
-  if [ -z "$(awk 'NR == 1 { next } /^---\r?$/ { exit } index($0, "branche:") == 1 { print "o"; exit }' "$f")" ]; then
+  if [ -z "$(awk 'NR == 1 { next } $0 == "---" { exit } index($0, "branche:") == 1 { print "o"; exit }' "$f")" ]; then
     echo "NON VERIFIE $aff : champ absent de l'en-tête"; non_verifies=$((non_verifies + 1)); continue
   fi
   noms=(); preuves=()

@@ -22,8 +22,9 @@ trap 'rm -rf "$racine_tmp"' EXIT
 # Environnement Git isolé : ni configuration globale ou système de l'utilisateur, ni son HOME ; les dépôts de test sont créés sous $racine_tmp.
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null HOME="$racine_tmp/home"; mkdir -p "$HOME"
 # Garde-fou d'écriture (PRD 014) : une fonction d'aide qui crée un dépôt de test, écrit backlog.md, docs/issues/ ou docs/reviews/, ou commite, commence par
-# « garde_ecriture <son nom> [dossier visé...] » (une enveloppe de git : « garde_git <son nom> "$@" »). Si le dossier courant ou un dossier visé n'est pas sous le
-# dossier temporaire : rien écrit, ligne fixe sur la sortie d'erreur, code 2 (exit : le shell appelant s'arrête).
+# « garde_ecriture <son nom> [dossier visé...] || return $? » (une enveloppe de git : « garde_git <son nom> "$@" || return $? »). Si le dossier courant ou un
+# dossier visé n'est pas sous le dossier temporaire : rien écrit, ligne fixe sur la sortie d'erreur, code 2 (exit : le shell appelant s'arrête). Dans un extrait
+# sans cet en-tête, le garde-fou est introuvable (127) et « || return $? » fait rendre la fonction sans rien écrire (fermé par défaut, bash 3.2 compris).
 garde_chemin=""
 garde_physique() { # garde_physique <dossier> : dans garde_chemin, le chemin physique (liens et .. résolus) du dossier ou, s'il n'existe pas, de son plus proche ancêtre ; faux si impossible
   local d="$1" retour="$PWD" ancien="${OLDPWD:-}" # cd dans ce shell plutôt qu'un sous-shell (coût) : dossier courant et OLDPWD rétablis
@@ -131,7 +132,7 @@ nouveau_projet() {
   printf '%s' "$d"
 }
 issue_id() { # issue_id <projet> <id> <statut> <prd> <criteres> <depend_de>
-  garde_ecriture issue_id "$1/docs/issues"
+  garde_ecriture issue_id "$1/docs/issues" || return $?
   printf -- '---\nid: %s\ntitre: T%s\nprd: %s\nstatut: %s\ndepend_de: %s\ncriteres: %s\nbranche:\n---\n' "$2" "$2" "$4" "$3" "$6" "$5" > "$1/docs/issues/$2-x.md"
 }
 
@@ -920,9 +921,9 @@ rm -f generation-en-cours dashboard.html*
 echo "dashboard.sh : statut lu sur la branche de l'issue"
 p="$(nouveau_projet)"; cd "$p" || exit 1
 git init -q -b develop .; printf 'dashboard.html\n' > .gitignore; rm -f docs/issues/[0-9]*.md
-gd_() { garde_git gd_ "$@"; git -c user.name=t -c user.email=t@t "$@"; }
+gd_() { garde_git gd_ "$@" || return $?; git -c user.name=t -c user.email=t@t "$@"; }
 issue_b() { # issue_b <id> <statut> <branche> [dépendances] : écrit l'issue
-  garde_ecriture issue_b "${DOSSIER_B:-docs/issues}"
+  garde_ecriture issue_b "${DOSSIER_B:-docs/issues}" || return $?
   printf -- '---\nid: %s\ntitre: T%s\nbesoin: F-01\nstatut: %s\nbranche: %s\ndepend_de: [%s]\n---\n' "$1" "$1" "$2" "$3" "${4:-}" > "${DOSSIER_B:-docs/issues}/$1-x.md"
 }
 sur_branche() { # sur_branche <branche> <id> <statut> <branche de l'en-tête> : crée la branche avec ce statut d'issue
@@ -1328,7 +1329,7 @@ verifier "fin-issue : DOSSIER_TESTS absolu refusé" 64 "FIN-ISSUE ECHEC : DOSSIE
 verifier "fin-issue : DOSSIER_TESTS avec .. refusé" 64 "FIN-ISSUE ECHEC : DOSSIER_TESTS" env DOSSIER_TESTS="src/../../x" scripts/fin-issue.sh 001-01
 verifier "fin-issue : DOSSIER_TESTS relatif admis" 0 "FIN-ISSUE OK" env DOSSIER_TESTS="src/test" scripts/fin-issue.sh 001-01
 # Configuration lue dans l'extraction de HEAD (F-05) : dossier de tests bash réglé par .factory.conf commité.
-commit_tout() { garde_ecriture commit_tout; git add -A >/dev/null; git -c user.name=t -c user.email=t@t commit -qm "etat $RANDOM" --allow-empty; }
+commit_tout() { garde_ecriture commit_tout || return $?; git add -A >/dev/null; git -c user.name=t -c user.email=t@t commit -qm "etat $RANDOM" --allow-empty; }
 git rm -q -f src/test/A.java; mkdir -p tests-bash autre; printf 'verifier "ca10_x" 0 "" true\n' > tests-bash/run.sh; printf 'rien\n' > autre/LISEZMOI
 printf 'args.txt\n.factory.local.conf\n' > .gitignore; printf 'DOSSIER_TESTS=tests-bash\n' > .factory.conf; commit_tout
 verifier "ca19_dossier réglé par .factory.conf : issue couverte = FIN-ISSUE OK" 0 "FIN-ISSUE OK 001-01 " scripts/fin-issue.sh 001-01
@@ -2528,10 +2529,10 @@ rat_depot() { # rat_depot : dépôt git jetable (branche develop, un commit sans
   git init -q -b develop .; printf 'dashboard.html\n' > .gitignore; rm -f docs/issues/[0-9]*.md
 }
 rat_issue() { # rat_issue <nom de fichier> <ligne « id: … » ou vide> <statut> <branche> : issue au fichier et à l'identifiant choisis
-  garde_ecriture rat_issue
+  garde_ecriture rat_issue || return $?
   printf -- '---\n%s\ntitre: T%s\nstatut: %s\nbranche: %s\ndepend_de: []\n---\n' "$2" "$1" "$3" "$4" > "docs/issues/$1.md"
 }
-rat_commit() { garde_ecriture rat_commit; gd_ add -A; gd_ commit -qm "issues"; }
+rat_commit() { garde_ecriture rat_commit || return $?; gd_ add -A; gd_ commit -qm "issues"; }
 rat_page() { scripts/dashboard.sh --sortie "$racine_tmp/rat.html" >"$racine_tmp/rat.out" 2>"$racine_tmp/rat.err"; }
 rat_carte() { carte_de "$1" "$racine_tmp/rat.html"; }
 rat_col() { colonne_de "$1" "$racine_tmp/rat.html"; }
@@ -2816,11 +2817,11 @@ rat_c() { [ "$sw_apres" = "$sw_avant" ] && [ "$(cksum < .git/index)" = "$sw_inde
 
 echo "dashboard.sh : avancement des besoins et alerte de divergence (PRD 003, issue 003-04)"
 av_issue() { # av_issue <id> <besoin> <statut> [branche] : issue rattachée au besoin donné (vide = aucune)
-  garde_ecriture av_issue
+  garde_ecriture av_issue || return $?
   printf -- '---\nid: %s\ntitre: T%s\nbesoin: %s\nstatut: %s\nbranche: %s\ndepend_de: []\n---\n' "$1" "$1" "$2" "$3" "${4:-}" > "docs/issues/$1-x.md"
 }
 av_backlog() { # av_backlog <statuts « id=statut »...> : backlog.md aux besoins donnés
-  garde_ecriture av_backlog
+  garde_ecriture av_backlog || return $?
   local b; { printf '# Backlog\n## Besoins fonctionnels\n\n| ID | Besoin | Priorité | Statut | PRD | Décisions |\n|----|--------|----------|--------|-----|-----------|\n'
   for b in "$@"; do printf '| %s | Besoin %s | P1 | %s | | |\n' "${b%%=*}" "${b%%=*}" "${b#*=}"; done; } > backlog.md
 }
@@ -3624,7 +3625,7 @@ pr_cas() { # pr_cas <id> <chemin ou champ revue> : issue Fait complète sauf le 
   pr_issue "$1" Fait "$2" "[$pr_c]" "$(pr_ok "$1")"
 }
 pr_revue() { # pr_revue <id> <contenu printf> : fichier docs/reviews/<id>.md ; l'issue <id> le désigne
-  garde_ecriture pr_revue
+  garde_ecriture pr_revue || return $?
   printf "$2" > "docs/reviews/$1.md"; pr_cas "$1" "docs/reviews/$1.md"
 }
 pr_cas 004-81 ""
@@ -9145,6 +9146,30 @@ verifier_exact "ca03_enveloppe_gd_-C_relatifs_cumules_vers_le_depot_factice_refu
 verifier_exact "ca03_enveloppe_gd_--git-dir_--work-tree_vers_le_depot_factice_refuse" 2 "$(gf_refus gd_)" gf_dans "$gf_j" gd_ --git-dir="$gf_f/.git" --work-tree "$gf_f" commit -q --allow-empty -m backlog
 verifier_exact "ca03_enveloppe_gd_GIT_DIR_GIT_WORK_TREE_vers_le_depot_factice_refuse" 2 "$(gf_refus gd_)" gf_dans "$gf_j" gf_git_dir "$gf_f"
 verifier_exact "ca03_depot_factice_identique_avant_et_apres" 0 "$gf_avant" gf_etat "$gf_f"
+rm -rf "$gf_f"
+
+# Lecture des fonctions de run.sh par bash lui-même (sans rien exécuter) : le texte entier devient le corps d'une fonction, que declare -f réécrit
+# sous une forme normalisée (sans commentaire) ; chaque définition y commence par « function <nom> () » et finit par « } » à la même indentation.
+gf_normalise() { bash -c 'eval "gf_corps__() {
+$(cat "$1")
+}" && declare -f gf_corps__' _ "$1"; } # gf_normalise <run.sh> : texte normalisé
+gf_definitions() { # gf_definitions <texte normalisé> <nom...> : la dernière définition de chaque fonction nommée, désindentée
+  local n; for n in "${@:2}"; do
+    awk -v n="$n" '!d && $0 ~ ("^ *function " n " \\(\\) *$") { i = $0; sub(/function.*/, "", i); d = 1; t = "" }
+      d { l = $0; if (substr(l, 1, length(i)) == i) l = substr(l, length(i) + 1); t = t l "\n"; if ($0 ~ ("^" i "};? *$")) { d = 0; der = t } }
+      END { printf "%s", der }' "$1"
+  done
+}
+
+# CA-05 : un extrait fait des seules définitions de av_backlog, av_issue et rat_commit, sans l'en-tête (donc sans garde-fou), suivies de leurs appels,
+# lancé depuis le dépôt factice : chaque appel rend un code non nul (127 : garde-fou introuvable) et rien n'est écrit.
+gf_f="$(gf_factice)"; gf_avant="$(gf_etat "$gf_f")"; gf_x="$(mktemp -d "$racine_tmp/gf-extrait.XXXXXX")"
+gf_normalise "$ici/run.sh" > "$gf_x/normalise.txt"
+{ gf_definitions "$gf_x/normalise.txt" av_backlog av_issue rat_commit
+  printf '%s\n' 'av_backlog "F-01=En cours"; echo "av_backlog $?"' 'av_issue 001-01 F-01 "En cours"; echo "av_issue $?"' 'rat_commit; echo "rat_commit $?"'; } > "$gf_x/extrait.sh"
+gf_extrait() { bash "$1" 2>/dev/null; } # gf_extrait <script> : sortie standard seule (la sortie d'erreur porte « command not found »)
+verifier_exact "ca05_extrait_sans_en_tete_chaque_appel_rend_un_code_non_nul" 0 $'av_backlog 127\nav_issue 127\nrat_commit 127' gf_dans "$gf_f" gf_extrait "$gf_x/extrait.sh"
+verifier_exact "ca05_depot_factice_identique_avant_et_apres" 0 "$gf_avant" gf_etat "$gf_f"
 rm -rf "$gf_f"
 # Fin de la suite : récapitulatif des échecs (s'il y en a) juste avant la ligne de résumé, que lisent verify-clean.sh et fin-issue.sh (PRD 012).
 # (Le début de la ligne ci-dessus est un repère lu par r12_suite : d'ici à la fin, recopié dans la suite factice ; unique, ne pas le changer.)

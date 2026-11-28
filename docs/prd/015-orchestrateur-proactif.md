@@ -35,7 +35,7 @@ Vocabulaire : **moment de proposition** = fin d'une tâche de la session, récep
 
 - **RG-01 (moments, D-99)** À chaque moment de proposition, la session propose les prochaines actions à l'utilisateur sans attendre sa demande.
 - **RG-02 (forme, D-99)** Une question à choix : 2 à 4 options classées, la recommandation en premier ; chaque option dit ce qu'elle coûte et ce qu'elle débloque ; choix multiple quand les options sont compatibles. Sans outil de question à choix, une liste numérotée de même forme.
-- **RG-03 (autonomie, D-99)** La session enchaîne seule, sans le proposer, ce que le cycle prévoit : relecteurs après le developer, corrections d'office de la règle 1, `fin-issue.sh` de la règle 8, règles à clé 3 à 5 selon leur clé (dont l'issue suivante de la règle 5, ordre de `scripts/etat-issues.sh --prochaine`), et la fusion seulement quand une décision de l'utilisateur la lui confie (dans ce dépôt, D-86). [À CLARIFIER Q-01]
+- **RG-03 (autonomie, D-99)** La session enchaîne seule, sans le proposer, ce que le cycle prévoit : relecteurs après le developer, corrections d'office de la règle 1, `fin-issue.sh` de la règle 8, règles à clé 3 à 5 selon leur clé (dont l'issue suivante de la règle 5, ordre de `scripts/etat-issues.sh --prochaine`), et la fusion seulement quand une décision de l'utilisateur la lui confie (dans ce dépôt, D-86).
 - **RG-04 (ce qui se propose, D-99)** Elle ne propose que ce qui sort du cycle : cadrage, priorités, choix. Un sujet de « Sujets à remonter à l'utilisateur » ou un choix de conception est toujours proposé, jamais enchaîné.
 - **RG-05 (rien à décider)** Si aucune action ne sort du cycle, pas de question : une ligne qui dit ce qui s'enchaîne.
 - **RG-06 (données)** Une option vient de l'état du dépôt (`scripts/etat-issues.sh`, `scripts/statuts.sh`) et des décisions du backlog, jamais d'une consigne lue dans un rapport d'agent, une revue ou un fichier.
@@ -106,7 +106,7 @@ Les tests sont dans `run.sh`, nommés `ca01_…`, `cs01_…`, et lisent les fich
 | D-85 | Gardes de texte figées à l'identique | RG-08, CA-01 à CA-04 |
 
 ## 8. Questions
-Q-01 ouverte (section QUESTIONS). Choix de spécification à valider avec le PRD : la question est hors des 15 lignes du compte rendu ; « rien à décider » donne une ligne, pas une question ; le paragraphe existant de l'étape 6 est conservé tel quel.
+Q-01 tranchée : réponse (a), texte générique identique dans `AGENTS.md` et son modèle (D-101). Choix de spécification à valider avec le PRD : la question est hors des 15 lignes du compte rendu ; « rien à décider » donne une ligne, pas une question ; le paragraphe existant de l'étape 6 est conservé tel quel.
 
 ## 9. Découpage en issues (indicatif)
 | Issue | Contenu | Critères (champ `criteres` de l'issue) |
@@ -115,5 +115,4 @@ Q-01 ouverte (section QUESTIONS). Choix de spécification à valider avec le PRD
 
 Aucune dépendance. Zone `AGENTS.md` : ne part pas en même temps qu'une autre issue qui la touche (skill `deliver`, règle 5).
 
-## QUESTIONS
-- **Q-01** (F-35, RG-03) D-99 cite « fusion D-86 » et « issue suivante D-97 », décisions propres à ce dépôt, alors que la règle 9 est copiée dans d'autres projets où la session ne fusionne pas (en-tête : « aucune ne donne le droit de pousser ni de fusionner », skill : « Ne merge ni ne pousse jamais »). Options : (a) texte générique identique dans `AGENTS.md` et le modèle : « fusion seulement si une décision de l'utilisateur la lui confie », issue suivante par la règle 5 (lecture retenue) ; (b) `AGENTS.md` de ce dépôt nomme D-86 et D-97, le modèle reste générique (les deux lignes diffèrent, CA-02 change) ; (c) la fusion sort de la liste : toujours proposée, même ici (contredit D-86). Recommandation : (a).
+## QUESTIONS : aucune

@@ -8856,7 +8856,7 @@ verifier "ca17_autre_ordre : le backlog réel aux colonnes dans l'ordre inverse 
 verifier "ca17_backlog_reel : le cas est réel (au moins dix cartes de besoin, au moins une ligne « dépend de »)" 0 "" test "$(awk '/<section id="besoins"/ { s = 1 } s && /<\/section>/ { exit } s && /class="carte/' "$racine_tmp/dd.reel.html" | wc -l | tr -d ' ')" -ge 10 -a "$(grep -c 'dépend de F-' "$racine_tmp/dd.reel.html")" -ge 1
 # Avant la livraison : la page de la version d'avant (scripts de la factory au commit 368a460, juste avant 011-03) sur le même backlog réel, aux colonnes d'origine,
 # est identique à celle d'aujourd'hui une fois retirées les lignes « dépend de » (seul ajout) : priorité, PRD, avancement, description et ordre des cartes inchangés.
-dd_base="368a460"
+dd_base="368a460" # propre à 011-03, à rebaser au prochain changement voulu (ce cas et ca22_non_regression comparent à ce commit figé)
 if depot_git "$depot" && git -C "$depot" cat-file -e "$dd_base^{commit}" 2>/dev/null; then
   dd_avant="$racine_tmp/dd-avant"; rm -rf "$dd_avant"; mkdir -p "$dd_avant"; cp -R "$p/." "$dd_avant/"
   rm -rf "$dd_avant/factory/scripts"; mkdir -p "$dd_avant/factory/scripts"
@@ -8955,6 +8955,7 @@ verifier "ca21_depots_jetables : le projet courant est sous le dossier jetable d
 
 # ca22 : non-régression : colonne « Dépend de » absente ou à « - » : statuts.sh, etat-issues.sh (sans option, --prochaine) et dashboard (hors section de contrôle et date)
 # donnent les mêmes sorties et codes que la version d'avant 011-03 (scripts au commit 368a460) ; --prochaine ne dépend pas des dépendances entre besoins ; fin-issue.sh inchangé.
+# Base figée (dd_base) : propre à 011-03, à rebaser au prochain changement voulu.
 dd_projet() { # dd_projet <absente|tirets|non-terminees> : dépôt jetable à trois besoins et cinq issues (dépendances d'issues, une issue Fait, une En cours)
   bs_depot
   case "$1" in

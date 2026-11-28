@@ -6402,10 +6402,10 @@ verifier "ca17_factory/README.md : la ligne A17 du catalogue des messages porte 
 verifier "ca17_mutation : un texte d'A17 reformulé dans le catalogue est rejeté" 1 "" test "$(sed 's/sans champ branche renseigné/sans branche renseignée/' <<<"$rp_readme" | grep -c -x -F -- "$rp_catalogue")" = 1
 verifier "ca17_factory/README.md : la description de scripts/statuts.sh cite l'avis A17 et sa condition" 0 "" contient "$(rp_ligne_statuts)" "$rp_desc_statuts"
 verifier "ca17_mutation : une condition d'A17 inversée (issue terminée) dans la description est rejetée" 1 "" contient "$(rp_ligne_statuts 's/démarrée et non terminée/terminée/')" "$rp_desc_statuts"
-verifier "ca17_en-tête de statuts.sh : codes « avis A01 à A17 »" 0 "" contient "$rp_entete_statuts" "avis A01 à A17"
+verifier "ca17_en-tête de statuts.sh : codes « avis A01 à A18 »" 0 "" contient "$rp_entete_statuts" "avis A01 à A18"
 verifier "ca17_en-tête de statuts.sh : A17 décrit (issue démarrée et non terminée au champ branche vide)" 0 "" contient "$rp_entete_statuts" "issue démarrée et non terminée au champ branche vide (A17)"
 for rp_f in AGENTS.md factory/templates/AGENTS.md; do
-  verifier "ca17_$rp_f : la ligne de scripts/statuts.sh énumère les avis A01 à A17" 0 "" contient "$(lire_depot "$depot" "$rp_f" | grep -F -e '- `scripts/statuts.sh')" "avis A01 à A17"
+  verifier "ca17_$rp_f : la ligne de scripts/statuts.sh énumère les avis A01 à A18" 0 "" contient "$(lire_depot "$depot" "$rp_f" | grep -F -e '- `scripts/statuts.sh')" "avis A01 à A18"
 done
 
 # ca18 : version suivante libre 1.29.0 (1.27.0 et 1.28.0 sont prises par d'autres besoins), entrée du CHANGELOG et section d'UPGRADE (consigne de remplissage, A17,
@@ -6424,6 +6424,7 @@ verifier "ca18_mutation : une entrée plus ancienne (1.28.9) placée avant 1.29.
 for rp_m in '`branche: feat/<prd>-<nn>-<slug>`' 'à la création' '`<type>/<id>-<slug>`' 'avis A17' '`<statut> sans champ branche renseigné`' 'démarrée et non terminée' 'jamais une erreur' 'reprise' 'Migration : remplacer `factory/`' 'Aucune migration de données'; do
   verifier "ca18_entrée 1.29.0 du CHANGELOG : « $rp_m »" 0 "" contient "$rp_entree" "$rp_m"
 done
+verifier "ca18_entrée 1.29.0 du CHANGELOG : le catalogue des avis va de A01 à A18 (A18 publié en 1.27.0), aucune plage close à A17" 0 "" test "$(grep -c "A01 à A18" <<<"$rp_entree")|$(grep -c "A01 à A17" <<<"$rp_entree")" = "1|0"
 verifier "ca18_factory/UPGRADE.md : une section 1.29.0, à sa place (précédée de versions plus récentes seulement)" 0 "" version_a_sa_place 1.29.0 "$rp_upgrade"
 verifier "ca18_robustesse : une section 1.30.0 en tête d'UPGRADE garde 1.29.0 à sa place" 0 "" version_a_sa_place 1.29.0 "$(printf '## Suivante (1.30.0)\nx\n\n%s\n' "$rp_upgrade")"
 for rp_m in 'Remplacez `factory/`' 'Aucune migration de données' 'A17' '`docs/issues/_template.md`' '`branche: feat/<prd>-<nn>-<slug>`'; do

@@ -54,15 +54,16 @@ garde_racine() { # garde_racine : dans garde_chemin, le chemin physique du dossi
 garde_refus() { printf 'GARDE-FOU : écriture refusée hors du dossier temporaire de la suite (%s)\n' "$1" >&2; exit 2; }
 garde_git() { # garde_git <fonction> [arguments de git...] : garde_ecriture sur les dossiers que git va lire ou modifier (-C cumulés, --git-dir, --work-tree, GIT_DIR,
   # GIT_WORK_TREE), puis sur le dépôt qu'il trouvera (un fichier .git peut désigner un dépôt ailleurs). Une fonction qui lance git elle-même : « garde_git <son nom> ».
-  local nom="$1" base="" depot="${GIT_DIR:-.}" arbre="${GIT_WORK_TREE:-.}" options=() racine vises chemin; shift
+  local nom="$1" base="" depot="${GIT_DIR:-.}" arbre="${GIT_WORK_TREE:-.}" options=() explicite="${GIT_DIR:-}${GIT_WORK_TREE:-}" racine vises chemin; shift
   while [ "$#" -gt 0 ]; do # options globales seulement, avant la sous-commande (« commit -C <commit> » n'est pas un dossier)
     case "$1" in
       -C) [ "$#" -ge 2 ] || break; case "$2" in /*) base="$2" ;; ?*) base="${base:-.}/$2" ;; esac; options+=("$1" "$2"); shift 2 ;;
       -c|--namespace) [ "$#" -ge 2 ] || break; options+=("$1" "$2"); shift 2 ;;
-      --git-dir=*) depot="${1#*=}"; options+=("$1"); shift ;;
-      --work-tree=*) arbre="${1#*=}"; options+=("$1"); shift ;;
-      --git-dir|--work-tree) [ "$#" -ge 2 ] || break; if [ "$1" = --git-dir ]; then depot="$2"; else arbre="$2"; fi; options+=("$1" "$2"); shift 2 ;;
-      --namespace=*|-P|--no-pager|-p|--paginate|--bare|--no-replace-objects|--literal-pathspecs|--glob-pathspecs|--noglob-pathspecs|--icase-pathspecs|--no-optional-locks)
+      --git-dir=*) depot="${1#*=}"; explicite=1; options+=("$1"); shift ;;
+      --work-tree=*) arbre="${1#*=}"; explicite=1; options+=("$1"); shift ;;
+      --git-dir|--work-tree) [ "$#" -ge 2 ] || break; if [ "$1" = --git-dir ]; then depot="$2"; else arbre="$2"; fi; explicite=1; options+=("$1" "$2"); shift 2 ;;
+      --bare) explicite=1; options+=("$1"); shift ;;
+      --namespace=*|-P|--no-pager|-p|--paginate|--no-replace-objects|--literal-pathspecs|--glob-pathspecs|--noglob-pathspecs|--icase-pathspecs|--no-optional-locks)
         options+=("$1"); shift ;;
       -*) garde_refus "$nom" ;; # autre option globale (une valeur à part pourrait masquer un -C) : fermé par défaut
       *) break ;;
@@ -71,9 +72,16 @@ garde_git() { # garde_git <fonction> [arguments de git...] : garde_ecriture sur 
   case "$depot" in /*) ;; *) depot="${base:-.}/$depot" ;; esac # relatifs à -C, comme pour git
   case "$arbre" in /*) ;; *) arbre="${base:-.}/$arbre" ;; esac
   garde_ecriture "$nom" "${base:-.}" "$depot" "$arbre" || return $?
-  # Dépôt trouvé par git avec les mêmes options : hors dépôt, rien à vérifier (git échouera comme avant) ; sinon, ses dossiers sous le dossier temporaire.
-  vises="$(git ${options[@]+"${options[@]}"} rev-parse --path-format=absolute --absolute-git-dir --git-common-dir 2>/dev/null)" || return 0
   garde_racine && racine="$garde_chemin" || garde_refus "$nom"
+  # Voie rapide (sans processus) : sans dépôt désigné, git prend le premier .git en remontant de ${base:-.}, et le plafond l'arrête au dossier temporaire.
+  # Aucun .git jusqu'à lui : hors dépôt, git échouera comme avant ; un dossier .git ordinaire (ni lien ni commondir) : le dépôt est sous le dossier temporaire.
+  if [ -z "$explicite" ] && [ "${GIT_CEILING_DIRECTORIES:-}" = "${racine%/*}" ] && garde_physique "${base:-.}"; then
+    chemin="$garde_chemin"
+    while [ ! -e "$chemin/.git" ] && [ ! -L "$chemin/.git" ]; do [ "$chemin" != "$racine" ] || return 0; chemin="${chemin%/*}"; done
+    [ -d "$chemin/.git" ] && [ ! -L "$chemin/.git" ] && [ ! -e "$chemin/.git/commondir" ] && return 0
+  fi
+  # Sinon (fichier .git, lien, worktree, dépôt désigné), git dit où il écrira, avec les mêmes options : ses dossiers sous le dossier temporaire, ou hors dépôt.
+  vises="$(git ${options[@]+"${options[@]}"} rev-parse --path-format=absolute --absolute-git-dir --git-common-dir 2>/dev/null)" || return 0
   for chemin in "${vises%%$'\n'*}" "${vises#*$'\n'}"; do garde_physique "$chemin" && garde_sous "$garde_chemin" "$racine" || garde_refus "$nom"; done
 }
 

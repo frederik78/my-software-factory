@@ -2,7 +2,12 @@
 
 **My Software Factory** est une chaîne de fabrication logicielle pilotée par des agents d'IA. Elle mène un besoin de l'idée jusqu'au code fusionné : cadrage avec vous, spécification, découpage en issues, développement en TDD, revue de code et de sécurité (OWASP), vérification, puis fusion par vous. Chaque étape laisse une preuve et passe des garde-fous automatiques.
 
-Elle tient tout entière dans un dossier, [`factory/`](factory/), que l'on copie dans n'importe quel projet. Tout est écrit en Markdown et en bash, sans dépendance ni service externe ; seule l'intégration à Claude Code lui est propre.
+Elle tient tout entière dans un dossier, [`factory/`](factory/), que l'on copie dans n'importe quel projet. Tout est écrit en Markdown et en bash, sans dépendance ni service externe.
+
+**La factory est agnostique** :
+- **de la stack** : elle pilote un projet dans n'importe quel langage. Des modèles sont fournis pour Java (Maven), Python et Node, et un squelette neutre (`aucune`) sert pour tout le reste : il suffit d'indiquer la commande de vérification dans `.factory-verify` ;
+- **de l'outil d'IA et du fournisseur** : les règles (`AGENTS.md`, standard ouvert), les prompts des rôles, les skills, les scripts et les documents sont lisibles par tout agent de code (Claude Code, Codex, Cursor, Copilot…). Seule une fine couche est propre à Claude Code (`CLAUDE.md`, `.claude/`, `factory/sync-claude.sh`), et l'option `--sans-claude` l'omet ;
+- **de l'éditeur** : rien ne dépend d'un IDE ; les vérifications tournent dans une copie propre du dépôt (`verify-clean.sh`).
 
 **Ce dépôt développe la factory avec la factory elle-même.** Chaque amélioration (dashboard, contrôle des statuts, revue parallèle, garde-fous des tests…) est un besoin du [`backlog.md`](backlog.md), spécifié dans un PRD et livré issue par issue par les agents. Le projet est à la fois l'outil et son premier terrain d'essai.
 

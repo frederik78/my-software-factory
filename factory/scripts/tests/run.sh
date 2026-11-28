@@ -8844,6 +8844,16 @@ bs_depot
   printf '| F-02 | Bx | P2 | Zut | `docs/prd/p.md` | F-01 | F-09 | Dx | À faire | D2 | B2 |\n'; } | dp_backlog '| ID | Besoin | Priorité | Statut | PRD | Dépend de | Dépend de | Décisions | Statut | Décisions | Besoin |'
 dd_page
 verifier "ca17_nom_repete : Besoin, Statut et Décisions lus dans leur dernière colonne, « Dépend de » dans sa première : carte F-02 exacte (code $dd_code)" 0 "" test "$dd_code|$(dd_carte F-02)" = "0|<div class=\"carte\"><strong>F-02</strong> <span class=\"titre\">B2</span><span class=\"detail\">P2</span>$dd_pp<span class=\"detail\">dépend de F-01 (Fait)</span><span class=\"detail desc\">D2</span></div>"
+# ca17 : tableau sans en-tête (RG-16 bis) : lu aux positions historiques (ID 1re à PRD 5e colonne), sans « Dépend de », description = dernière cellule ;
+# seul, puis après un tableau dont l'en-tête est dans un autre ordre (il n'hérite pas de ses colonnes)
+bs_depot
+printf '# Backlog\n\n## Besoins fonctionnels\n\n| F-01 | B1 | P1 | Fait | `docs/prd/p.md` | D1 |\n| F-02 | B2 | P2 | À faire | `docs/prd/p.md` | F-01 | D2 |\n' > backlog.md
+dd_page
+verifier "ca17_tableau_sans_en_tete : seul, cartes F-01 et F-02 exactes aux positions historiques, aucune ligne « dépend de » (code $dd_code)" 0 "" test "$dd_code|$(dd_carte F-01)|$(dd_carte F-02)" = "0|<div class=\"carte\"><strong>F-01</strong> <span class=\"titre\">B1</span><span class=\"detail\">P1</span>$dd_pp<span class=\"detail desc\">D1</span></div>|<div class=\"carte\"><strong>F-02</strong> <span class=\"titre\">B2</span><span class=\"detail\">P2</span>$dd_pp<span class=\"detail desc\">D2</span></div>"
+{ printf '# Backlog\n\n## Besoins fonctionnels\n\n| Décisions | Dépend de | PRD | Statut | Priorité | Besoin | ID |\n|--|--|--|--|--|--|--|\n| D3 | - | `docs/prd/p.md` | Fait | P3 | B3 | F-03 |\n'
+  printf '\n| F-04 | B4 | P4 | À faire | `docs/prd/p.md` | F-03 | D4 |\n'; } > backlog.md
+dd_page
+verifier "ca17_tableau_sans_en_tete : après un tableau à l'en-tête inversé, carte F-04 exacte aux positions historiques, F-03 lue par son en-tête, aucune carte « D… » ni « B… » en identifiant" 0 "" test "$dd_code|$(dd_carte F-04)|$(dd_carte F-03)|$(grep -c '<strong>[BD][0-9]</strong>' "$racine_tmp/dd.html")" = "0|<div class=\"carte\"><strong>F-04</strong> <span class=\"titre\">B4</span><span class=\"detail\">P4</span>$dd_pp<span class=\"detail desc\">D4</span></div>|<div class=\"carte\"><strong>F-03</strong> <span class=\"titre\">B3</span><span class=\"detail\">P3</span>$dd_pp<span class=\"detail desc\">D3</span></div>|0"
 dd_permuter() { # dd_permuter : réécrit les lignes des tableaux de « ## Besoins fonctionnels » de backlog.md, cellules dans l'ordre inverse (même contenu, autres positions)
   awk '/^## / { actif = ($0 ~ /^## Besoins fonctionnels/) } actif && /^\|/ { gsub(/\\\|/, "\001"); sub(/[[:space:]]+$/, ""); sub(/^\|/, ""); sub(/\|$/, ""); n = split($0, c, "|"); l = "|"; for (k = n; k >= 1; k--) l = l c[k] "|"; gsub(/\001/, "\\|", l); print l; next } { print }' backlog.md > backlog.permute && mv backlog.permute backlog.md
 }

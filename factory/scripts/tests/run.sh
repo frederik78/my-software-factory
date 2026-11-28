@@ -9078,11 +9078,12 @@ echo "run.sh : garde-fou d'écriture des fonctions d'aide (PRD 014, issue 014-01
 # Un dépôt factice est créé hors du dossier temporaire de la suite (mktemp -d) et supprimé en fin de cas ; son état est relevé avant et après chaque appel.
 cd "$racine_tmp" || exit 1
 gf_refus() { printf 'GARDE-FOU : écriture refusée hors du dossier temporaire de la suite (%s)' "$1"; } # gf_refus <fonction> : la ligne attendue (catalogue du PRD 014)
-gf_factice() { # gf_factice [dossier parent] [nom] : dépôt factice (develop, un commit, docs/issues et docs/reviews suivis, un fichier non suivi) ; affiche son chemin
-  local d; d="$(mktemp -d "${1:-${TMPDIR:-/tmp}}/${2:-garde-factice}.XXXXXX")" || return 1
-  ( cd "$d" && git init -q -b develop . && mkdir -p docs/issues docs/reviews && : > docs/issues/.gitkeep && : > docs/reviews/.gitkeep \
-    && git add -A && git -c user.name=f -c user.email=f@f commit -qm factice && printf 'b\n' > non-suivi.txt ) >/dev/null 2>&1 || return 1
-  printf '%s' "$d"
+gf_init() { # gf_init <dossier existant> : en fait un dépôt (develop, un commit, docs/issues et docs/reviews suivis, un fichier non suivi)
+  ( cd "$1" && git init -q -b develop . && mkdir -p docs/issues docs/reviews && : > docs/issues/.gitkeep && : > docs/reviews/.gitkeep \
+    && git add -A && git -c user.name=f -c user.email=f@f commit -qm factice && printf 'b\n' > non-suivi.txt ) >/dev/null 2>&1
+}
+gf_factice() { # gf_factice [dossier parent] [nom] : dépôt factice (voir gf_init) dans un nouveau dossier ; affiche son chemin
+  local d; d="$(mktemp -d "${1:-${TMPDIR:-/tmp}}/${2:-garde-factice}.XXXXXX")" && gf_init "$d" && printf '%s' "$d"
 }
 gf_etat() { # gf_etat <dossier> : HEAD, nombre de commits, références, status --porcelain --ignored, arborescence, fichiers et empreinte (hors .git)
   ( cd "$1" || exit 1
@@ -9171,6 +9172,23 @@ gf_extrait() { bash "$1" 2>/dev/null; } # gf_extrait <script> : sortie standard 
 verifier_exact "ca05_extrait_sans_en_tete_chaque_appel_rend_un_code_non_nul" 0 $'av_backlog 127\nav_issue 127\nrat_commit 127' gf_dans "$gf_f" gf_extrait "$gf_x/extrait.sh"
 verifier_exact "ca05_depot_factice_identique_avant_et_apres" 0 "$gf_avant" gf_etat "$gf_f"
 rm -rf "$gf_f"
+
+# CS-01 : un lien symbolique sous le dossier temporaire vers le dépôt factice, un dossier frère « <dossier temporaire>X » et un chemin
+# « <dossier temporaire>/p/../../<dépôt factice> » ne passent pas pour le dossier temporaire, ni comme dossier courant, ni comme dossier visé.
+gf_f="$(gf_factice)"; gf_frere="${racine_tmp}X"; mkdir "$gf_frere" && gf_init "$gf_frere"
+ln -s "$gf_f" "$racine_tmp/gf-lien"; mkdir "$racine_tmp/gf-p"; gf_point="$racine_tmp/gf-p/../../${gf_f##*/}"
+gf_avant="$(gf_etat "$gf_f")"; gf_avant_frere="$(gf_etat "$gf_frere")"
+for gf_cas in "lien:$racine_tmp/gf-lien" "frere:$gf_frere" "point_point:$gf_point"; do
+  gf_d="${gf_cas#*:}"; gf_cas="${gf_cas%%:*}"
+  verifier_exact "cs01_av_backlog_depuis_${gf_cas}_refuse" 2 "$(gf_refus av_backlog)" gf_dans "$gf_d" av_backlog "F-01=En cours"
+  verifier_exact "cs01_av_issue_depuis_${gf_cas}_refuse" 2 "$(gf_refus av_issue)" gf_dans "$gf_d" av_issue 001-01 F-01 "En cours"
+  verifier_exact "cs01_enveloppe_gd_commit_depuis_${gf_cas}_refuse" 2 "$(gf_refus gd_)" gf_dans "$gf_d" gd_ commit -q --allow-empty -m backlog
+  verifier_exact "cs01_issue_id_vers_${gf_cas}_refuse" 2 "$(gf_refus issue_id)" gf_dans "$racine_tmp" issue_id "$gf_d" 001-01 "En cours" docs/prd/1.md "[CA-1]" "[]"
+  verifier_exact "cs01_enveloppe_gd_-C_${gf_cas}_commit_refuse" 2 "$(gf_refus gd_)" gf_dans "$racine_tmp" gd_ -C "$gf_d" commit -q --allow-empty -m backlog
+done
+verifier_exact "cs01_depot_factice_identique_avant_et_apres" 0 "$gf_avant" gf_etat "$gf_f"
+verifier_exact "cs01_dossier_frere_identique_avant_et_apres" 0 "$gf_avant_frere" gf_etat "$gf_frere"
+rm -rf "$gf_f" "$gf_frere" "$racine_tmp/gf-lien" "$racine_tmp/gf-p"
 # Fin de la suite : récapitulatif des échecs (s'il y en a) juste avant la ligne de résumé, que lisent verify-clean.sh et fin-issue.sh (PRD 012).
 # (Le début de la ligne ci-dessus est un repère lu par r12_suite : d'ici à la fin, recopié dans la suite factice ; unique, ne pas le changer.)
 echo

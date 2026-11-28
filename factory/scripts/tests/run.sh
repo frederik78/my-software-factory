@@ -819,7 +819,7 @@ cat > backlog.md <<'EOF'
 | F-08 | Sans décision | P2 | À faire | | F-07 | |
 EOF
 scripts/dashboard.sh >/dev/null
-[ "$(carte F-07)" = '<div class="carte"><strong>F-07</strong> <span class="titre">Huit colonnes</span><span class="detail">P2</span><span class="detail">PRD : docs/prd/007-m.md</span><span class="detail desc">Décision &lt;b&gt;a&lt;/b&gt; | b</span></div>' ] && ok "fix_dashboard_colonnes_huit : description = Décisions (échappée, \\| géré), « Dépend de » absent" || ko "fix_dashboard_colonnes_huit" "$(carte F-07)"
+[ "$(carte F-07)" = '<div class="carte"><strong>F-07</strong> <span class="titre">Huit colonnes</span><span class="detail">P2</span><span class="detail">PRD : docs/prd/007-m.md</span><span class="detail">dépend de F-01 (inconnu)</span><span class="detail">dépend de F-08 (À faire)</span><span class="detail desc">Décision &lt;b&gt;a&lt;/b&gt; | b</span></div>' ] && ok "fix_dashboard_colonnes_huit : description = Décisions (échappée, \\| géré), « Dépend de » en lignes « dépend de » (PRD 011), jamais en description" || ko "fix_dashboard_colonnes_huit" "$(carte F-07)"
 ! carte F-08 | grep -q 'F-07</span>' && ! carte F-08 | grep -q 'class="detail desc"' && ok "fix_dashboard_colonnes_vide : Décisions vide = pas de description (pas « Dépend de »)" || ko "fix_dashboard_colonnes_vide" "$(carte F-08)"
 cat > backlog.md <<'EOF'
 ## Besoins fonctionnels
@@ -842,7 +842,7 @@ scripts/dashboard.sh >/dev/null
 carte F-10 | grep -q '<span class="detail desc">Décision milieu</span>' && ok "fix_dashboard_colonnes_milieu : « Décisions » n'est pas la dernière colonne" || ko "fix_dashboard_colonnes_milieu" "$(carte F-10)"
 printf '## Besoins fonctionnels\n\n| ID | Besoin | Priorité | Statut | PRD | Dépend de | Décisions\n|----|----|----|----|----|----|----\n| F-11 | Sans pipe final | P2 | À faire | | F-01 | dec a \\| b\n' > backlog.md
 scripts/dashboard.sh >/dev/null
-[ "$(carte F-11)" = '<div class="carte"><strong>F-11</strong> <span class="titre">Sans pipe final</span><span class="detail">P2</span><span class="detail desc">dec a | b</span></div>' ] && ok "fix_dashboard_colonnes_sans_pipe_final : en-tête et ligne sans « | » final, \\| restauré" || ko "fix_dashboard_colonnes_sans_pipe_final" "$(carte F-11 | od -c | head -5)"
+[ "$(carte F-11)" = '<div class="carte"><strong>F-11</strong> <span class="titre">Sans pipe final</span><span class="detail">P2</span><span class="detail">dépend de F-01 (inconnu)</span><span class="detail desc">dec a | b</span></div>' ] && ok "fix_dashboard_colonnes_sans_pipe_final : en-tête et ligne sans « | » final, \\| restauré" || ko "fix_dashboard_colonnes_sans_pipe_final" "$(carte F-11 | od -c | head -5)"
 printf '## Besoins fonctionnels\n\n| ID | Besoin | Priorité | Statut | PRD | Décisions\n|----|----|----|----|----|----\n| F-12 | Sept sans pipe | P2 | À faire | | ancien \\| format\n' > backlog.md
 scripts/dashboard.sh >/dev/null
 [ "$(carte F-12)" = '<div class="carte"><strong>F-12</strong> <span class="titre">Sept sans pipe</span><span class="detail">P2</span><span class="detail desc">ancien | format</span></div>' ] && ok "fix_dashboard_colonnes_ancien_sans_pipe_final : 6 cellules sans « | » final" || ko "fix_dashboard_colonnes_ancien_sans_pipe_final" "$(carte F-12 | od -c | head -5)"
@@ -4821,7 +4821,7 @@ for fichier_d5 in AGENTS.md factory/templates/AGENTS.md; do
   texte_d5="$(lire_depot "$depot" "$fichier_d5")"
   commande_d5="$(grep -F -e '- `scripts/statuts.sh' <<<"$texte_d5")"
   sequence_d5="$(awk '/^\*\*Séquence d.un besoin\*\*/ { p = 1 } /^## / { p = 0 } p' <<<"$texte_d5")"
-  for motif in '[--table]' 'lecture seule' 'ne corrige rien' 'ERREUR' 'AVIS' 'E01 à E14' 'A01 à A16' 'STATUTS : <e> erreur(s), <a> avis' 'code 1' 'Abandonnée' 'hors cycle' 'factory/scripts/statuts.table'; do
+  for motif in '[--table]' 'lecture seule' 'ne corrige rien' 'ERREUR' 'AVIS' 'E01 à E15' 'A01 à A18' 'STATUTS : <e> erreur(s), <a> avis' 'code 1' 'Abandonnée' 'hors cycle' 'factory/scripts/statuts.table'; do
     verifier "ca34_$fichier_d5 : commande scripts/statuts.sh : « $motif »" 0 "" contient "$commande_d5" "$motif"
   done
   verifier "ca34_$fichier_d5 : la commande du dashboard cite la section « Contrôle des statuts »" 0 "" contient "$(grep -F -e '- `scripts/dashboard.sh' <<<"$texte_d5")" 'Contrôle des statuts'
@@ -4846,7 +4846,7 @@ done
 verifier "ca34_factory/README.md : chaque script de factory/scripts/*.sh figure dans le guide (aucun script non décrit)" 0 "" test -z "$(for f in "$factory"/scripts/*.sh; do b="$(basename "$f")"; contient "$readme_d5" "scripts/$b" || echo "$b"; done)"
 verifier "ca34_factory/README.md : le nombre de scripts annoncé (« Vingt-quatre scripts ») est celui de factory/scripts/*.sh plus run.sh, init-projet.sh, sync.sh, sync-claude.sh et hook-agents-claude.sh ($(ls "$factory"/scripts/*.sh | wc -l | tr -d ' ') + 5)" 0 "" test "$(( $(ls "$factory"/scripts/*.sh | wc -l) + 5 ))|$(contient "$readme_d5" 'Vingt-quatre scripts, en trois groupes : mise en place (3), contrôle et suivi d'"'"'une livraison (11), outils internes (10)' && echo annonce)" = "24|annonce"
 statuts_d5="$(lire_depot "$depot" factory/scripts/statuts.sh | sed -n '1,/^set -/p')"
-for motif in 'lecture seule' 'Abandonnée' 'E01 à E14' 'A01 à A16' 'Contrôle des statuts' 'dashboard.sh' 'Code de sortie' 'statuts.table' 'README'; do
+for motif in 'lecture seule' 'Abandonnée' 'E01 à E15' 'A01 à A18' 'Contrôle des statuts' 'dashboard.sh' 'Code de sortie' 'statuts.table' 'README'; do
   verifier "ca34_en-tête de statuts.sh : « $motif »" 0 "" contient "$statuts_d5" "$motif"
 done
 issues_readme_d5="$(lire_depot "$depot" docs/issues/README.md)"
@@ -8387,12 +8387,13 @@ verifier "ca17_mutation_version_non_incrementee_est_rejetee" 1 "" ce_version_ok 
 verifier "ca17_mutation_version_differente_de_la_premiere_entree_du_changelog_est_rejetee" 1 "" ce_version_ok "$(awk -F. '{ print $1 "." $2 "." ($3 + 1) }' <<<"$ce_v")"
 
 # CA-18, CA-19 : les commits de F-13 (sujet qui nomme une issue 010-0x) ne touchent que les fichiers de RG-16, plus les fichiers de suivi tenus par la session
-# (docs/issues/, docs/reviews/ : statuts, notes et revues des issues, hors du périmètre de RG-16) ; ils ne touchent ni docs/lessons.md, ni les scripts de lecture,
+# (docs/issues/, docs/reviews/ : statuts, notes et revues des issues ; backlog.md à la racine, lui seul : statuts et décisions des besoins, D-83 ; hors du périmètre
+# de RG-16) ; ils ne touchent ni docs/lessons.md, ni les scripts de lecture,
 # ni les prompts code-reviewer*.md, ni une revue présente avant F-13. Limite assumée : un commit de F-13 dont le sujet ne nomme pas son issue ne lui est pas attribué.
 ce_base="0a1c42d^" # juste avant le premier commit de F-13 (« docs: issue 010-01 en cours »)
 ce_commits() { git -C "$1" log --no-merges --format='%H %s' "$2..HEAD" | awk '{ h = $1; $1 = ""; if ($0 ~ /010-0[1-9]/) print h }'; } # ce_commits <dépôt> <base>
 ce_fichiers() { # ce_fichiers <dépôt> <base> : fichiers touchés par les commits de F-13, hors fichiers de suivi de la session
-  local c; for c in $(ce_commits "$1" "$2"); do git -C "$1" show --no-renames --name-only --format= "$c"; done | sort -u | grep -v -e '^docs/issues/' -e '^docs/reviews/' || true
+  local c; for c in $(ce_commits "$1" "$2"); do git -C "$1" show --no-renames --name-only --format= "$c"; done | sort -u | grep -v -e '^docs/issues/' -e '^docs/reviews/' -e '^backlog\.md$' || true
 }
 ce_rg16="AGENTS.md docs/constats-recurrents.md factory/CHANGELOG.md factory/README.md factory/UPGRADE.md factory/VERSION factory/prompts/briefs/developer.md factory/prompts/briefs/relecteurs.md factory/prompts/briefs/reviewer.md factory/scripts/tests/run.sh factory/skills/deliver/SKILL.md factory/templates/AGENTS.md factory/templates/docs/constats-recurrents.md"
 ce_hors_rg16() { local f; for f in $(ce_fichiers "$1" "$2"); do case " $ce_rg16 " in *" $f "*) ;; *) echo "$f" ;; esac; done; } # ce_hors_rg16 <dépôt> <base> : fichiers touchés hors RG-16
@@ -8407,16 +8408,18 @@ ce_revues_modifiees() { # ce_revues_modifiees <dépôt> <base> : revues présent
     while read -r f; do git -C "$1" cat-file -e "$2:$f" 2>/dev/null && echo "$f"; done
 }
 # Les contrôles voient une violation (dépôt jetable) : un commit « 010-09 » qui touche statuts.sh, un code-reviewer-*.md, docs/lessons.md, une revue existante et un
-# fichier hors RG-16 est détecté ; un commit sans identifiant (dashboard.sh) n'est pas attribué à F-13 (limite bornée).
+# fichier hors RG-16 est détecté ; un commit sans identifiant (dashboard.sh) n'est pas attribué à F-13 (limite bornée). Le même commit touche backlog.md (suivi de la
+# session, D-83, non signalé), docs/backlog.md et backlog.md.bak (homonymes hors de la racine ou suffixés : signalés).
 ce_j="$racine_tmp/ce-j"; mkdir -p "$ce_j/factory/scripts" "$ce_j/factory/prompts" "$ce_j/docs/reviews"; git -C "$ce_j" init -q -b develop .
 for ce_f in factory/scripts/statuts.sh factory/scripts/dashboard.sh factory/prompts/code-reviewer-qualite.md docs/lessons.md docs/reviews/003-01.md AGENTS.md; do printf 'a\n' > "$ce_j/$ce_f"; done
 git -C "$ce_j" add -A; git -C "$ce_j" -c user.name=t -c user.email=t@t commit -q -m "base"
-for ce_f in factory/scripts/statuts.sh factory/prompts/code-reviewer-qualite.md docs/lessons.md docs/reviews/003-01.md AGENTS.md autre.md; do printf 'b\n' > "$ce_j/$ce_f"; done
+for ce_f in factory/scripts/statuts.sh factory/prompts/code-reviewer-qualite.md docs/lessons.md docs/reviews/003-01.md AGENTS.md autre.md backlog.md docs/backlog.md backlog.md.bak; do printf 'b\n' > "$ce_j/$ce_f"; done
 git -C "$ce_j" add -A; git -C "$ce_j" -c user.name=t -c user.email=t@t commit -q -m "feat: touche tout (010-09)"
 printf 'b\n' > "$ce_j/factory/scripts/dashboard.sh"; git -C "$ce_j" add -A; git -C "$ce_j" -c user.name=t -c user.email=t@t commit -q -m "feat: sans identifiant d'issue"
 ce_detecte() { echo "$(ce_hors_rg16 "$ce_j" HEAD~2 | tr '\n' ' ')|$(ce_inchanges "$ce_j" HEAD~2 | tr '\n' ' ')|$(ce_revues_modifiees "$ce_j" HEAD~2 | tr '\n' ' ')"; }
-ce_attendu="autre.md docs/lessons.md factory/prompts/code-reviewer-qualite.md factory/scripts/statuts.sh |docs/lessons.md factory/prompts/code-reviewer-qualite.md factory/scripts/statuts.sh |docs/reviews/003-01.md "
+ce_attendu="autre.md backlog.md.bak docs/backlog.md docs/lessons.md factory/prompts/code-reviewer-qualite.md factory/scripts/statuts.sh |docs/lessons.md factory/prompts/code-reviewer-qualite.md factory/scripts/statuts.sh |docs/reviews/003-01.md "
 verifier "ca18_le_controle_detecte_un_commit_010_09_qui_touche_un_fichier_hors_rg16_et_ignore_un_commit_sans_identifiant" 0 "" test "$(ce_detecte | cut -d'|' -f1)" = "$(cut -d'|' -f1 <<<"$ce_attendu")"
+verifier "ca18_backlog_md_a_la_racine_est_du_suivi_de_la_session_mais_ni_docs_backlog_md_ni_backlog_md_bak" 0 "" test "$(ce_hors_rg16 "$ce_j" HEAD~2 | grep -e backlog -e statuts.sh | tr '\n' ' ')" = "backlog.md.bak docs/backlog.md factory/scripts/statuts.sh "
 verifier "ca19_le_controle_detecte_un_commit_010_09_qui_touche_lessons_statuts_sh_un_prompt_de_relecteur_et_une_revue_existante" 0 "" test "$(ce_detecte | cut -d'|' -f2-)" = "$(cut -d'|' -f2- <<<"$ce_attendu")"
 if depot_git "$depot" && git -C "$depot" cat-file -e "$ce_base^{commit}" 2>/dev/null && [ -n "$(ce_commits "$depot" "$ce_base")" ]; then
   verifier "ca18_l_historique_de_f13_est_lisible_et_contient_les_commits_de_010_03" 0 "" test "$(git -C "$depot" log --format=%s "$ce_base..HEAD" | grep -c "010-03")" -gt 0
@@ -8773,6 +8776,258 @@ a18_volume chaine_seule 5000 0; a18_meilleur; a18_t2=$a18_min; a18_c2=$a18_codes
 echo "  mesure cs04 (011-02) : chaîne de 1 250 puis 5 000 besoins (meilleure de trois) : $a18_t1 puis $a18_t2 centièmes de seconde, seuil $((19 * a18_t1 / 4))"
 verifier "cs04_lineaire : 5 000 besoins en au plus 4,75 fois le temps de 1 250 ($a18_t1 puis $a18_t2 centièmes, codes $a18_c1 $a18_c2)" 0 "" test "$a18_c1|$a18_c2|$([ $((4 * a18_t2)) -le $((19 * a18_t1)) ] && echo lineaire)" = "000|000|lineaire"
 
+
+echo "dashboard.sh : dépendances entre besoins sur la carte, documentation, version et non-régression (PRD 011, issue 011-03)"
+dd_page() { scripts/dashboard.sh --sortie "$racine_tmp/dd.html" > "$racine_tmp/dd.out" 2> "$racine_tmp/dd.err"; dd_code=$?; } # dd_page : dashboard du projet courant ; code dans $dd_code
+dd_carte() { awk -v id="<strong>$1</strong>" '/<section id="besoins"/ { s = 1 } s && /<\/section>/ { exit } s && /class="carte/ && index($0, id) { print; exit }' "${2:-$racine_tmp/dd.html}"; } # dd_carte <id> [page] : la ligne de la carte du besoin
+dd_liens() { dd_carte "$@" | grep -o '<span class="detail">dépend de [^<]*</span>' | sed -e 's/<span class="detail">//' -e 's/<\/span>//'; } # dd_liens <id> [page] : les lignes « dépend de … » de la carte, une par ligne
+
+# ca15 : une ligne « dépend de <id> (<statut>) » par dépendance, dans l'ordre de la cellule ; rien sans dépendance ni sans colonne
+bs_depot
+{ a18_ligne F-01 Fait '-'; a18_ligne F-09 Fait '-'; a18_ligne F-10 "À faire" 'F-09, F-01' "Décision F-10"; a18_ligne F-11 "À faire" '-'; a18_ligne F-12 "À faire" ''; } | dp_backlog
+dd_page
+verifier "ca15_carte_du_besoin : « dépend de F-09 (Fait) » puis « dépend de F-01 (Fait) », une ligne chacune, dans l'ordre de la cellule (code $dd_code)" 0 "" test "$dd_code|$(dd_liens F-10 | tr '\n' '/')" = "0|dépend de F-09 (Fait)/dépend de F-01 (Fait)/"
+verifier "ca15_carte_du_besoin : la ligne « dépend de » est une ligne de détail de la carte, après le PRD et avant la description" 0 "" test -n "$(dd_carte F-10 | grep -F '<span class="detail">PRD : `docs/prd/p.md`</span><span class="detail">dépend de F-09 (Fait)</span><span class="detail">dépend de F-01 (Fait)</span><span class="detail desc">Décision F-10</span></div>')"
+verifier "ca15_sans_dependance : cellules « - » et vide : aucune ligne « dépend de »" 0 "" test -z "$(dd_liens F-11)$(dd_liens F-12)$(dd_liens F-01)"
+printf '%s\n' '| F-01 | B | P1 | Fait | `docs/prd/p.md` | F-09 |' '| F-09 | B | P1 | À faire | | F-01 |' | dp_backlog '| ID | Besoin | Priorité | Statut | PRD | Décisions |'
+dd_page
+verifier "ca15_sans_colonne : backlog sans colonne « Dépend de » : aucune ligne « dépend de » (F-09 en Décisions reste la description)" 0 "" test "$dd_code|$(dd_liens F-01)$(dd_liens F-09)|$(dd_carte F-01 | grep -c '<span class="detail desc">F-09</span>')" = "0||1"
+
+# ca15 : les valeurs de la ligne « dépend de » sont neutralisées (PRD 004 RG-21) : caractères de contrôle retirés, tabulation en espace, 120 caractères au plus puis « … »
+bs_depot
+{ a18_ligne F-20 "À faire" "$(printf 'F-99\033[31mx, F-98\tz, ')$(printf 'y%.0s' $(seq 1 130))"; } | dp_backlog
+dd_page
+verifier "ca15_valeurs_neutralisees : ESC retiré, tabulation en espace, valeur de 130 caractères tronquée à 120 suivis de « … », aucun caractère de contrôle sur la carte" 0 "" test "$dd_code|$(dd_liens F-20 | tr '\n' '/')|$(dd_carte F-20 | LC_ALL=C grep -c '[[:cntrl:]]')" = "0|dépend de F-99[31mx (inconnu)/dépend de F-98 z (inconnu)/dépend de $(printf 'y%.0s' $(seq 1 120))… (inconnu)/|0"
+
+# ca16 : dépendance absente, à statut hors table ou Abandonnée : « inconnu » ou le statut de la table, jamais une valeur libre
+bs_depot
+{ a18_ligne F-03 Zut '-'; a18_ligne F-04 Abandonnée '-' "Abandonné : x"; a18_ligne F-05 "En cours" '-'; a18_ligne F-10 "À faire" 'F-99, F-03, F-04, F-05'; } | dp_backlog
+dd_page
+verifier "ca16_statut_de_la_dependance : F-99 absent et F-03 à statut hors table = « inconnu », F-04 = « Abandonnée », F-05 = « En cours », dans l'ordre de la cellule (code $dd_code)" 0 "" test "$dd_code|$(dd_liens F-10 | tr '\n' '/')" = "0|dépend de F-99 (inconnu)/dépend de F-03 (inconnu)/dépend de F-04 (Abandonnée)/dépend de F-05 (En cours)/"
+verifier "ca16_aucune_valeur_libre : le statut hors table « Zut » n'apparaît pas sur la carte qui en dépend" 0 "" test "$(dd_carte F-10 | grep -c Zut)" = 0
+
+# ca16 : identifiant en double (RG-16 bis, D-79) : la ligne « dépend de » prend le statut de sa première ligne (« inconnu » s'il est hors table) ; chaque ligne garde sa carte
+bs_depot
+{ a18_ligne F-01 Fait '-' Premiere; a18_ligne F-01 "À faire" '-' Seconde; a18_ligne F-02 Zut '-'; a18_ligne F-02 "En cours" '-'; a18_ligne F-10 "À faire" 'F-01, F-02'; } | dp_backlog
+dd_page
+verifier "ca16_identifiant_en_double : F-01 (Fait puis À faire) donne « Fait », F-02 (Zut puis En cours) donne « inconnu » : statut de la première ligne (code $dd_code)" 0 "" test "$dd_code|$(dd_liens F-10 | tr '\n' '/')" = "0|dépend de F-01 (Fait)/dépend de F-02 (inconnu)/"
+verifier "ca16_identifiant_en_double : chaque ligne garde sa carte (deux cartes F-01, descriptions Premiere puis Seconde)" 0 "" test "$(awk '/<section id="besoins"/ { s = 1 } s && /<\/section>/ { exit } s && /<strong>F-01<\/strong>/' "$racine_tmp/dd.html" | grep -o 'detail desc">[^<]*' | sort | tr '\n' '/')" = 'detail desc">Premiere/detail desc">Seconde/'
+
+# ca17 : la description est « Décisions », jamais « Dépend de » ; colonnes lues par leur nom
+st_depot
+printf '%s\n' '| F-01 | B | P1 | À faire | | F-02 |' '| F-02 | B | P1 | À faire | | - |' | dp_backlog '| ID | Besoin | Priorité | Statut | PRD | Dépend de |'
+dd_page
+verifier "ca17_jamais_depend_de : sans colonne « Décisions », la colonne « Dépend de » (dernière) n'est pas la description : aucune description, la ligne « dépend de » seule" 0 "" test "$dd_code|$(dd_carte F-01 | grep -c 'detail desc')|$(dd_carte F-02 | grep -c 'detail desc')|$(dd_liens F-01)" = "0|0|0|dépend de F-02 (À faire)"
+# ca17 : l'en-tête est la première ligne de chaque tableau, lu une seule fois : une cellule de données qui vaut « ID » (Besoin, Décisions) n'est pas un en-tête ;
+# un second tableau de la section est lu par son propre en-tête (autre ordre)
+bs_depot
+{ printf '| F-01 | B1 | P1 | Fait | `docs/prd/p.md` | - | |\n'; printf '| F-02 | ID | P2 | À faire | `docs/prd/p.md` | - | D2 |\n'
+  printf '| F-03 | B3 | P3 | À faire | `docs/prd/p.md` | F-01 | ID |\n'; printf '| F-04 | B4 | P4 | À faire | `docs/prd/p.md` | F-01 | Décision F-04 |\n'
+  printf '\n| Statut | ID | Besoin | PRD | Priorité | Décisions | Dépend de |\n|--|--|--|--|--|--|--|\n| À faire | F-05 | B5 | | P5 | D5 | F-04 |\n'; } | dp_backlog
+dd_page
+dd_pp='<span class="detail">PRD : `docs/prd/p.md`</span>'
+verifier "ca17_en_tete_une_fois : une ligne dont la cellule Besoin vaut « ID » reste une carte (F-02), exacte (code $dd_code)" 0 "" test "$dd_code|$(dd_carte F-02)" = "0|<div class=\"carte\"><strong>F-02</strong> <span class=\"titre\">ID</span><span class=\"detail\">P2</span>$dd_pp<span class=\"detail desc\">D2</span></div>"
+verifier "ca17_en_tete_une_fois : une ligne dont la cellule Décisions vaut « ID » reste une carte (F-03), exacte" 0 "" test "$(dd_carte F-03)" = "<div class=\"carte\"><strong>F-03</strong> <span class=\"titre\">B3</span><span class=\"detail\">P3</span>$dd_pp<span class=\"detail\">dépend de F-01 (Fait)</span><span class=\"detail desc\">ID</span></div>"
+verifier "ca17_en_tete_une_fois : la ligne suivante (F-04) est lue dans ses colonnes, carte exacte" 0 "" test "$(dd_carte F-04)" = "<div class=\"carte\"><strong>F-04</strong> <span class=\"titre\">B4</span><span class=\"detail\">P4</span>$dd_pp<span class=\"detail\">dépend de F-01 (Fait)</span><span class=\"detail desc\">Décision F-04</span></div>"
+verifier "ca17_en_tete_une_fois : le second tableau est lu par son propre en-tête (F-05, carte exacte), aucune carte « ID » ni « B… » en identifiant" 0 "" test "$(dd_carte F-05)|$(grep -c '<strong>ID</strong>\|<strong>B[0-9]</strong>' "$racine_tmp/dd.html")" = "<div class=\"carte\"><strong>F-05</strong> <span class=\"titre\">B5</span><span class=\"detail\">P5</span><span class=\"detail\">dépend de F-04 (À faire)</span><span class=\"detail desc\">D5</span></div>|0"
+# ca17 : un nom de colonne attendu absent de l'en-tête (RG-16 bis, D-79) : colonne lue à sa position historique (Besoin 2e, Priorité 3e, Statut 4e, PRD 5e) ;
+# les colonnes nommées restent lues par leur nom (second tableau : ID et Besoin permutés, Statut et PRD sans nom)
+bs_depot
+{ printf '| F-01 | B1 | P1 | Fait | `docs/prd/p.md` | - | D1 |\n| F-02 | B2 | P2 | À faire | `docs/prd/p.md` | F-01 | D2 |\n'
+  printf '\n| Besoin | ID | Priorité | X | Y | Dépend de | Décisions |\n|--|--|--|--|--|--|--|\n| B3 | F-03 | P3 | Fait | `docs/prd/p.md` | - | D3 |\n| B4 | F-04 | P4 | À faire | `docs/prd/p.md` | F-03 | D4 |\n'; } | dp_backlog '| ID | Libellé | Prio | État | Chemin | Dépend de | Décisions |'
+dd_page
+verifier "ca17_nom_absent : sans les noms Besoin, Priorité, Statut et PRD, la carte F-02 est lue aux positions historiques, exacte (code $dd_code)" 0 "" test "$dd_code|$(dd_carte F-02)" = "0|<div class=\"carte\"><strong>F-02</strong> <span class=\"titre\">B2</span><span class=\"detail\">P2</span>$dd_pp<span class=\"detail\">dépend de F-01 (Fait)</span><span class=\"detail desc\">D2</span></div>"
+verifier "ca17_nom_absent : ID et Besoin lus par leur nom, Statut et PRD sans nom à leur position historique : carte F-04 exacte, aucune carte B3 ni B4 en identifiant" 0 "" test "$(dd_carte F-04)|$(grep -c '<strong>B[0-9]</strong>' "$racine_tmp/dd.html")" = "<div class=\"carte\"><strong>F-04</strong> <span class=\"titre\">B4</span><span class=\"detail\">P4</span>$dd_pp<span class=\"detail\">dépend de F-03 (Fait)</span><span class=\"detail desc\">D4</span></div>|0"
+# ca17 : un nom repris dans l'en-tête se lit comme le contrôle (besoins_lire, lib-besoins.sh) : la dernière colonne de ce nom, sauf « Dépend de » (la première)
+bs_depot
+{ printf '| F-01 | Bx | P1 | Zut | `docs/prd/p.md` | - | - | Dx | Fait | D1 | B1 |\n'
+  printf '| F-02 | Bx | P2 | Zut | `docs/prd/p.md` | F-01 | F-09 | Dx | À faire | D2 | B2 |\n'; } | dp_backlog '| ID | Besoin | Priorité | Statut | PRD | Dépend de | Dépend de | Décisions | Statut | Décisions | Besoin |'
+dd_page
+verifier "ca17_nom_repete : Besoin, Statut et Décisions lus dans leur dernière colonne, « Dépend de » dans sa première : carte F-02 exacte (code $dd_code)" 0 "" test "$dd_code|$(dd_carte F-02)" = "0|<div class=\"carte\"><strong>F-02</strong> <span class=\"titre\">B2</span><span class=\"detail\">P2</span>$dd_pp<span class=\"detail\">dépend de F-01 (Fait)</span><span class=\"detail desc\">D2</span></div>"
+# ca17 : tableau sans en-tête (RG-16 bis) : lu aux positions historiques (ID 1re à PRD 5e colonne), sans « Dépend de », description = dernière cellule ;
+# seul, puis après un tableau dont l'en-tête est dans un autre ordre (il n'hérite pas de ses colonnes)
+bs_depot
+printf '# Backlog\n\n## Besoins fonctionnels\n\n| F-01 | B1 | P1 | Fait | `docs/prd/p.md` | D1 |\n| F-02 | B2 | P2 | À faire | `docs/prd/p.md` | F-01 | D2 |\n' > backlog.md
+dd_page
+verifier "ca17_tableau_sans_en_tete : seul, cartes F-01 et F-02 exactes aux positions historiques, aucune ligne « dépend de » (code $dd_code)" 0 "" test "$dd_code|$(dd_carte F-01)|$(dd_carte F-02)" = "0|<div class=\"carte\"><strong>F-01</strong> <span class=\"titre\">B1</span><span class=\"detail\">P1</span>$dd_pp<span class=\"detail desc\">D1</span></div>|<div class=\"carte\"><strong>F-02</strong> <span class=\"titre\">B2</span><span class=\"detail\">P2</span>$dd_pp<span class=\"detail desc\">D2</span></div>"
+{ printf '# Backlog\n\n## Besoins fonctionnels\n\n| Décisions | Dépend de | PRD | Statut | Priorité | Besoin | ID |\n|--|--|--|--|--|--|--|\n| D3 | - | `docs/prd/p.md` | Fait | P3 | B3 | F-03 |\n'
+  printf '\n| F-04 | B4 | P4 | À faire | `docs/prd/p.md` | F-03 | D4 |\n'; } > backlog.md
+dd_page
+verifier "ca17_tableau_sans_en_tete : après un tableau à l'en-tête inversé, carte F-04 exacte aux positions historiques, F-03 lue par son en-tête, aucune carte « D… » ni « B… » en identifiant" 0 "" test "$dd_code|$(dd_carte F-04)|$(dd_carte F-03)|$(grep -c '<strong>[BD][0-9]</strong>' "$racine_tmp/dd.html")" = "0|<div class=\"carte\"><strong>F-04</strong> <span class=\"titre\">B4</span><span class=\"detail\">P4</span>$dd_pp<span class=\"detail desc\">D4</span></div>|<div class=\"carte\"><strong>F-03</strong> <span class=\"titre\">B3</span><span class=\"detail\">P3</span>$dd_pp<span class=\"detail desc\">D3</span></div>|0"
+# ca17 : un en-tête est suivi d'une ligne de séparation (Markdown) : un fragment séparé du tableau par une ligne vide, sans séparation, dont la première ligne a
+# « ID » dans la colonne Besoin, est lu aux positions historiques et garde ses cartes (F-05, F-06)
+bs_depot
+{ a18_ligne F-01 Fait '-' D1; printf '\n| F-05 | ID | P5 | À faire | `docs/prd/p.md` | D5 |\n| F-06 | B6 | P6 | À faire | `docs/prd/p.md` | D6 |\n'; } | dp_backlog
+dd_page
+verifier "ca17_en_tete_avec_separation : fragment sans ligne de séparation, cartes F-05 et F-06 exactes, aucune carte « B6 » en identifiant (code $dd_code)" 0 "" test "$dd_code|$(dd_carte F-05)|$(dd_carte F-06)|$(grep -c '<strong>B6</strong>' "$racine_tmp/dd.html")" = "0|<div class=\"carte\"><strong>F-05</strong> <span class=\"titre\">ID</span><span class=\"detail\">P5</span>$dd_pp<span class=\"detail desc\">D5</span></div>|<div class=\"carte\"><strong>F-06</strong> <span class=\"titre\">B6</span><span class=\"detail\">P6</span>$dd_pp<span class=\"detail desc\">D6</span></div>|0"
+# ca17 : sans colonne « Décisions », un en-tête qui répète « Dépend de » : la dernière cellule, dans une colonne « Dépend de », n'est jamais la description (RG-16 bis)
+bs_depot
+printf '%s\n' '| F-01 | B1 | P1 | Fait | `docs/prd/p.md` | - | - |' '| F-02 | B2 | P2 | À faire | `docs/prd/p.md` | F-01 | F-09 |' | dp_backlog '| ID | Besoin | Priorité | Statut | PRD | Dépend de | Dépend de |'
+dd_page
+verifier "ca17_depend_de_repete : la seconde colonne « Dépend de » (dernière) n'est pas la description : carte F-02 exacte, sans description (code $dd_code)" 0 "" test "$dd_code|$(dd_carte F-02)" = "0|<div class=\"carte\"><strong>F-02</strong> <span class=\"titre\">B2</span><span class=\"detail\">P2</span>$dd_pp<span class=\"detail\">dépend de F-01 (Fait)</span></div>"
+# ca17 : la dernière ligne du fichier est la première ligne d'un tableau et a une cellule « ID » : aucune séparation ne la suit, elle reste une carte (RG-16 bis, D-88)
+bs_depot
+{ a18_ligne F-01 Fait '-' D1; printf '\n| F-05 | ID | P5 | À faire | `docs/prd/p.md` | D5 |\n'; } | dp_backlog
+dd_page
+verifier "ca17_id_en_fin_de_fichier : la ligne « ID » en fin de fichier reste la carte F-05, exacte (code $dd_code)" 0 "" test "$dd_code|$(tail -n 1 backlog.md)|$(dd_carte F-05)" = "0|| F-05 | ID | P5 | À faire | \`docs/prd/p.md\` | D5 ||<div class=\"carte\"><strong>F-05</strong> <span class=\"titre\">ID</span><span class=\"detail\">P5</span>$dd_pp<span class=\"detail desc\">D5</span></div>"
+# ca17 : ligne courte sous un en-tête qui répète « Dépend de » : sa dernière cellule est dans la première colonne « Dépend de », jamais la description (D-88)
+bs_depot
+printf '%s\n' '| F-01 | B1 | P1 | Fait | `docs/prd/p.md` | - | x | - |' '| F-02 | B2 | P2 | À faire | `docs/prd/p.md` | F-01 |' | dp_backlog '| ID | Besoin | Priorité | Statut | PRD | Dépend de | X | Dépend de |'
+dd_page
+verifier "ca17_ligne_courte_depend_de : la cellule F-01 de la première colonne « Dépend de », dernière de la ligne courte, n'est pas la description : carte F-02 exacte (code $dd_code)" 0 "" test "$dd_code|$(dd_carte F-02)" = "0|<div class=\"carte\"><strong>F-02</strong> <span class=\"titre\">B2</span><span class=\"detail\">P2</span>$dd_pp<span class=\"detail\">dépend de F-01 (Fait)</span></div>"
+dd_permuter() { # dd_permuter : réécrit les lignes des tableaux de « ## Besoins fonctionnels » de backlog.md, cellules dans l'ordre inverse (même contenu, autres positions)
+  awk '/^## / { actif = ($0 ~ /^## Besoins fonctionnels/) } actif && /^\|/ { gsub(/\\\|/, "\001"); sub(/[[:space:]]+$/, ""); sub(/^\|/, ""); sub(/\|$/, ""); n = split($0, c, "|"); l = "|"; for (k = n; k >= 1; k--) l = l c[k] "|"; gsub(/\001/, "\\|", l); print l; next } { print }' backlog.md > backlog.permute && mv backlog.permute backlog.md
+}
+dd_sans_date() { grep -v '^<p>Généré le ' "$1"; } # dd_sans_date <page> : la page sans la date de génération
+lire_depot "$depot" backlog.md > backlog.md
+gd_ add -A; gd_ commit -q -m backlog
+dd_page; cp "$racine_tmp/dd.html" "$racine_tmp/dd.reel.html"; dd_c1=$dd_code
+dd_permuter; dd_page; dd_c2=$dd_code
+verifier "ca17_autre_ordre : le backlog réel aux colonnes dans l'ordre inverse donne la même page (hors date), cartes, descriptions, liens et contrôle compris (codes $dd_c1 $dd_c2)" 0 "" test "$dd_c1|$dd_c2|$(diff <(dd_sans_date "$racine_tmp/dd.reel.html") <(dd_sans_date "$racine_tmp/dd.html") | head -c 400)" = "0|0|"
+verifier "ca17_backlog_reel : le cas est réel (au moins dix cartes de besoin, au moins une ligne « dépend de »)" 0 "" test "$(awk '/<section id="besoins"/ { s = 1 } s && /<\/section>/ { exit } s && /class="carte/' "$racine_tmp/dd.reel.html" | wc -l | tr -d ' ')" -ge 10 -a "$(grep -c 'dépend de F-' "$racine_tmp/dd.reel.html")" -ge 1
+# Avant la livraison : la page de la version d'avant (scripts de la factory au commit 368a460, juste avant 011-03) sur le même backlog réel, aux colonnes d'origine,
+# est identique à celle d'aujourd'hui une fois retirées les lignes « dépend de » (seul ajout) : priorité, PRD, avancement, description et ordre des cartes inchangés.
+dd_base="368a460" # propre à 011-03, à rebaser au prochain changement voulu (ce cas et ca22_non_regression comparent à ce commit figé)
+if depot_git "$depot" && git -C "$depot" cat-file -e "$dd_base^{commit}" 2>/dev/null; then
+  dd_avant="$racine_tmp/dd-avant"; rm -rf "$dd_avant"; mkdir -p "$dd_avant"; cp -R "$p/." "$dd_avant/"
+  rm -rf "$dd_avant/factory/scripts"; mkdir -p "$dd_avant/factory/scripts"
+  git -C "$depot" archive "$dd_base" factory/scripts | tar -x -C "$dd_avant" && rm -rf "$dd_avant/factory/scripts/tests"
+  (cd "$dd_avant" && lire_depot "$depot" backlog.md > backlog.md && scripts/dashboard.sh --sortie "$racine_tmp/dd.avant.html" > /dev/null 2>&1); dd_c3=$?
+  dd_sans_liens() { dd_sans_date "$1" | sans_controle | sed 's|<span class="detail">dépend de [^<]*</span>||g'; }
+  verifier "ca17_avant_la_livraison : page d'avant 011-03 et page d'aujourd'hui identiques sur le backlog réel, hors lignes « dépend de », date et section de contrôle (code $dd_c3)" 0 "" test "$dd_c3|$(diff <(dd_sans_liens "$racine_tmp/dd.avant.html") <(dd_sans_liens "$racine_tmp/dd.reel.html") | head -c 400)" = "0|"
+else
+  ok "ca17_avant_la_livraison : historique Git absent (copie propre) : comparaison avec la version d'avant non faite"
+fi
+
+# ca18 : E15 et A18 dans la section de contrôle, code 0, un cycle ne fait pas boucler, 64 lignes « dépend de » au plus
+bs_depot
+dd_65="$(seq -f 'X-%02g' 1 65 | paste -sd, - | sed 's/,/, /g')"
+{ a18_ligne F-01 "En cours" 'F-02, F-99'; a18_ligne F-02 "À faire" '-'; a18_ligne F-03 "À faire" 'F-04'; a18_ligne F-04 "À faire" 'F-03'; a18_ligne F-05 "À faire" "$dd_65"; } | dp_backlog
+bs_issue 011-71 "En cours" F-01 feat/b
+perl -e 'alarm 60; exec @ARGV' scripts/dashboard.sh --sortie "$racine_tmp/dd.html" > "$racine_tmp/dd.out" 2> "$racine_tmp/dd.err"; dd_code=$?
+d5_section "$racine_tmp/dd.html" > "$racine_tmp/dd.section"
+verifier "ca18_section_de_controle : chaque E15 (inconnu, cycle, plus de 64) et l'A18, code et texte exacts de RG-18, dans la section « Contrôle des statuts »" 0 "" ro_contient "$racine_tmp/dd.section" \
+  "ERREUR E15 besoin F-01 : dépend de « F-99 », besoin inconnu du backlog" "ERREUR E15 besoin F-03 : dépendance en cycle (F-03, F-04)" "ERREUR E15 besoin F-04 : dépendance en cycle (F-03, F-04)" \
+  "ERREUR E15 besoin F-05 : colonne « Dépend de » : plus de 64 identifiants" "AVIS A18 besoin F-01 : statut En cours alors que la dépendance F-02 est À faire"
+verifier "ca18_code_du_dashboard : le dashboard termine (code 0, sans boucler sur le cycle F-03 F-04), rien sur la sortie d'erreur" 0 "" test "$dd_code|$(wc -c < "$racine_tmp/dd.err" | tr -d ' ')" = "0|0"
+verifier "ca18_cycle_sur_la_carte : F-03 et F-04 portent chacun une seule ligne « dépend de » (l'autre, À faire)" 0 "" test "$(dd_liens F-03)|$(dd_liens F-04)" = "dépend de F-04 (À faire)|dépend de F-03 (À faire)"
+verifier "ca18_64_lignes : une cellule de 65 identifiants n'affiche que 64 lignes « dépend de », de X-01 à X-64" 0 "" test "$(dd_liens F-05 | wc -l | tr -d ' ')|$(dd_liens F-05 | head -1)|$(dd_liens F-05 | tail -1)" = "64|dépend de X-01 (inconnu)|dépend de X-64 (inconnu)"
+
+# cs03 : valeurs hostiles dans la cellule « Dépend de » et dans les statuts des besoins désignés : tout est échappé, dans les cartes et dans la section de contrôle
+bs_depot
+dd_img='<img src=x onerror=alert(1)>'; dd_scr='"><script>alert(1)</script>'; dd_amp="&amp;'"
+{ a18_ligne F-01 "$dd_img" '-'; a18_ligne F-02 "$dd_scr" '-'; a18_ligne F-03 "$dd_amp" '-'
+  a18_ligne F-10 "En cours" "F-01, F-02, F-03, $dd_img, $dd_scr, $dd_amp"; } | dp_backlog
+bs_issue 011-71 "En cours" F-10 feat/b
+dd_page
+verifier "cs03_le_cas_est_reel : le dashboard réussit (code $dd_code), la carte de F-10 a six lignes « dépend de » et la section de contrôle cite les valeurs (E05, E15)" 0 "" test "$dd_code|$(dd_liens F-10 | wc -l | tr -d ' ')|$(d5_section "$racine_tmp/dd.html" | grep -c -F -e '&lt;img src=x onerror=alert(1)&gt;')" = "0|6|2"
+verifier "cs03_echappement_des_cartes : identifiants échappés, statuts hors table affichés « inconnu » (aucune valeur libre)" 0 "" test "$(dd_liens F-10 | tr '\n' '/')" = "dépend de F-01 (inconnu)/dépend de F-02 (inconnu)/dépend de F-03 (inconnu)/dépend de &lt;img src=x onerror=alert(1)&gt; (inconnu)/dépend de &quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt; (inconnu)/dépend de &amp;amp;&#39; (inconnu)/"
+verifier "cs03_aucune_valeur_brute : aucune balise <img> ni <script> ni valeur brute (&amp;', alert(1)>) dans le corps de la page" 0 "" test "$(d5_brut "$racine_tmp/dd.html")" = 0
+verifier "cs03_balises_de_la_page : les seules balises et les seuls attributs du corps sont ceux de la page" 0 "" test "$(d5_corps "$racine_tmp/dd.html" | grep -o '<[a-zA-Z][a-zA-Z0-9]*' | sort -u | tr '\n' ' ')|$(d5_corps "$racine_tmp/dd.html" | grep -o '<[^>]*>' | grep -o ' [a-zA-Z-]*="' | sort -u | tr '\n' ' ')" = "<body <div <h1 <h2 <h3 <li <main <p <section <span <strong <ul | class=\"  id=\" "
+
+# ca19 : documentation (lue dans HEAD) : catalogue, colonne décrite pour le contrôle et la carte, en-têtes des scripts, plages de codes ; backlog.md non modifié
+dd_rd="$(lire_depot "$depot" factory/README.md)"
+verifier "ca19_catalogue : factory/README.md donne E15 avec son texte exact de RG-18 (trois textes)" 0 "" test "$(grep -c -x -F '| E15 | erreur | `besoin <id>` | `dépend de « <valeur> », besoin inconnu du backlog` \| `dépendance en cycle (<liste des besoins du cycle>)` \| `colonne « Dépend de » : plus de 64 identifiants` |' <<<"$dd_rd")" = 1
+verifier "ca19_catalogue : factory/README.md donne A18 avec son texte exact de RG-18" 0 "" test "$(grep -c -x -F '| A18 | avis | `besoin <id>` | `statut <statut> alors que la dépendance <id> est <statut de la dépendance>` |' <<<"$dd_rd")" = 1
+verifier "ca19_colonne_controle : factory/README.md, section du contrôle : la colonne « Dépend de » (repérée par son nom) donne E15 et A18" 0 "" test -n "$(grep -F 'La colonne « Dépend de »' <<<"$dd_rd" | grep -F 'repérée par son nom' | grep -F 'E15' | grep -F 'A18')"
+verifier "ca19_colonne_carte : factory/README.md, guide du dashboard : ligne « dépend de <id> (<statut>) » sur la carte, colonnes lues par leur nom, description « Décisions »" 0 "" test -n "$(grep -F '`scripts/dashboard.sh`' <<<"$dd_rd" | grep -F '`dépend de <id> (<statut>)`' | grep -F 'lues par leur nom' | grep -F 'jamais « Dépend de »')"
+dd_st="$(lire_depot "$depot" factory/scripts/statuts.sh | sed -n '1,/^set -/p')"; dd_db="$(lire_depot "$depot" factory/scripts/dashboard.sh | sed -n '1,/^set -/p')"
+for dd_m in 'Dépend de' 'E15' 'A18' 'E01 à E15' 'A01 à A18'; do
+  verifier "ca19_en-tête de statuts.sh : « $dd_m »" 0 "" contient "$dd_st" "$dd_m"
+done
+for dd_m in 'dépend de <id> (<statut>)' 'lues par leur nom' 'jamais la colonne « Dépend de »' 'E15' 'A18' 'inconnu'; do
+  verifier "ca19_en-tête de dashboard.sh : « $dd_m »" 0 "" contient "$dd_db" "$dd_m"
+done
+for dd_f in AGENTS.md factory/templates/AGENTS.md; do
+  verifier "ca19_plages : $dd_f, commande scripts/statuts.sh : « erreurs E01 à E15, avis A01 à A18 »" 0 "" contient "$(lire_depot "$depot" "$dd_f" | grep -F -e '- `scripts/statuts.sh')" "(erreurs E01 à E15, avis A01 à A18)"
+done
+# backlog.md est la propriété de l'utilisateur : aucun commit de cette livraison (message terminé par « (011-03) ») ne le modifie ; la phrase « pas encore contrôlé » est proposée, pas changée.
+dd_commits() { git -C "$depot" log --no-merges --format=%H -E --grep='\(011-03\)$' "$@"; }
+if depot_git "$depot" && [ -n "$(dd_commits)" ]; then
+  verifier "ca19_backlog_non_modifie : aucun commit de 011-03 ne touche backlog.md ($(dd_commits | wc -l | tr -d ' ') commits lus)" 0 "" test -z "$(for c in $(dd_commits); do git -C "$depot" show --no-renames --name-only --format= "$c" -- backlog.md; done)"
+else
+  ok "ca19_backlog_non_modifie : historique Git de 011-03 absent (copie propre) : comparaison des commits non faite"
+fi
+
+# ca20 : version suivante libre (1.27.0, après 1.26.0 de 010-03, fusionnée avant : D-79), CHANGELOG, UPGRADE, README
+dd_v="$(lire_depot "$depot" factory/VERSION | head -n1)"; dd_cl="$(lire_depot "$depot" factory/CHANGELOG.md)"; dd_upgrade="$(lire_depot "$depot" factory/UPGRADE.md)"
+dd_entree="$(awk '/^## /{p = ($0 == "## 1.27.0")} p' <<<"$dd_cl")"
+dd_up="$(awk -v v="(1.27.0)" 'index($0, v) && /^## / { p = 1; print; next } /^## / { p = 0 } p' <<<"$dd_upgrade")"
+verifier "ca20_version : factory/VERSION ($dd_v) est au moins 1.27.0, la suivante libre après 1.26.0" 0 "" plus_recente_ou_egale "$dd_v" "1.27.0"
+verifier "ca20_version : le CHANGELOG a une entrée 1.27.0, une seule fois" 0 "" test "$(grep -c -x '## 1.27.0' <<<"$dd_cl")" = 1
+verifier "ca20_version : l'entrée 1.27.0 du CHANGELOG n'est précédée que de plus récentes ni suivie que de plus anciennes (1.26.0 de 010-03 en dessous)" 0 "" version_a_sa_place 1.27.0 "$dd_cl"
+verifier "ca20_version : l'entrée 1.27.0 du CHANGELOG ne décrit pas le recueil des constats récurrents (entrée 1.26.0 de 010-03)" 1 "" contient "$dd_entree" 'constats-recurrents.md'
+for dd_m in 'Dépend de' 'E15' 'A18' 'dépend de <id> (<statut>)' 'lues par leur nom' 'scripts/dashboard.sh' 'fin-issue.sh' 'Migration : remplacer `factory/`' 'aucune migration de données' \
+  "Changement de comportement du dashboard : un tableau sans en-tête (première ligne sans cellule « ID », ou non suivie d'une ligne de séparation) est lu aux positions historiques" \
+  'sauf un tableau sans en-tête (changement de comportement ci-dessus)'; do
+  verifier "ca20_changelog : entrée 1.27.0 : « $dd_m »" 0 "" contient "$dd_entree" "$dd_m"
+done
+for dd_m in 'remplacez `factory/`' 'aucune migration de données' 'E15' 'A18' 'dépend de <id> (<statut>)' 'pas encore contrôlée' \
+  "Changement de comportement du dashboard : un tableau sans en-tête (première ligne sans cellule « ID », ou non suivie d'une ligne de séparation) est lu aux positions historiques"; do
+  verifier "ca20_upgrade : factory/UPGRADE.md, section 1.27.0 : « $dd_m »" 0 "" contient "$dd_up" "$dd_m"
+done
+verifier "ca20_upgrade : la première section de version de factory/UPGRADE.md est celle de factory/VERSION ($dd_v)" 0 "" test "$(grep -m1 -E '^## .*\([0-9]+\.[0-9]+\.[0-9]+\)$' <<<"$dd_upgrade" | sed -E 's/.*\(([0-9.]+)\)$/\1/')" = "$dd_v"
+verifier "ca20_upgrade : la section 1.27.0 de factory/UPGRADE.md n'est précédée que de versions plus récentes ni suivie que de plus anciennes" 0 "" version_a_sa_place 1.27.0 "$dd_upgrade"
+verifier "ca20_readme : factory/README.md mentionne la nouveauté (1.27.0) : « Dépendances entre besoins (1.27.0) »" 0 "" contient "$dd_rd" "**Dépendances entre besoins (1.27.0)**"
+for dd_m in 'E15 et A18) (1.27.0)' "dont une dépendance n'est pas \`Fait\`) (1.27.0)" '**dépendances entre besoins** (1.27.0)' 'partagée avec le dashboard (1.27.0)' 'est contrôlée (1.27.0)'; do
+  verifier "ca20_readme : factory/README.md, guides des scripts : « $dd_m »" 0 "" contient "$dd_rd" "$dd_m"
+done
+verifier "ca20_readme : factory/README.md ne cite 1.26.0 que pour la nouveauté de 010-03 (« Constats récurrents (1.26.0) »), jamais pour ce besoin" 0 "" test "$(grep -F '(1.26.0)' <<<"$dd_rd")" = "**Constats récurrents (1.26.0)**"
+
+
+# ca21 : les cas du PRD 011 (CA-01 à CA-22, CS-01 à CS-04) sont dans la suite, nommés par leur identifiant ; dépôts jetables isolés ; criteres-sans-test.sh OK pour les trois issues
+dd_suite() { awk '/^echo "statuts.sh : colonne « Dépend de » et erreur E15/ { p = 1 } /^# PRD 006, issue 006-04/ { p = 0 } /^echo "statuts.sh : avis A18, besoin démarré/ { p = 1 } /^echo$/ { p = 0 } p' "$ici/run.sh"; }
+dd_manquants() { local id sec; sec="$(dd_suite)"; for id in ca01 ca02 ca03 ca04 ca05 ca06 ca07 ca08 ca09 ca10 ca11 ca12 ca13 ca14 ca15 ca16 ca17 ca18 ca19 ca20 ca21 ca22 cs01 cs02 cs03 cs04; do
+  grep -Eq "^[[:space:]]*verifier \"${id}_" <<<"$sec" || echo "$id"; done; }
+verifier "ca21_suite : chaque critère CA-01 à CA-22 et CS-01 à CS-04 du PRD 011 a un cas nommé par son identifiant dans les sections du PRD 011" 0 "" test -z "$(dd_manquants)"
+verifier "ca21_couverture : chaque critère du PRD 011 (26) est couvert par exactement une issue (couverture-prd.sh)" 0 "OK .*26 critère" "$depot/scripts/couverture-prd.sh" docs/prd/011-dependances-entre-besoins.md
+for dd_i in 011-01 011-02 011-03; do
+  verifier "ca21_criteres_sans_test : criteres-sans-test.sh $dd_i répond OK" 0 "^OK" sh -c 'cd "$1" && scripts/criteres-sans-test.sh "$2"' _ "$depot" "$dd_i"
+done
+verifier "ca21_isolement : GIT_CONFIG_GLOBAL et GIT_CONFIG_SYSTEM valent /dev/null, HOME est un dossier jetable de la suite" 0 "" d5_isole
+verifier "ca21_depots_jetables : le projet courant est sous le dossier jetable de la suite, sans remote" 0 "" d5_jetable
+
+# ca22 : non-régression : colonne « Dépend de » absente ou à « - » : statuts.sh, etat-issues.sh (sans option, --prochaine) et dashboard (hors section de contrôle et date)
+# donnent les mêmes sorties et codes que la version d'avant 011-03 (scripts au commit 368a460) ; --prochaine ne dépend pas des dépendances entre besoins ; fin-issue.sh inchangé.
+# Base figée (dd_base) : propre à 011-03, à rebaser au prochain changement voulu.
+dd_projet() { # dd_projet <absente|tirets|non-terminees> : dépôt jetable à trois besoins et cinq issues (dépendances d'issues, une issue Fait, une En cours)
+  bs_depot
+  case "$1" in
+    absente) printf '%s\n' '| F-01 | B1 | P1 | En cours | `docs/prd/p.md` | |' '| F-02 | B2 | P2 | En cours | `docs/prd/p.md` | Décision 2 |' '| F-03 | B3 | P3 | À faire | | |' | dp_backlog '| ID | Besoin | Priorité | Statut | PRD | Décisions |' ;;
+    tirets) { a18_ligne F-01 "En cours" '-'; a18_ligne F-02 "En cours" '-' "Décision 2"; printf '| F-03 | B | P1 | À faire | | - | |\n'; } | dp_backlog ;;
+    non-terminees) { a18_ligne F-01 "En cours" 'F-03'; a18_ligne F-02 "En cours" 'F-03, F-01' "Décision 2"; printf '| F-03 | B | P1 | À faire | | - | |\n'; } | dp_backlog ;;
+  esac
+  bs_issue 011-81 Fait F-01 feat/b; bs_issue 011-82 "En cours" F-01 feat/b; bs_issue 011-83 "À faire" F-02; bs_issue 011-84 "À faire" F-02; bs_issue 011-85 "À faire" F-01
+  sed -i.bak 's/^depend_de: \[\]$/depend_de: [011-82]/' docs/issues/011-83-x.md && rm -f docs/issues/*.bak
+}
+dd_sorties() { # dd_sorties <sortie> : statuts.sh, etat-issues.sh, etat-issues.sh --prochaine et dashboard (hors section de contrôle et date) du projet courant, avec leurs codes
+  { scripts/statuts.sh; echo "code $?"; scripts/etat-issues.sh; echo "code $?"; scripts/etat-issues.sh --prochaine; echo "code $?"
+    scripts/dashboard.sh --sortie "$racine_tmp/dd-nr.html" >/dev/null 2>&1; echo "code $?"; d5_hors_section "$racine_tmp/dd-nr.html"; } > "$1" 2>&1
+}
+if depot_git "$depot" && git -C "$depot" cat-file -e "$dd_base^{commit}" 2>/dev/null; then
+  for dd_cas in absente tirets; do
+    dd_projet "$dd_cas"; dd_sorties "$racine_tmp/dd-nr.apres"
+    rm -rf factory/scripts; git -C "$depot" archive "$dd_base" factory/scripts | tar -x -C . && rm -rf factory/scripts/tests
+    dd_sorties "$racine_tmp/dd-nr.avant"
+    verifier "ca22_non_regression : colonne « Dépend de » $dd_cas : statuts.sh, etat-issues.sh, --prochaine et dashboard (hors contrôle et date) identiques à la version d'avant 011-03" 0 "" test "$(diff "$racine_tmp/dd-nr.avant" "$racine_tmp/dd-nr.apres" | head -c 400)|$(grep -c '^code ' "$racine_tmp/dd-nr.apres")" = "|4"
+  done
+else
+  ok "ca22_non_regression : historique Git absent (copie propre) : comparaison avec la version d'avant non faite"
+fi
+dd_projet tirets; dd_p1="$(scripts/etat-issues.sh --prochaine; echo "code $?")"; dd_projet non-terminees; dd_p2="$(scripts/etat-issues.sh --prochaine; echo "code $?")"
+verifier "ca22_prochaine_inchangee : etat-issues.sh --prochaine identique avec et sans dépendances de besoins non terminées (RG-14, D-53) : $(tr '\n' ' ' <<<"$dd_p1")" 0 "" test "$dd_p1" = "$dd_p2" -a -n "$(grep -E '^011-8[0-9]$' <<<"$dd_p1")"
+dd_avis="$(scripts/statuts.sh 2>&1 | grep -c '^AVIS A18 ')"
+verifier "ca22_prochaine_inchangee : le cas est réel (trois A18 dans le dépôt aux dépendances non terminées : F-01 vers F-03, F-02 vers F-03 et F-01)" 0 "" test "$dd_avis" = 3
+# fin-issue.sh : aucune ligne modifiée par le PRD 011 (commits de ses branches fusionnées « feat/011-0x-… », plus ceux de la branche courante si c'est celle de 011-03).
+dd_fichiers_011() {
+  local m; for m in $(git -C "$depot" log --merges --format=%H -E --grep="^Merge branch 'feat/011-0[1-3]-"); do git -C "$depot" diff --name-only "$m^1" "$m"; done
+  case "$(git -C "$depot" symbolic-ref --short -q HEAD)" in feat/011-03-*) git -C "$depot" diff --name-only "$dd_base" HEAD ;; esac
+}
+if depot_git "$depot" && git -C "$depot" cat-file -e "$dd_base^{commit}" 2>/dev/null; then
+  verifier "ca22_fin_issue_inchange : aucune modification de factory/scripts/fin-issue.sh par les branches du PRD 011 ($(dd_fichiers_011 | sort -u | wc -l | tr -d ' ') fichiers lus)" 0 "" test -n "$(dd_fichiers_011)" -a -z "$(dd_fichiers_011 | grep -x 'factory/scripts/fin-issue.sh')"
+else
+  ok "ca22_fin_issue_inchange : historique Git absent (copie propre) : comparaison non faite"
+fi
 # Fin de la suite : récapitulatif des échecs (s'il y en a) juste avant la ligne de résumé, que lisent verify-clean.sh et fin-issue.sh (PRD 012).
 # (Le début de la ligne ci-dessus est un repère lu par r12_suite : d'ici à la fin, recopié dans la suite factice ; unique, ne pas le changer.)
 echo

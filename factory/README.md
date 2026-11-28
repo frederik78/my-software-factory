@@ -182,6 +182,58 @@ Vingt-quatre scripts, en trois groupes : mise en place (3), contrôle et suivi d
 les agents, `fin-issue.sh` (le développeur avant son rapport), `verify-clean.sh` (le relecteur pour confirmer) et `criteres-sans-test.sh`.
 **Pourquoi des scripts** : ce qui se vérifie mécaniquement est confié à des scripts testés, pas au jugement d'un modèle ; la session ne croit jamais un rapport d'agent sans le recouper avec eux.
 
+### Machines à états des statuts (illustration)
+Les statuts et leurs transitions légales sont définis une seule fois dans `scripts/statuts.table` ; `scripts/statuts.sh --table` les affiche, et `scripts/statuts.sh` contrôle qu'aucun besoin ni aucune issue ne s'en écarte. Les deux schémas ci-dessous reprennent cette table : en cas d'écart, c'est la table qui fait foi.
+
+Issue (une issue = un fichier de `docs/issues/`) :
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> AFaire
+    AFaire: À faire
+    EnCours: En cours
+    EnRevue: En revue
+    Fait: Fait
+    Abandonnee: Abandonnée (hors cycle)
+    AFaire --> EnCours: /deliver démarre l'issue (branche retenue)
+    EnCours --> EnRevue: le developer a livré, vérification de la session faite
+    EnRevue --> EnCours: la revue demande des corrections (BLOQUANT ou IMPORTANT)
+    EnRevue --> Fait: revue APPROUVÉ et FIN-ISSUE OK
+    AFaire --> Abandonnee: décision de l'utilisateur
+    EnCours --> Abandonnee: décision de l'utilisateur
+    EnRevue --> Abandonnee: décision de l'utilisateur
+    Fait --> [*]
+```
+
+Besoin (une ligne du tableau « Besoins fonctionnels » de `backlog.md`) :
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> AFaire
+    AFaire: À faire
+    Clarif: En clarification
+    Specifie: Spécifié
+    EnCours: En cours
+    EnRevue: En revue
+    Fait: Fait
+    Abandonnee: Abandonnée (hors cycle)
+    AFaire --> Clarif: l'orchestrateur ouvre le cadrage
+    Clarif --> Specifie: l'utilisateur valide le PRD
+    Specifie --> EnCours: la première issue du besoin passe En cours
+    EnCours --> EnRevue: toutes ses issues sont Fait
+    EnRevue --> Fait: chaque issue Fait est fusionnée dans develop
+    AFaire --> Abandonnee: décision de l'utilisateur
+    Clarif --> Abandonnee: décision de l'utilisateur
+    Specifie --> Abandonnee: décision de l'utilisateur
+    EnCours --> Abandonnee: décision de l'utilisateur
+    EnRevue --> Abandonnee: décision de l'utilisateur
+    Fait --> [*]
+```
+
+Chaque transition exige une preuve (colonne « preuve » de la table : branche retenue, fichier de revue, ligne `FIN-ISSUE OK`, fusion lue dans Git…) ; une transition sans sa preuve, ou un statut en retard sur ses issues, est signalé par une erreur ou un avis de `scripts/statuts.sh` (section suivante). Les statuts d'un besoin restent décidés par l'utilisateur : le contrôle ne modifie jamais `backlog.md`.
+
 ### Contrôle des statuts : sortie, codes et messages (1.24.0)
 `scripts/statuts.sh` ne modifie jamais `backlog.md`, une issue, une revue, un PRD, les refs ni l'index (lecture seule) et ne corrige rien : il dit ce qui est incohérent, vous décidez. Une ligne par constat, `ERREUR <code> <objet> : <texte>` ou `AVIS <code> <objet> : <texte>`
 (`<objet>` : `issue <id>`, `besoin <id>`, `backlog` ou `fichier <chemin>`), les erreurs avant les avis, puis `STATUTS : <e> erreur(s), <a> avis`. Code de sortie : 0 sans erreur (les avis sont permis), 1 s'il y a au moins une erreur, 64 pour un mauvais usage

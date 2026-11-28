@@ -8838,6 +8838,12 @@ bs_depot
 dd_page
 verifier "ca17_nom_absent : sans les noms Besoin, Priorité, Statut et PRD, la carte F-02 est lue aux positions historiques, exacte (code $dd_code)" 0 "" test "$dd_code|$(dd_carte F-02)" = "0|<div class=\"carte\"><strong>F-02</strong> <span class=\"titre\">B2</span><span class=\"detail\">P2</span>$dd_pp<span class=\"detail\">dépend de F-01 (Fait)</span><span class=\"detail desc\">D2</span></div>"
 verifier "ca17_nom_absent : ID et Besoin lus par leur nom, Statut et PRD sans nom à leur position historique : carte F-04 exacte, aucune carte B3 ni B4 en identifiant" 0 "" test "$(dd_carte F-04)|$(grep -c '<strong>B[0-9]</strong>' "$racine_tmp/dd.html")" = "<div class=\"carte\"><strong>F-04</strong> <span class=\"titre\">B4</span><span class=\"detail\">P4</span>$dd_pp<span class=\"detail\">dépend de F-03 (Fait)</span><span class=\"detail desc\">D4</span></div>|0"
+# ca17 : un nom repris dans l'en-tête se lit comme le contrôle (besoins_lire, lib-besoins.sh) : la dernière colonne de ce nom, sauf « Dépend de » (la première)
+bs_depot
+{ printf '| F-01 | Bx | P1 | Zut | `docs/prd/p.md` | - | - | Dx | Fait | D1 | B1 |\n'
+  printf '| F-02 | Bx | P2 | Zut | `docs/prd/p.md` | F-01 | F-09 | Dx | À faire | D2 | B2 |\n'; } | dp_backlog '| ID | Besoin | Priorité | Statut | PRD | Dépend de | Dépend de | Décisions | Statut | Décisions | Besoin |'
+dd_page
+verifier "ca17_nom_repete : Besoin, Statut et Décisions lus dans leur dernière colonne, « Dépend de » dans sa première : carte F-02 exacte (code $dd_code)" 0 "" test "$dd_code|$(dd_carte F-02)" = "0|<div class=\"carte\"><strong>F-02</strong> <span class=\"titre\">B2</span><span class=\"detail\">P2</span>$dd_pp<span class=\"detail\">dépend de F-01 (Fait)</span><span class=\"detail desc\">D2</span></div>"
 dd_permuter() { # dd_permuter : réécrit les lignes des tableaux de « ## Besoins fonctionnels » de backlog.md, cellules dans l'ordre inverse (même contenu, autres positions)
   awk '/^## / { actif = ($0 ~ /^## Besoins fonctionnels/) } actif && /^\|/ { gsub(/\\\|/, "\001"); sub(/[[:space:]]+$/, ""); sub(/^\|/, ""); sub(/\|$/, ""); n = split($0, c, "|"); l = "|"; for (k = n; k >= 1; k--) l = l c[k] "|"; gsub(/\001/, "\\|", l); print l; next } { print }' backlog.md > backlog.permute && mv backlog.permute backlog.md
 }

@@ -120,12 +120,14 @@ besoins_backlog() { # lignes « id SEP besoin SEP priorité SEP statut SEP prd S
   # est la première ligne de chaque tableau (lignes « | » consécutives de la section), lue une seule fois, si elle a une cellule « ID » ; sinon, le tableau est lu aux
   # positions historiques et cette ligne est une donnée. Contrairement à besoins_lire (lib-besoins.sh), Statut et PRD ne sont pas exigés : un nom absent garde sa
   # position historique (ID, Besoin, Priorité, Statut, PRD : 1re à 5e colonne ; PRD 011, RG-16 bis). La description est la colonne « Décisions » ; à défaut, la dernière, sauf si c'est
-  # « Dépend de » (jamais une description). Dépendances (RG-15) : les identifiants de la cellule « Dépend de » (la première si le nom revient), lus par la fonction partagée
+  # « Dépend de » (jamais une description). Un nom repris se lit dans sa dernière colonne, sauf « Dépend de » (la première), comme besoins_lire.
+  # Dépendances (RG-15) : les identifiants de la cellule « Dépend de », lus par la fonction partagée
   # avec statuts.sh (BESOINS_AWK_DEPENDANCES, 64 au plus), chacun suivi du statut au backlog de la première ligne de cet identifiant (vide s'il n'en a pas), tous séparés
   # par DEP_SEP. Les caractères 0x1E et 0x1F (séparateurs de ce flux) d'une cellule sont remplacés par U+FFFD.
   [ -f backlog.md ] || return 0
   LC_ALL=C awk -v FS='|' -v OFS="$sep" "$BESOINS_AWK_DEPENDANCES"'
-    function colonne(nom, defaut,   k) { for (k = 2; k <= NF; k++) if ($k == nom) return k; return defaut }
+    # colonne(nom, défaut, première) : la dernière colonne de ce nom (la première si « première »), comme besoins_lire (lib-besoins.sh) ; défaut si le nom est absent
+    function colonne(nom, defaut, premiere,   k, r) { r = defaut; for (k = 2; k <= NF; k++) if ($k == nom) { r = k; if (premiere) break }; return r }
     /^## / { actif = ($0 ~ /^## Besoins fonctionnels/); tableau = 0; next }
     !/^\|/ { tableau = 0; next }  # toute autre ligne termine le tableau en cours
     actif {
@@ -137,7 +139,7 @@ besoins_backlog() { # lignes « id SEP besoin SEP priorité SEP statut SEP prd S
         tableau = 1
         if (colonne("ID", 0)) {
           cid = colonne("ID", 2); clib = colonne("Besoin", 3); cpri = colonne("Priorité", 4); cst = colonne("Statut", 5); cprd = colonne("PRD", 6)
-          cdec = colonne("Décisions", 0); cdep = colonne("Dépend de", 0); next
+          cdec = colonne("Décisions", 0); cdep = colonne("Dépend de", 0, 1); next
         }
         cid = 2; clib = 3; cpri = 4; cst = 5; cprd = 6; cdec = 0; cdep = 0  # tableau sans en-tête : positions historiques, la ligne est une donnée
       }

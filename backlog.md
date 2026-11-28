@@ -6,7 +6,7 @@ L'orchestrateur ne met à jour ici que les statuts et les décisions ; il ne ref
 
 **Statuts** : `À faire` -> `En clarification` -> `Spécifié` -> `En cours` -> `En revue` -> `Fait`
 **Priorités** : `P1` indispensable, `P2` important, `P3` souhaitable
-**Dépend de** : besoins à terminer avant celui-ci (identifiants séparés par une virgule, `-` si aucun) ; lien d'ordre, pas encore contrôlé par la machine à états
+**Dépend de** : besoins à terminer avant celui-ci (identifiants séparés par une virgule, `-` si aucun) ; lien d'ordre, contrôlé par `scripts/statuts.sh` (E15, A18)
 
 ## Contexte et contraintes globales
 - Utilisateurs cibles :

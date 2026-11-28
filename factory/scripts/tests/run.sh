@@ -8854,6 +8854,12 @@ verifier "ca17_tableau_sans_en_tete : seul, cartes F-01 et F-02 exactes aux posi
   printf '\n| F-04 | B4 | P4 | À faire | `docs/prd/p.md` | F-03 | D4 |\n'; } > backlog.md
 dd_page
 verifier "ca17_tableau_sans_en_tete : après un tableau à l'en-tête inversé, carte F-04 exacte aux positions historiques, F-03 lue par son en-tête, aucune carte « D… » ni « B… » en identifiant" 0 "" test "$dd_code|$(dd_carte F-04)|$(dd_carte F-03)|$(grep -c '<strong>[BD][0-9]</strong>' "$racine_tmp/dd.html")" = "0|<div class=\"carte\"><strong>F-04</strong> <span class=\"titre\">B4</span><span class=\"detail\">P4</span>$dd_pp<span class=\"detail desc\">D4</span></div>|<div class=\"carte\"><strong>F-03</strong> <span class=\"titre\">B3</span><span class=\"detail\">P3</span>$dd_pp<span class=\"detail desc\">D3</span></div>|0"
+# ca17 : un en-tête est suivi d'une ligne de séparation (Markdown) : un fragment séparé du tableau par une ligne vide, sans séparation, dont la première ligne a
+# « ID » dans la colonne Besoin, est lu aux positions historiques et garde ses cartes (F-05, F-06)
+bs_depot
+{ a18_ligne F-01 Fait '-' D1; printf '\n| F-05 | ID | P5 | À faire | `docs/prd/p.md` | D5 |\n| F-06 | B6 | P6 | À faire | `docs/prd/p.md` | D6 |\n'; } | dp_backlog
+dd_page
+verifier "ca17_en_tete_avec_separation : fragment sans ligne de séparation, cartes F-05 et F-06 exactes, aucune carte « B6 » en identifiant (code $dd_code)" 0 "" test "$dd_code|$(dd_carte F-05)|$(dd_carte F-06)|$(grep -c '<strong>B6</strong>' "$racine_tmp/dd.html")" = "0|<div class=\"carte\"><strong>F-05</strong> <span class=\"titre\">ID</span><span class=\"detail\">P5</span>$dd_pp<span class=\"detail desc\">D5</span></div>|<div class=\"carte\"><strong>F-06</strong> <span class=\"titre\">B6</span><span class=\"detail\">P6</span>$dd_pp<span class=\"detail desc\">D6</span></div>|0"
 dd_permuter() { # dd_permuter : réécrit les lignes des tableaux de « ## Besoins fonctionnels » de backlog.md, cellules dans l'ordre inverse (même contenu, autres positions)
   awk '/^## / { actif = ($0 ~ /^## Besoins fonctionnels/) } actif && /^\|/ { gsub(/\\\|/, "\001"); sub(/[[:space:]]+$/, ""); sub(/^\|/, ""); sub(/\|$/, ""); n = split($0, c, "|"); l = "|"; for (k = n; k >= 1; k--) l = l c[k] "|"; gsub(/\001/, "\\|", l); print l; next } { print }' backlog.md > backlog.permute && mv backlog.permute backlog.md
 }

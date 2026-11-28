@@ -16,7 +16,8 @@
 # Chaque Kanban défile dans un viewport (70vh, en-têtes fixes) ; la colonne « Fait » va de la plus récente à la moins récente (date du dernier commit du fichier de l'issue).
 # Descriptif des cartes : premier paragraphe de « ## Objectif » (issue), colonne « Décisions » du backlog (besoin) ; rien si vide.
 # Colonnes du tableau des besoins lues par leur nom d'en-tête (ID, Besoin, Priorité, Statut, PRD, Décisions, Dépend de), quelle que soit leur position ; l'en-tête est
-# la première ligne de chaque tableau, lue une seule fois, si elle a une cellule « ID » (une cellule de données qui vaut « ID » ne change ni les cartes ni les colonnes) ; la description
+# la première ligne d'un tableau, lue une seule fois, si elle a une cellule « ID » et qu'une ligne de séparation (|--|) la suit (Markdown) ; sinon le tableau est lu aux
+# positions historiques et cette ligne est une donnée (une cellule de données qui vaut « ID » ailleurs qu'en première ligne ne change ni les cartes ni les colonnes) ; la description
 # n'est jamais la colonne « Dépend de ». Dépendances entre besoins : la carte d'un besoin porte une ligne « dépend de <id> (<statut>) » par identifiant de sa cellule
 # « Dépend de » (64 au plus, ordre de la cellule) ; le statut est celui de la ligne du backlog de la dépendance s'il est dans la table, sinon « inconnu ». Rien sans
 # dépendance (cellule vide ou « - ») ni sans colonne. Les erreurs E15 et avis A18 du contrôle s'affichent dans la section « Contrôle des statuts ».
@@ -117,8 +118,8 @@ parmi() { # parmi <valeur> <liste...> : vrai si la valeur figure dans la liste
 
 besoins_backlog() { # lignes « id SEP besoin SEP priorité SEP statut SEP prd SEP décisions SEP dépendances » du tableau « Besoins fonctionnels »
   # Colonnes repérées par leur nom d'en-tête (ID, Besoin, Priorité, Statut, PRD, Décisions, Dépend de), quelle que soit leur position (PRD 011, RG-16) ; l'en-tête
-  # est la première ligne de chaque tableau (lignes « | » consécutives de la section), lue une seule fois, si elle a une cellule « ID » ; sinon, le tableau est lu aux
-  # positions historiques et cette ligne est une donnée. Contrairement à besoins_lire (lib-besoins.sh), Statut et PRD ne sont pas exigés : un nom absent garde sa
+  # est la première ligne d'un tableau (lignes « | » consécutives de la section), lue une seule fois, si elle a une cellule « ID » et qu'une ligne de séparation la suit ;
+  # sinon, le tableau est lu aux positions historiques et cette ligne est une donnée. Contrairement à besoins_lire (lib-besoins.sh), Statut et PRD ne sont pas exigés : un nom absent garde sa
   # position historique (ID, Besoin, Priorité, Statut, PRD : 1re à 5e colonne ; PRD 011, RG-16 bis). La description est la colonne « Décisions » ; à défaut, la dernière, sauf si c'est
   # « Dépend de » (jamais une description). Un nom repris se lit dans sa dernière colonne, sauf « Dépend de » (la première), comme besoins_lire.
   # Dépendances (RG-15) : les identifiants de la cellule « Dépend de », lus par la fonction partagée
@@ -128,27 +129,44 @@ besoins_backlog() { # lignes « id SEP besoin SEP priorité SEP statut SEP prd S
   LC_ALL=C awk -v FS='|' -v OFS="$sep" "$BESOINS_AWK_DEPENDANCES"'
     # colonne(nom, défaut, première) : la dernière colonne de ce nom (la première si « première »), comme besoins_lire (lib-besoins.sh) ; défaut si le nom est absent
     function colonne(nom, defaut, premiere,   k, r) { r = defaut; for (k = 2; k <= NF; k++) if ($k == nom) { r = k; if (premiere) break }; return r }
-    /^## / { actif = ($0 ~ /^## Besoins fonctionnels/); tableau = 0; next }
-    !/^\|/ { tableau = 0; next }  # toute autre ligne termine le tableau en cours
-    actif {
+    function normaliser(   i) {  # cellules de la ligne courante : séparateurs du flux neutralisés, « \| » littéral, espaces de bord retirés
       gsub(/[\036\037]/, "\357\277\275")
       gsub(/\\\|/, "\001")  # « \| » est un « | » littéral dans la cellule, pas un séparateur
       sub(/[[:space:]]+$/, ""); sub(/\|$/, "")  # « | » final facultatif (et fin de ligne \r) : aucune cellule fantôme
       for (i = 2; i <= NF; i++) { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $i); gsub(/\001/, "|", $i) }
-      if (!tableau) {  # première ligne du tableau : son en-tête si elle a une cellule « ID » (lu une seule fois) ; une cellule de données valant « ID » ne fait jamais un en-tête
-        tableau = 1
-        if (colonne("ID", 0)) {
-          cid = colonne("ID", 2); clib = colonne("Besoin", 3); cpri = colonne("Priorité", 4); cst = colonne("Statut", 5); cprd = colonne("PRD", 6)
-          cdec = colonne("Décisions", 0); cdep = colonne("Dépend de", 0, 1); next
-        }
-        cid = 2; clib = 3; cpri = 4; cst = 5; cprd = 6; cdec = 0; cdep = 0  # tableau sans en-tête : positions historiques, la ligne est une donnée
-      }
-      if ($cid ~ /^[-: ]+$/ || $cid == "" || $clib == "") next
+    }
+    function positions_historiques() { cid = 2; clib = 3; cpri = 4; cst = 5; cprd = 6; cdec = 0; cdep = 0 }
+    function besoin() {  # la ligne courante (normalisée) est une ligne de données
+      if ($cid ~ /^[-: ]+$/ || $cid == "" || $clib == "") return
       n++; id[n] = $cid; lib[n] = $clib; pri[n] = $cpri; st[n] = $cst; prd[n] = $cprd
       dec[n] = (cdec ? $cdec : (NF == cdep ? "" : $NF)); dep[n] = (cdep ? $cdep : "")
       if (!($cid in statut)) statut[$cid] = $cst
     }
+    function vider() {  # première ligne en attente non suivie d une séparation : une donnée, aux positions historiques
+      if (attente == "") return
+      $0 = attente; attente = ""; normaliser(); positions_historiques(); besoin()
+    }
+    /^## / { fin = ($0 ~ /^## Besoins fonctionnels/); vider(); actif = fin; tableau = 0; next }
+    !/^\|/ { vider(); tableau = 0; next }  # toute autre ligne termine le tableau en cours
+    actif {
+      if (attente != "") {  # deuxième ligne du tableau : la première est son en-tête si celle-ci est une ligne de séparation
+        courant = $0; separation = (courant ~ /^\|[[:space:]]*:?-+:?[[:space:]]*(\|[[:space:]]*:?-+:?[[:space:]]*)*\|?[[:space:]]*$/)
+        if (separation) {
+          $0 = attente; attente = ""; normaliser()
+          cid = colonne("ID", 2); clib = colonne("Besoin", 3); cpri = colonne("Priorité", 4); cst = colonne("Statut", 5); cprd = colonne("PRD", 6)
+          cdec = colonne("Décisions", 0); cdep = colonne("Dépend de", 0, 1); next
+        }
+        vider(); $0 = courant
+      }
+      if (!tableau) {  # première ligne du tableau : en-tête possible si elle a une cellule « ID » (décidé à la ligne suivante) ; sinon positions historiques
+        tableau = 1; positions_historiques(); brut = $0; normaliser()
+        if (colonne("ID", 0)) { attente = brut; next }
+        besoin(); next
+      }
+      normaliser(); besoin()
+    }
     END {
+      vider()
       for (r = 1; r <= n; r++) {
         dependances(dep[r]); liste = ""
         if (ndep) { m = split(dliste, ids, "\036"); for (k = 1; k <= m; k++) liste = liste (k > 1 ? "\036" : "") ids[k] "\036" statut[ids[k]] }

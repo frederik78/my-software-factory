@@ -142,11 +142,11 @@ besoins_backlog() { # lignes « id SEP besoin SEP priorité SEP statut SEP prd S
       dec[n] = (cdec ? $cdec : ((NF in coldep) ? "" : $NF)); dep[n] = (cdep ? $cdep : "")
       if (!($cid in statut)) statut[$cid] = $cst
     }
-    function vider() {  # première ligne en attente non suivie d une séparation : une donnée, aux positions historiques
+    function vider() {  # première ligne en attente, sans ligne de séparation après elle : une donnée, lue aux positions historiques
       if (attente == "") return
       $0 = attente; attente = ""; normaliser(); positions_historiques(); besoin()
     }
-    /^## / { fin = ($0 ~ /^## Besoins fonctionnels/); vider(); actif = fin; tableau = 0; next }
+    /^## / { section_besoins = ($0 ~ /^## Besoins fonctionnels/); vider(); actif = section_besoins; tableau = 0; next }
     !/^\|/ { vider(); tableau = 0; next }  # toute autre ligne termine le tableau en cours
     actif {
       if (attente != "") {  # deuxième ligne du tableau : la première est son en-tête si celle-ci est une ligne de séparation

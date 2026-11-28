@@ -21,6 +21,26 @@ racine_tmp="$(mktemp -d "${TMPDIR:-/tmp}/factory-tests.XXXXXX")"
 trap 'rm -rf "$racine_tmp"' EXIT
 # Environnement Git isolé : ni configuration globale ou système de l'utilisateur, ni son HOME ; les dépôts de test sont créés sous $racine_tmp.
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null HOME="$racine_tmp/home"; mkdir -p "$HOME"
+# Garde-fou d'écriture (PRD 014) : une fonction d'aide qui crée un dépôt de test, écrit backlog.md, docs/issues/ ou docs/reviews/, ou commite, commence par
+# « garde_ecriture <son nom> ». Hors du dossier temporaire : rien écrit, ligne fixe sur la sortie d'erreur, code 2.
+garde_chemin=""
+garde_physique() { # garde_physique <dossier> : dans garde_chemin, le chemin physique (liens et .. résolus) du dossier ou, s'il n'existe pas, de son plus proche ancêtre ; faux si impossible
+  local d="$1" retour="$PWD" ancien="${OLDPWD:-}" # cd dans ce shell plutôt qu'un sous-shell (coût) : dossier courant et OLDPWD rétablis
+  [ -n "$d" ] || return 1
+  while [ ! -d "$d" ]; do
+    case "$d" in ..|*/..) return 1 ;; */*) d="${d%/*}"; d="${d:-/}" ;; *) d=. ;; esac # un .. sous un dossier absent : refusé
+  done
+  CDPATH= cd -P -- "$d" 2>/dev/null || return 1
+  garde_chemin="$PWD"
+  CDPATH= cd -- "$retour" 2>/dev/null || return 1
+  OLDPWD="$ancien"
+}
+garde_sous() { case "$1/" in "$2"/*) return 0 ;; esac; return 1; } # garde_sous <chemin> <dossier> (physiques) : égal au dossier ou dessous, composant par composant
+garde_ecriture() { # garde_ecriture <fonction>
+  local racine
+  [ -d "${racine_tmp:-}" ] && garde_physique "$racine_tmp" && racine="$garde_chemin" && garde_physique . && garde_sous "$garde_chemin" "$racine" && return 0
+  printf 'GARDE-FOU : écriture refusée hors du dossier temporaire de la suite (%s)\n' "$1" >&2; exit 2
+}
 
 total=0; echecs=0
 recapitulatif="" # une ligne « - <nom> : <raison> » par échec compté, dans l'ordre, écrite avant le résumé (PRD 012)
@@ -881,7 +901,7 @@ rm -f generation-en-cours dashboard.html*
 echo "dashboard.sh : statut lu sur la branche de l'issue"
 p="$(nouveau_projet)"; cd "$p" || exit 1
 git init -q -b develop .; printf 'dashboard.html\n' > .gitignore; rm -f docs/issues/[0-9]*.md
-gd_() { git -c user.name=t -c user.email=t@t "$@"; }
+gd_() { garde_ecriture gd_; git -c user.name=t -c user.email=t@t "$@"; }
 issue_b() { # issue_b <id> <statut> <branche> [dépendances] : écrit l'issue
   printf -- '---\nid: %s\ntitre: T%s\nbesoin: F-01\nstatut: %s\nbranche: %s\ndepend_de: [%s]\n---\n' "$1" "$1" "$2" "$3" "${4:-}" > "${DOSSIER_B:-docs/issues}/$1-x.md"
 }
@@ -1288,7 +1308,7 @@ verifier "fin-issue : DOSSIER_TESTS absolu refusé" 64 "FIN-ISSUE ECHEC : DOSSIE
 verifier "fin-issue : DOSSIER_TESTS avec .. refusé" 64 "FIN-ISSUE ECHEC : DOSSIER_TESTS" env DOSSIER_TESTS="src/../../x" scripts/fin-issue.sh 001-01
 verifier "fin-issue : DOSSIER_TESTS relatif admis" 0 "FIN-ISSUE OK" env DOSSIER_TESTS="src/test" scripts/fin-issue.sh 001-01
 # Configuration lue dans l'extraction de HEAD (F-05) : dossier de tests bash réglé par .factory.conf commité.
-commit_tout() { git add -A >/dev/null; git -c user.name=t -c user.email=t@t commit -qm "etat $RANDOM" --allow-empty; }
+commit_tout() { garde_ecriture commit_tout; git add -A >/dev/null; git -c user.name=t -c user.email=t@t commit -qm "etat $RANDOM" --allow-empty; }
 git rm -q -f src/test/A.java; mkdir -p tests-bash autre; printf 'verifier "ca10_x" 0 "" true\n' > tests-bash/run.sh; printf 'rien\n' > autre/LISEZMOI
 printf 'args.txt\n.factory.local.conf\n' > .gitignore; printf 'DOSSIER_TESTS=tests-bash\n' > .factory.conf; commit_tout
 verifier "ca19_dossier réglé par .factory.conf : issue couverte = FIN-ISSUE OK" 0 "FIN-ISSUE OK 001-01 " scripts/fin-issue.sh 001-01
@@ -2488,9 +2508,10 @@ rat_depot() { # rat_depot : dépôt git jetable (branche develop, un commit sans
   git init -q -b develop .; printf 'dashboard.html\n' > .gitignore; rm -f docs/issues/[0-9]*.md
 }
 rat_issue() { # rat_issue <nom de fichier> <ligne « id: … » ou vide> <statut> <branche> : issue au fichier et à l'identifiant choisis
+  garde_ecriture rat_issue
   printf -- '---\n%s\ntitre: T%s\nstatut: %s\nbranche: %s\ndepend_de: []\n---\n' "$2" "$1" "$3" "$4" > "docs/issues/$1.md"
 }
-rat_commit() { gd_ add -A; gd_ commit -qm "issues"; }
+rat_commit() { garde_ecriture rat_commit; gd_ add -A; gd_ commit -qm "issues"; }
 rat_page() { scripts/dashboard.sh --sortie "$racine_tmp/rat.html" >"$racine_tmp/rat.out" 2>"$racine_tmp/rat.err"; }
 rat_carte() { carte_de "$1" "$racine_tmp/rat.html"; }
 rat_col() { colonne_de "$1" "$racine_tmp/rat.html"; }
@@ -2775,9 +2796,11 @@ rat_c() { [ "$sw_apres" = "$sw_avant" ] && [ "$(cksum < .git/index)" = "$sw_inde
 
 echo "dashboard.sh : avancement des besoins et alerte de divergence (PRD 003, issue 003-04)"
 av_issue() { # av_issue <id> <besoin> <statut> [branche] : issue rattachée au besoin donné (vide = aucune)
+  garde_ecriture av_issue
   printf -- '---\nid: %s\ntitre: T%s\nbesoin: %s\nstatut: %s\nbranche: %s\ndepend_de: []\n---\n' "$1" "$1" "$2" "$3" "${4:-}" > "docs/issues/$1-x.md"
 }
 av_backlog() { # av_backlog <statuts « id=statut »...> : backlog.md aux besoins donnés
+  garde_ecriture av_backlog
   local b; { printf '# Backlog\n## Besoins fonctionnels\n\n| ID | Besoin | Priorité | Statut | PRD | Décisions |\n|----|--------|----------|--------|-----|-----------|\n'
   for b in "$@"; do printf '| %s | Besoin %s | P1 | %s | | |\n' "${b%%=*}" "${b%%=*}" "${b#*=}"; done; } > backlog.md
 }
@@ -3581,6 +3604,7 @@ pr_cas() { # pr_cas <id> <chemin ou champ revue> : issue Fait complète sauf le 
   pr_issue "$1" Fait "$2" "[$pr_c]" "$(pr_ok "$1")"
 }
 pr_revue() { # pr_revue <id> <contenu printf> : fichier docs/reviews/<id>.md ; l'issue <id> le désigne
+  garde_ecriture pr_revue
   printf "$2" > "docs/reviews/$1.md"; pr_cas "$1" "docs/reviews/$1.md"
 }
 pr_cas 004-81 ""
@@ -9028,6 +9052,66 @@ if depot_git "$depot" && git -C "$depot" cat-file -e "$dd_base^{commit}" 2>/dev/
 else
   ok "ca22_fin_issue_inchange : historique Git absent (copie propre) : comparaison non faite"
 fi
+
+echo "run.sh : garde-fou d'écriture des fonctions d'aide (PRD 014, issue 014-01)"
+# Un dépôt factice est créé hors du dossier temporaire de la suite (mktemp -d) et supprimé en fin de cas ; son état est relevé avant et après chaque appel.
+cd "$racine_tmp" || exit 1
+gf_refus() { printf 'GARDE-FOU : écriture refusée hors du dossier temporaire de la suite (%s)' "$1"; } # gf_refus <fonction> : la ligne attendue (catalogue du PRD 014)
+gf_factice() { # gf_factice [dossier parent] [nom] : dépôt factice (develop, un commit, docs/issues et docs/reviews suivis, un fichier non suivi) ; affiche son chemin
+  local d; d="$(mktemp -d "${1:-${TMPDIR:-/tmp}}/${2:-garde-factice}.XXXXXX")" || return 1
+  ( cd "$d" && git init -q -b develop . && mkdir -p docs/issues docs/reviews && : > docs/issues/.gitkeep && : > docs/reviews/.gitkeep \
+    && git add -A && git -c user.name=f -c user.email=f@f commit -qm factice && printf 'b\n' > non-suivi.txt ) >/dev/null 2>&1 || return 1
+  printf '%s' "$d"
+}
+gf_etat() { # gf_etat <dossier> : HEAD, nombre de commits, références, status --porcelain --ignored, arborescence, fichiers et empreinte (hors .git)
+  ( cd "$1" || exit 1
+    git rev-parse -q --verify HEAD; git rev-list --count --all; git for-each-ref; git status --porcelain --ignored
+    find . -path ./.git -prune -o -print | LC_ALL=C sort; find . -path ./.git -prune -o -type f -exec cksum {} + | LC_ALL=C sort ) 2>&1
+}
+gf_dans() { cd "$1" || return 99; shift; "$@" </dev/null; } # gf_dans <dossier> <commande...> : la commande lancée depuis ce dossier (dans le sous-shell de verifier)
+gf_pr_revue() { local pr_c=abc1234; pr_revue "$@"; } # gf_pr_revue <id> <contenu printf> : pr_revue (fichier sous docs/reviews/), le commit de preuve de l'issue fixé ici
+
+# CA-01 : depuis un dépôt factice, chaque fonction d'aide d'écriture refuse (code 2, ligne du catalogue qui la nomme) et le dépôt ne change pas.
+gf_f="$(gf_factice)"; gf_avant="$(gf_etat "$gf_f")"
+verifier_exact "ca01_av_backlog_refuse_hors_du_dossier_temporaire" 2 "$(gf_refus av_backlog)" gf_dans "$gf_f" av_backlog "F-01=En cours"
+verifier_exact "ca01_av_issue_refuse_hors_du_dossier_temporaire" 2 "$(gf_refus av_issue)" gf_dans "$gf_f" av_issue 001-01 F-01 "En cours"
+verifier_exact "ca01_rat_issue_refuse_hors_du_dossier_temporaire" 2 "$(gf_refus rat_issue)" gf_dans "$gf_f" rat_issue 001-01 "id: 001-01" "En cours" ""
+verifier_exact "ca01_pr_revue_docs_reviews_refuse_hors_du_dossier_temporaire" 2 "$(gf_refus pr_revue)" gf_dans "$gf_f" gf_pr_revue 001-01 'APPROUVÉ\n'
+verifier_exact "ca01_enveloppe_gd_add_refuse_hors_du_dossier_temporaire" 2 "$(gf_refus gd_)" gf_dans "$gf_f" gd_ add -A
+verifier_exact "ca01_enveloppe_gd_commit_refuse_hors_du_dossier_temporaire" 2 "$(gf_refus gd_)" gf_dans "$gf_f" gd_ commit -q --allow-empty -m backlog
+verifier_exact "ca01_rat_commit_refuse_hors_du_dossier_temporaire" 2 "$(gf_refus rat_commit)" gf_dans "$gf_f" rat_commit
+verifier_exact "ca01_commit_tout_refuse_hors_du_dossier_temporaire" 2 "$(gf_refus commit_tout)" gf_dans "$gf_f" commit_tout
+verifier_exact "ca01_depot_factice_identique_avant_et_apres" 0 "$gf_avant" gf_etat "$gf_f"
+rm -rf "$gf_f"
+
+# CA-02 : sous le dossier temporaire, les mêmes fonctions écrivent et commitent comme avant (contenus attendus écrits ici en littéral).
+gf_j="$(gf_factice "$racine_tmp" gf-jetable)"
+gf_commits() { git -C "$gf_j" rev-list --count HEAD; }
+verifier "ca02_av_backlog_ecrit_sous_le_dossier_temporaire" 0 "" gf_dans "$gf_j" av_backlog "F-01=En cours" "F-02=Fait"
+verifier_exact "ca02_av_backlog_contenu_inchange" 0 '# Backlog
+## Besoins fonctionnels
+
+| ID | Besoin | Priorité | Statut | PRD | Décisions |
+|----|--------|----------|--------|-----|-----------|
+| F-01 | Besoin F-01 | P1 | En cours | | |
+| F-02 | Besoin F-02 | P1 | Fait | | |' cat "$gf_j/backlog.md"
+verifier "ca02_av_issue_ecrit_sous_le_dossier_temporaire" 0 "" gf_dans "$gf_j" av_issue 001-01 F-01 "En cours" feat/x
+verifier_exact "ca02_av_issue_contenu_inchange" 0 $'---\nid: 001-01\ntitre: T001-01\nbesoin: F-01\nstatut: En cours\nbranche: feat/x\ndepend_de: []\n---' cat "$gf_j/docs/issues/001-01-x.md"
+verifier "ca02_rat_issue_ecrit_sous_le_dossier_temporaire" 0 "" gf_dans "$gf_j" rat_issue 001-02 "id: 001-02" Fait ""
+verifier_exact "ca02_rat_issue_contenu_inchange" 0 $'---\nid: 001-02\ntitre: T001-02\nstatut: Fait\nbranche: \ndepend_de: []\n---' cat "$gf_j/docs/issues/001-02.md"
+verifier "ca02_pr_revue_ecrit_sous_le_dossier_temporaire" 0 "" gf_dans "$gf_j" gf_pr_revue 001-03 'VERDICT: APPROUVÉ\n'
+verifier_exact "ca02_pr_revue_contenu_inchange" 0 "VERDICT: APPROUVÉ" cat "$gf_j/docs/reviews/001-03.md"
+gf_n="$(gf_commits)"
+verifier "ca02_enveloppe_gd_add_puis_commit_sous_le_dossier_temporaire" 0 "" gf_dans "$gf_j" gd_ add -A
+verifier "ca02_enveloppe_gd_commit_sous_le_dossier_temporaire" 0 "" gf_dans "$gf_j" gd_ commit -q -m backlog
+verifier_exact "ca02_enveloppe_gd_un_commit_de_plus_auteur_t" 0 "$((gf_n + 1)) t <t@t> backlog" bash -c 'printf "%s %s\n" "$(git -C "$1" rev-list --count HEAD)" "$(git -C "$1" log -1 --format="%an <%ae> %s")"' _ "$gf_j"
+printf 'x\n' > "$gf_j/docs/issues/001-04-x.md"
+verifier "ca02_rat_commit_sous_le_dossier_temporaire" 0 "" gf_dans "$gf_j" rat_commit
+verifier_exact "ca02_rat_commit_un_commit_de_plus_qui_porte_le_fichier" 0 "$((gf_n + 2)) issues docs/issues/001-04-x.md" bash -c 'printf "%s %s %s\n" "$(git -C "$1" rev-list --count HEAD)" "$(git -C "$1" log -1 --format=%s)" "$(git -C "$1" show --name-only --format= HEAD)"' _ "$gf_j"
+verifier "ca02_commit_tout_sous_le_dossier_temporaire" 0 "" gf_dans "$gf_j" commit_tout
+verifier_exact "ca02_commit_tout_un_commit_de_plus" 0 "$((gf_n + 3))" gf_commits
+verifier_exact "ca02_arbre_propre_apres_les_commits" 0 "" git -C "$gf_j" status --porcelain
+rm -rf "$gf_j"
 # Fin de la suite : récapitulatif des échecs (s'il y en a) juste avant la ligne de résumé, que lisent verify-clean.sh et fin-issue.sh (PRD 012).
 # (Le début de la ligne ci-dessus est un repère lu par r12_suite : d'ici à la fin, recopié dans la suite factice ; unique, ne pas le changer.)
 echo

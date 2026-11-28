@@ -9138,10 +9138,9 @@ gf_init() { cp -R "$gf_modele/." "$1/"; } # gf_init <dossier existant> : y copie
 gf_factice() { # gf_factice [dossier parent] [nom] : dépôt factice (voir gf_init) dans un nouveau dossier ; affiche son chemin
   local d; d="$(mktemp -d "${1:-${TMPDIR:-/tmp}}/${2:-garde-factice}.XXXXXX")" && gf_init "$d" && printf '%s' "$d"
 }
-gf_etat() { # gf_etat <dossier> : HEAD, nombre de commits, références, status --porcelain --ignored, arborescence, fichiers et empreinte (hors .git)
-  ( cd "$1" || exit 1
-    git rev-parse -q --verify HEAD; git rev-list --count --all; git for-each-ref; git status --porcelain --ignored
-    find . -path ./.git -prune -o -print | LC_ALL=C sort; find . -path ./.git -prune -o -type f -exec cksum {} + | LC_ALL=C sort ) 2>&1
+gf_arbre() { (cd "$1" && find . -name .git -prune -o -print | LC_ALL=C sort && find . -name .git -prune -o -type f -exec cksum {} + | LC_ALL=C sort); } # gf_arbre <dossier> : arborescence et empreintes, hors .git
+gf_etat() { # gf_etat <dossier> : HEAD, nombre de commits, références, status --porcelain --ignored, puis gf_arbre
+  ( cd "$1" && git rev-parse -q --verify HEAD; git rev-list --count --all; git for-each-ref; git status --porcelain --ignored ) 2>&1; gf_arbre "$1" 2>&1
 }
 gf_dans() { cd "$1" || return 99; shift; "$@" </dev/null; } # gf_dans <dossier> <commande...> : la commande lancée depuis ce dossier (dans le sous-shell de verifier)
 gf_pr_revue() { local pr_c=abc1234; pr_revue "$@"; } # gf_pr_revue <id> <contenu printf> : pr_revue (fichier sous docs/reviews/), le commit de preuve de l'issue fixé ici
@@ -9325,7 +9324,6 @@ gf_essai nom_autre "$b/autre" "$f"; gf_essai nom_autre_dossier_courant_dessous "
 gf_essai depot_de_la_factory "$b/factory-tests.depot" "$b/factory-tests.depot/w"
 EOF_CS02
 } > "$gf_x/factory/scripts/tests/run.sh"
-gf_arbre() { (cd "$1" && find . -name .git -prune -o -print | LC_ALL=C sort && find . -name .git -prune -o -type f -exec cksum {} + | LC_ALL=C sort); } # gf_arbre <dossier> : arborescence et empreintes, hors .git
 gf_avant="$(gf_etat "$gf_f")"; gf_avant_base="$(gf_arbre "$gf_base")"
 gf_cs02() { env -u FACTORY_TESTS_EN_COURS bash "$gf_x/factory/scripts/tests/run.sh" "$gf_base"; } # depuis le dépôt factice (gf_dans)
 gf_attendu=""; for gf_cas in absente vide inexistant racine_du_systeme inexistant_sous_un_dossier_bien_nomme depot_factice ancetre_du_depot_factice nom_autre nom_autre_dossier_courant_dessous depot_de_la_factory; do
@@ -9364,19 +9362,30 @@ gf_inventaire() { # gf_inventaire <découpage> <dossier> : écrit chaque défini
     }' "$1"
 }
 gf_controle_inventaire() { # gf_controle_inventaire <run.sh> : appelle chaque fonction recensée depuis un dépôt factice ; « ne refuse pas : <nom> » pour chacune qui ne rend pas 2 avec la seule ligne du catalogue ou qui modifie le dépôt ; code 1 s'il y en a
-  local d f k nom avant code echec=0
-  d="$(mktemp -d "$racine_tmp/gf-inventaire.XXXXXX")" && f="$(gf_factice)" || return 1
+  local d f j k nom avant code premier echec=0
+  d="$(mktemp -d "$racine_tmp/gf-inventaire.XXXXXX")" && f="$(gf_factice)" && j="$(gf_factice "$racine_tmp" gf-inventaire-courant)" || return 1
   gf_decoupe "$1" "$d/definitions.txt"; gf_inventaire "$d/definitions.txt" "$d" > "$d/liste.txt"
   [ -s "$d/liste.txt" ] || { echo "inventaire vide"; echec=1; }
   avant="$(gf_etat "$f")"; touch "$d/repere"
-  while read -r k nom; do # une écriture (fichier créé, modifié ou supprimé, commit, référence) rend un élément du dépôt plus récent que le repère
+  # Premier passage, depuis le dépôt factice. Le dépôt factice est aussi chaque argument et DOSSIER_B : une fonction sans garde-fou qui écrit sous un dossier
+  # reçu écrit donc dans le dépôt factice. Une écriture (fichier créé, modifié ou supprimé, commit, référence) rend un élément du dépôt plus récent que le repère.
+  while read -r k nom; do
     ( eval "$(cat "$d/$k.def")" && cd "$f" && DOSSIER_B="$f/docs/issues" "$nom" "$f" "$f" "$f" "$f" "$f" "$f" ) </dev/null >"$d/sortie" 2>"$d/erreur"; code=$?
     if [ "$code" -ne 2 ] || [ -s "$d/sortie" ] || [ "$(cat "$d/erreur")" != "$(gf_refus "$nom")" ] || [ -n "$(find "$f" -newer "$d/repere")" ]; then
       echo "ne refuse pas : $nom"; echec=1; touch "$d/repere"
     fi
   done < "$d/liste.txt"
+  # Second passage, depuis un dépôt sous le dossier temporaire, pour les fonctions dont le garde-fou nomme un dossier visé : le dépôt factice, reçu en premier
+  # argument, par DOSSIER_B ou par p, ne change pas (le dossier courant seul ne suffit plus à refuser).
+  while read -r k nom; do
+    grep -q "garde_ecriture $nom \"" "$d/$k.def" || continue
+    for premier in "$f" x; do
+      ( eval "$(cat "$d/$k.def")" && cd "$j" && p="$f" DOSSIER_B="$f/docs/issues" && "$nom" "$premier" x x x x x ) </dev/null >/dev/null 2>&1
+    done
+    [ -z "$(find "$f" -newer "$d/repere")" ] || { echo "ne refuse pas (dossier visé) : $nom"; echec=1; touch "$d/repere"; }
+  done < "$d/liste.txt"
   [ "$echec" -eq 1 ] || [ "$(gf_etat "$f")" = "$avant" ] || { echo "dépôt factice modifié"; echec=1; }
-  rm -rf "$f" "$d"; return "$echec"
+  rm -rf "$f" "$j" "$d"; return "$echec"
 }
 gf_noms_inventaire() { local d; d="$(mktemp -d "$racine_tmp/gf-noms.XXXXXX")"; gf_decoupe "$1" "$d/definitions.txt"; gf_inventaire "$d/definitions.txt" "$d" | awk '{ print $2 }' | LC_ALL=C sort -u; rm -rf "$d"; } # gf_noms_inventaire <run.sh>
 gf_noms_inventaire "$ici/run.sh" > "$racine_tmp/gf-noms.txt"
@@ -9417,6 +9426,12 @@ verifier_exact "cs03_garde_fou_retire_de_av_issue_inventaire_en_echec_qui_la_nom
 verifier_exact "cs03_garde_fou_retire_de_l_enveloppe_gd_inventaire_en_echec_qui_la_nomme" 1 "ne refuse pas : gd_" gf_cs03 gd_ '{ sub(/garde_git gd_ "\$@" \|\| return \$\?; ?/, "") } 1'
 verifier_exact "cs03_garde_fou_de_av_backlog_place_apres_l_ecriture_inventaire_en_echec_qui_la_nomme" 1 "ne refuse pas : av_backlog" gf_cs03 av_backlog \
   '/^(av_backlog\(\) \{|[ \t]*function av_backlog \(\))/ { f = 1 } f && /^[ \t]*garde_ecriture av_backlog \|\| return/ { next } 1; f && /\} > backlog\.md;?$/ { print "  garde_ecriture av_backlog || return $?"; f = 0 }'
+gf_sans_dossier_vise() { # dans le sous-shell de verifier : garde_ecriture sans le contrôle des dossiers visés (seul le dossier courant), puis l'inventaire
+  local g; g="$(declare -f garde_ecriture)"; [ "${g/for cible in . \"\$@\"/for cible in .}" != "$g" ] || return 64
+  eval "${g/for cible in . \"\$@\"/for cible in .}"; gf_controle_inventaire "$ici/run.sh"
+}
+verifier_exact "cs03_controle_du_dossier_vise_retire_inventaire_en_echec_qui_nomme_les_fonctions_a_dossier_vise" 1 \
+  "$(printf 'ne refuse pas (dossier visé) : %s\n' issue_id issue_b depot_sync o9_fixture w9_issue)" gf_sans_dossier_vise
 verifier_exact "cs03_garde_fou_de_rat_issue_remplace_par_la_ligne_du_catalogue_et_le_code_0_inventaire_en_echec_qui_la_nomme" 1 "ne refuse pas : rat_issue" gf_cs03 rat_issue \
   '/^[ \t]*garde_ecriture rat_issue \|\| return \$\?;?$/ { print "  echo \"GARDE-FOU : écriture refusée hors du dossier temporaire de la suite (rat_issue)\" >&2; return 0"; next } 1'
 # Fin de la suite : récapitulatif des échecs (s'il y en a) juste avant la ligne de résumé, que lisent verify-clean.sh et fin-issue.sh (PRD 012).

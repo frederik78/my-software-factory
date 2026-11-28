@@ -8811,6 +8811,18 @@ st_depot
 printf '%s\n' '| F-01 | B | P1 | À faire | | F-02 |' '| F-02 | B | P1 | À faire | | - |' | dp_backlog '| ID | Besoin | Priorité | Statut | PRD | Dépend de |'
 dd_page
 verifier "ca17_jamais_depend_de : sans colonne « Décisions », la colonne « Dépend de » (dernière) n'est pas la description : aucune description, la ligne « dépend de » seule" 0 "" test "$dd_code|$(dd_carte F-01 | grep -c 'detail desc')|$(dd_carte F-02 | grep -c 'detail desc')|$(dd_liens F-01)" = "0|0|0|dépend de F-02 (À faire)"
+# ca17 : l'en-tête est la première ligne de chaque tableau, lu une seule fois : une cellule de données qui vaut « ID » (Besoin, Décisions) n'est pas un en-tête ;
+# un second tableau de la section est lu par son propre en-tête (autre ordre)
+bs_depot
+{ printf '| F-01 | B1 | P1 | Fait | `docs/prd/p.md` | - | |\n'; printf '| F-02 | ID | P2 | À faire | `docs/prd/p.md` | - | D2 |\n'
+  printf '| F-03 | B3 | P3 | À faire | `docs/prd/p.md` | F-01 | ID |\n'; printf '| F-04 | B4 | P4 | À faire | `docs/prd/p.md` | F-01 | Décision F-04 |\n'
+  printf '\n| Statut | ID | Besoin | PRD | Priorité | Décisions | Dépend de |\n|--|--|--|--|--|--|--|\n| À faire | F-05 | B5 | | P5 | D5 | F-04 |\n'; } | dp_backlog
+dd_page
+dd_pp='<span class="detail">PRD : `docs/prd/p.md`</span>'
+verifier "ca17_en_tete_une_fois : une ligne dont la cellule Besoin vaut « ID » reste une carte (F-02), exacte (code $dd_code)" 0 "" test "$dd_code|$(dd_carte F-02)" = "0|<div class=\"carte\"><strong>F-02</strong> <span class=\"titre\">ID</span><span class=\"detail\">P2</span>$dd_pp<span class=\"detail desc\">D2</span></div>"
+verifier "ca17_en_tete_une_fois : une ligne dont la cellule Décisions vaut « ID » reste une carte (F-03), exacte" 0 "" test "$(dd_carte F-03)" = "<div class=\"carte\"><strong>F-03</strong> <span class=\"titre\">B3</span><span class=\"detail\">P3</span>$dd_pp<span class=\"detail\">dépend de F-01 (Fait)</span><span class=\"detail desc\">ID</span></div>"
+verifier "ca17_en_tete_une_fois : la ligne suivante (F-04) est lue dans ses colonnes, carte exacte" 0 "" test "$(dd_carte F-04)" = "<div class=\"carte\"><strong>F-04</strong> <span class=\"titre\">B4</span><span class=\"detail\">P4</span>$dd_pp<span class=\"detail\">dépend de F-01 (Fait)</span><span class=\"detail desc\">Décision F-04</span></div>"
+verifier "ca17_en_tete_une_fois : le second tableau est lu par son propre en-tête (F-05, carte exacte), aucune carte « ID » ni « B… » en identifiant" 0 "" test "$(dd_carte F-05)|$(grep -c '<strong>ID</strong>\|<strong>B[0-9]</strong>' "$racine_tmp/dd.html")" = "<div class=\"carte\"><strong>F-05</strong> <span class=\"titre\">B5</span><span class=\"detail\">P5</span><span class=\"detail\">dépend de F-04 (À faire)</span><span class=\"detail desc\">D5</span></div>|0"
 dd_permuter() { # dd_permuter : réécrit les lignes des tableaux de « ## Besoins fonctionnels » de backlog.md, cellules dans l'ordre inverse (même contenu, autres positions)
   awk '/^## / { actif = ($0 ~ /^## Besoins fonctionnels/) } actif && /^\|/ { gsub(/\\\|/, "\001"); sub(/[[:space:]]+$/, ""); sub(/^\|/, ""); sub(/\|$/, ""); n = split($0, c, "|"); l = "|"; for (k = n; k >= 1; k--) l = l c[k] "|"; gsub(/\001/, "\\|", l); print l; next } { print }' backlog.md > backlog.permute && mv backlog.permute backlog.md
 }

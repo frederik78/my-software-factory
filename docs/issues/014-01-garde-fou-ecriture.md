@@ -3,7 +3,7 @@ id: 014-01
 titre: Garde-fou des tests : fonctions d'aide d'écriture bornées au dossier temporaire
 prd: docs/prd/014-garde-fou-ecriture-tests.md
 besoin: F-32
-statut: En cours
+statut: En revue
 depend_de: []
 criteres: [CA-01, CA-02, CA-03, CA-04, CA-05, CS-01, CS-02, CS-03]
 branche: feat/014-01-garde-fou-ecriture

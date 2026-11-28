@@ -6378,7 +6378,10 @@ rp_issues_depot() { # rp_issues_depot : chemins des fichiers d'issue du dépôt 
   if depot_git "$depot"; then git -C "$depot" ls-tree --name-only HEAD docs/issues/; else ( cd "$depot" && ls docs/issues/ | sed 's|^|docs/issues/|' ); fi | grep -E '^docs/issues/[0-9][^/]*\.md$'
 }
 rp_notes_0703() { lire_depot "$depot" docs/issues/007-03-reprise-documentation-version.md | awk '/^## Notes/ { p = 1 } p'; }
-rp_champ_vide() { # rp_champ_vide < fichier : vrai si le champ branche de l'en-tête est absent ou vide (espaces, tabulation, CR, guillemets de bord retirés)
+# rp_champ_vide < fichier : vrai si le champ branche de l'en-tête est absent ou vide (espaces, tabulation, CR, guillemets de bord retirés).
+# Normalisation refaite ici à dessein, sans lib-issues.sh : c'est l'oracle du test, écrit d'après la définition de « vide » du PRD 007 (absent, vide,
+# espaces, guillemets vides) ; réutiliser la lecture de lib-issues.sh rendrait le contrôle aveugle à une erreur de cette lecture.
+rp_champ_vide() {
   awk 'NR == 1 { if ($0 !~ /^---\r?$/) exit 2; next } /^---\r?$/ { exit } index($0, "branche:") == 1 { v = substr($0, 9); gsub(/^[ \t"'\'']+|[ \t\r"'\'']+$/, "", v); r = (v == "") ? 0 : 1; trouve = 1; exit }
        END { if (!trouve) exit 0; exit r }'
 }
@@ -6388,6 +6391,8 @@ rp_vides() { # rp_vides : issues du dépôt au champ vide qui ne sont pas nommé
   done; return 0
 }
 rp_vides_liste="$(rp_vides | paste -sd" " -)"
+# Plancher de 30 issues : le dépôt en a bien plus (68 au 2026-11-28) ; une liste vide ou tronquée (chemin ou lecture de HEAD cassés) rendrait
+# « aucun vide » vrai sans rien contrôler.
 verifier "ca15_reprise : aucun champ branche vide dans les $(rp_issues_depot | wc -l | tr -d ' ') issues de docs/issues/ (hors issues nommées non vérifiées) ; vides :${rp_vides_liste:- aucun}" 0 "" test -z "$rp_vides_liste" -a "$(rp_issues_depot | wc -l | tr -d ' ')" -ge 30
 "$depot/scripts/statuts.sh" > "$racine_tmp/rp-st.out" 2> /dev/null
 verifier "ca15_reprise : scripts/statuts.sh du dépôt n'émet aucun A17 (récapitulatif présent)" 0 "" test "$(grep -a -c '^AVIS A17 ' "$racine_tmp/rp-st.out")|$(grep -a -c '^STATUTS : ' "$racine_tmp/rp-st.out")" = "0|1"

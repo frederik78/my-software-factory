@@ -8,7 +8,7 @@ depend_de: [011-02]
 criteres: [CA-15, CA-16, CA-17, CA-18, CA-19, CA-20, CA-21, CA-22, CS-03]
 branche: feat/011-03-dashboard-documentation-version
 commits: []
-revue:
+revue: docs/reviews/011-03.md
 ---
 
 ## Objectif

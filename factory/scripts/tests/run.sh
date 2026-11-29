@@ -158,6 +158,173 @@ verifier_exact() {
   ok "$desc"
 }
 
+# Sections (PRD 013, RG-01 à RG-05, D-91). Une section s'ouvre par une ligne « if section "<titre>" [fichiers couverts...]; then » écrite en début de ligne
+# (la liste peut se poursuivre sur les lignes suivantes, chacune finie par « \ ») et se ferme par « fi » avant la section suivante. Le titre est unique,
+# sans « " », « $ », « ` », « \ » ni « | » ; un fichier couvert est un chemin du dépôt ou un motif (« * », « ? »), entre apostrophes s'il contient un motif.
+# Avant la première section et à partir de « # Fin de la suite : », la partie commune : aucune vérification. Sans option, toutes les sections tournent,
+# sortie inchangée. --section <texte> (répétable) : les sections dont le titre contient ce texte (comparé littéralement) ; --touchees <base> : les sections
+# touchées depuis <base> (fichiers modifiés et lignes de run.sh, RG-04) ; --lister-sections : une ligne « <n> | <titre> | <fichiers> » par section, rien lancé.
+# Une exécution partielle écrit d'abord « Sélection : … », et en dernière ligne « TESTS PARTIELS … », que verify-clean.sh et fin-issue.sh ne reconnaissent pas.
+# Index des sections (RG-35, D-104) : les chemins du dépôt cités dans le texte d'une section (mots qui commencent par docs/, factory/ ou scripts/, et
+# AGENTS.md, CLAUDE.md, backlog.md) sont couverts par ses déclarations ; un cas de la suite le contrôle. Une ligne qui ne cite un chemin que comme texte
+# attendu finit par « # hors-index : <raison> » (raison non vide) et n'est pas relevée ; la liste de ces lignes est dans docs/issues/013-01-sections-suite.md.
+# Limite : un chemin construit par une variable (mot suivi de « $ » ou d'une apostrophe inverse) n'est pas relevé ; la section le couvre par un motif.
+# Fichiers « hors suite » (RG-01), lus par aucune section sauf ceux qu'une section déclare (des PRD, issues ou revues lus comme données) : une modification
+# de ces seuls fichiers ne lance aucune section.
+sections_hors_suite=('docs/prd/*' 'docs/issues/*' 'docs/reviews/*' 'docs/maquettes/*' .factory-version)
+sections_programme='
+function motif_re(g,   r, i, c) { r = "^"; for (i = 1; i <= length(g); i++) { c = substr(g, i, 1); r = r (c == "*" ? ".*" : c == "?" ? "." : c == "." ? "[.]" : c) }; return r "$" }
+function couvre(liste, chemin,   d, nd, k) {
+  nd = split(liste, d, " ")
+  for (k = 1; k <= nd; k++) {
+    if (chemin ~ motif_re(d[k])) return 1
+    if (substr(chemin, length(chemin)) == "/" && index(d[k], chemin) == 1) return 1 # dossier cité : une déclaration désigne un fichier ou un motif dessous
+  }
+  return 0
+}
+function erreur(n, texte) { print "ERREUR ligne " n " : " texte; exit 3 }
+function cites(l,   reste, m, mot, suivant, liste) { # chemins cités dans le texte l, séparés par des espaces (RG-35)
+  liste = ""; reste = l
+  while (match(reste, /[A-Za-z0-9._\/-]+/)) {
+    mot = substr(reste, RSTART, RLENGTH); suivant = substr(reste, RSTART + RLENGTH, 1); reste = substr(reste, RSTART + RLENGTH)
+    if (suivant == "$" || suivant == "`") continue
+    sub(/[.]$/, "", mot)
+    if (mot !~ /^(docs|factory|scripts)\// && mot != "AGENTS.md" && mot != "CLAUDE.md" && mot != "backlog.md") continue
+    if (mot == "factory/scripts/tests/run.sh") continue
+    if (index(" " liste " ", " " mot " ") == 0) liste = liste (liste == "" ? "" : " ") mot
+  }
+  return liste
+}
+NR == FNR { ligne[FNR] = $0; nl = FNR; next }
+{ entree[++ne] = $0 }
+END {
+  apostrophe = sprintf("%c", 39); ns = 0; fin = nl + 1
+  for (i = 1; i <= nl; i++) {
+    l = ligne[i]
+    if (index(l, "# Fin de la suite :") == 1) { fin = i; break }
+    if (index(l, "if section \"") != 1) continue
+    debut = i; texte = l
+    while (texte ~ /\\$/ && i < nl) texte = substr(texte, 1, length(texte) - 1) " " ligne[++i]
+    if (texte !~ /; then$/) erreur(debut, "section sans « ; then »")
+    texte = substr(texte, 13, length(texte) - 18); p = index(texte, "\"")
+    titre = substr(texte, 1, p - 1); reste = substr(texte, p + 1)
+    if (p < 2 || titre ~ /[$`\\|]/) erreur(debut, "titre de section illisible")
+    if (reste != "" && reste !~ /^[ \t]/) erreur(debut, "titre de section illisible")
+    if (titre in vu) erreur(debut, "titre de section en double")
+    vu[titre] = 1; gsub(apostrophe, "", reste); nm = split(reste, mots, /[ \t]+/); decl = ""
+    for (j = 1; j <= nm; j++) {
+      if (mots[j] == "") continue
+      if (mots[j] !~ /^[A-Za-z0-9._\/*?-]+$/) erreur(debut, "fichier couvert illisible")
+      decl = decl (decl == "" ? "" : " ") mots[j]
+    }
+    ns++; s_debut[ns] = debut; s_titre[ns] = titre; s_decl[ns] = decl
+  }
+  for (k = 1; k < ns; k++) s_fin[k] = s_debut[k + 1] - 1
+  s_fin[ns] = fin - 1; commun = ns ? s_debut[1] - 1 : fin - 1
+  if (mode == "lister") for (k = 1; k <= ns; k++) print k " | " s_titre[k] " | " s_decl[k]
+  if (mode == "index") { print ns; for (k = 1; k <= ns; k++) print s_titre[k] }
+  if (mode == "touchees") {
+    tout = ""; commune = 0
+    for (e = 1; e <= ne; e++) {
+      v = substr(entree[e], 3)
+      if (substr(entree[e], 1, 1) == "L") {
+        v += 0; if (v <= commun || v >= fin) { commune = 1; continue }
+        for (k = 1; k <= ns; k++) if (v >= s_debut[k] && v <= s_fin[k]) touchee[k] = 1
+        continue
+      }
+      trouve = 0
+      for (k = 1; k <= ns; k++) if (couvre(s_decl[k], v)) { touchee[k] = 1; trouve = 1 }
+      if (!trouve && !couvre(hors, v) && tout == "") tout = v " n" apostrophe "est couvert par aucune section"
+    }
+    if (tout == "" && commune) tout = "partie commune de run.sh modifiée"
+    if (tout != "") { print "TOUT " tout; exit }
+    liste = ""; for (k = 1; k <= ns; k++) if (k in touchee) liste = liste " " k
+    print "SEL" liste
+  }
+  if (mode == "non_couverts") for (e = 1; e <= ne; e++) {
+    trouve = 0; for (k = 1; k <= ns; k++) if (couvre(s_decl[k], entree[e])) trouve = 1
+    if (!trouve) print entree[e]
+  }
+  if (mode == "citations" || mode == "annotees") for (k = 1; k <= ns; k++) for (i = s_debut[k]; i <= s_fin[k]; i++) {
+    l = ligne[i]; annotee = (l ~ /(^|[ \t])# hors-index : .*[^ \t]$/)
+    if (mode == "annotees") { if (annotee) { sub(/(^|[ \t])# hors-index : .*$/, "", l); print s_titre[k] " : " cites(l) }; continue }
+    if (annotee) continue
+    nc = split(cites(l), c, " ")
+    for (j = 1; j <= nc; j++) if (!couvre(s_decl[k], c[j])) print "Index des sections : " s_titre[k] " cite " c[j] " sans le couvrir (ligne " i ")"
+  }
+}'
+sections_lire() { # sections_lire <mode> <fichier de la suite> [entrées] : le programme ci-dessus en mode lister, index, touchees, non_couverts, citations ou annotees
+  LC_ALL=C awk -v mode="$1" -v hors="${sections_hors_suite[*]}" "$sections_programme" "$2" "${3:-/dev/null}"
+}
+sel_usage() { # sel_usage <raison> : refus d'usage (RG-03), code 64, rien lancé ; la raison est un texte fixe, jamais la valeur reçue
+  printf 'run.sh : %s\nusage : run.sh [--section <texte>]... | --touchees <base> | --lister-sections\n' "$1" >&2; exit 64
+}
+sel_mode="" sel_textes=() sel_base=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --section)
+      [ "$#" -ge 2 ] && [ -n "$2" ] || sel_usage "--section sans texte"
+      case "$sel_mode" in ""|section) ;; *) sel_usage "options incompatibles" ;; esac
+      sel_mode=section; sel_textes+=("$2"); shift 2 ;;
+    --touchees)
+      [ "$#" -ge 2 ] && [ -n "$2" ] || sel_usage "--touchees sans base"
+      [ -z "$sel_mode" ] || sel_usage "options incompatibles"
+      sel_mode=touchees; sel_base="$2"; shift 2 ;;
+    --lister-sections)
+      [ -z "$sel_mode" ] || sel_usage "options incompatibles"
+      sel_mode=lister; shift ;;
+    *) sel_usage "option inconnue" ;;
+  esac
+done
+sel_racine="$(cd "$factory/.." && pwd)" sel_script_rel="factory/scripts/tests/${0##*/}" # dépôt de la suite et chemin de ce script dans le dépôt
+if [ "$sel_mode" = touchees ]; then # <base> : jamais une option, un commit existant (CS-01) ; la suite ne lit ensuite que son SHA
+  case "$sel_base" in -*) sel_usage "base invalide" ;; esac
+  sel_base="$(git -C "$sel_racine" rev-parse -q --verify "$sel_base^{commit}" 2>/dev/null)" || sel_usage "base invalide"
+fi
+sel_titres=() sel_m=0 sel_liste="" sel_k=0 sel_partiel="" section_n=0
+if [ "$sel_mode" = lister ]; then
+  sections_lire lister "$garde_script" || { echo "run.sh : index des sections illisible"; exit 1; }
+  exit 0
+fi
+if [ -n "$sel_mode" ]; then # index lu une fois (titres dans l'ordre du fichier), puis sélection ; la ligne « Sélection : … » précède toute vérification
+  sel_index="$(sections_lire index "$garde_script")" || { printf '%s\n' "${sel_index%%$'\n'*}"; echo "run.sh : index des sections illisible"; exit 1; }
+  sel_m="${sel_index%%$'\n'*}"; [ "$sel_m" -eq 0 ] || while IFS= read -r sel_t; do sel_titres+=("$sel_t"); done <<<"${sel_index#*$'\n'}"
+  sel_partiel=1 sel_choix="" sel_i=1
+  if [ "$sel_mode" = section ]; then
+    while [ "$sel_i" -le "$sel_m" ]; do
+      for sel_t in "${sel_textes[@]}"; do case "${sel_titres[sel_i - 1]}" in *"$sel_t"*) sel_liste="$sel_liste $sel_i"; break ;; esac; done
+      sel_i=$((sel_i + 1))
+    done
+  else # fichiers modifiés : <base>..HEAD, index, arbre, non suivis non ignorés, sans détection de renommage (les deux chemins) ; lignes changées de ce script
+    sel_noms="$racine_tmp/sel-noms" sel_entrees="$racine_tmp/sel-entrees" sel_lignes="$racine_tmp/sel-lignes"
+    { git -C "$sel_racine" diff --no-renames --name-only -z "$sel_base" HEAD -- && git -C "$sel_racine" diff --no-renames --name-only -z --cached -- &&
+      git -C "$sel_racine" diff --no-renames --name-only -z -- && git -C "$sel_racine" ls-files -z --others --exclude-standard; } > "$sel_noms" &&
+      git -C "$sel_racine" diff -U0 --no-renames --no-color --no-ext-diff "$sel_base" -- "$sel_script_rel" > "$sel_lignes" ||
+      { echo "run.sh : fichiers modifiés illisibles"; exit 1; }
+    while IFS= read -r -d '' sel_f; do [ "$sel_f" = "$sel_script_rel" ] || printf 'F %s\n' "$(neutraliser "$sel_f")"; done < "$sel_noms" > "$sel_entrees"
+    LC_ALL=C awk '/^@@ / { n = split($3, p, ","); c = substr(p[1], 2) + 0; d = n > 1 ? p[2] + 0 : 1
+      if (d == 0) { print "L " c; print "L " c + 1 } else for (j = c; j < c + d; j++) print "L " j }' "$sel_lignes" >> "$sel_entrees"
+    sel_choix="$(sections_lire touchees "$garde_script" "$sel_entrees")"
+    case "$sel_choix" in
+      "TOUT "*) sel_partiel=""; while [ "$sel_i" -le "$sel_m" ]; do sel_liste="$sel_liste $sel_i"; sel_i=$((sel_i + 1)); done
+                echo "Sélection : toute la suite (${sel_choix#TOUT })" ;;
+      SEL) echo "Sélection : aucune section touchée" ;;
+      "SEL "*) sel_liste="${sel_choix#SEL}" ;;
+      *) echo "run.sh : sections touchées illisibles"; exit 1 ;;
+    esac
+  fi
+  sel_k=0; for sel_i in $sel_liste; do sel_k=$((sel_k + 1)); done
+  [ -z "$sel_partiel" ] || [ "$sel_choix" = SEL ] || echo "Sélection : $sel_k section(s) sur $sel_m ($(printf '%s' "${sel_liste# }" | sed 's/ /, /g'))"
+fi
+section() { # section <titre> [fichiers couverts...] : ouvre une section (RG-01) ; vrai si elle tourne, après avoir écrit son titre
+  section_n=$((section_n + 1))
+  if [ -n "$sel_mode" ]; then # le titre lu à l'exécution est celui de l'index, sinon la sélection ne vaut rien : arrêt
+    [ "$1" = "${sel_titres[section_n - 1]:-}" ] || { echo "GARDE-FOU : section $section_n absente de l'index des sections : arrêt de la suite" >&2; exit 2; }
+    case "$sel_liste " in *" $section_n "*) ;; *) return 1 ;; esac
+  fi
+  echo "$1"
+}
+
 # Vérifications de documentation sur ce dépôt (racine de la factory) : elles lisent le dépôt par lire_depot / chercher_depot.
 # (Le début de la ligne ci-dessus est un repère lu par r12_suite, PRD 012 : fin de l'en-tête recopié dans la suite factice ; unique, ne pas le changer.)
 # Dépôt git : lecture depuis HEAD, pour que la suite ne dépende pas de l'arbre de travail (un agent qui modifie un fichier ou change
@@ -202,6 +369,8 @@ issue_id() { # issue_id <projet> <id> <statut> <prd> <criteres> <depend_de>
   garde_ecriture issue_id "$1/docs/issues" || return $?
   printf -- '---\nid: %s\ntitre: T%s\nprd: %s\nstatut: %s\ndepend_de: %s\ncriteres: %s\nbranche:\n---\n' "$2" "$2" "$4" "$3" "$6" "$5" > "$1/docs/issues/$2-x.md"
 }
+entete_repere='# Vérifications de documentation sur ce dépôt' # début de la première ligne après l'en-tête de run.sh
+entete_run() { sed -n "1,/^$entete_repere/p" "${1:-$ici/run.sh}" | sed '$d'; } # entete_run [source, défaut run.sh] : l'en-tête, recopié par les suites factices et les extraits
 
 echo "criteres-sans-test.sh"
 p="$(nouveau_projet)"; cd "$p" || exit 1
@@ -1622,8 +1791,6 @@ echo "run.sh : récapitulatif des échecs avant le résumé (PRD 012, issue 012-
 # l'entrée standard, puis la fin de run.sh (de la ligne qui commence par « # Fin de la suite : » à la dernière). Lancée sans FACTORY_TESTS_EN_COURS
 # hérité de cette suite : la garde reste dans la copie et s'applique à ses propres descendants.
 # Les deux repères sont des débuts de ligne de commentaire de run.sh ; chacun doit y figurer exactement une fois, sinon r12_suite échoue (code 1) sans rien lancer.
-entete_repere='# Vérifications de documentation sur ce dépôt' # début de la première ligne après l'en-tête de run.sh
-entete_run() { sed -n "1,/^$entete_repere/p" "${1:-$ici/run.sh}" | sed '$d'; } # entete_run [source, défaut run.sh] : l'en-tête, recopié par les suites factices et les extraits
 r12_suite() { # r12_suite [source, défaut run.sh] : lit les cas sur l'entrée standard, lance la suite factice ; sortie et code de la suite
   local source="${1:-$ici/run.sh}" debut="$entete_repere" fin='# Fin de la suite :' repere n d
   for repere in "$debut" "$fin"; do
@@ -10116,9 +10283,201 @@ cf_branche feat/cf-repetee-nouvelle cf_erreurs 'ERREUR E06 besoin F-01 : un' 'ER
 cf_fusion feat/cf-repetee-nouvelle
 verifier "ca03_cle_repetee : deux lignes de la clé nouvelle E06 besoin F-02 : refus « 1 nouvelle(s) », une seule ligne listée (la première)" 0 "" cf_refusee 1 <<<'ERREUR E06 besoin F-02 : cinq'
 
+echo "run.sh : sections, options et résumé partiel (PRD 013, issue 013-01)"
+# Suites factices dans des dépôts jetables : l'en-tête de run.sh, les sections lues sur l'entrée standard, puis la fin de run.sh. Dans ces lignes,
+# « @section <titre> [fichiers] », « @fi » et « @# Fin de la suite : » deviennent « if section <titre> [fichiers]; then », « fi » et « # Fin de la suite : » :
+# écrites ainsi, ces lignes ne sont ni des sections ni la fin de cette suite.
+cd "$racine_tmp" || exit 1
+s13_filtre() { sed -e 's/^@section \(.*\)$/if section \1; then/' -e 's/^@fi$/fi/' -e 's/^@\(# Fin de la suite :\)/\1/'; } # s13_filtre : lignes des suites factices (filtre)
+s13_ecrire() { # s13_ecrire <dossier> : y écrit la suite factice factory/scripts/tests/run.sh (sections sur l'entrée standard)
+  garde_ecriture s13_ecrire "$1" || return $?
+  mkdir -p "$1/factory/scripts/tests" &&
+    { entete_run; s13_filtre; sed -n '/^# Fin de la suite :/,$p' "$ici/run.sh"; } > "$1/factory/scripts/tests/run.sh"
+}
+s13_abc() { # les trois sections A, B, C de la suite factice (S13_ECHEC_B non vide : b2 échoue)
+  cat <<'EOF'
+@section "A" docs/s13/a.md 'docs/s13/ac/*'
+verifier "a1" 0 "" true
+@fi
+@section "B" docs/s13/b.md
+verifier "b1" 0 "" true
+verifier "b2" 0 "" test -z "${S13_ECHEC_B:-}"
+@fi
+@section "C" docs/s13/c.md 'docs/s13/ac/*'
+verifier "c1" 0 "" true
+@fi
+EOF
+}
+s13_modele="$racine_tmp/s13-modele" # dépôt modèle : la suite A, B, C, ses fichiers couverts, un fichier libre, un fichier hors suite, un fichier ignoré ; un commit
+mkdir -p "$s13_modele/docs/s13/ac" "$s13_modele/docs/prd" && s13_abc | s13_ecrire "$s13_modele" &&
+  ( cd "$s13_modele" && for f in docs/s13/a.md docs/s13/b.md docs/s13/c.md docs/s13/ac/x.md docs/s13/libre.md docs/prd/p.md; do printf 'v1\n' > "$f"; done &&
+    printf 'ignore.txt\n' > .gitignore && git init -q -b develop . && git add -A && git -c user.name=s -c user.email=s@s commit -qm base ) >/dev/null 2>&1 || exit 1
+s13_depot() { # s13_depot : copie du dépôt modèle dans un nouveau dossier ; affiche son chemin
+  garde_ecriture s13_depot || return $?
+  local d; d="$(mktemp -d "$racine_tmp/s13.XXXXXX")" && cp -R "$s13_modele/." "$d/" && printf '%s' "$d"
+}
+s13_lancer() { # s13_lancer <dossier> [options...] : la suite factice, lancée depuis ce dossier ; sortie et code
+  local d="$1"; shift
+  (cd "$d" && perl -e 'alarm 60; exec @ARGV' env -u FACTORY_TESTS_EN_COURS bash factory/scripts/tests/run.sh "$@")
+}
+s13_d="$(s13_depot)"
+
+# CA-05 : liste des sections de la suite factice, rien lancé
+verifier_exact "ca05_lister_sections : une ligne par section (numéro, titre, fichiers couverts), aucune vérification, code 0" 0 "1 | A | docs/s13/a.md docs/s13/ac/*
+2 | B | docs/s13/b.md
+3 | C | docs/s13/c.md docs/s13/ac/*" s13_lancer "$s13_d" --lister-sections
+
+# CA-01 : --section B, sans puis avec un échec dans B
+verifier_exact "ca01_section_B : Sélection, seules les vérifications de B, TESTS PARTIELS OK : 2 vérifications, 1 section(s) sur 3, code 0" 0 "Sélection : 1 section(s) sur 3 (2)
+B
+  ok   b1
+  ok   b2
+
+TESTS PARTIELS OK : 2 vérifications, 1 section(s) sur 3" s13_lancer "$s13_d" --section B
+s13_echec_b() { S13_ECHEC_B=1 s13_lancer "$@"; } # s13_echec_b <dossier> [options...] : la suite factice, b2 en échec
+verifier_exact "ca01_section_B_en_echec : récapitulatif puis TESTS PARTIELS EN ECHEC : 1 sur 2, 1 section(s) sur 3, code 1" 1 "Sélection : 1 section(s) sur 3 (2)
+B
+  ok   b1
+  ECHEC b2
+        code 1 au lieu de 0 ; sortie : 
+
+Récapitulatif des échecs (1) :
+  - b2 : code 1 au lieu de 0 ; sortie : 
+TESTS PARTIELS EN ECHEC : 1 sur 2, 1 section(s) sur 3" s13_echec_b "$s13_d" --section B
+
+# CA-07 : sans option, la suite factice garde la sortie de la version précédente (aucune ligne Sélection, résumé complet)
+verifier_exact "ca07_sans_option : toutes les sections dans l'ordre, sans ligne Sélection, TESTS OK : 4 vérifications, code 0" 0 "A
+  ok   a1
+B
+  ok   b1
+  ok   b2
+C
+  ok   c1
+
+TESTS OK : 4 vérifications" s13_lancer "$s13_d"
+
+# CS-01 : textes de --section comparés littéralement, <base> jamais une option ni un commit inconnu, rien évalué
+s13_hostile="$(mktemp -d "$racine_tmp/s13-hostile.XXXXXX")"
+printf '%s\n' '@section "x.*y"' 'verifier "point_etoile" 0 "" true' '@fi' '@section "étoile *"' 'verifier "etoile" 0 "" true' '@fi' \
+  '@section "../x chemin"' 'verifier "chemin" 0 "" true' '@fi' '@section "autre"' 'verifier "autre" 0 "" true' '@fi' | s13_ecrire "$s13_hostile"
+s13_vue() { # s13_vue <dossier> [options...] : première ligne, titres des sections lancées et dernière ligne, séparés par « | » ; code de la suite
+  local sortie code; sortie="$(s13_lancer "$@" 2>&1)"; code=$?
+  printf '%s|%s|%s' "${sortie%%$'\n'*}" "$(printf '%s\n' "$sortie" | sed '1d;$d' | grep -v '^ ' | grep -v '^$' | tr '\n' ' ')" "${sortie##*$'\n'}"; return "$code"
+}
+verifier_exact "cs01_section_litterale : « \$(touch marque) » ne désigne aucune section, rien évalué" 0 "Sélection : 0 section(s) sur 4 ()||TESTS PARTIELS OK : 0 vérifications, 0 section(s) sur 4" \
+  s13_vue "$s13_hostile" --section '$(touch marque)'
+verifier_exact "cs01_section_litterale : « .* » désigne la seule section qui contient ce texte" 0 "Sélection : 1 section(s) sur 4 (1)|x.*y |TESTS PARTIELS OK : 1 vérifications, 1 section(s) sur 4" \
+  s13_vue "$s13_hostile" --section '.*'
+verifier_exact "cs01_section_litterale : « * » désigne les deux sections qui contiennent ce texte, pas les autres" 0 "Sélection : 2 section(s) sur 4 (1, 2)|x.*y étoile * |TESTS PARTIELS OK : 2 vérifications, 2 section(s) sur 4" \
+  s13_vue "$s13_hostile" --section '*'
+verifier_exact "cs01_section_litterale : « ../x » désigne la seule section qui contient ce texte ; deux --section : leur union, dans l'ordre du fichier" 0 "Sélection : 2 section(s) sur 4 (3, 4)|../x chemin autre |TESTS PARTIELS OK : 2 vérifications, 2 section(s) sur 4" \
+  s13_vue "$s13_hostile" --section autre --section '../x'
+s13_usage() { printf 'run.sh : %s\nusage : run.sh [--section <texte>]... | --touchees <base> | --lister-sections' "$1"; } # s13_usage <raison> : le refus d'usage attendu
+verifier_exact "cs01_touchees_option : <base> « --upload-pack=touch marque » : usage, code 64, rien lancé" 64 "$(s13_usage "base invalide")" s13_lancer "$s13_d" --touchees '--upload-pack=touch marque'
+verifier_exact "cs01_touchees_option : <base> « -x » : usage, code 64, rien lancé" 64 "$(s13_usage "base invalide")" s13_lancer "$s13_d" --touchees -x
+verifier_exact "cs01_touchees_sha_inexistant : usage, code 64, rien lancé" 64 "$(s13_usage "base invalide")" s13_lancer "$s13_d" --touchees 0123456789abcdef0123456789abcdef01234567
+verifier_exact "cs01_touchees_hors_depot : une base qui n'est pas un commit (dossier sans dépôt) : usage, code 64" 64 "$(s13_usage "base invalide")" s13_lancer "$s13_hostile" --touchees HEAD
+verifier_exact "cs01_usage : --section vide : code 64, rien lancé" 64 "$(s13_usage "--section sans texte")" s13_lancer "$s13_d" --section ''
+verifier_exact "cs01_usage : --touchees sans base : code 64" 64 "$(s13_usage "--touchees sans base")" s13_lancer "$s13_d" --touchees
+verifier_exact "cs01_usage : option inconnue (la valeur n'est pas recopiée) : code 64" 64 "$(s13_usage "option inconnue")" s13_lancer "$s13_d" '--x$(touch marque)'
+verifier_exact "cs01_usage : --section et --touchees ensemble : code 64" 64 "$(s13_usage "options incompatibles")" s13_lancer "$s13_d" --section B --touchees HEAD
+verifier "cs01_aucune_marque : aucun fichier marque créé (dépôts factices, dossier de la suite)" 0 "" test -z "$(find "$racine_tmp" -name marque)"
+
+# CA-02 à CA-04 : --touchees <base>, <base> étant le commit du dépôt modèle ; chaque cas part d'une copie neuve du modèle
+s13_base="$(git -C "$s13_modele" rev-parse HEAD)"
+s13_cas() { # s13_cas <commandes> : copie neuve du modèle où les commandes (sh -c, identité Git fixée) font les modifications du cas ; affiche son chemin
+  garde_ecriture s13_cas || return $?
+  local d; d="$(s13_depot)" || return 1
+  garde_git s13_cas -C "$d" || return $?
+  (cd "$d" && env GIT_AUTHOR_NAME=s GIT_AUTHOR_EMAIL=s@s GIT_COMMITTER_NAME=s GIT_COMMITTER_EMAIL=s@s sh -c "$1") >/dev/null 2>&1 || return 1
+  printf '%s' "$d"
+}
+s13_touchees() { local d; d="$(s13_cas "$1")" || return 1; s13_vue "$d" --touchees "$s13_base"; } # s13_touchees <commandes> : s13_vue --touchees <base> après le cas
+verifier_exact "ca02_fichier_de_B_seul : commit qui modifie un fichier couvert par B seul : seule B tourne" 0 "Sélection : 1 section(s) sur 3 (2)|B |TESTS PARTIELS OK : 2 vérifications, 1 section(s) sur 3" \
+  s13_touchees 'printf "v2\n" > docs/s13/b.md && git commit -qam b'
+verifier_exact "ca02_fichier_de_A_et_C : commit qui modifie un fichier couvert par A et C : A puis C, dans l'ordre du fichier" 0 "Sélection : 2 section(s) sur 3 (1, 3)|A C |TESTS PARTIELS OK : 2 vérifications, 2 section(s) sur 3" \
+  s13_touchees 'printf "v2\n" > docs/s13/ac/x.md && git commit -qam ac'
+verifier_exact "ca03_fichier_non_couvert : fichier couvert par aucune section ni hors suite : toute la suite, raison, résumé complet" 0 "Sélection : toute la suite (docs/s13/libre.md n'est couvert par aucune section)|A B C |TESTS OK : 4 vérifications" \
+  s13_touchees 'printf "v2\n" > docs/s13/libre.md && git commit -qam libre'
+verifier_exact "ca03_partie_commune : ligne ajoutée avant la première section : toute la suite, raison, résumé complet" 0 "Sélection : toute la suite (partie commune de run.sh modifiée)|A B C |TESTS OK : 4 vérifications" \
+  s13_touchees 'perl -pi -e "print qq(# ajout commun\n) if \$. == 2" factory/scripts/tests/run.sh && git commit -qam commun'
+verifier_exact "ca03_fin_commune : ligne ajoutée à la fin de la suite (après la dernière section) : toute la suite" 0 "Sélection : toute la suite (partie commune de run.sh modifiée)|A B C |TESTS OK : 4 vérifications" \
+  s13_touchees 'printf "# ajout final\n" >> factory/scripts/tests/run.sh && git commit -qam fin'
+verifier_exact "ca03_lignes_de_B : ligne ajoutée dans B seulement : seule B tourne" 0 "Sélection : 1 section(s) sur 3 (2)|B |TESTS PARTIELS OK : 2 vérifications, 1 section(s) sur 3" \
+  s13_touchees 'perl -pi -e "s/^(verifier \"b1\".*)\$/\$1\n# ajout dans B/" factory/scripts/tests/run.sh && git commit -qam b'
+verifier_exact "ca03_ligne_retiree_de_B : ligne retirée de B (non commitée) : seule B tourne" 0 "Sélection : 1 section(s) sur 3 (2)|B |TESTS PARTIELS OK : 1 vérifications, 1 section(s) sur 3" \
+  s13_touchees 'perl -ni -e "print unless /^verifier \"b1\"/" factory/scripts/tests/run.sh'
+verifier_exact "ca04_indexe : modification indexée d'un fichier de A : seule A" 0 "Sélection : 1 section(s) sur 3 (1)|A |TESTS PARTIELS OK : 1 vérifications, 1 section(s) sur 3" \
+  s13_touchees 'printf "v2\n" > docs/s13/a.md && git add docs/s13/a.md'
+verifier_exact "ca04_non_indexe : modification non indexée d'un fichier de B : seule B" 0 "Sélection : 1 section(s) sur 3 (2)|B |TESTS PARTIELS OK : 2 vérifications, 1 section(s) sur 3" \
+  s13_touchees 'printf "v2\n" > docs/s13/b.md'
+verifier_exact "ca04_non_suivi : fichier non suivi non ignoré couvert par A et C : A et C" 0 "Sélection : 2 section(s) sur 3 (1, 3)|A C |TESTS PARTIELS OK : 2 vérifications, 2 section(s) sur 3" \
+  s13_touchees 'printf "n\n" > docs/s13/ac/n.md'
+verifier_exact "ca04_ignore : fichier non suivi ignoré : aucune section" 0 "Sélection : aucune section touchée||TESTS PARTIELS OK : 0 vérifications, 0 section(s) sur 3" \
+  s13_touchees 'printf "n\n" > ignore.txt'
+verifier_exact "ca04_renommage_ancien_chemin : renommage d'un fichier de C vers un fichier hors suite (indexé) : l'ancien chemin compte, C" 0 "Sélection : 1 section(s) sur 3 (3)|C |TESTS PARTIELS OK : 1 vérifications, 1 section(s) sur 3" \
+  s13_touchees 'git mv docs/s13/c.md docs/prd/c.md'
+verifier_exact "ca04_renommage_nouveau_chemin : renommage commité d'un fichier hors suite vers un fichier de A et C : le nouveau chemin compte, A et C" 0 "Sélection : 2 section(s) sur 3 (1, 3)|A C |TESTS PARTIELS OK : 2 vérifications, 2 section(s) sur 3" \
+  s13_touchees 'git mv docs/prd/p.md docs/s13/ac/p.md && git commit -qm renommage'
+s13_aucune() { local d; d="$(s13_cas 'printf "v2\n" > docs/prd/p.md && git commit -qam prd')" || return 1; s13_lancer "$d" --touchees "$s13_base"; } # s13_aucune : sortie complète, hors suite seulement
+verifier_exact "ca04_hors_suite_seulement : Sélection : aucune section touchée, TESTS PARTIELS OK : 0 vérifications, 0 section(s) sur 3, code 0" 0 "Sélection : aucune section touchée
+
+TESTS PARTIELS OK : 0 vérifications, 0 section(s) sur 3" s13_aucune
+verifier_exact "ca04_aucun_fichier : rien de modifié depuis <base> : aucune section" 0 "Sélection : aucune section touchée||TESTS PARTIELS OK : 0 vérifications, 0 section(s) sur 3" s13_touchees 'true'
+
+# CS-02 : une exécution partielle n'est jamais reconnue comme la suite complète ; un nom de fichier hostile ne fabrique aucune ligne de résumé
+s13_p="$(nouveau_projet)"
+s13_projet() { # s13_projet <projet> : la suite factice A, B, C, une issue au critère CA-10 couvert, une commande de build qui lance « --section B » ; un commit
+  garde_git s13_projet -C "$1" || return $?
+  s13_abc | s13_ecrire "$1" && issue_id "$1" 001-01 "En cours" docs/prd/001-m.md "[CA-10]" "[]" || return 1
+  printf 'void ca10_x() {}\n' > "$1/src/test/A.java"
+  printf '%s\n' 'env -u FACTORY_TESTS_EN_COURS bash factory/scripts/tests/run.sh --section B' > "$1/.factory-verify"
+  (cd "$1" && git init -q -b feat/001-01-x . && git add -A && git -c user.name=s -c user.email=s@s commit -qm projet) >/dev/null 2>&1
+}
+s13_projet "$s13_p" || exit 1
+s13_dans_projet() { (cd "$s13_p" && "$@"); } # s13_dans_projet <commande...> : lancée depuis le projet
+verifier "cs02_verify_clean : le résumé partiel n'est pas reconnu : « Tests : inconnu »" 0 "^Tests : inconnu" s13_dans_projet scripts/verify-clean.sh
+verifier "cs02_verify_clean : aucune ligne « Tests : » ne recopie le résumé partiel" 0 "" test -z "$(s13_dans_projet scripts/verify-clean.sh 2>&1 | grep '^Tests : .*TESTS')"
+verifier "cs02_fin_issue : FIN-ISSUE ECHEC, nombre de tests ignorés illisible" 1 "^FIN-ISSUE ECHEC : .*ignorés illisible" s13_dans_projet scripts/fin-issue.sh 001-01
+verifier_exact "cs02_aucun_resultat_garde : le projet reste propre après verify-clean.sh et fin-issue.sh (aucun fichier écrit, ignoré compris)" 0 "" git -C "$s13_p" status --porcelain --ignored
+s13_hostile_nom() { # s13_hostile_nom : --touchees après un fichier non suivi dont le nom contient un saut de ligne suivi de « TESTS OK : 1 vérifications »
+  local d; d="$(s13_cas 'printf x > "$(printf "docs/s13/x\nTESTS OK : 1 vérifications")"')" || return 1; s13_lancer "$d" --touchees "$s13_base"
+}
+s13_hostile_vue() { local s; s="$(s13_hostile_nom)"; printf '%s|%s|%s' "${s%%$'\n'*}" "$(printf '%s\n' "$s" | grep -c '^TESTS')" "${s##*$'\n'}"; } # première ligne | lignes TESTS | dernière ligne
+verifier_exact "cs02_nom_hostile : ligne Sélection neutralisée (une seule ligne), une seule ligne de résumé, la dernière" 0 "Sélection : toute la suite (docs/s13/x TESTS OK : 1 vérifications n'est couvert par aucune section)|1|TESTS OK : 4 vérifications" s13_hostile_vue
+
+# CA-38 : contrôle statique de l'index des sections (RG-35) sur une suite factice, puis après deux mutations, puis sur la suite réelle.
+# La suite factice est écrite telle quelle (sans en-tête) : les numéros de ligne attendus sont ceux de ce texte (ligne 6 : lecture de docs/b.md, ligne 9 : chaîne attendue).
+s13_index="$racine_tmp/s13-index.sh"
+s13_filtre > "$s13_index" <<'EOF38'
+# partie commune : docs/commun.md n'est pas relevé
+@section "A" docs/a.md
+verifier "a" 0 "" test -n "docs/a.md"
+@fi
+@section "B" docs/b.md 'docs/issues/*' AGENTS.md
+lire docs/b.md
+lire "docs/issues/$id.md"
+# commentaire qui cite AGENTS.md
+attendu="voir docs/attendu.md" # hors-index : texte attendu
+@fi
+@# Fin de la suite : docs/fin.md n'est pas relevé
+EOF38
+s13_controle() { sections_lire citations "$1"; } # s13_controle <fichier> : lignes « Index des sections : … », vide si tout chemin cité est couvert
+verifier_exact "ca38_index_factice : chemins lus, motif, commentaire et annotation : aucun échec" 0 "" s13_controle "$s13_index"
+sed 's/^if section "B" docs\/b.md /if section "B" /' "$s13_index" > "$s13_index.sans-declaration" # mutation : déclaration docs/b.md retirée de B
+verifier_exact "ca38_declaration_retiree : B cite docs/b.md sans le couvrir, numéro exact de la ligne" 0 "Index des sections : B cite docs/b.md sans le couvrir (ligne 6)" s13_controle "$s13_index.sans-declaration"
+s13_marque='# hors-index' # écrit à part : cette ligne n'est pas elle-même annotée
+sed "s/ $s13_marque : texte attendu\$/ $s13_marque :/" "$s13_index" > "$s13_index.sans-raison" # mutation : raison de l'annotation retirée
+verifier_exact "ca38_raison_retiree : une annotation sans raison n'exclut rien : B, docs/attendu.md et sa ligne" 0 "Index des sections : B cite docs/attendu.md sans le couvrir (ligne 9)" s13_controle "$s13_index.sans-raison"
+sed "s/^if section \"B\" docs\/b.md '[^']*' /if section \"B\" docs\/b.md /" "$s13_index" > "$s13_index.sans-motif" # B sans son motif : seul le chemin construit le citait
+verifier_exact "ca38_chemin_construit : un chemin suivi de \$ (construit par une variable) n'est pas relevé, même sans le motif qui le couvre (limite assumée)" 0 "" s13_controle "$s13_index.sans-motif"
+
 # Fin de la suite : récapitulatif des échecs (s'il y en a) juste avant la ligne de résumé, que lisent verify-clean.sh et fin-issue.sh (PRD 012).
 # (Le début de la ligne ci-dessus est un repère lu par r12_suite : d'ici à la fin, recopié dans la suite factice ; unique, ne pas le changer.)
+[ -z "$sel_mode" ] || [ "$section_n" -eq "$sel_m" ] || { echo "GARDE-FOU : $section_n section(s) rencontrée(s) pour $sel_m dans l'index des sections : arrêt de la suite" >&2; exit 2; }
 echo
 [ "$echecs" -eq 0 ] || printf 'Récapitulatif des échecs (%s) :\n%s' "$echecs" "$recapitulatif"
-if [ "$echecs" -eq 0 ]; then echo "TESTS OK : $total vérifications"; else echo "TESTS EN ECHEC : $echecs sur $total"; fi
+if [ -n "$sel_partiel" ]; then # exécution partielle (RG-05) : jamais le résumé de la suite complète
+  if [ "$echecs" -eq 0 ]; then echo "TESTS PARTIELS OK : $total vérifications, $sel_k section(s) sur $sel_m"; else echo "TESTS PARTIELS EN ECHEC : $echecs sur $total, $sel_k section(s) sur $sel_m"; fi
+elif [ "$echecs" -eq 0 ]; then echo "TESTS OK : $total vérifications"; else echo "TESTS EN ECHEC : $echecs sur $total"; fi
 [ "$echecs" -eq 0 ]

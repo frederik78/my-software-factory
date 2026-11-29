@@ -1622,14 +1622,16 @@ echo "run.sh : récapitulatif des échecs avant le résumé (PRD 012, issue 012-
 # l'entrée standard, puis la fin de run.sh (de la ligne qui commence par « # Fin de la suite : » à la dernière). Lancée sans FACTORY_TESTS_EN_COURS
 # hérité de cette suite : la garde reste dans la copie et s'applique à ses propres descendants.
 # Les deux repères sont des débuts de ligne de commentaire de run.sh ; chacun doit y figurer exactement une fois, sinon r12_suite échoue (code 1) sans rien lancer.
+entete_repere='# Vérifications de documentation sur ce dépôt' # début de la première ligne après l'en-tête de run.sh
+entete_run() { sed -n "1,/^$entete_repere/p" "${1:-$ici/run.sh}" | sed '$d'; } # entete_run [source, défaut run.sh] : l'en-tête, recopié par les suites factices et les extraits
 r12_suite() { # r12_suite [source, défaut run.sh] : lit les cas sur l'entrée standard, lance la suite factice ; sortie et code de la suite
-  local source="${1:-$ici/run.sh}" debut='# Vérifications de documentation sur ce dépôt' fin='# Fin de la suite :' repere n d
+  local source="${1:-$ici/run.sh}" debut="$entete_repere" fin='# Fin de la suite :' repere n d
   for repere in "$debut" "$fin"; do
     n="$(grep -c "^$repere" "$source")"
     [ "$n" -eq 1 ] || { echo "r12_suite : repère « $repere » présent $n fois (attendu 1), suite factice non lancée"; return 1; }
   done
   d="$(mktemp -d "$racine_tmp/r12.XXXXXX")"; mkdir -p "$d/factory/scripts/tests"
-  { sed -n "1,/^$debut/p" "$source" | sed '$d'; cat; sed -n "/^$fin/,\$p" "$source"; } > "$d/factory/scripts/tests/run.sh"
+  { entete_run "$source"; cat; sed -n "/^$fin/,\$p" "$source"; } > "$d/factory/scripts/tests/run.sh"
   (cd "$d" && perl -e 'alarm 60; exec @ARGV' env -u FACTORY_TESTS_EN_COURS bash factory/scripts/tests/run.sh)
 }
 r12_garde() { # r12_garde <fichier> : r12_suite sur une source fabriquée (lignes passées sur l'entrée standard), sans aucun cas
@@ -9349,9 +9351,9 @@ gf_refus() { printf 'GARDE-FOU : écriture refusée hors du dossier temporaire d
 # Les dépôts factices en sont des copies : les fonctions qui les créent hors du dossier temporaire ne lancent pas git et n'écrivent aucun fichier de suivi.
 gf_modele="$racine_tmp/gf-modele"; mkdir -p "$gf_modele/docs/issues" "$gf_modele/docs/reviews" && : > "$gf_modele/docs/issues/.gitkeep" && : > "$gf_modele/docs/reviews/.gitkeep"
 ( cd "$gf_modele" && git init -q -b develop . && git add -A && git -c user.name=f -c user.email=f@f commit -qm factice && printf 'b\n' > non-suivi.txt ) >/dev/null 2>&1 || exit 1
-gf_init() { cp -R "$gf_modele/." "$1/"; } # gf_init <dossier existant> : y copie le modèle (dépôt git compris)
-gf_factice() { # gf_factice [dossier parent] [nom] : dépôt factice (voir gf_init) dans un nouveau dossier ; affiche son chemin, noté dans gf-factices.txt (lu par ca12)
-  local d; d="$(mktemp -d "${1:-${TMPDIR:-/tmp}}/${2:-garde-factice}.XXXXXX")" && printf '%s\n' "$d" >> "$racine_tmp/gf-factices.txt" && gf_init "$d" && printf '%s' "$d"
+gf_init() { cp -R "${2:-$gf_modele}/." "$1/"; } # gf_init <dossier existant> [modèle, défaut gf_modele] : y copie le modèle (dépôt git compris)
+gf_factice() { # gf_factice [dossier parent] [nom] [modèle] : dépôt factice (voir gf_init) dans un nouveau dossier ; affiche son chemin, noté dans gf-factices.txt (lu par ca12)
+  local d; d="$(mktemp -d "${1:-${TMPDIR:-/tmp}}/${2:-garde-factice}.XXXXXX")" && printf '%s\n' "$d" >> "$racine_tmp/gf-factices.txt" && gf_init "$d" "${3:-}" && printf '%s' "$d"
 }
 gf_arbre() { (cd "$1" && find . -name .git -prune -o -print | LC_ALL=C sort && find . -name .git -prune -o -type f -exec cksum {} + | LC_ALL=C sort); } # gf_arbre <dossier> : arborescence et empreintes, hors .git
 gf_etat() { # gf_etat <dossier> : HEAD, nombre de commits, références, status --porcelain --ignored, puis gf_arbre
@@ -9487,7 +9489,7 @@ rm -rf "$gf_f" "$gf_frere" "$racine_tmp/gf-lien" "$racine_tmp/gf-p"
 # le dossier temporaire (hors dépôt), puis le nombre de commits du projet créé par rat_depot.
 gf_decoupe "$ici/run.sh" "$racine_tmp/gf-definitions.txt" || ko "cs01_decoupage_de_run_sh" "découpage incomplet"
 gf_ecrire_extrait() { # gf_ecrire_extrait <dossier> <fonction...> : <dossier>/factory/scripts/tests/run.sh = en-tête de run.sh, définitions nommées, puis l'entrée standard
-  mkdir -p "$1/factory/scripts/tests" && { sed -n "1,/^# Vérifications de documentation sur ce dépôt/p" "$ici/run.sh" | sed '$d'; gf_definitions "$racine_tmp/gf-definitions.txt" "${@:2}"; cat; } > "$1/factory/scripts/tests/run.sh"
+  mkdir -p "$1/factory/scripts/tests" && { entete_run; gf_definitions "$racine_tmp/gf-definitions.txt" "${@:2}"; cat; } > "$1/factory/scripts/tests/run.sh"
 }
 gf_f="$(gf_factice)"; gf_avant="$(gf_etat "$gf_f")"; gf_x="$(mktemp -d "$racine_tmp/gf-env.XXXXXX")"
 gf_ecrire_extrait "$gf_x" commit_tout rat_depot gd_ nouveau_projet <<'EOF_ENV'
@@ -9564,7 +9566,7 @@ rm -rf "$gf_f" "$gf_d" "$gf_x" "$gf_y"
 gf_base="$(mktemp -d "${TMPDIR:-/tmp}/garde-cs02.XXXXXX")" && printf '%s\n' "$gf_base" >> "$racine_tmp/gf-factices.txt"; gf_f="$gf_base/factory-tests.parent/factory-tests.factice"; gf_x="$gf_base/factory-tests.depot"
 mkdir -p "$gf_f" "$gf_base/autre/d" "$gf_base/factory-tests.ext/w" "$gf_x/w" "$gf_x/factory/scripts/tests" \
   && gf_init "$gf_f" && gf_init "$gf_base/autre/d" && gf_init "$gf_base/factory-tests.ext/w" && gf_init "$gf_x/w"
-{ sed -n "1,/^# Vérifications de documentation sur ce dépôt/p" "$ici/run.sh" | sed '$d'
+{ entete_run
   gf_definitions "$racine_tmp/gf-definitions.txt" av_backlog rat_depot rat_commit gd_ nouveau_projet
   cat <<'EOF_CS02'
 gf_essai() { # gf_essai <cas> <dossier temporaire, « - » = variable absente> <dossier courant> : une ligne « <cas> <fonction> <code> » par fonction
@@ -9702,10 +9704,10 @@ echo "run.sh : arrêt sur commande introuvable, pas de faux vert, messages neutr
 # depuis un dépôt factice hors du dossier temporaire de la suite, dont l'état est relevé avant et après ; chaque dépôt factice est supprimé en fin de cas.
 cd "$racine_tmp" || exit 1
 ar_arret() { printf 'GARDE-FOU : commande introuvable (%s, ligne %s) : arrêt de la suite' "$1" "$2"; } # ar_arret <commande> <ligne> : la ligne attendue (catalogue du PRD 014)
-ar_entete="$(sed -n '1,/^# Vérifications de documentation sur ce dépôt/p' "$ici/run.sh" | sed '$d' | wc -l | tr -d ' ')" # nombre de lignes de l'en-tête recopié
+ar_entete="$(entete_run | wc -l | tr -d ' ')" # nombre de lignes de l'en-tête recopié
 # Modèle du dépôt factice de CS-05, créé sous le dossier temporaire : celui de gf_factice, plus une branche d'issue extraite (develop reste).
 ar_modele="$racine_tmp/ar-modele"; cp -R "$gf_modele" "$ar_modele" && git -C "$ar_modele" checkout -q -b feat/014-99-x || exit 1
-ar_factice() { local d; d="$(gf_factice)" && rm -rf "$d" && mkdir "$d" && cp -R "$ar_modele/." "$d/" && printf '%s' "$d"; } # ar_factice : dépôt factice avec branche d'issue
+ar_factice() { gf_factice "" "" "$ar_modele"; } # ar_factice : dépôt factice avec branche d'issue (gf_factice, modèle ar_modele)
 ar_etat() { # ar_etat <dépôt> : gf_etat, puis le journal des références (reflog) et les auteurs de tous les commits
   gf_etat "$1" || return 1; (cd "$1/.git" && find logs -type f | LC_ALL=C sort | while IFS= read -r l; do printf '%s\n' "$l"; cat "$l"; done; git log --all --format='%an <%ae>')
 }

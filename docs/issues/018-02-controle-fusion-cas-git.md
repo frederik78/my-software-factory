@@ -3,11 +3,11 @@ id: 018-02
 titre: Contrôle de fusion : portée, cas Git, hook pre-commit, contrôle impossible, aucune trace
 prd: docs/prd/018-fusion-sans-nouvelle-erreur.md
 besoin: F-38
-statut: En revue
+statut: Fait
 depend_de: [018-01]
 criteres: [CA-09, CA-10, CA-11, CA-12, CA-13, CA-14, CS-06]
 branche: feat/018-02-controle-fusion-cas-git
-commits: []
+commits: [5137b8f, 63a453d, b7ee908, 8cc68ad, b4d8d94, 1b5a5e8, 3a19ca8, cf7f639, 5372622, fecbc23]
 revue: docs/reviews/018-02.md
 ---
 
@@ -41,3 +41,4 @@ Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-29 : CA-11 et CA-12 sont des limites de Git (aucun hook en avance rapide ; --no-verify saute les hooks) : tests verts dès l'écriture, sans code de production. CA-10 et CS-06 étaient déjà tenus par 018-01 ; leurs tests sont prouvés par mutation.
 - 2026-11-29 : RED de CA-09 et CA-13 (revue 1, constat 6) : tests de la branche (commit 3a19ca8) lancés avec le controle-fusion.sh de develop (018-01), section controle-fusion seule : `TESTS EN ECHEC : 76 sur 101`, ca09 5 sur 5, ca13 9 sur 10 (seule « même conclusion après correction » passe) ; mesure du relecteur sur l'itération 1 : 66 sur 87, ca09 ×5, ca13 ×10.
 - 2026-11-29 : revue 1, constat 1 (D-132) : une sortie de statuts.sh qui ne finit pas par le récapitulatif, ou un code 1 sans ligne ERREUR, est refusée avec « scripts/statuts.sh a rendu le code <c> » ; sortie absente : « état avant ou après illisible ». RG-08 du PRD précisé.
+- FIN-ISSUE OK 018-02 2f5c0d5 : 3898 tests, 0 échec, 0 ignoré (2026-11-29)

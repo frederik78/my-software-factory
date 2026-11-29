@@ -6,7 +6,7 @@
 **Le problème.** Chaque issue de la factory monte sa version (`factory/VERSION`), mais rien ne rappelle de la publier : le 2026-11-28, le dernier tag est `v1.20.1` alors que `develop` est en `1.29.0`, avec 974 commits non publiés. La release (fusion de `develop` dans `main`, puis tag `vX.Y.Z`) appartient à l'utilisateur (`AGENTS.md`, « Modèle de branches ») ; il lui manque le signal.
 
 **Ce que ce besoin change**
-1. **Une clé de configuration** `FICHIER_VERSION`, vide par défaut (rappel désactivé), réglée à `factory/VERSION` dans ce dépôt : un projet qui copie la factory n'a pas de rappel tant qu'il ne désigne pas son propre fichier de version.
+1. **Une clé de configuration** `VERSION_FILE`, vide par défaut (rappel désactivé), réglée à `factory/VERSION` dans ce dépôt : un projet qui copie la factory n'a pas de rappel tant qu'il ne désigne pas son propre fichier de version.
 2. **Une commande en lecture seule**, `scripts/release-en-attente.sh`, qui dit si la version de `develop` a un tag local et, sinon, écrit le rappel : version sans tag, dernier tag local et nombre de commits depuis, commandes de fusion et de tag à lancer par l'utilisateur. Sans réseau.
 3. **Le message de la session** après la fusion dans `develop` d'une issue qui change la version : le rappel de la commande, suivi du dernier résultat de vérification de `develop` vu par la session, avec son commit.
 4. **Une carte « Release en attente » du dashboard**, présente tant que la version de `develop` n'a pas de tag.
@@ -39,10 +39,10 @@ Le « produit » est la factory elle-même (scripts bash, Markdown). Contraintes
 
 ## 2. Exigences fonctionnelles et règles de gestion
 
-Vocabulaire : **fichier de version** = chemin donné par la clé `FICHIER_VERSION` ; **version de develop** = contenu du fichier de version dans le dernier commit de la branche locale `develop` (pas l'arbre de travail) ; **tag de version** = tag local de nom `v<a>.<b>.<c>` (chiffres seulement) ; **release en attente** = version de develop valide sans tag de version `v<version de develop>` local.
+Vocabulaire : **fichier de version** = chemin donné par la clé `VERSION_FILE` ; **version de develop** = contenu du fichier de version dans le dernier commit de la branche locale `develop` (pas l'arbre de travail) ; **tag de version** = tag local de nom `v<a>.<b>.<c>` (chiffres seulement) ; **release en attente** = version de develop valide sans tag de version `v<version de develop>` local.
 
 ### 2.1 Configuration (Q-02)
-- **RG-13 (clé)** La clé `FICHIER_VERSION` se lit comme les autres clés de la factory (même ordre de priorité, affichée par `scripts/config-factory.sh`). Défaut : vide. Vide ou absente : aucun rappel, aucune carte, la commande écrit `RELEASE : aucun fichier de version configuré`. Le modèle `.factory.conf` de `factory/templates/` la présente vide et commentée ; le `.factory.conf` de ce dépôt la règle à `factory/VERSION`.
+- **RG-13 (clé)** La clé `VERSION_FILE` se lit comme les autres clés de la factory (même ordre de priorité, affichée par `scripts/config-factory.sh`). Défaut : vide. Vide ou absente : aucun rappel, aucune carte, la commande écrit `RELEASE : aucun fichier de version configuré`. Le modèle `.factory.conf` de `factory/templates/` la présente vide et commentée ; le `.factory.conf` de ce dépôt la règle à `factory/VERSION`.
 - **RG-14 (chemin)** Valeur permise : chemin relatif à la racine du dépôt, sans `..`, non absolu, 255 caractères au plus ; le fichier lu dans `develop` doit être un fichier ordinaire (un lien symbolique n'est pas suivi). Sinon : `calcul impossible (fichier de version hors du dépôt)`.
 
 ### 2.2 Calcul (F-39, D-116)
@@ -74,7 +74,7 @@ Ligne ajoutée à `AGENTS.md` et à `factory/templates/AGENTS.md`, après la der
 ```
 Lignes ajoutées à la skill `deliver`, à la fin de la section « Après une fusion demandée : règles à clé (3, 4 et 5) » :
 ```
-**Rappel de release (règle 10)**, après chaque fusion dans `develop` dont le résultat change le fichier de version (clé `FICHIER_VERSION`) :
+**Rappel de release (règle 10)**, après chaque fusion dans `develop` dont le résultat change le fichier de version (clé `VERSION_FILE`) :
 - Lance `scripts/release-en-attente.sh` ; s'il écrit `RELEASE EN ATTENTE …`, recopie ses lignes telles quelles à l'utilisateur, puis la ligne de la dernière vérification de `develop`.
 - Cette ligne donne le dernier résultat de `scripts/verify-clean.sh` que tu as vu sur `develop`, avec son commit, et dit si `develop` a bougé depuis ; à défaut, « aucune connue de la session ». Tu ne lances pas de suite pour ce rappel.
 - Tu ne lances jamais `git merge` dans `main`, `git tag` ni `git push` : ces commandes sont celles de l'utilisateur.
@@ -85,10 +85,10 @@ Lignes ajoutées à la skill `deliver`, à la fin de la section « Après une fu
 - **RG-11 (coût)** Le calcul ajoute au plus 4 appels Git par génération, quel que soit le nombre de tags ou de commits ; aucun appel réseau ; aucun appel Git si la clé est vide.
 
 ### 2.6 Documentation et version
-- **RG-12** `factory/README.md` (clé `FICHIER_VERSION`, commande, carte, limite des tags locaux, release à la main, règle de refus de `git tag`), `AGENTS.md` et son modèle (commande dans la liste et règle 10), version suivante (`factory/VERSION`), `factory/CHANGELOG.md`, `factory/UPGRADE.md` (relancer `./factory/init-projet.sh` pour le lien du script, recopier la règle 10, ajouter `Bash(git tag *)` aux règles de refus de `.claude/settings.json`, régler `FICHIER_VERSION` si le projet veut le rappel).
+- **RG-12** `factory/README.md` (clé `VERSION_FILE`, commande, carte, limite des tags locaux, release à la main, règle de refus de `git tag`), `AGENTS.md` et son modèle (commande dans la liste et règle 10), version suivante (`factory/VERSION`), `factory/CHANGELOG.md`, `factory/UPGRADE.md` (relancer `./factory/init-projet.sh` pour le lien du script, recopier la règle 10, ajouter `Bash(git tag *)` aux règles de refus de `.claude/settings.json`, régler `VERSION_FILE` si le projet veut le rappel).
 
 ## 3. Modèle de données
-Clé de configuration `FICHIER_VERSION` (chemin relatif à la racine, dans le dépôt ; vide par défaut). Aucun fichier de données ajouté. Fichiers suivis modifiés : `.factory.conf` de ce dépôt, modèle `.factory.conf`, `.claude/settings.json` et son modèle. États : non configuré, release en attente, version taguée, calcul impossible.
+Clé de configuration `VERSION_FILE` (chemin relatif à la racine, dans le dépôt ; vide par défaut). Aucun fichier de données ajouté. Fichiers suivis modifiés : `.factory.conf` de ce dépôt, modèle `.factory.conf`, `.claude/settings.json` et son modèle. États : non configuré, release en attente, version taguée, calcul impossible.
 
 ## 4. Messages et codes (commande)
 | Texte exact | Quand | Code |
@@ -100,7 +100,7 @@ Clé de configuration `FICHIER_VERSION` (chemin relatif à la racine, dans le d�
 | `Usage : scripts/release-en-attente.sh` | argument fourni | 64 |
 
 ## 5. Critères d'acceptation
-Les tests sont dans `factory/scripts/tests/run.sh`, nommés `ca01_…`, `cs01_…`. Seams : dépôts jetables sous le dossier temporaire de la suite (`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM`, `HOME` isolés), branches `main` et `develop`, tags créés par le test, `FICHIER_VERSION` réglée par le test sauf en CA-08 ; double de `git` qui journalise ses sous-commandes et refuse `fetch`, `ls-remote`, `push` et `remote` ; textes de `AGENTS.md`, du modèle, de la skill et des `settings.json` lus dans `HEAD` (gardes à l'identique, mutations sur copie, D-85). **Preuve avant / après** : sur `develop` avant la livraison, la commande n'existe pas et la page n'a pas de section « Release en attente » ; après, sur un dépôt jetable reproduisant `v1.20.1` et `1.29.0`, les deux disent la release en attente.
+Les tests sont dans `factory/scripts/tests/run.sh`, nommés `ca01_…`, `cs01_…`. Seams : dépôts jetables sous le dossier temporaire de la suite (`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM`, `HOME` isolés), branches `main` et `develop`, tags créés par le test, `VERSION_FILE` réglée par le test sauf en CA-08 ; double de `git` qui journalise ses sous-commandes et refuse `fetch`, `ls-remote`, `push` et `remote` ; textes de `AGENTS.md`, du modèle, de la skill et des `settings.json` lus dans `HEAD` (gardes à l'identique, mutations sur copie, D-85). **Preuve avant / après** : sur `develop` avant la livraison, la commande n'existe pas et la page n'a pas de section « Release en attente » ; après, sur un dépôt jetable reproduisant `v1.20.1` et `1.29.0`, les deux disent la release en attente.
 
 ### Calcul et commande
 - **CA-01** Given `develop` en `1.29.0` et les tags `v1.20.1` et `v1.9.0`, avec 3 commits sur `develop` depuis `v1.20.1`, When on lance `scripts/release-en-attente.sh`, Then la sortie est exactement les lignes de la section 2.3 avec `<v>` = `1.29.0`, `<t>` = `1.20.1`, `<n>` = 3, et le code 0.
@@ -110,7 +110,7 @@ Les tests sont dans `factory/scripts/tests/run.sh`, nommés `ca01_…`, `cs01_�
 - **CA-05** Given aucun tag de version et 7 commits sur `develop`, When on lance la commande, Then la deuxième ligne est `Aucun tag local vX.Y.Z (7 commit(s) sur develop)`.
 - **CA-06** Given un dossier de travail sur une autre branche dont le fichier de version vaut `9.9.9` (et une modification non commitée sur `develop`), When on lance la commande, Then elle lit la version du dernier commit de `develop`.
 - **CA-07** Given tour à tour : aucune branche `develop`, un fichier de version absent de `develop`, puis les versions `1.2`, `01.2.3x`, `1.2.3` suivi d'une deuxième ligne, et un nombre de 10 chiffres, When on lance la commande, Then elle écrit `RELEASE : calcul impossible (<motif>)` avec le motif exact et rend 1 ; et Given un argument, Then code 64 et la ligne d'usage.
-- **CA-08** Given `FICHIER_VERSION` absente, puis vide, puis `factory/VERSION`, puis réglée par `FACTORY_FICHIER_VERSION` par-dessus un `.factory.conf` qui la laisse vide, When on lance la commande, Then elle écrit `RELEASE : aucun fichier de version configuré` (code 0) dans les deux premiers cas et le calcul des CA-01 à CA-07 dans les deux derniers ; `scripts/config-factory.sh` affiche la valeur effective ; le modèle `.factory.conf` la présente vide et le `.factory.conf` de ce dépôt la règle à `factory/VERSION`.
+- **CA-08** Given `VERSION_FILE` absente, puis vide, puis `factory/VERSION`, puis réglée par `FACTORY_VERSION_FILE` par-dessus un `.factory.conf` qui la laisse vide, When on lance la commande, Then elle écrit `RELEASE : aucun fichier de version configuré` (code 0) dans les deux premiers cas et le calcul des CA-01 à CA-07 dans les deux derniers ; `scripts/config-factory.sh` affiche la valeur effective ; le modèle `.factory.conf` la présente vide et le `.factory.conf` de ce dépôt la règle à `factory/VERSION`.
 
 ### Dashboard et réseau
 - **CA-09** Given la situation de CA-01, When on génère la page, Then elle contient une seule section « Release en attente », juste après la ligne « Généré le … », dont le texte (balises retirées) est égal à la sortie de la commande ; Given la situation de CA-02, de CA-07 ou une clé vide, Then aucune section « Release en attente », le code reste 0 et les autres sections sont identiques à celles d'une page générée sans le calcul.
@@ -127,7 +127,7 @@ Les tests sont dans `factory/scripts/tests/run.sh`, nommés `ca01_…`, `cs01_�
 ### Modèle de menaces succinct
 - **Actifs** : le droit de fusionner dans `main`, de taguer et de pousser (utilisateur seul) ; la page du dashboard ; la machine qui lance la commande.
 - **Acteurs** : un contenu hostile du fichier de version ou un nom de tag hostile (dépôt récupéré, branche fusionnée) ; une valeur hostile de la clé de configuration ; une session tentée de « faire » la release.
-- **Points d'entrée** : fichier de version de `develop`, noms des tags, clé `FICHIER_VERSION`, commandes Git lancées par un agent.
+- **Points d'entrée** : fichier de version de `develop`, noms des tags, clé `VERSION_FILE`, commandes Git lancées par un agent.
 
 ### Catégories
 - **A01 Contrôle d'accès** : la session ne fusionne pas dans `main`, ne tague pas, ne pousse pas, par règle écrite et règle de refus de `git tag` (RG-08, CS-06) ; chemin du fichier de version borné au dépôt (RG-14, CS-04).
@@ -140,13 +140,13 @@ Les tests sont dans `factory/scripts/tests/run.sh`, nommés `ca01_…`, `cs01_�
 ### Validation des entrées
 - Fichier de version : 64 octets lus au plus ; motif de RG-01.
 - Nom de tag : motif `v<1 à 9 chiffres>.<1 à 9 chiffres>.<1 à 9 chiffres>` exact, sinon ignoré.
-- Clé `FICHIER_VERSION` : RG-14.
+- Clé `VERSION_FILE` : RG-14.
 
 ### Critères d'acceptation de sécurité
 - **CS-01** Given des tags `v1.0.0<script>`, `v1.0.0;touch x` et `v9.9.9$(touch pwned)` (noms permis par Git ou créés directement dans `refs/tags`), When on lance la commande puis la génération de la page, Then ces tags sont ignorés (le dernier tag est un tag valide), aucun fichier `x` ni `pwned` n'est créé et la page ne contient aucune balise venue d'un nom de tag.
 - **CS-02** Given un fichier de version de `develop` qui vaut `<img src=x onerror=alert(1)>` puis `$(touch pwned)`, When on lance la commande puis la génération de la page, Then la commande rend `calcul impossible (version illisible dans develop)`, aucun fichier `pwned` n'est créé et la page n'a pas de section « Release en attente ».
 - **CS-03** Given les situations de CA-01 et CA-02, When on lance la commande et la génération, Then la liste des références (`git for-each-ref`), les tags, HEAD et `git status --porcelain` sont identiques avant et après.
-- **CS-04** Given la clé `FICHIER_VERSION` qui vaut `../VERSION`, puis `/etc/hosts`, puis un chemin de plus de 255 caractères, puis un lien symbolique suivi dans `develop` vers un fichier hors du dépôt, When on lance la commande, Then elle rend `calcul impossible (fichier de version hors du dépôt)` sans lire le fichier visé.
+- **CS-04** Given la clé `VERSION_FILE` qui vaut `../VERSION`, puis `/etc/hosts`, puis un chemin de plus de 255 caractères, puis un lien symbolique suivi dans `develop` vers un fichier hors du dépôt, When on lance la commande, Then elle rend `calcul impossible (fichier de version hors du dépôt)` sans lire le fichier visé.
 - **CS-05** Given toute sortie `RELEASE EN ATTENTE` de CA-01 à CA-11, When on lit ses deux lignes de commande, Then elles sont exactement `  git merge --no-ff develop` et `  git tag v<a>.<b>.<c>` (chiffres seulement), sans autre caractère.
 - **CS-06** Given `.claude/settings.json` et `factory/templates/.claude/settings.json` livrés, When on lit leurs règles de refus, Then `Bash(git tag *)` y figure à l'identique dans les deux fichiers, les règles d'avant la livraison (dont celles de PRD 018 si elles sont livrées) sont présentes et inchangées, et chaque fichier reste un JSON valide.
 
@@ -156,14 +156,15 @@ Les tests sont dans `factory/scripts/tests/run.sh`, nommés `ca01_…`, `cs01_�
 | D-116 | Rappel par la session après une fusion qui change la version ; carte « Release en attente » tant que la version de `develop` n'a pas de tag ; ni fusion ni tag par la session | RG-05 à RG-10 |
 | D-86 | La session fusionne dans `develop` (pas dans `main`) | RG-06, RG-08 |
 | D-85 | Gardes de texte à l'identique | RG-09, CA-12 |
+| D-121 (2026-11-29) | Clé(s) nouvelle(s) nommée(s) en anglais (VERSION_FILE ; PRD 020, section 2.6) ; clés déjà livrées citées sous leur ancien nom, renommées par le PRD 020 avec transition | noms seulement, critères inchangés |
 | Q-01 (réponse a) | Dernier résultat vu par la session, avec son commit, et mention si `develop` a bougé | RG-07, CA-12 |
-| Q-02 (réponse b) | Clé `FICHIER_VERSION`, vide par défaut, `factory/VERSION` dans ce dépôt | RG-13, RG-14, CA-08, CS-04 |
+| Q-02 (réponse b) | Clé `VERSION_FILE`, vide par défaut, `factory/VERSION` dans ce dépôt | RG-13, RG-14, CA-08, CS-04 |
 | Q-03 (réponse b) | Règle écrite et refus de `git tag` dans `.claude/settings.json` et son modèle | RG-08, CS-06 |
 
 ## 8. Questions
 Réponses de l'utilisateur (2026-11-28) :
 - **Q-01** : réponse (a). La ligne de vérification donne le dernier résultat de `verify-clean.sh` vu par la session sur `develop`, avec son commit, et dit si `develop` a bougé depuis ; aucune suite lancée pour le rappel (RG-07).
-- **Q-02** : réponse (b). Clé `FICHIER_VERSION`, vide par défaut (rappel et carte désactivés), réglée à `factory/VERSION` dans ce dépôt (RG-13, RG-14).
+- **Q-02** : réponse (b). Clé `VERSION_FILE`, vide par défaut (rappel et carte désactivés), réglée à `factory/VERSION` dans ce dépôt (RG-13, RG-14).
 - **Q-03** : réponse (b). Règle écrite (règle 10, skill `deliver`) et règle de refus `Bash(git tag *)` dans `.claude/settings.json` et son modèle (RG-08).
 
 Choix de spécification à valider avec le PRD : tags locaux seulement, signalés comme tels (RG-02) ; dernier tag = plus grande version, atteignable ou non (RG-03, imposé par le modèle de branches) ; pas de commande de poussée dans le rappel ; pas de `git switch main` (dans la structure bare, `main` peut être sorti dans un autre dossier de travail) ; pas de carte quand le calcul est impossible (la commande le dit) ; numéro de règle 10, après la règle 9 de PRD 015.
@@ -171,7 +172,7 @@ Choix de spécification à valider avec le PRD : tags locaux seulement, signalé
 ## 9. Découpage proposé (issues)
 | Issue | Contenu | Critères (champ `criteres` de l'issue) | Dépend de |
 |---|---|---|---|
-| 019-01 | Clé `FICHIER_VERSION` et commande `scripts/release-en-attente.sh` : version de `develop`, tags locaux, dernier tag, commits depuis, rappel, validation des entrées | CA-01, CA-02, CA-03, CA-04, CA-05, CA-06, CA-07, CA-08, CS-02, CS-04, CS-05 | aucune |
+| 019-01 | Clé `VERSION_FILE` et commande `scripts/release-en-attente.sh` : version de `develop`, tags locaux, dernier tag, commits depuis, rappel, validation des entrées | CA-01, CA-02, CA-03, CA-04, CA-05, CA-06, CA-07, CA-08, CS-02, CS-04, CS-05 | aucune |
 | 019-02 | Carte « Release en attente » du dashboard, coût, absence de réseau, lecture seule, tags hostiles | CA-09, CA-10, CA-11, CS-01, CS-03 | 019-01 |
 | 019-03 | Documentation et version : règle 10 (`AGENTS.md`, modèle, skill `deliver`), refus de `git tag` dans `.claude/settings.json` et son modèle, README, CHANGELOG, UPGRADE, VERSION, inventaire des tests | CA-12, CA-13, CA-14, CS-06 | 019-02, 015-01 |
 

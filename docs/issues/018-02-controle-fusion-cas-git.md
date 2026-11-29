@@ -3,7 +3,7 @@ id: 018-02
 titre: Contrôle de fusion : portée, cas Git, hook pre-commit, contrôle impossible, aucune trace
 prd: docs/prd/018-fusion-sans-nouvelle-erreur.md
 besoin: F-38
-statut: À faire
+statut: En cours
 depend_de: [018-01]
 criteres: [CA-09, CA-10, CA-11, CA-12, CA-13, CA-14, CS-06]
 branche: feat/018-02-controle-fusion-cas-git

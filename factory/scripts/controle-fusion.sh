@@ -10,6 +10,8 @@
 # Codes : 0 fusion acceptée, 1 fusion refusée.
 set -uo pipefail
 
+NOUVELLES_MAX=50 # erreurs nouvelles listées au plus dans un refus (RG-07), les autres sont comptées
+
 # shellcheck source=lib-constats.sh
 . "$(dirname "$0")/lib-constats.sh" # constat_neutraliser : même neutralisation que statuts.sh
 
@@ -56,7 +58,8 @@ if [ "${#nouvelles[@]}" -eq 0 ]; then
 fi
 {
   printf 'STATUTS FUSION REFUSÉE : %d nouvelle(s) erreur(s) de statut\n' "${#nouvelles[@]}"
-  printf '%s\n' "${nouvelles[@]}"
+  printf '%s\n' "${nouvelles[@]:0:$NOUVELLES_MAX}"
+  [ "${#nouvelles[@]}" -le "$NOUVELLES_MAX" ] || printf '… et %d autre(s)\n' $((${#nouvelles[@]} - NOUVELLES_MAX))
   printf '%s\n' 'La fusion est en suspens : corrigez puis concluez par git commit, ou annulez par git merge --abort.' \
     "Passer outre (décision de l'utilisateur seulement) : git commit --no-verify, ou git merge --abort puis la même fusion avec --no-verify."
 } >&2

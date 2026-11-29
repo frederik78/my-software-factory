@@ -9312,6 +9312,18 @@ cf_branche feat/cf-verif-donnees cf_ca07
 cf_fusion feat/cf-verif-donnees
 verifier "ca07_statuts_apres : même branche dont les données ajoutent F-04 En clarification : fusion refusée, seule « ERREUR E99 besoin F-04 : … » est listée" 0 "" cf_refusee 1 <<<'ERREUR E99 besoin F-04 : vérification ajoutée'
 
+# ca08 : au plus 50 erreurs nouvelles listées, dans l'ordre de statuts.sh, puis « … et <m> autre(s) »
+cf_besoins_specifies() { local i; for i in $(seq 101 "$1"); do cf_besoin_ajouter "F-$i" "Spécifié"; done; } # cf_besoins_specifies <dernier> : F-101 à F-<dernier> Spécifié sans PRD
+cf_e06_attendues() { local i; for i in $(seq 101 "$1"); do printf 'ERREUR E06 besoin F-%s : statut Spécifié sans PRD valide (colonne PRD vide)\n' "$i"; done; } # lignes E06 attendues de F-101 à F-<dernier>
+cf_depot
+cf_branche feat/cf-60 cf_besoins_specifies 160
+cf_branche feat/cf-50 cf_besoins_specifies 150
+cf_fusion feat/cf-60
+verifier "ca08_cinquante_au_plus : 60 erreurs nouvelles : refus « 60 nouvelle(s) », les 50 premières (F-101 à F-150) dans l'ordre puis « … et 10 autre(s) »" 0 "" cf_refusee 60 < <(cf_e06_attendues 150; printf '… et 10 autre(s)\n')
+gd_ merge --abort
+cf_fusion feat/cf-50
+verifier "ca08_cinquante_au_plus : borne, 50 erreurs nouvelles : les 50 listées, sans ligne « … et »" 0 "" cf_refusee 50 < <(cf_e06_attendues 150)
+
 # Fin de la suite :récapitulatif des échecs (s'il y en a) juste avant la ligne de résumé, que lisent verify-clean.sh et fin-issue.sh (PRD 012).
 # (Le début de la ligne ci-dessus est un repère lu par r12_suite : d'ici à la fin, recopié dans la suite factice ; unique, ne pas le changer.)
 echo

@@ -9192,13 +9192,13 @@ else
 fi
 
 echo "controle-fusion.sh : fusion dans develop contrôlée avant et après, comparaison par clé, refus et sorties sûres (PRD 018, issue 018-01)"
-# Assistants de la section. Le hook pre-merge-commit est posé par le test (son installation est l'issue 018-03) ; les fusions sont réelles (git merge).
-cf_depot() { # cf_depot : bs_depot, backlog sans erreur (F-01 En clarification sans PRD, F-02 En cours, issue 018-91 En cours), hook posé, commit sur develop
+# Assistants de la section. Les hooks pre-merge-commit et pre-commit sont posés par le test (leur installation est l'issue 018-03) ; les fusions sont réelles (git merge).
+cf_depot() { # cf_depot : bs_depot, backlog sans erreur (F-01 En clarification sans PRD, F-02 En cours, issue 018-91 En cours), hooks pre-merge-commit et pre-commit posés, commit sur develop
   bs_depot
   printf '%s\n' '| F-01 | B | P1 | En clarification | | |' '| F-02 | B | P1 | En cours | `docs/prd/p.md` | |' | st_backlog
   bs_issue 018-91 "En cours" F-02 feat/b
   gd_ add -A; gd_ commit -q -m "état de départ"
-  printf '#!/bin/sh\nexec scripts/controle-fusion.sh\n' > .git/hooks/pre-merge-commit; chmod +x .git/hooks/pre-merge-commit
+  local h; for h in pre-merge-commit pre-commit; do printf '#!/bin/sh\nexec scripts/controle-fusion.sh\n' > ".git/hooks/$h"; chmod +x ".git/hooks/$h"; done
 }
 cf_branche() { # cf_branche <nom> <commande...> : branche créée depuis develop, la commande y modifie les fichiers, commit, retour sur develop
   local nom="$1"; shift
@@ -9405,6 +9405,98 @@ cf_develop cf_ca03_repetee
 cf_branche feat/cf-repetee-nouvelle cf_erreurs 'ERREUR E06 besoin F-01 : un' 'ERREUR E06 besoin F-02 : cinq' 'ERREUR E06 besoin F-02 : six'
 cf_fusion feat/cf-repetee-nouvelle
 verifier "ca03_cle_repetee : deux lignes de la clé nouvelle E06 besoin F-02 : refus « 1 nouvelle(s) », une seule ligne listée (la première)" 0 "" cf_refusee 1 <<<'ERREUR E06 besoin F-02 : cinq'
+
+echo "controle-fusion.sh : portée, cas Git, hook pre-commit, contrôle impossible, aucune trace (PRD 018, issue 018-02)"
+# Assistants de la section (mêmes dépôts que 018-01 ; cf_depot pose les deux hooks).
+cf_impossible_attendu() { printf 'STATUTS FUSION REFUSÉE : contrôle impossible (%s)\n%s\n%s\n' "$1" "$cf_suspens1" "$cf_suspens2"; } # cf_impossible_attendu <motif> : message exact (section 4)
+cf_impossible() { # cf_impossible <motif> : vrai si la dernière fusion est refusée (code non nul, HEAD inchangé, en suspens) avec le message exact du motif
+  [ "$cf_code" -ne 0 ] && [ "$cf_apres" = "$cf_avant" ] && git rev-parse -q --verify MERGE_HEAD >/dev/null && diff <(cf_impossible_attendu "$1") <(cf_refus_lu) >&2
+}
+# cf_git_double : $racine_tmp/cf-bin/git, double de git qui note chaque appel dans $racine_tmp/cf-git.log, refuse fetch, ls-remote et push (code 97)
+# et rend 128 pour un appel dont les arguments correspondent au motif CF_GIT_ECHEC (vide : aucun) ; sinon le vrai git.
+cf_git_double() {
+  local vrai; vrai="$(command -v git)"; mkdir -p "$racine_tmp/cf-bin"
+  cat > "$racine_tmp/cf-bin/git" <<SH
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >> "$racine_tmp/cf-git.log"
+for a; do case "\$a" in fetch|ls-remote|push) echo "double de git : \$a refusé" >&2; exit 97 ;; esac; done
+if [ -n "\${CF_GIT_ECHEC:-}" ]; then case "\$*" in \$CF_GIT_ECHEC) exit 128 ;; esac; fi
+exec "$vrai" "\$@"
+SH
+  chmod +x "$racine_tmp/cf-bin/git"
+}
+cf_git_double
+cf_direct() { env PATH="$racine_tmp/cf-bin:$PATH" "$@" scripts/controle-fusion.sh; } # cf_direct [VAR=valeur...] : le contrôle lancé à la main dans la fusion en suspens, avec le double de git
+
+# ca14 : usage ; contrôle impossible (statuts.sh absent ou non exécutable, code autre que 0 ou 1, ligne ERREUR illisible, état illisible) : refus avec le motif exact
+cf_depot
+verifier_exact "ca14_usage : scripts/controle-fusion.sh x : code 64 et la ligne d'usage seule" 64 "Usage : scripts/controle-fusion.sh" scripts/controle-fusion.sh x
+verifier_exact "ca14_usage : argument vide : code 64 et la ligne d'usage seule" 64 "Usage : scripts/controle-fusion.sh" scripts/controle-fusion.sh ''
+
+cf_motif_absent='scripts/statuts.sh absent ou non exécutable'
+cf_depot
+cf_branche feat/cf-sans-statuts git rm -q scripts/statuts.sh
+cf_fusion feat/cf-sans-statuts
+verifier "ca14_statuts_absent : état après sans scripts/statuts.sh : fusion refusée, « contrôle impossible ($cf_motif_absent) », en suspens" 0 "" cf_impossible "$cf_motif_absent"
+verifier_exact "ca14_statuts_absent : le contrôle relancé dans la fusion en suspens rend 1 avec le même message" 1 "$(cf_impossible_attendu "$cf_motif_absent")" cf_direct
+gd_ merge --abort
+cf_depot
+cf_branche feat/cf-statuts-644 chmod -x factory/scripts/statuts.sh
+cf_fusion feat/cf-statuts-644
+verifier "ca14_statuts_non_executable : statuts.sh de l'état après en mode 644 : fusion refusée, « contrôle impossible ($cf_motif_absent) »" 0 "" cf_impossible "$cf_motif_absent"
+gd_ merge --abort
+
+cf_double_code() { printf '#!/usr/bin/env bash\necho "STATUTS : 0 erreur(s), 0 avis"\n[ -f %s ] && exit %s\nexit 0\n' "$1" "$2" > factory/scripts/statuts.sh; } # cf_double_code <fichier> <code> : statuts.sh double qui rend <code> si <fichier> existe, 0 sinon
+cf_depot
+cf_branche feat/cf-code-2 cf_double_code backlog.md 2
+cf_fusion feat/cf-code-2
+verifier "ca14_code_2 : statuts.sh double qui rend 2 : fusion refusée, « contrôle impossible (scripts/statuts.sh a rendu le code 2) »" 0 "" cf_impossible "scripts/statuts.sh a rendu le code 2"
+verifier_exact "ca14_code_2 : le contrôle relancé dans la fusion en suspens rend 1 avec le même message" 1 "$(cf_impossible_attendu "scripts/statuts.sh a rendu le code 2")" cf_direct
+gd_ merge --abort
+cf_ca14_avant() { cf_double_code avant.txt 64 && : > avant.txt; } # develop : double qui rend 64 tant que avant.txt existe
+cf_depot
+cf_develop cf_ca14_avant
+cf_branche feat/cf-code-avant git rm -q avant.txt
+cf_fusion feat/cf-code-avant
+verifier "ca14_code_avant : code 64 sur l'état avant seulement (la branche supprime avant.txt) : fusion refusée, « contrôle impossible (scripts/statuts.sh a rendu le code 64) »" 0 "" cf_impossible "scripts/statuts.sh a rendu le code 64"
+gd_ merge --abort
+
+cf_motif_illisible="ligne d'erreur illisible"
+cf_depot
+cf_develop cf_double_fichier
+: > erreurs.txt; gd_ add -A; gd_ commit -q -m "aucune erreur"
+cf_illisible_n=0
+for cf_ligne in 'ERREUR E06' 'ERREUR E06 besoin F-01' 'ERREUR X06 besoin F-01 : x' 'ERREUR E besoin F-01 : x' 'ERREUR E0a besoin F-01 : x' 'ERREUR E06  : x' 'ERREUR E06 : x' 'ERREUR'; do
+  cf_illisible_n=$((cf_illisible_n + 1))
+  cf_branche "feat/cf-illisible-$cf_illisible_n" cf_erreurs 'ERREUR E06 besoin F-01 : lisible' "$cf_ligne"
+  cf_fusion "feat/cf-illisible-$cf_illisible_n"
+  verifier "ca14_ligne_illisible : « $cf_ligne » dans l'état après : fusion refusée, « contrôle impossible ($cf_motif_illisible) »" 0 "" cf_impossible "$cf_motif_illisible"
+  gd_ merge --abort
+done
+cf_depot
+cf_develop cf_double_fichier
+cf_erreurs 'ERREUR E06' && gd_ add -A && gd_ commit -q -m "ligne illisible sur develop"
+cf_branche feat/cf-illisible-avant cf_erreurs 'ERREUR E06 besoin F-01 : lisible'
+cf_fusion feat/cf-illisible-avant
+verifier "ca14_ligne_illisible : « ERREUR E06 » dans l'état avant seulement : fusion refusée, « contrôle impossible ($cf_motif_illisible) »" 0 "" cf_impossible "$cf_motif_illisible"
+gd_ merge --abort
+
+cf_motif_etat='état avant ou après illisible'
+cf_depot
+cf_branche feat/cf-f37 cf_backlog_modifier 's/| F-01 | B | P1 | En clarification |/| F-01 | B | P1 | Spécifié |/'
+TMPDIR="$racine_tmp/absent" cf_fusion feat/cf-f37
+verifier "ca14_etat_illisible : dossier temporaire impossible à créer (TMPDIR absent) : fusion refusée, « contrôle impossible ($cf_motif_etat) »" 0 "" cf_impossible "$cf_motif_etat"
+for cf_echec in 'rev-parse --absolute-git-dir' 'read-tree *' 'checkout-index -a --prefix=*/apres/' 'checkout-index -a --prefix=*/avant/'; do
+  verifier_exact "ca14_etat_illisible : git rend 128 pour « $cf_echec » : code 1, « contrôle impossible ($cf_motif_etat) »" 1 "$(cf_impossible_attendu "$cf_motif_etat")" cf_direct CF_GIT_ECHEC="$cf_echec"
+done
+verifier_exact "ca14_etat_illisible : le cas est réel, sans échec de git le même contrôle conclut (refus de l'erreur E06 de F-01)" 1 "$(cf_refus_attendu 1 <<<'ERREUR E06 besoin F-01 : statut Spécifié sans PRD valide (colonne PRD vide)')" cf_direct
+gd_ merge --abort
+
+cf_depot
+cf_branche feat/cf-sans-lib git rm -q scripts/lib-constats.sh factory/scripts/lib-constats.sh
+cf_fusion feat/cf-sans-lib
+verifier "ca14_lib_absente : lib-constats.sh absent du dossier de travail : fusion refusée, « contrôle impossible (scripts/lib-constats.sh absent ou illisible) »" 0 "" cf_impossible "scripts/lib-constats.sh absent ou illisible"
+gd_ merge --abort
 
 # Fin de la suite : récapitulatif des échecs (s'il y en a) juste avant la ligne de résumé, que lisent verify-clean.sh et fin-issue.sh (PRD 012).
 # (Le début de la ligne ci-dessus est un repère lu par r12_suite : d'ici à la fin, recopié dans la suite factice ; unique, ne pas le changer.)

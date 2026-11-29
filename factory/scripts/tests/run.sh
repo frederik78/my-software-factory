@@ -9770,9 +9770,10 @@ ar_ca07_cas() { ar_ca07 2>&1 | grep -E '^(  ok |  ECHEC|TESTS )'; } # lignes de 
 verifier_exact "ca07_suite_factice_derniere_ligne_du_catalogue_avec_nom_et_ligne_code_2" 2 "$(ar_arret commande_introuvable_ca07 $((ar_entete + 2)))" ar_ca07_fin
 verifier_exact "ca07_verification_suivante_non_executee_aucune_ligne_TESTS" 2 "  ok   avant" ar_ca07_cas
 
-# CA-08 (RG-07) : une commande introuvable testée dans if, while, &&, après ||, après ! et comme commande de verifier et de verifier_exact n'arrête pas la suite.
+# CA-08 (RG-07) : une commande introuvable testée dans if, while, &&, après ||, après ! et comme commande de verifier, de verifier_exact et de verdict_cas
+# (définition de verdict-revue.sh, la dernière de run.sh, dont la commande lancée est $verdict) n'arrête pas la suite.
 ar_ca08() {
-  r12_suite <<'EOF'
+  { gf_definitions "$racine_tmp/gf-definitions.txt" verdict_cas; cat <<'EOF'
 muet() { "$@" 2>/dev/null; } # la commande, sans le message du shell (« command not found », selon la langue)
 if commande_introuvable_ca08; then ko "if"; else ok "if"; fi
 while commande_introuvable_ca08; do ko "while"; break; done; ok "while"
@@ -9781,10 +9782,13 @@ commande_introuvable_ca08 && ko "&&" || ok "&&"
 ! commande_introuvable_ca08 && ok "!"
 verifier "verifier, code 127 attendu" 127 "" commande_introuvable_ca08
 verifier_exact "verifier_exact, code 127 attendu" 127 "" muet commande_introuvable_ca08
+verdict=commande_introuvable_ca08 dv="$racine_tmp"; : > "$racine_tmp/lu.md"
+verdict_cas "verdict_cas, code 127 attendu, message du shell sur la sortie d'erreur" 127 "" "." "$racine_tmp/lu.md"
 EOF
+  } | r12_suite
 }
 ar_ca08_fin() { ar_ca08 2>&1 | tail -n 1; } # code de la suite (pipefail)
-verifier_exact "ca08_commande_introuvable_testee_if_while_et_ou_non_verifier_la_suite_va_au_bout_code_0" 0 "TESTS OK : 7 vérifications" ar_ca08_fin
+verifier_exact "ca08_commande_introuvable_testee_if_while_et_ou_non_verifier_verdict_cas_la_suite_va_au_bout_code_0" 0 "TESTS OK : 8 vérifications" ar_ca08_fin
 
 # CA-10 (RG-09), partie mesurable dans la suite : un code autre que 127 dans le shell principal (1, 126, 128, fonction qui rend 128) n'arrête rien ; la sortie
 # et le code sont ceux de la version précédente (texte littéral). La comparaison des cas de la suite complète et la durée avant / après sont dans l'issue.

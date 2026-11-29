@@ -9666,6 +9666,7 @@ verifier_exact "cs03_garde_fou_de_rat_issue_remplace_par_la_ligne_du_catalogue_e
 echo "controle-fusion.sh : fusion dans develop contrôlée avant et après, comparaison par clé, refus et sorties sûres (PRD 018, issue 018-01)"
 # Assistants de la section. Le hook pre-merge-commit est posé par le test (son installation est l'issue 018-03) ; les fusions sont réelles (git merge).
 cf_depot() { # cf_depot : bs_depot, backlog sans erreur (F-01 En clarification sans PRD, F-02 En cours, issue 018-91 En cours), hook posé, commit sur develop
+  garde_git cf_depot || return $?
   bs_depot
   printf '%s\n' '| F-01 | B | P1 | En clarification | | |' '| F-02 | B | P1 | En cours | `docs/prd/p.md` | |' | st_backlog
   bs_issue 018-91 "En cours" F-02 feat/b
@@ -9673,10 +9674,12 @@ cf_depot() { # cf_depot : bs_depot, backlog sans erreur (F-01 En clarification s
   printf '#!/bin/sh\nexec scripts/controle-fusion.sh\n' > .git/hooks/pre-merge-commit; chmod +x .git/hooks/pre-merge-commit
 }
 cf_branche() { # cf_branche <nom> <commande...> : branche créée depuis develop, la commande y modifie les fichiers, commit, retour sur develop
+  garde_git cf_branche || return $?
   local nom="$1"; shift
   git checkout -q -b "$nom" && "$@" && gd_ add -A && gd_ commit -q -m "$nom"; git checkout -q develop
 }
 cf_fusion() { # cf_fusion <branche> : git merge --no-ff ; $cf_err (sortie d'erreur), $cf_code, $cf_avant et $cf_apres (HEAD avant et après)
+  garde_git cf_fusion || return $?
   cf_avant="$(git rev-parse HEAD)"
   gd_ merge --no-ff -m "fusion $1" "$1" > "$racine_tmp/cf.out" 2> "$racine_tmp/cf.err"; cf_code=$?
   cf_err="$(cat "$racine_tmp/cf.err")"; cf_apres="$(git rev-parse HEAD)"
@@ -9700,7 +9703,7 @@ cf_refus_attendu() { # cf_refus_attendu <n> : le message de refus attendu (ligne
 cf_refus_lu() { # cf_refus_lu : le message de refus lu dans $cf_err, de sa première ligne à la dernière ligne de RG-09 (Git écrit ensuite son propre message)
   awk '/^STATUTS FUSION REFUSÉE : / { on = 1 } on { print } on && index($0, "Passer outre (") == 1 { exit }' <<<"$cf_err"
 }
-cf_backlog_modifier() { sed -i.bak "$1" backlog.md && rm -f backlog.md.bak; } # cf_backlog_modifier <expression sed> : modifie backlog.md sur place
+cf_backlog_modifier() { garde_ecriture cf_backlog_modifier || return $?; sed -i.bak "$1" backlog.md && rm -f backlog.md.bak; } # cf_backlog_modifier <expression sed> : modifie backlog.md sur place
 cf_depot
 cf_branche feat/cf-f37 cf_backlog_modifier 's/| F-01 | B | P1 | En clarification |/| F-01 | B | P1 | Spécifié |/'
 cf_fusion feat/cf-f37
@@ -9710,8 +9713,8 @@ verifier "ca02_fusion_refusee : F-01 passé à Spécifié sans PRD : code de git
 verifier "ca02_fusion_refusee : message exact (« STATUTS FUSION REFUSÉE : 1 nouvelle(s) erreur(s) de statut », la ligne E06 de F-01, les deux lignes de RG-09)" 0 "" diff "$racine_tmp/cf.attendu" <(cf_refus_lu)
 verifier "ca02_fusion_refusee : git merge --abort réussit ensuite et rend develop intact" 0 "" test "$(gd_ merge --abort >/dev/null 2>&1 && echo annule)|$(git rev-parse HEAD)|$(git status --porcelain | wc -l | tr -d ' ')" = "annule|$cf_avant|0"
 
-cf_develop() { "$@" && gd_ add -A && gd_ commit -q -m "develop modifié"; } # cf_develop <commande...> : la commande modifie les fichiers de develop, puis commit
-cf_besoin_ajouter() { printf '| %s | B | P1 | %s | | |\n' "$1" "$2" >> backlog.md; } # cf_besoin_ajouter <id> <statut> : une ligne de besoin sans PRD à la fin du tableau
+cf_develop() { garde_git cf_develop || return $?; "$@" && gd_ add -A && gd_ commit -q -m "develop modifié"; } # cf_develop <commande...> : la commande modifie les fichiers de develop, puis commit
+cf_besoin_ajouter() { garde_ecriture cf_besoin_ajouter || return $?; printf '| %s | B | P1 | %s | | |\n' "$1" "$2" >> backlog.md; } # cf_besoin_ajouter <id> <statut> : une ligne de besoin sans PRD à la fin du tableau
 cf_acceptee() { # cf_acceptee <k> : vrai si la dernière fusion a créé son commit de fusion, rendu 0 et écrit la ligne de succès avec <k> déjà présente(s)
   [ "$cf_code" -eq 0 ] && [ "$cf_apres" != "$cf_avant" ] && git rev-parse -q --verify HEAD^2 >/dev/null && [ "$(grep -cxF "$cf_ok ($1 déjà présente(s))" <<<"$cf_err")" = 1 ]
 }
@@ -9744,7 +9747,7 @@ verifier "ca04_erreur_supprimee : la branche supprime E05 sans rien ajouter : fu
 
 # ca05 : les avis ne comptent pas
 cf_depot
-cf_ca05() { bs_issue 018-93 "À faire" F-02; sed -i.bak 's/^depend_de: \[\]$/depend_de: [999-99]/' docs/issues/018-93-x.md && rm -f docs/issues/018-93-x.md.bak; }
+cf_ca05() { garde_ecriture cf_ca05 || return $?; bs_issue 018-93 "À faire" F-02; sed -i.bak 's/^depend_de: \[\]$/depend_de: [999-99]/' docs/issues/018-93-x.md && rm -f docs/issues/018-93-x.md.bak; }
 cf_branche feat/cf-avis cf_ca05
 cf_fusion feat/cf-avis
 verifier "ca05_avis_ignores : la branche n'ajoute qu'un avis A10 (dépendance inconnue) : fusion acceptée, « (0 déjà présente(s)) »" 0 "" cf_acceptee 0
@@ -9798,6 +9801,7 @@ verifier "ca08_cinquante_au_plus : borne, 50 erreurs nouvelles : les 50 listées
 
 # Doubles de statuts.sh (posés dans factory/scripts/statuts.sh, que vise le lien scripts/statuts.sh) pour CS-01 à CS-03.
 cf_double_backlog() { # cf_double_backlog : statuts.sh double, une ligne ERREUR E06 par besoin Spécifié, l'identifiant recopié tel quel (octets bruts)
+  garde_ecriture cf_double_backlog || return $?
   cat > factory/scripts/statuts.sh <<'SH'
 #!/usr/bin/env bash
 cd "$(dirname "$0")/.." || exit 1
@@ -9810,13 +9814,14 @@ echo "STATUTS : $n erreur(s), 0 avis"; [ "$n" -eq 0 ]
 SH
 }
 cf_double_fichier() { # cf_double_fichier : statuts.sh double qui recopie erreurs.txt (lignes écrites par le test) et rend 1 s'il contient une ligne ERREUR
+  garde_ecriture cf_double_fichier || return $?
   cat > factory/scripts/statuts.sh <<'SH'
 #!/usr/bin/env bash
 cd "$(dirname "$0")/.." || exit 1
 cat erreurs.txt; echo "STATUTS : x"; ! grep -q '^ERREUR' erreurs.txt
 SH
 }
-cf_erreurs() { printf '%s\n' "$@" > erreurs.txt; } # cf_erreurs <ligne>... : contenu de erreurs.txt
+cf_erreurs() { garde_ecriture cf_erreurs || return $?; printf '%s\n' "$@" > erreurs.txt; } # cf_erreurs <ligne>... : contenu de erreurs.txt
 # cf_hors_controle <texte> : nombre de caractères de contrôle hors fins de ligne (ASCII 0 à 31 et 127, C1 en UTF-8, contrôles bidirectionnels U+200E/F, U+202A à U+202E, U+2066 à U+2069)
 cf_hors_controle() { printf '%s' "$1" | LC_ALL=C awk '{ n += gsub(/[\001-\037\177]|\302[\200-\237]|\342\200[\216\217\252-\256]|\342\201[\246-\251]/, "") } END { print n + 0 }'; }
 # cf_plus_longue <texte> : longueur en caractères UTF-8 de la plus longue ligne (les octets de suite 0x80 à 0xBF ne comptent pas)

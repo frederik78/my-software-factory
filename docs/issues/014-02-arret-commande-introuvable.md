@@ -3,7 +3,7 @@ id: 014-02
 titre: Garde-fou des tests : arrêt sur commande introuvable, pas de faux vert, documentation et version
 prd: docs/prd/014-garde-fou-ecriture-tests.md
 besoin: F-32
-statut: En cours
+statut: En revue
 depend_de: [014-01]
 criteres: [CA-06, CA-07, CA-08, CA-09, CA-10, CA-11, CA-12, CS-04, CS-05]
 branche: feat/014-02-arret-commande-introuvable

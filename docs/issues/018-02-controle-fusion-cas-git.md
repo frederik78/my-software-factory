@@ -3,12 +3,12 @@ id: 018-02
 titre: Contrôle de fusion : portée, cas Git, hook pre-commit, contrôle impossible, aucune trace
 prd: docs/prd/018-fusion-sans-nouvelle-erreur.md
 besoin: F-38
-statut: À faire
+statut: Fait
 depend_de: [018-01]
 criteres: [CA-09, CA-10, CA-11, CA-12, CA-13, CA-14, CS-06]
 branche: feat/018-02-controle-fusion-cas-git
-commits: []
-revue:
+commits: [5137b8f, 63a453d, b7ee908, 8cc68ad, b4d8d94, 1b5a5e8, 3a19ca8, cf7f639, 5372622, fecbc23]
+revue: docs/reviews/018-02.md
 ---
 
 ## Objectif
@@ -35,3 +35,10 @@ Un test par critère, RED avant (CA-13 : le commit de conclusion est créé sans
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-28 : Q-01 réponse (b) : hook `pre-commit` limité à une fusion en cours sur `develop`.
 - 2026-11-28 : reçu de 018-01 (revue 2) : `lib-constats.sh` absent ou illisible doit donner « STATUTS FUSION REFUSÉE : contrôle impossible (…) », avec un test (CA-14) ; reprend aussi le code de `statuts.sh` ignoré, la ligne ERREUR illisible sautée et l'échec d'extraction sans message (controle-fusion.sh:17, :33, :39, :42).
+- 2026-11-29 : durée (RG-18, CA-10), clone local de ce dépôt, fusion --no-ff acceptée dans develop d'une branche qui modifie docs/lessons.md (cas de CA-01), 5 essais : avec contrôle 3,60 / 3,46 / 3,35 / 3,35 / 3,43 s ; avec --no-verify 0,05 s chaque fois ; scripts/statuts.sh seul 1,55 / 1,36 / 1,39 s. Surcoût ≈ 3,4 s = deux lancements + ≈ 0,6 s d'extraction des deux états (commande : script de mesure du développeur, horodatage Time::HiRes autour de git merge).
+- 2026-11-29 : fusion en cours détectée par une variable GITHEAD_<objet> (exportée par git merge et git pull pendant pre-merge-commit, où MERGE_HEAD n'existe pas encore) ou par MERGE_HEAD (conclusion par git commit, hook pre-commit).
+- 2026-11-29 : motif ajouté hors liste de la section 4 : « scripts/lib-constats.sh absent ou illisible » (reçu de 018-01) ; dossier temporaire impossible à créer et échec de git rev-parse rangés sous « état avant ou après illisible ». Motif validé et ajouté au PRD (D-130).
+- 2026-11-29 : CA-11 et CA-12 sont des limites de Git (aucun hook en avance rapide ; --no-verify saute les hooks) : tests verts dès l'écriture, sans code de production. CA-10 et CS-06 étaient déjà tenus par 018-01 ; leurs tests sont prouvés par mutation.
+- 2026-11-29 : RED de CA-09 et CA-13 (revue 1, constat 6) : tests de la branche (commit 3a19ca8) lancés avec le controle-fusion.sh de develop (018-01), section controle-fusion seule : `TESTS EN ECHEC : 76 sur 101`, ca09 5 sur 5, ca13 9 sur 10 (seule « même conclusion après correction » passe) ; mesure du relecteur sur l'itération 1 : 66 sur 87, ca09 ×5, ca13 ×10.
+- 2026-11-29 : revue 1, constat 1 (D-132) : une sortie de statuts.sh qui ne finit pas par le récapitulatif, ou un code 1 sans ligne ERREUR, est refusée avec « scripts/statuts.sh a rendu le code <c> » ; sortie absente : « état avant ou après illisible ». RG-08 du PRD précisé.
+- FIN-ISSUE OK 018-02 2f5c0d5 : 3898 tests, 0 échec, 0 ignoré (2026-11-29)

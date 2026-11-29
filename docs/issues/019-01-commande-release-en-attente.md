@@ -1,6 +1,6 @@
 ---
 id: 019-01
-titre: Clé FICHIER_VERSION et commande release-en-attente.sh
+titre: Clé VERSION_FILE et commande release-en-attente.sh
 prd: docs/prd/019-rappel-de-release.md
 besoin: F-39
 statut: À faire
@@ -13,10 +13,10 @@ revue:
 ---
 
 ## Objectif
-`scripts/release-en-attente.sh`, en lecture seule et sans réseau, dit si la version de `develop` (fichier désigné par la clé `FICHIER_VERSION`, vide par défaut) a un tag local et, sinon, écrit le rappel exact : version sans tag, dernier tag local et commits depuis, commandes de fusion et de tag pour l'utilisateur (PRD 019, RG-01 à RG-05, RG-13, RG-14, sections 2.3 et 4).
+`scripts/release-en-attente.sh`, en lecture seule et sans réseau, dit si la version de `develop` (fichier désigné par la clé `VERSION_FILE`, vide par défaut) a un tag local et, sinon, écrit le rappel exact : version sans tag, dernier tag local et commits depuis, commandes de fusion et de tag pour l'utilisateur (PRD 019, RG-01 à RG-05, RG-13, RG-14, sections 2.3 et 4).
 
 ## Périmètre
-- Dans : clé `FICHIER_VERSION` (ordre de priorité habituel, affichée par `scripts/config-factory.sh`, vide et commentée dans le modèle `.factory.conf`, réglée à `factory/VERSION` dans le `.factory.conf` de ce dépôt) ; validation du chemin et de la version ; tags locaux, dernier tag par plus grande version, commits depuis ; textes exacts et codes 0, 1, 64 ; lien `scripts/release-en-attente.sh`.
+- Dans : clé `VERSION_FILE` (ordre de priorité habituel, affichée par `scripts/config-factory.sh`, vide et commentée dans le modèle `.factory.conf`, réglée à `factory/VERSION` dans le `.factory.conf` de ce dépôt) ; validation du chemin et de la version ; tags locaux, dernier tag par plus grande version, commits depuis ; textes exacts et codes 0, 1, 64 ; lien `scripts/release-en-attente.sh`.
 - Hors : carte du dashboard, absence de réseau mesurée, tags hostiles, lecture seule mesurée (019-02) ; règle 10, refus de `git tag`, documentation et version (019-03).
 
 ## Critères d'acceptation
@@ -28,9 +28,9 @@ Chaque critère doit être couvert par au moins un test dont le nom contient son
 - **CA-05** Given aucun tag de version et 7 commits sur `develop`, When on lance la commande, Then la deuxième ligne est `Aucun tag local vX.Y.Z (7 commit(s) sur develop)`.
 - **CA-06** Given un dossier de travail sur une autre branche dont le fichier de version vaut `9.9.9` (et une modification non commitée sur `develop`), When on lance la commande, Then elle lit la version du dernier commit de `develop`.
 - **CA-07** Given tour à tour : aucune branche `develop`, un fichier de version absent de `develop`, puis les versions `1.2`, `01.2.3x`, `1.2.3` suivi d'une deuxième ligne, et un nombre de 10 chiffres, When on lance la commande, Then elle écrit `RELEASE : calcul impossible (<motif>)` avec le motif exact et rend 1 ; et Given un argument, Then code 64 et la ligne d'usage.
-- **CA-08** Given `FICHIER_VERSION` absente, puis vide, puis `factory/VERSION`, puis réglée par `FACTORY_FICHIER_VERSION` par-dessus un `.factory.conf` qui la laisse vide, When on lance la commande, Then elle écrit `RELEASE : aucun fichier de version configuré` (code 0) dans les deux premiers cas et le calcul des CA-01 à CA-07 dans les deux derniers ; `scripts/config-factory.sh` affiche la valeur effective ; le modèle `.factory.conf` la présente vide et le `.factory.conf` de ce dépôt la règle à `factory/VERSION`.
+- **CA-08** Given `VERSION_FILE` absente, puis vide, puis `factory/VERSION`, puis réglée par `FACTORY_VERSION_FILE` par-dessus un `.factory.conf` qui la laisse vide, When on lance la commande, Then elle écrit `RELEASE : aucun fichier de version configuré` (code 0) dans les deux premiers cas et le calcul des CA-01 à CA-07 dans les deux derniers ; `scripts/config-factory.sh` affiche la valeur effective ; le modèle `.factory.conf` la présente vide et le `.factory.conf` de ce dépôt la règle à `factory/VERSION`.
 - **CS-02** Given un fichier de version de `develop` qui vaut `<img src=x onerror=alert(1)>` puis `$(touch pwned)`, When on lance la commande puis la génération de la page, Then la commande rend `calcul impossible (version illisible dans develop)`, aucun fichier `pwned` n'est créé et la page n'a pas de section « Release en attente ».
-- **CS-04** Given la clé `FICHIER_VERSION` qui vaut `../VERSION`, puis `/etc/hosts`, puis un chemin de plus de 255 caractères, puis un lien symbolique suivi dans `develop` vers un fichier hors du dépôt, When on lance la commande, Then elle rend `calcul impossible (fichier de version hors du dépôt)` sans lire le fichier visé.
+- **CS-04** Given la clé `VERSION_FILE` qui vaut `../VERSION`, puis `/etc/hosts`, puis un chemin de plus de 255 caractères, puis un lien symbolique suivi dans `develop` vers un fichier hors du dépôt, When on lance la commande, Then elle rend `calcul impossible (fichier de version hors du dépôt)` sans lire le fichier visé.
 - **CS-05** Given toute sortie `RELEASE EN ATTENTE` de CA-01 à CA-11, When on lit ses deux lignes de commande, Then elles sont exactement `  git merge --no-ff develop` et `  git tag v<a>.<b>.<c>` (chiffres seulement), sans autre caractère.
 
 Note : la partie « page » de CS-02 se vérifie ici sur la page générée par la version courante du dashboard (aucune section « Release en attente » n'existe encore) ; 019-02 la garde vraie une fois la carte ajoutée.
@@ -40,4 +40,4 @@ Un test par critère sur dépôts jetables isolés, RED avant (commande absente)
 
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
-- 2026-11-28 : PRD 019 validé par l'utilisateur ; Q-02 réponse (b) : clé `FICHIER_VERSION`, vide par défaut, `factory/VERSION` dans ce dépôt.
+- 2026-11-28 : PRD 019 validé par l'utilisateur ; Q-02 réponse (b) : clé `VERSION_FILE`, vide par défaut, `factory/VERSION` dans ce dépôt.

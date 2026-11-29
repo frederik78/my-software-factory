@@ -17,23 +17,23 @@ Les trois limites de travail en cours (issues `En cours`, issues `En revue`, bes
 ## Périmètre
 - Dans :
   - les huit clés de RG-01 dans `scripts/config-factory.sh` (liste sans argument) et dans le modèle `factory/templates/.factory.conf` ;
-  - la validation des trois clés `LIMITE_…` par `statuts.sh` et `etat-issues.sh --prochaine` (RG-02, RG-03) ; `--prochaine` lit et valide la clé, mais ne l'applique pas encore ;
+  - la validation des trois clés `WIP_LIMIT_…` par `statuts.sh` et `etat-issues.sh --prochaine` (RG-02, RG-03) ; `--prochaine` lit et valide la clé, mais ne l'applique pas encore ;
   - le compte des colonnes limitées (RG-04, RG-05) ;
   - l'avis A19, l'objet `colonne` et le tri des constats (RG-06, RG-07) ;
   - le coût et la lecture seule de `statuts.sh` (RG-08).
 - Hors :
   - l'affichage des colonnes au dashboard et la clé refusée au dashboard : 016-02 ;
   - l'arrêt de `--prochaine` à la limite et la règle 5 : 016-03 ;
-  - la validation des clés `AGE_MAX_…` et `HISTORIQUE_…` par le dashboard : 016-04 ;
+  - la validation des clés `MAX_AGE_…` et `HISTORY_…` par le dashboard : 016-04 ;
   - la documentation, la version, CHANGELOG et UPGRADE : 016-05.
 
 ## Critères d'acceptation
 Chaque critère doit être couvert par au moins un test dont le nom contient son identifiant (`ca01_…`, `cs01_…`). Texte du PRD :
 - **CA-01** Given un `.factory.conf` sans les huit clés, When on lance `config-factory.sh`, `statuts.sh` et le dashboard, Then les valeurs effectives sont 3, 3, 3, 2, 1, 14, 90, 1000 (RG-01) et `config-factory.sh` liste les huit clés `CLÉ=valeur` ; Given une valeur dans `.factory.conf`, une autre dans `.factory.local.conf` puis dans `FACTORY_<CLÉ>`, Then l'ordre de priorité habituel s'applique ; Given le modèle `factory/templates/.factory.conf`, Then il contient les huit clés à leur défaut, commentées.
-- **CA-02** Given chaque clé `LIMITE_…` à `0`, `999`, puis à vide, `-1`, `03`, `1000`, `3.5`, `1e3`, `0x10`, `３`, `trois`, When on lance `statuts.sh` et `etat-issues.sh --prochaine`, Then `0` et `999` sont acceptés ; chaque autre valeur donne le code 64, la ligne exacte de RG-02 qui nomme la clé et ses bornes sans la valeur, rien sur la sortie standard ; `statuts.sh --table` et `etat-issues.sh` sans option ne lisent pas la clé (même sortie, code 0, avec une valeur refusée).
+- **CA-02** Given chaque clé `WIP_LIMIT_…` à `0`, `999`, puis à vide, `-1`, `03`, `1000`, `3.5`, `1e3`, `0x10`, `３`, `trois`, When on lance `statuts.sh` et `etat-issues.sh --prochaine`, Then `0` et `999` sont acceptés ; chaque autre valeur donne le code 64, la ligne exacte de RG-02 qui nomme la clé et ses bornes sans la valeur, rien sur la sortie standard ; `statuts.sh --table` et `etat-issues.sh` sans option ne lisent pas la clé (même sortie, code 0, avec une valeur refusée).
 - **CA-03** Given 4 issues `En cours` (dont une `En cours` sur sa seule branche retenue, `À faire` dans le dossier courant), 4 issues `En revue` et 4 besoins `En cours`, limites à 3, When on lance `statuts.sh`, Then trois lignes `AVIS A19 colonne issues En cours : 4 issues pour une limite de 3`, `… colonne issues En revue : …`, `… colonne besoins En cours : 4 besoins pour une limite de 3`, dans cet ordre, après tous les autres avis ; le récapitulatif les compte ; le code est 0 s'il n'y a pas d'erreur.
 - **CA-04** Given un compte égal à la limite, une limite à 0 avec 10 éléments, une colonne non limitée (issues `À faire`, besoins `Spécifié`) avec 10 éléments, Then aucun A19 ; Given une issue en E10, E11 ou E14 et un besoin en E03, E04 ou E05 au statut d'une colonne limitée, et des `Abandonnée`, Then ils ne sont pas comptés.
-- **CA-05** Given une copie jetable de la table où le statut issue `En revue` est renommé, Then `LIMITE_ISSUES_EN_REVUE` est sans effet (aucun A19 de ce chef, aucune erreur) et le garde-fou des listes de statuts du PRD 004 (CA-38, CA-39) reste vert.
+- **CA-05** Given une copie jetable de la table où le statut issue `En revue` est renommé, Then `WIP_LIMIT_ISSUES_IN_REVIEW` est sans effet (aucun A19 de ce chef, aucune erreur) et le garde-fou des listes de statuts du PRD 004 (CA-38, CA-39) reste vert.
 - **CA-06** Given des dépôts jetables de 3, 12 puis 50 issues avec et sans dépassement, When on compte les appels Git de `statuts.sh`, Then ils sont identiques à ceux d'avant ce besoin ; Given un dépôt de fixtures riche, Then `backlog.md`, `docs/`, les refs, l'index, l'arbre de travail et la liste des worktrees sont identiques avant et après, sans `index.lock`.
 - **CS-01** Given chacune des six clés de limite et de seuil à `$(touch marque)`, `` `touch marque` ``, `3;touch marque`, `999999999999999999999`, `-0`, `+3`, ` 3 4`, `3` suivi d'un retour chariot, dans `.factory.conf`, `.factory.local.conf` et `FACTORY_<CLÉ>`, When on lance `statuts.sh`, `etat-issues.sh --prochaine` et le dashboard, Then code 64, ligne exacte de RG-02 sans la valeur ni caractère de contrôle, aucune page, le fichier `marque` n'existe pas, et aucun dépassement arithmétique ne fait accepter la valeur.
 

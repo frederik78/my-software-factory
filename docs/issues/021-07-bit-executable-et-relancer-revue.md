@@ -1,0 +1,31 @@
+---
+id: 021-07
+titre: Procédures de deliver en scripts : bit exécutable dans fin-issue.sh et relancer-revue.sh
+prd: docs/prd/021-procedures-deliver-en-scripts.md
+besoin: F-42
+statut: À faire
+depend_de: [013-06]
+criteres: [CA-27, CA-28, CA-29, CA-30, CA-31, CA-32, CA-33, CA-34, CS-10, CS-11]
+criteres_justification: le contrôle du bit exécutable et relancer-revue.sh se testent sur les mêmes dépôts jetables et partagent leur documentation ; 10 critères, à la limite indicative
+branche: feat/021-07-bit-executable-et-relancer-revue
+commits: []
+revue:
+---
+
+## Objectif
+`fin-issue.sh` échoue, avec un message qui dit quoi faire, quand un fichier suivi a perdu ou gagné le bit exécutable sur la plage de l'issue, sauf changement listé dans les Notes (`- Mode autorisé : …`) ; `scripts/relancer-revue.sh <issue>` dit, sans lancer d'agent, quel tour de revue vient, sur quelle plage et avec quels relecteurs, d'après le fichier de revue et la configuration (RG-33 à RG-39 ; D-127).
+
+## Périmètre
+- Dans : relevé des `mode change` de `git diff --summary <base>..HEAD`, base par défaut de `worktree-issue.sh`, raisons d'échec et note de la ligne OK (RG-33) ; autorisation par ligne exacte des Notes lues dans `HEAD` (RG-34) ; `relancer-revue.sh` : base et `--base` (RG-35), tour suivant, plage et repli, limite et tour final de D-55 (RG-36), relecteurs selon le mode, la revue réduite (`taille-revue.sh`) et les verdicts retenus, abaissés compris (RG-37), sortie et lecture du fichier de revue comme donnée, dans `HEAD` (RG-38) ; ligne de la skill, ligne de commande d'`AGENTS.md` et de son modèle, README, en-têtes de `fin-issue.sh` et `relancer-revue.sh`, lien `scripts/relancer-revue.sh` (RG-39).
+- Hors : règles de plage et de tour final elles-mêmes (PRD 013, RG-32 et RG-33, livrées par 013-06 sous forme de texte : ce script les applique, ne les change pas) ; lancement des relecteurs (session) ; version, CHANGELOG, UPGRADE (021-06) ; autres modes de fichier que le bit exécutable d'un fichier ordinaire.
+
+## Critères d'acceptation
+Chaque critère doit être couvert par au moins un test dont le nom contient son identifiant (`ca27_…`, `cs10_…`). Texte exact : PRD 021, section 5 (CA-27 à CA-34) et section 6 (CS-10, CS-11).
+
+## Preuve attendue
+Un test par critère, RED constaté puis GREEN : dépôts jetables avec changements de mode (`git update-index --chmod`), Notes commitées ou non, et fichiers de revue fabriqués (itérations, `Commit relu :`, sections de relecteurs, notes d'abaissement, rapports recopiés hostiles) ; avant / après : sur `develop`, `fin-issue.sh` passe une branche qui retire le bit exécutable d'un script, après il échoue avec le message ; `git status --porcelain` et `git for-each-ref` identiques avant et après chaque `relancer-revue.sh` ; `scripts/criteres-sans-test.sh 021-07` à OK.
+
+## Notes
+Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
+- 2026-11-29 : D-127 (amendement demandé par l'utilisateur) ; vérifié : 013-06 écrit RG-32 et RG-33 du PRD 013 dans le noyau et les briefs seulement (CA-36 du PRD 013), sans script de calcul : pas de doublon.
+- 2026-11-29 : zones partagées : `fin-issue.sh` (013-02), skill et `AGENTS.md` (021-06, 015-01, 018-04, 019-03, 020-04) : ne pas partir en même temps. Peut partir en parallèle de 021-01 à 021-05 (fichiers distincts), suites complètes une à la fois.

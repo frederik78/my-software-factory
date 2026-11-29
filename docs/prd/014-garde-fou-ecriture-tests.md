@@ -42,8 +42,8 @@ Vocabulaire : **dossier temporaire** = le dossier créé par l'en-tête de la su
 - **RG-05 (sous le dossier temporaire, rien ne change)** Sous le dossier temporaire, chaque fonction écrit et commite exactement comme dans la version précédente.
 
 ### 2.2 Arrêt sur commande introuvable (F-32, exigence 2)
-- **RG-06** Dans la suite, et dans tout extrait qui reprend son en-tête, l'appel d'une commande introuvable (code 127) arrête l'exécution : dernière ligne `GARDE-FOU : commande introuvable (<commande>, ligne <n>) : arrêt de la suite`, code 2, aucune ligne `TESTS OK` ni `TESTS EN ECHEC`, aucune commande suivante exécutée, dossier temporaire supprimé.
-- **RG-07 (non concernés)** Une commande introuvable dans une condition (`if`, `while`, `&&`, `||`, `!`) ou lancée comme commande vérifiée par `verifier`, `verifier_exact` ou `verdict_cas` ne déclenche pas l'arrêt : ces cas gardent leur résultat actuel.
+- **RG-06** Dans la suite, et dans tout extrait qui reprend son en-tête, l'appel d'une commande introuvable (code 127) arrête l'exécution : dernière ligne `GARDE-FOU : commande introuvable (<commande>, ligne <n>) : arrêt de la suite`, code 2, aucune ligne `TESTS OK` ni `TESTS EN ECHEC`, aucune commande suivante exécutée, dossier temporaire supprimé. Portée (D-128, limite assumée) : seule une commande introuvable dont le code 127 parvient au shell principal de la suite (ou de l'extrait) l'arrête, y compris quand une fonction ou une affectation `p="$(x)"` le lui rend.
+- **RG-07 (non concernés)** Une commande introuvable dans une condition (`if`, `while`, `&&`, `||`, `!`) ou lancée comme commande vérifiée par `verifier`, `verifier_exact` ou `verdict_cas` ne déclenche pas l'arrêt : ces cas gardent leur résultat actuel. Une commande introuvable dans le corps d'une fonction, dont le code n'est pas rendu au shell principal, ne le déclenche pas non plus (D-128).
 - **RG-08 (pas de faux vert)** Un refus du garde-fou dans le shell principal de la suite l'arrête comme RG-06 (code 2, sans ligne de résumé) ; `verify-clean.sh` finit alors en `VERIFY ECHEC`, `fin-issue.sh` en `FIN-ISSUE ECHEC`.
 
 ### 2.3 Non-régression, documentation, version

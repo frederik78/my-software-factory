@@ -3,12 +3,12 @@ id: 014-01
 titre: Garde-fou des tests : fonctions d'aide d'écriture bornées au dossier temporaire
 prd: docs/prd/014-garde-fou-ecriture-tests.md
 besoin: F-32
-statut: À faire
+statut: Fait
 depend_de: []
 criteres: [CA-01, CA-02, CA-03, CA-04, CA-05, CS-01, CS-02, CS-03]
 branche: feat/014-01-garde-fou-ecriture
-commits: []
-revue:
+commits: [e264be4, a51c53d, aebb673, 715c2a0, ef8f76b, daddb60, 0edb609, f0803ea, 763d8d6, 1d42797, ea07ca5, 0163f9e, 5e5fbc3, eb43909, 2b76845, b3ba960, 4bd692a, 1900915, eebee1c, e6f38cb, 3125c6e, 55178a3, 310c9b7, a9ac871, fa1e1da, 5e7259a, b7cb834, 813a5e8, 3e377ac, 52d8f16, 9d28377]
+revue: docs/reviews/014-01.md
 ---
 
 ## Objectif
@@ -38,3 +38,4 @@ Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-28 : D-98 : les choix de la section 8 du PRD sont validés : code 2, refus si le dossier courant OU le dossier visé est hors du dossier temporaire, refus qui arrête la suite, surcoût de 5 % au plus.
 - 2026-11-28 : bash 3.2 (macOS) n'a pas de gestionnaire de commande introuvable. Le refus quand le garde-fou manque (RG-03, CA-05) ne peut donc pas compter sur un tel gestionnaire : une fonction dont le garde-fou est indisponible ne doit rien écrire.
 - 2026-11-28 : la règle d'usage des harnais de brouillon (jamais lancés depuis un worktree ou `develop`, toujours dans un dépôt jetable) est à ajouter par la session dans `docs/lessons.md`, hors de cette issue.
+- 2026-11-29 : FIN-ISSUE OK 014-01 9d28377 : 3761 tests, 0 échec, 0 ignoré (develop fusionnée ensuite : documentation seulement)

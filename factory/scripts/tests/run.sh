@@ -6423,6 +6423,7 @@ verifier "ca13_a17 : la référence ca41-sorties.txt ne diffère de celle d'avan
 echo "reprise du champ branche des issues existantes, documentation et version (PRD 007, issue 007-03)"
 rp_outil="$ici/reprise-branches.sh"
 rp_fusion() { # rp_fusion <message> : un commit de fusion dans develop, avec ce message (la branche fusionnée est supprimée, comme après une PR)
+  garde_ecriture rp_fusion || return $?
   gd_ checkout -q -b rp-tmp && gd_ commit -q --allow-empty -m x && gd_ checkout -q develop && gd_ merge -q --no-ff -m "$1" rp-tmp && git branch -q -D rp-tmp
 }
 rp_lancer() { "$rp_outil" "$@" > "$racine_tmp/rp.out" 2> "$racine_tmp/rp.err"; rp_code=$?; } # rp_lancer [--ecrire] : la procédure dans le dépôt courant

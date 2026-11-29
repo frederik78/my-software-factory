@@ -3,7 +3,7 @@ id: 013-01
 titre: Coût des livraisons : sections de la suite, options de run.sh et résumé partiel
 prd: docs/prd/013-cout-des-livraisons.md
 besoin: F-24
-statut: En cours
+statut: En revue
 depend_de: []
 criteres: [CA-01, CA-02, CA-03, CA-04, CA-05, CA-06, CA-07, CA-38, CS-01, CS-02]
 branche: feat/013-01-sections-suite

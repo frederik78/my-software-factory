@@ -54,7 +54,7 @@ garde_racine() { # garde_racine : dans garde_chemin, le chemin physique du dossi
 garde_refus() { printf 'GARDE-FOU : écriture refusée hors du dossier temporaire de la suite (%s)\n' "$1" >&2; exit 2; }
 garde_git() { # garde_git <fonction> [arguments de git...] : garde_ecriture sur les dossiers que git va lire ou modifier (-C cumulés, --git-dir, --work-tree, GIT_DIR,
   # GIT_WORK_TREE), puis sur le dépôt qu'il trouvera (un fichier .git peut désigner un dépôt ailleurs). Une fonction qui lance git elle-même : « garde_git <son nom> ».
-  local nom="$1" base="" depot="${GIT_DIR:-.}" arbre="${GIT_WORK_TREE:-.}" options=() explicite="" racine vises chemin v; shift
+  local nom="$1" base="" depot="${GIT_DIR:-.}" arbre="${GIT_WORK_TREE:-.}" options=() explicite="" racine vises chemin v vu; shift
   for v in ${garde_variables_git:-GIT_DIR}; do [ -z "${!v+x}" ] || explicite=1; done # une variable de dépôt définie (GIT_COMMON_DIR…) : voie lente
   while [ "$#" -gt 0 ]; do # options globales seulement, avant la sous-commande (« commit -C <commit> » n'est pas un dossier)
     case "$1" in
@@ -74,15 +74,20 @@ garde_git() { # garde_git <fonction> [arguments de git...] : garde_ecriture sur 
   case "$arbre" in /*) ;; *) arbre="${base:-.}/$arbre" ;; esac
   garde_ecriture "$nom" "${base:-.}" "$depot" "$arbre" || return $?
   garde_racine && racine="$garde_chemin" || garde_refus "$nom"
-  # Voie rapide (sans processus) : sans dépôt désigné, git prend le premier .git en remontant de ${base:-.}, et le plafond l'arrête au dossier temporaire.
-  # Aucun .git jusqu'à lui : hors dépôt, git échouera comme avant ; un dossier .git ordinaire (ni lien ni commondir) : le dépôt est sous le dossier temporaire.
-  # Un dossier traversé qui contient HEAD ou commondir peut être lui-même un dossier d'administration de git (qui désigne un autre dépôt) : voie lente.
+  # Voie rapide (sans processus) : sans dépôt désigné, git remonte de ${base:-.} jusqu'au dossier temporaire compris (le plafond est son parent), et passe
+  # un .git vide ou invalide. Elle n'est prise que si, sur tout ce chemin, le seul dossier marqué (.git, HEAD ou commondir) est un dossier .git ordinaire
+  # (ni lien ni commondir), ou s'il n'y en a aucun (hors dépôt : git échouera comme avant). Sinon (fichier .git, dossier d'administration, autre .git
+  # au-dessus d'un .git qui pourrait être invalide), voie lente.
   if [ -z "$explicite" ] && [ "${GIT_CEILING_DIRECTORIES:-}" = "${racine%/*}" ] && garde_physique "${base:-.}"; then
-    chemin="$garde_chemin"
-    while [ ! -e "$chemin/.git" ] && [ ! -L "$chemin/.git" ] && [ ! -e "$chemin/HEAD" ] && [ ! -e "$chemin/commondir" ]; do
-      [ "$chemin" != "$racine" ] || return 0; chemin="${chemin%/*}"
+    chemin="$garde_chemin"; vu=""
+    while :; do
+      if [ -e "$chemin/.git" ] || [ -L "$chemin/.git" ] || [ -e "$chemin/HEAD" ] || [ -e "$chemin/commondir" ]; then
+        [ -z "$vu" ] && [ ! -e "$chemin/HEAD" ] && [ ! -e "$chemin/commondir" ] && [ -d "$chemin/.git" ] && [ ! -L "$chemin/.git" ] && [ ! -e "$chemin/.git/commondir" ] || break
+        vu=1
+      fi
+      [ "$chemin" != "$racine" ] || return 0
+      chemin="${chemin%/*}"
     done
-    [ ! -e "$chemin/HEAD" ] && [ ! -e "$chemin/commondir" ] && [ -d "$chemin/.git" ] && [ ! -L "$chemin/.git" ] && [ ! -e "$chemin/.git/commondir" ] && return 0
   fi
   # Sinon (fichier .git, lien, worktree, dépôt désigné), git dit où il écrira, avec les mêmes options : ses dossiers sous le dossier temporaire, ou hors dépôt.
   vises="$(git ${options[@]+"${options[@]}"} rev-parse --path-format=absolute --absolute-git-dir --git-common-dir 2>/dev/null)" || return 0
@@ -9314,6 +9319,25 @@ verifier_exact "cs01_dossier_d_administration_sous_git_worktrees_commondir_dehor
 verifier_exact "cs01_GIT_COMMON_DIR_vers_un_depot_dehors_gd_update-ref_refuse" 2 "$(gf_refus gd_)" gf_dans "$gf_r" gf_common_dir "$gf_f"
 verifier_exact "cs01_administration_et_GIT_COMMON_DIR_depot_factice_identique" 0 "$gf_avant" gf_etat "$gf_f"
 rm -rf "$gf_adm" "$gf_r"
+# Un .git vide ou invalide n'arrête pas git : il remonte jusqu'à la racine du dossier temporaire (le plafond est son parent). Dans un extrait (son propre
+# dossier temporaire R), trois cas : R/.git fichier vers le dépôt factice et R/a/.git vide ; même chose avec R/a/.git/HEAD illisible ; R dossier
+# d'administration (HEAD, commondir vers le dépôt factice, refs, objects) et R/a/.git vide. Depuis R/a, commit et update-ref par l'enveloppe : refus (2).
+gf_z="$(mktemp -d "$racine_tmp/gf-remontee.XXXXXX")"
+gf_ecrire_extrait "$gf_z" gd_ <<'EOF_REMONTEE'
+f="$1"; R="$racine_tmp"; [ -n "$f" ] && [ -n "$R" ] || exit 99
+gf_cas() { # gf_cas <nom> : depuis R/a, commit puis update-ref ; une ligne « <nom> <commande> <code> » chacun
+  ( cd "$R/a" && gd_ commit -q --allow-empty -m dehors ) >/dev/null 2>&1; echo "$1 commit $?"
+  ( cd "$R/a" && gd_ update-ref refs/heads/gf-dehors HEAD ) >/dev/null 2>&1; echo "$1 update-ref $?"
+}
+mkdir -p "$R/a/.git" && printf 'gitdir: %s/.git\n' "$f" > "$R/.git" && gf_cas git_vide_sous_un_fichier_git_dehors
+printf 'pas une référence\n' > "$R/a/.git/HEAD" && gf_cas head_illisible_sous_un_fichier_git_dehors
+rm -f "$R/.git" "$R/a/.git/HEAD" && mkdir -p "$R/refs" "$R/objects" && printf 'ref: refs/heads/develop\n' > "$R/HEAD" && printf '%s/.git\n' "$f" > "$R/commondir" \
+  && gf_cas git_vide_sous_un_dossier_d_administration_dehors
+EOF_REMONTEE
+gf_remontee() { env -u FACTORY_TESTS_EN_COURS bash "$gf_z/factory/scripts/tests/run.sh" "$gf_f"; } # depuis le dossier temporaire de la suite (gf_dans)
+verifier_exact "cs01_git_vide_ou_invalide_la_remontee_vers_un_depot_dehors_est_refusee" 0 "$(for gf_cas in git_vide_sous_un_fichier_git_dehors head_illisible_sous_un_fichier_git_dehors git_vide_sous_un_dossier_d_administration_dehors; do printf '%s commit 2\n%s update-ref 2\n' "$gf_cas" "$gf_cas"; done)" gf_dans "$racine_tmp" gf_remontee
+verifier_exact "cs01_git_vide_ou_invalide_depot_factice_identique" 0 "$gf_avant" gf_etat "$gf_f"
+rm -rf "$gf_z"
 # Option globale de git inconnue de l'enveloppe (elle pourrait prendre une valeur et masquer un -C qui suit) : refus, fermé par défaut.
 verifier_exact "cs01_enveloppe_option_globale_inconnue_refusee" 2 "$(gf_refus gd_)" gf_dans "$racine_tmp" gd_ --inconnue status
 verifier_exact "cs01_enveloppe_option_a_valeur_qui_masquerait_-C_refusee" 2 "$(gf_refus gd_)" gf_dans "$racine_tmp" gd_ --attr-source HEAD -C "$gf_f" commit -q --allow-empty -m backlog

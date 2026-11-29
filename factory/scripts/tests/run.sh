@@ -4943,7 +4943,7 @@ for script_d5 in statuts.sh statuts.table lib-constats.sh lib-preuves.sh lib-dep
   verifier "ca34_factory/README.md : le script « scripts/$script_d5 » est décrit" 0 "" contient "$readme_d5" "scripts/$script_d5"
 done
 verifier "ca34_factory/README.md : chaque script de factory/scripts/*.sh figure dans le guide (aucun script non décrit)" 0 "" test -z "$(for f in "$factory"/scripts/*.sh; do b="$(basename "$f")"; contient "$readme_d5" "scripts/$b" || echo "$b"; done)"
-verifier "ca34_factory/README.md : le nombre de scripts annoncé (« Vingt-quatre scripts ») est celui de factory/scripts/*.sh plus run.sh, init-projet.sh, sync.sh, sync-claude.sh et hook-agents-claude.sh ($(ls "$factory"/scripts/*.sh | wc -l | tr -d ' ') + 5)" 0 "" test "$(( $(ls "$factory"/scripts/*.sh | wc -l) + 5 ))|$(contient "$readme_d5" 'Vingt-quatre scripts, en trois groupes : mise en place (3), contrôle et suivi d'"'"'une livraison (11), outils internes (10)' && echo annonce)" = "24|annonce"
+verifier "ca34_factory/README.md : le nombre de scripts annoncé (« Vingt-cinq scripts ») est celui de factory/scripts/*.sh plus run.sh, init-projet.sh, sync.sh, sync-claude.sh et hook-agents-claude.sh ($(ls "$factory"/scripts/*.sh | wc -l | tr -d ' ') + 5)" 0 "" test "$(( $(ls "$factory"/scripts/*.sh | wc -l) + 5 ))|$(contient "$readme_d5" 'Vingt-cinq scripts, en trois groupes : mise en place (3), contrôle et suivi d'"'"'une livraison (12), outils internes (10)' && echo annonce)" = "25|annonce"
 statuts_d5="$(lire_depot "$depot" factory/scripts/statuts.sh | sed -n '1,/^set -/p')"
 for motif in 'lecture seule' 'Abandonnée' 'E01 à E15' 'A01 à A18' 'Contrôle des statuts' 'dashboard.sh' 'Code de sortie' 'statuts.table' 'README'; do
   verifier "ca34_en-tête de statuts.sh : « $motif »" 0 "" contient "$statuts_d5" "$motif"
@@ -9662,6 +9662,222 @@ verifier_exact "cs03_controle_du_dossier_vise_retire_inventaire_en_echec_qui_nom
   "$(printf 'ne refuse pas (dossier visé) : %s\n' issue_id issue_b depot_sync o9_fixture w9_issue)" gf_sans_dossier_vise
 verifier_exact "cs03_garde_fou_de_rat_issue_remplace_par_la_ligne_du_catalogue_et_le_code_0_inventaire_en_echec_qui_la_nomme" 1 "ne refuse pas : rat_issue" gf_cs03 rat_issue \
   '/^[ \t]*garde_ecriture rat_issue \|\| return \$\?;?$/ { print "  echo \"GARDE-FOU : écriture refusée hors du dossier temporaire de la suite (rat_issue)\" >&2; return 0"; next } 1'
+
+echo "controle-fusion.sh : fusion dans develop contrôlée avant et après, comparaison par clé, refus et sorties sûres (PRD 018, issue 018-01)"
+# Assistants de la section. Le hook pre-merge-commit est posé par le test (son installation est l'issue 018-03) ; les fusions sont réelles (git merge).
+cf_depot() { # cf_depot : bs_depot, backlog sans erreur (F-01 En clarification sans PRD, F-02 En cours, issue 018-91 En cours), hook posé, commit sur develop
+  bs_depot
+  printf '%s\n' '| F-01 | B | P1 | En clarification | | |' '| F-02 | B | P1 | En cours | `docs/prd/p.md` | |' | st_backlog
+  bs_issue 018-91 "En cours" F-02 feat/b
+  gd_ add -A; gd_ commit -q -m "état de départ"
+  printf '#!/bin/sh\nexec scripts/controle-fusion.sh\n' > .git/hooks/pre-merge-commit; chmod +x .git/hooks/pre-merge-commit
+}
+cf_branche() { # cf_branche <nom> <commande...> : branche créée depuis develop, la commande y modifie les fichiers, commit, retour sur develop
+  local nom="$1"; shift
+  git checkout -q -b "$nom" && "$@" && gd_ add -A && gd_ commit -q -m "$nom"; git checkout -q develop
+}
+cf_fusion() { # cf_fusion <branche> : git merge --no-ff ; $cf_err (sortie d'erreur), $cf_code, $cf_avant et $cf_apres (HEAD avant et après)
+  cf_avant="$(git rev-parse HEAD)"
+  gd_ merge --no-ff -m "fusion $1" "$1" > "$racine_tmp/cf.out" 2> "$racine_tmp/cf.err"; cf_code=$?
+  cf_err="$(cat "$racine_tmp/cf.err")"; cf_apres="$(git rev-parse HEAD)"
+}
+cf_ok='STATUTS FUSION OK : aucune nouvelle erreur de statut'
+
+# ca01 : une branche sans erreur nouvelle est fusionnée, avec la ligne de succès
+cf_depot
+verifier "ca01_fusion_acceptee : le dépôt de départ n'a aucune erreur de statut" 0 "^STATUTS : 0 erreur" scripts/statuts.sh
+cf_branche feat/cf-legal bs_issue 018-91 "En revue" F-02 feat/b
+cf_fusion feat/cf-legal
+verifier "ca01_fusion_acceptee : issue En cours -> En revue : commit de fusion créé (deux parents), code 0, ligne « $cf_ok (0 déjà présente(s)) » sur la sortie d'erreur" 0 "" \
+  test "$cf_code|$([ "$cf_apres" != "$cf_avant" ] && git rev-parse -q --verify HEAD^2 >/dev/null && echo fusion)|$(grep -cxF "$cf_ok (0 déjà présente(s))" <<<"$cf_err")" = "0|fusion|1"
+
+# ca02 : le cas de F-37 (besoin Spécifié sans PRD) est refusé, la fusion reste en suspens
+cf_suspens1='La fusion est en suspens : corrigez puis concluez par git commit, ou annulez par git merge --abort.'
+cf_suspens2="Passer outre (décision de l'utilisateur seulement) : git commit --no-verify, ou git merge --abort puis la même fusion avec --no-verify."
+cf_refus_attendu() { # cf_refus_attendu <n> : le message de refus attendu (lignes ERREUR sur l'entrée standard)
+  printf 'STATUTS FUSION REFUSÉE : %s nouvelle(s) erreur(s) de statut\n' "$1"; cat; printf '%s\n%s\n' "$cf_suspens1" "$cf_suspens2"
+}
+cf_refus_lu() { # cf_refus_lu : le message de refus lu dans $cf_err, de sa première ligne à la dernière ligne de RG-09 (Git écrit ensuite son propre message)
+  awk '/^STATUTS FUSION REFUSÉE : / { on = 1 } on { print } on && index($0, "Passer outre (") == 1 { exit }' <<<"$cf_err"
+}
+cf_backlog_modifier() { sed -i.bak "$1" backlog.md && rm -f backlog.md.bak; } # cf_backlog_modifier <expression sed> : modifie backlog.md sur place
+cf_depot
+cf_branche feat/cf-f37 cf_backlog_modifier 's/| F-01 | B | P1 | En clarification |/| F-01 | B | P1 | Spécifié |/'
+cf_fusion feat/cf-f37
+cf_refus_attendu 1 <<<'ERREUR E06 besoin F-01 : statut Spécifié sans PRD valide (colonne PRD vide)' > "$racine_tmp/cf.attendu"
+verifier "ca02_fusion_refusee : F-01 passé à Spécifié sans PRD : code de git merge non nul, aucun commit (HEAD inchangé), fusion en suspens (MERGE_HEAD présent)" 0 "" \
+  test "$([ "$cf_code" -ne 0 ] && echo refus)|$([ "$cf_apres" = "$cf_avant" ] && echo inchange)|$(git rev-parse -q --verify MERGE_HEAD >/dev/null && echo suspens)" = "refus|inchange|suspens"
+verifier "ca02_fusion_refusee : message exact (« STATUTS FUSION REFUSÉE : 1 nouvelle(s) erreur(s) de statut », la ligne E06 de F-01, les deux lignes de RG-09)" 0 "" diff "$racine_tmp/cf.attendu" <(cf_refus_lu)
+verifier "ca02_fusion_refusee : git merge --abort réussit ensuite et rend develop intact" 0 "" test "$(gd_ merge --abort >/dev/null 2>&1 && echo annule)|$(git rev-parse HEAD)|$(git status --porcelain | wc -l | tr -d ' ')" = "annule|$cf_avant|0"
+
+cf_develop() { "$@" && gd_ add -A && gd_ commit -q -m "develop modifié"; } # cf_develop <commande...> : la commande modifie les fichiers de develop, puis commit
+cf_besoin_ajouter() { printf '| %s | B | P1 | %s | | |\n' "$1" "$2" >> backlog.md; } # cf_besoin_ajouter <id> <statut> : une ligne de besoin sans PRD à la fin du tableau
+cf_acceptee() { # cf_acceptee <k> : vrai si la dernière fusion a créé son commit de fusion, rendu 0 et écrit la ligne de succès avec <k> déjà présente(s)
+  [ "$cf_code" -eq 0 ] && [ "$cf_apres" != "$cf_avant" ] && git rev-parse -q --verify HEAD^2 >/dev/null && [ "$(grep -cxF "$cf_ok ($1 déjà présente(s))" <<<"$cf_err")" = 1 ]
+}
+cf_refusee() { # cf_refusee <n> : vrai si la dernière fusion est refusée (code non nul, HEAD inchangé) avec le message exact de <n> erreur(s) nouvelle(s) lues sur l'entrée standard
+  cf_refus_attendu "$1" > "$racine_tmp/cf.attendu"
+  [ "$cf_code" -ne 0 ] && [ "$cf_apres" = "$cf_avant" ] && cf_refus_lu | diff "$racine_tmp/cf.attendu" - >&2
+}
+
+# ca03 : une erreur déjà présente dont seul le texte change n'est pas nouvelle (clé = code et objet)
+cf_depot
+cf_develop cf_backlog_modifier 's/| F-02 | B | P1 | En cours |/| F-02 | B | P1 | Spécifié |/'
+verifier "ca03_meme_cle : develop porte E07 sur F-02 (motif : l'issue 018-91 est démarrée)" 1 "^ERREUR E07 besoin F-02 : .*l'issue 018-91 est démarrée" scripts/statuts.sh
+cf_ca03() { bs_issue 018-91 "À faire" F-02; bs_issue 018-92 "En cours" F-02 feat/b; }
+cf_branche feat/cf-motif cf_ca03
+cf_fusion feat/cf-motif
+verifier "ca03_meme_cle : motif de E07 changé sans nouvelle clé : fusion acceptée, « (1 déjà présente(s)) »" 0 "" cf_acceptee 1
+verifier "ca03_meme_cle : le cas est réel, develop fusionné porte E07 sur F-02 avec le nouveau motif (l'issue 018-92 est démarrée)" 1 "^ERREUR E07 besoin F-02 : .*l'issue 018-92 est démarrée" scripts/statuts.sh
+
+# ca04 : une erreur qui en remplace une autre sur le même objet avec un autre code est nouvelle ; une erreur supprimée ne bloque pas
+cf_depot
+cf_develop cf_besoin_ajouter F-03 Inconnu
+verifier "ca04_autre_code : develop porte E05 sur F-03" 1 "^ERREUR E05 besoin F-03 : " scripts/statuts.sh
+cf_branche feat/cf-e06 cf_backlog_modifier 's/| F-03 | B | P1 | Inconnu |/| F-03 | B | P1 | Spécifié |/'
+cf_branche feat/cf-sans-erreur cf_backlog_modifier 's/| F-03 | B | P1 | Inconnu |/| F-03 | B | P1 | À faire |/'
+cf_fusion feat/cf-e06
+verifier "ca04_autre_code : F-03 passe de E05 à E06 : fusion refusée, seule « ERREUR E06 besoin F-03 : … » est listée" 0 "" cf_refusee 1 <<<'ERREUR E06 besoin F-03 : statut Spécifié sans PRD valide (colonne PRD vide)'
+gd_ merge --abort
+cf_fusion feat/cf-sans-erreur
+verifier "ca04_erreur_supprimee : la branche supprime E05 sans rien ajouter : fusion acceptée, « (0 déjà présente(s)) »" 0 "" cf_acceptee 0
+
+# ca05 : les avis ne comptent pas
+cf_depot
+cf_ca05() { bs_issue 018-93 "À faire" F-02; sed -i.bak 's/^depend_de: \[\]$/depend_de: [999-99]/' docs/issues/018-93-x.md && rm -f docs/issues/018-93-x.md.bak; }
+cf_branche feat/cf-avis cf_ca05
+cf_fusion feat/cf-avis
+verifier "ca05_avis_ignores : la branche n'ajoute qu'un avis A10 (dépendance inconnue) : fusion acceptée, « (0 déjà présente(s)) »" 0 "" cf_acceptee 0
+verifier "ca05_avis_ignores : le cas est réel, develop fusionné porte l'avis A10 de 018-93 et aucune erreur" 0 "" test "$(scripts/statuts.sh | grep -c -e '^AVIS A10 issue 018-93 : ' -e '^STATUTS : 0 erreur')" = 2
+
+# ca06 : mêmes références Git avant et après (RG-03) ; l'arbre de travail ne compte pas (RG-04)
+cf_depot
+cf_develop bs_issue 018-91 "En revue" F-02 feat/018-91-x
+git branch feat/018-91-x
+cf_ca06() { bs_issue 018-91 Fait F-02 feat/018-91-x; cf_backlog_modifier 's/| F-02 | B | P1 | En cours |/| F-02 | B | P1 | En revue |/'; }
+git checkout -q feat/018-91-x && cf_ca06 && gd_ add -A && gd_ commit -q -m "018-91 Fait, F-02 En revue"; git checkout -q develop
+cf_fusion feat/018-91-x
+verifier "ca06_memes_references : dernière issue de F-02 passée à Fait sur sa branche, F-02 En revue : fusion acceptée (la branche n'est pas encore fusionnée pour statuts.sh)" 0 "" cf_acceptee 0
+verifier "ca06_memes_references : le cas est réel, après la fusion develop porte E07 « attendu : Fait » sur F-02" 1 "^ERREUR E07 besoin F-02 : .*\(attendu : Fait\)" scripts/statuts.sh
+cf_depot
+cf_branche feat/cf-legal bs_issue 018-91 "En revue" F-02 feat/b
+cf_backlog_modifier 's/| F-01 | B | P1 | En clarification |/| F-01 | B | P1 | Spécifié |/'
+verifier "ca06_arbre_ignore : la modification non indexée de backlog.md donnerait E06 sur F-01" 1 "^ERREUR E06 besoin F-01 : " scripts/statuts.sh
+cf_fusion feat/cf-legal
+verifier "ca06_arbre_ignore : fusion d'une branche sans erreur avec cette modification non indexée : acceptée, « (0 déjà présente(s)) », modification conservée" 0 "" \
+  test "$(cf_acceptee 0 && echo acceptee)|$(git diff --name-only)" = "acceptee|backlog.md"
+
+# ca07 : les deux lancements utilisent le statuts.sh de l'état après (RG-05)
+cf_e99='  while IFS="|" read -r _ id _ _ st _; do [ "$st" = " En clarification " ] && constat_ajouter ERREUR E99 1 0 "besoin ${id// /}" "vérification ajoutée"; done < backlog.md'
+cf_statuts_e99() { # cf_statuts_e99 : statuts.sh reçoit une vérification de plus (E99 sur chaque besoin En clarification)
+  awk -v l="$cf_e99" '$0 == "  constats_rendre" { print l } { print }' factory/scripts/statuts.sh > "$racine_tmp/cf.statuts" && cat "$racine_tmp/cf.statuts" > factory/scripts/statuts.sh
+}
+cf_ca07() { cf_statuts_e99 && cf_besoin_ajouter F-04 "En clarification"; }
+cf_depot
+cf_branche feat/cf-verif cf_statuts_e99
+cf_branche feat/cf-verif-donnees cf_ca07
+cf_fusion feat/cf-verif
+verifier "ca07_statuts_apres : statuts.sh de la branche signale E99 sur F-01, déjà présent dans develop : fusion acceptée, « (1 déjà présente(s)) »" 0 "" cf_acceptee 1
+verifier "ca07_statuts_apres : le cas est réel, develop fusionné porte E99 sur F-01" 1 "^ERREUR E99 besoin F-01 : vérification ajoutée" scripts/statuts.sh
+cf_depot
+cf_branche feat/cf-verif-donnees cf_ca07
+cf_fusion feat/cf-verif-donnees
+verifier "ca07_statuts_apres : même branche dont les données ajoutent F-04 En clarification : fusion refusée, seule « ERREUR E99 besoin F-04 : … » est listée" 0 "" cf_refusee 1 <<<'ERREUR E99 besoin F-04 : vérification ajoutée'
+
+# ca08 : au plus 50 erreurs nouvelles listées, dans l'ordre de statuts.sh, puis « … et <m> autre(s) »
+cf_besoins_specifies() { local i; for i in $(seq 101 "$1"); do cf_besoin_ajouter "F-$i" "Spécifié"; done; } # cf_besoins_specifies <dernier> : F-101 à F-<dernier> Spécifié sans PRD
+cf_e06_attendues() { local i; for i in $(seq 101 "$1"); do printf 'ERREUR E06 besoin F-%s : statut Spécifié sans PRD valide (colonne PRD vide)\n' "$i"; done; } # lignes E06 attendues de F-101 à F-<dernier>
+cf_depot
+cf_branche feat/cf-60 cf_besoins_specifies 160
+cf_branche feat/cf-50 cf_besoins_specifies 150
+cf_fusion feat/cf-60
+verifier "ca08_cinquante_au_plus : 60 erreurs nouvelles : refus « 60 nouvelle(s) », les 50 premières (F-101 à F-150) dans l'ordre puis « … et 10 autre(s) »" 0 "" cf_refusee 60 < <(cf_e06_attendues 150; printf '… et 10 autre(s)\n')
+gd_ merge --abort
+cf_fusion feat/cf-50
+verifier "ca08_cinquante_au_plus : borne, 50 erreurs nouvelles : les 50 listées, sans ligne « … et »" 0 "" cf_refusee 50 < <(cf_e06_attendues 150)
+
+# Doubles de statuts.sh (posés dans factory/scripts/statuts.sh, que vise le lien scripts/statuts.sh) pour CS-01 à CS-03.
+cf_double_backlog() { # cf_double_backlog : statuts.sh double, une ligne ERREUR E06 par besoin Spécifié, l'identifiant recopié tel quel (octets bruts)
+  cat > factory/scripts/statuts.sh <<'SH'
+#!/usr/bin/env bash
+cd "$(dirname "$0")/.." || exit 1
+n=0
+while IFS='|' read -r _ id _ _ st _; do
+  [ "$st" = " Spécifié " ] || continue
+  printf 'ERREUR E06 besoin %s : brut\n' "${id# }"; n=$((n + 1))
+done < backlog.md
+echo "STATUTS : $n erreur(s), 0 avis"; [ "$n" -eq 0 ]
+SH
+}
+cf_double_fichier() { # cf_double_fichier : statuts.sh double qui recopie erreurs.txt (lignes écrites par le test) et rend 1 s'il contient une ligne ERREUR
+  cat > factory/scripts/statuts.sh <<'SH'
+#!/usr/bin/env bash
+cd "$(dirname "$0")/.." || exit 1
+cat erreurs.txt; echo "STATUTS : x"; ! grep -q '^ERREUR' erreurs.txt
+SH
+}
+cf_erreurs() { printf '%s\n' "$@" > erreurs.txt; } # cf_erreurs <ligne>... : contenu de erreurs.txt
+# cf_hors_controle <texte> : nombre de caractères de contrôle hors fins de ligne (ASCII 0 à 31 et 127, C1 en UTF-8, contrôles bidirectionnels U+200E/F, U+202A à U+202E, U+2066 à U+2069)
+cf_hors_controle() { printf '%s' "$1" | LC_ALL=C awk '{ n += gsub(/[\001-\037\177]|\302[\200-\237]|\342\200[\216\217\252-\256]|\342\201[\246-\251]/, "") } END { print n + 0 }'; }
+# cf_plus_longue <texte> : longueur en caractères UTF-8 de la plus longue ligne (les octets de suite 0x80 à 0xBF ne comptent pas)
+cf_plus_longue() { printf '%s\n' "$1" | LC_ALL=C awk '{ l = $0; n = length(l) - gsub(/[\200-\277]/, "", l); if (n > m) m = n } END { print m + 0 }'; }
+
+# cs01 : identifiant de besoin fait de séquences d'échappement, d'un retour chariot, de C1 et d'un contrôle bidirectionnel, recopié brut par statuts.sh
+cf_hostile="F-$(printf '\033[31mROUGE\033]0;titre\007\rEFFACE\302\233\342\200\256')$(printf 'A%.0s' $(seq 1 400))"
+cf_cs01() { cf_double_backlog && cf_besoin_ajouter "$cf_hostile" "Spécifié"; }
+cf_depot
+cf_branche feat/cf-echappement cf_cs01
+cf_fusion feat/cf-echappement
+verifier "cs01_sortie_neutralisee : la fusion est refusée (1 nouvelle erreur) et le cas est réel (la sortie brute du double contient ESC et CR)" 0 "" \
+  test "$cf_code|$(grep -cxF 'STATUTS FUSION REFUSÉE : 1 nouvelle(s) erreur(s) de statut' <<<"$cf_err")|$(git show feat/cf-echappement:backlog.md | LC_ALL=C grep -c "$(printf '\033\\[31m')")" = "1|1|1"
+verifier "cs01_sortie_neutralisee : aucun caractère de contrôle dans la sortie de la fusion, hors fins de ligne (ESC, BEL, CR, C1, bidi retirés ou remplacés)" 0 "" test "$(cf_hors_controle "$cf_err")" = 0
+verifier "cs01_sortie_neutralisee : chaque ligne fait 300 caractères au plus (identifiant de 400 caractères)" 0 "" test "$(cf_plus_longue "$cf_err")" -le 300
+verifier "cs01_sortie_neutralisee : la ligne listée garde le texte lisible (séquences retirées, retour chariot remplacé par une espace)" 0 "" \
+  test "$(grep -c '^ERREUR E06 besoin F-\[31mROUGE\]0;titre EFFACEAAAA' <<<"$cf_err")" = 1
+
+# cs03 : une ligne ERREUR de plus de 10 000 caractères : le contrôle conclut selon la clé, la ligne affichée est tronquée à 300 caractères
+cf_long="$(printf 'x%.0s' $(seq 1 10001))"
+cf_cs03() { cf_double_fichier && cf_erreurs "ERREUR E06 besoin F-01 : court"; } # develop : le double et une erreur déjà présente sur F-01
+cf_depot
+cf_develop cf_cs03
+cf_branche feat/cf-long-meme-cle cf_erreurs "ERREUR E06 besoin F-01 : $cf_long"
+cf_fusion feat/cf-long-meme-cle
+verifier "cs03_ligne_longue : même clé, texte de 10 001 caractères : fusion acceptée, sortie d'erreur réduite à la ligne de succès (aucune erreur du shell)" 0 "" \
+  test "$(cf_acceptee 1 && echo acceptee)|$cf_err" = "acceptee|$cf_ok (1 déjà présente(s))"
+cf_depot
+cf_develop cf_cs03
+cf_branche feat/cf-long-nouvelle cf_erreurs "ERREUR E06 besoin F-01 : court" "ERREUR E06 besoin F-02 : $cf_long"
+cf_fusion feat/cf-long-nouvelle
+verifier "cs03_ligne_longue : clé nouvelle, texte de 10 001 caractères : refus, ligne tronquée à 300 caractères (274 x puis « … »), aucune erreur du shell" 0 "" \
+  cf_refusee 1 <<<"ERREUR E06 besoin F-02 : $(printf 'x%.0s' $(seq 1 274))…"
+
+# cs02 : objets hostiles ($(…), accents graves, ;, *, .*) : jamais évalués, comparés littéralement (F-1. n'est pas F-10, * ne couvre rien)
+cf_cs02_hostile='ERREUR E06 besoin $(touch pwned) `touch pwned` : $(touch pwned); touch pwned'
+cf_cs02_develop() { cf_double_fichier && cf_erreurs 'ERREUR E06 besoin F-1. : x' 'ERREUR E06 besoin * : x' 'ERREUR E06 besoin .* : x' 'ERREUR E06 besoin a;touch pwned : x'; }
+cf_depot
+cf_develop cf_cs02_develop
+cf_branche feat/cf-hostile cf_erreurs 'ERREUR E06 besoin F-10 : x' 'ERREUR E06 besoin * : x' 'ERREUR E06 besoin .* : x' 'ERREUR E06 besoin a;touch pwned : x' 'ERREUR E06 besoin F-1* : x' "$cf_cs02_hostile"
+mkdir -p "$racine_tmp/cf-tmpdir"
+TMPDIR="$racine_tmp/cf-tmpdir" cf_fusion feat/cf-hostile
+verifier "cs02_comparaison_litterale : « E06 besoin F-1. » avant, « E06 besoin F-10 » après : erreur nouvelle ; les clés *, .* et « a;touch pwned » déjà présentes ne couvrent rien d'autre, « F-1* » après n'est pas « F-1. » ; refus listant F-10, F-1* et l'objet hostile tels quels" 0 "" \
+  cf_refusee 3 <<<"ERREUR E06 besoin F-10 : x
+ERREUR E06 besoin F-1* : x
+$cf_cs02_hostile"
+verifier "cs02_comparaison_litterale : aucun fichier pwned créé (dépôt, dossier temporaire du contrôle, dossier de la suite)" 0 "" test -z "$(find "$racine_tmp" -name pwned)"
+
+# ca03 (RG-06) : plusieurs erreurs de même clé comptent comme une seule clé, avant comme après
+cf_ca03_repetee() { cf_double_fichier && cf_erreurs 'ERREUR E06 besoin F-01 : un' 'ERREUR E06 besoin F-01 : deux'; } # develop : deux lignes de la clé E06 besoin F-01
+cf_depot
+cf_develop cf_ca03_repetee
+cf_branche feat/cf-repetee-deja cf_erreurs 'ERREUR E06 besoin F-01 : trois' 'ERREUR E06 besoin F-01 : quatre'
+cf_fusion feat/cf-repetee-deja
+verifier "ca03_cle_repetee : deux lignes de la clé E06 besoin F-01 avant et après : fusion acceptée, « (1 déjà présente(s)) »" 0 "" cf_acceptee 1
+cf_depot
+cf_develop cf_ca03_repetee
+cf_branche feat/cf-repetee-nouvelle cf_erreurs 'ERREUR E06 besoin F-01 : un' 'ERREUR E06 besoin F-02 : cinq' 'ERREUR E06 besoin F-02 : six'
+cf_fusion feat/cf-repetee-nouvelle
+verifier "ca03_cle_repetee : deux lignes de la clé nouvelle E06 besoin F-02 : refus « 1 nouvelle(s) », une seule ligne listée (la première)" 0 "" cf_refusee 1 <<<'ERREUR E06 besoin F-02 : cinq'
+
 # Fin de la suite : récapitulatif des échecs (s'il y en a) juste avant la ligne de résumé, que lisent verify-clean.sh et fin-issue.sh (PRD 012).
 # (Le début de la ligne ci-dessus est un repère lu par r12_suite : d'ici à la fin, recopié dans la suite factice ; unique, ne pas le changer.)
 echo

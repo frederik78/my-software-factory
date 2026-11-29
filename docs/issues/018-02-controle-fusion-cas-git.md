@@ -34,3 +34,4 @@ Un test par critère, RED avant (CA-13 : le commit de conclusion est créé sans
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-28 : Q-01 réponse (b) : hook `pre-commit` limité à une fusion en cours sur `develop`.
+- 2026-11-28 : reçu de 018-01 (revue 2) : `lib-constats.sh` absent ou illisible doit donner « STATUTS FUSION REFUSÉE : contrôle impossible (…) », avec un test (CA-14) ; reprend aussi le code de `statuts.sh` ignoré, la ligne ERREUR illisible sautée et l'échec d'extraction sans message (controle-fusion.sh:17, :33, :39, :42).

@@ -106,6 +106,15 @@ ko()  {
 # neutraliser <texte> : le texte sur une seule ligne, sans caractère de contrôle (retour chariot, saut de ligne et tabulation remplacés par une espace,
 # autres codes 0 à 31 et 127 retirés), comme la règle RG-21 du PRD 004
 neutraliser() { printf '%s' "$1" | LC_ALL=C tr '\r\n\t' '   ' | LC_ALL=C tr -d '\000-\037\177'; }
+# Arrêt sur commande introuvable (RG-06 du PRD 014). bash 3.2 n'a pas de gestionnaire de commande introuvable : le piège ERR reçoit le code 127 de la commande
+# du shell principal et arrête la suite (code 2 ; le piège EXIT supprime le dossier temporaire). Sans set -E, ce piège ne s'applique ni dans une condition
+# (if, while, &&, ||, !), ni dans une fonction, une substitution ou un sous-shell : la commande testée par verifier, verifier_exact ou verdict_cas garde son code (RG-07).
+garde_introuvable() { # garde_introuvable <code> <ligne> <commande> : sur 127, ligne fixe (premier mot de la commande, sans chemin, guillemets ni caractère de contrôle), exit 2
+  [ "$1" -eq 127 ] || return 0
+  local nom="${3%%[[:space:]]*}"; nom="$(neutraliser "${nom##*/}" | LC_ALL=C tr -d "\"'")"
+  printf 'GARDE-FOU : commande introuvable (%s, ligne %s) : arrêt de la suite\n' "$nom" "$2" >&2; exit 2
+}
+trap 'garde_introuvable "$?" "$LINENO" "$BASH_COMMAND"' ERR
 # verifier <description> <code attendu> <sortie attendue (motif grep -E, vide = ignoré)> <commande...>
 verifier() {
   local desc="$1" attendu="$2" motif="$3"; shift 3
@@ -9662,6 +9671,51 @@ verifier_exact "cs03_controle_du_dossier_vise_retire_inventaire_en_echec_qui_nom
   "$(printf 'ne refuse pas (dossier visé) : %s\n' issue_id issue_b depot_sync o9_fixture w9_issue)" gf_sans_dossier_vise
 verifier_exact "cs03_garde_fou_de_rat_issue_remplace_par_la_ligne_du_catalogue_et_le_code_0_inventaire_en_echec_qui_la_nomme" 1 "ne refuse pas : rat_issue" gf_cs03 rat_issue \
   '/^[ \t]*garde_ecriture rat_issue \|\| return \$\?;?$/ { print "  echo \"GARDE-FOU : écriture refusée hors du dossier temporaire de la suite (rat_issue)\" >&2; return 0"; next } 1'
+
+echo "run.sh : arrêt sur commande introuvable, pas de faux vert, messages neutralisés (PRD 014, issue 014-02)"
+# Les extraits (gf_ecrire_extrait) et les suites factices (r12_suite, ou en-tête et fin de run.sh) sont lancés comme processus séparés ; ceux qui le demandent
+# depuis un dépôt factice hors du dossier temporaire de la suite, dont l'état est relevé avant et après ; chaque dépôt factice est supprimé en fin de cas.
+cd "$racine_tmp" || exit 1
+ar_arret() { printf 'GARDE-FOU : commande introuvable (%s, ligne %s) : arrêt de la suite' "$1" "$2"; } # ar_arret <commande> <ligne> : la ligne attendue (catalogue du PRD 014)
+ar_entete="$(sed -n '1,/^# Vérifications de documentation sur ce dépôt/p' "$ici/run.sh" | sed '$d' | wc -l | tr -d ' ')" # nombre de lignes de l'en-tête recopié
+# Modèle du dépôt factice de CS-05, créé sous le dossier temporaire : celui de gf_factice, plus une branche d'issue extraite (develop reste).
+ar_modele="$racine_tmp/ar-modele"; cp -R "$gf_modele" "$ar_modele" && git -C "$ar_modele" checkout -q -b feat/014-99-x || exit 1
+ar_factice() { local d; d="$(gf_factice)" && rm -rf "$d" && mkdir "$d" && cp -R "$ar_modele/." "$d/" && printf '%s' "$d"; } # ar_factice : dépôt factice avec branche d'issue
+ar_etat() { # ar_etat <dépôt> : gf_etat, puis le journal des références (reflog) et les auteurs de tous les commits
+  gf_etat "$1" || return 1; (cd "$1/.git" && find logs -type f | LC_ALL=C sort | while IFS= read -r l; do printf '%s\n' "$l"; cat "$l"; done; git log --all --format='%an <%ae>')
+}
+ar_derniere() { env -u FACTORY_TESTS_EN_COURS TMPDIR="$1/tmp" bash "$1/factory/scripts/tests/run.sh" "${@:2}" 2>&1 | tail -n 1; } # ar_derniere <extrait> [arguments] : dernière ligne, code de l'extrait
+
+# CA-06 : extrait fait de l'en-tête, des définitions de av_backlog et av_issue, puis de rat_depot (non défini), av_backlog, av_issue, add -A puis commit (git nu,
+# auteur t), et d'une commande qui crée un fichier marque ; lancé depuis le dépôt factice (branche d'issue extraite), son dossier temporaire dans <extrait>/tmp.
+ar_f="$(ar_factice)"; ar_avant="$(ar_etat "$ar_f")"; ar_x="$(mktemp -d "$racine_tmp/ar-ca06.XXXXXX")"; mkdir "$ar_x/tmp"
+gf_ecrire_extrait "$ar_x" av_backlog av_issue <<'EOF_CA06'
+rat_depot
+av_backlog "F-01=En cours"
+av_issue 001-01 F-01 "En cours"
+git -c user.name=t -c user.email=t@t add -A; git -c user.name=t -c user.email=t@t commit -q -m backlog
+touch marque
+EOF_CA06
+ar_ligne="$(grep -n -x 'rat_depot' "$ar_x/factory/scripts/tests/run.sh" | cut -d: -f1)"
+verifier_exact "ca06_extrait_arrete_sur_rat_depot_derniere_ligne_du_catalogue_code_2" 2 "$(ar_arret rat_depot "$ar_ligne")" gf_dans "$ar_f" ar_derniere "$ar_x"
+verifier_exact "ca06_fichier_marque_absent" 0 "" find "$ar_f" "$ar_x" -name marque
+verifier_exact "ca06_depot_factice_identique_avant_et_apres" 0 "$ar_avant" ar_etat "$ar_f"
+verifier_exact "ca06_dossier_temporaire_de_l_extrait_supprime" 0 "" ls -A "$ar_x/tmp"
+
+# CA-07 : suite factice (en-tête et fin de run.sh) dont un cas appelle une commande introuvable entre deux vérifications.
+ar_ca07() {
+  r12_suite <<'EOF'
+verifier "avant" 0 "" true
+commande_introuvable_ca07
+verifier "apres" 0 "" true
+EOF
+}
+ar_ca07_fin() { ar_ca07 2>&1 | tail -n 1; } # code de la suite (pipefail)
+ar_ca07_cas() { ar_ca07 2>&1 | grep -E '^(  ok |  ECHEC|TESTS )'; } # lignes de cas et de résumé ; code de la suite
+verifier_exact "ca07_suite_factice_derniere_ligne_du_catalogue_avec_nom_et_ligne_code_2" 2 "$(ar_arret commande_introuvable_ca07 $((ar_entete + 2)))" ar_ca07_fin
+verifier_exact "ca07_verification_suivante_non_executee_aucune_ligne_TESTS" 2 "  ok   avant" ar_ca07_cas
+
+# Fin des cas du PRD 014 (repère lu par ca12 : de la ligne « echo » de la section de l'issue 014-01 jusqu'ici).
 
 echo "controle-fusion.sh : fusion dans develop contrôlée avant et après, comparaison par clé, refus et sorties sûres (PRD 018, issue 018-01)"
 # Assistants de la section. Le hook pre-merge-commit est posé par le test (son installation est l'issue 018-03) ; les fusions sont réelles (git merge).

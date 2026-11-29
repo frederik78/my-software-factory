@@ -9379,6 +9379,20 @@ cf_fusion feat/cf-long-nouvelle
 verifier "cs03_ligne_longue : clé nouvelle, texte de 10 001 caractères : refus, ligne tronquée à 300 caractères (274 x puis « … »), aucune erreur du shell" 0 "" \
   cf_refusee 1 <<<"ERREUR E06 besoin F-02 : $(printf 'x%.0s' $(seq 1 274))…"
 
+# cs02 : objets hostiles ($(…), accents graves, ;, *, .*) : jamais évalués, comparés littéralement (F-1. n'est pas F-10, * ne couvre rien)
+cf_cs02_hostile='ERREUR E06 besoin $(touch pwned) `touch pwned` : $(touch pwned); touch pwned'
+cf_cs02_develop() { cf_double_fichier && cf_erreurs 'ERREUR E06 besoin F-1. : x' 'ERREUR E06 besoin * : x' 'ERREUR E06 besoin .* : x' 'ERREUR E06 besoin a;touch pwned : x'; }
+cf_depot
+cf_develop cf_cs02_develop
+cf_branche feat/cf-hostile cf_erreurs 'ERREUR E06 besoin F-10 : x' 'ERREUR E06 besoin * : x' 'ERREUR E06 besoin .* : x' 'ERREUR E06 besoin a;touch pwned : x' 'ERREUR E06 besoin F-1* : x' "$cf_cs02_hostile"
+mkdir -p "$racine_tmp/cf-tmpdir"
+TMPDIR="$racine_tmp/cf-tmpdir" cf_fusion feat/cf-hostile
+verifier "cs02_comparaison_litterale : « E06 besoin F-1. » avant, « E06 besoin F-10 » après : erreur nouvelle ; les clés *, .* et « a;touch pwned » déjà présentes ne couvrent rien d'autre, « F-1* » après n'est pas « F-1. » ; refus listant F-10, F-1* et l'objet hostile tels quels" 0 "" \
+  cf_refusee 3 <<<"ERREUR E06 besoin F-10 : x
+ERREUR E06 besoin F-1* : x
+$cf_cs02_hostile"
+verifier "cs02_comparaison_litterale : aucun fichier pwned créé (dépôt, dossier temporaire du contrôle, dossier de la suite)" 0 "" test -z "$(find "$racine_tmp" -name pwned)"
+
 # Fin de la suite :récapitulatif des échecs (s'il y en a) juste avant la ligne de résumé, que lisent verify-clean.sh et fin-issue.sh (PRD 012).
 # (Le début de la ligne ci-dessus est un repère lu par r12_suite : d'ici à la fin, recopié dans la suite factice ; unique, ne pas le changer.)
 echo

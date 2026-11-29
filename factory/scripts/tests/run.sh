@@ -9190,7 +9190,36 @@ if depot_git "$depot" && git -C "$depot" cat-file -e "$dd_base^{commit}" 2>/dev/
 else
   ok "ca22_fin_issue_inchange : historique Git absent (copie propre) : comparaison non faite"
 fi
-# Fin de la suite : récapitulatif des échecs (s'il y en a) juste avant la ligne de résumé, que lisent verify-clean.sh et fin-issue.sh (PRD 012).
+
+echo "controle-fusion.sh : fusion dans develop contrôlée avant et après, comparaison par clé, refus et sorties sûres (PRD 018, issue 018-01)"
+# Assistants de la section. Le hook pre-merge-commit est posé par le test (son installation est l'issue 018-03) ; les fusions sont réelles (git merge).
+cf_depot() { # cf_depot : bs_depot, backlog sans erreur (F-01 En clarification sans PRD, F-02 En cours, issue 018-91 En cours), hook posé, commit sur develop
+  bs_depot
+  printf '%s\n' '| F-01 | B | P1 | En clarification | | |' '| F-02 | B | P1 | En cours | `docs/prd/p.md` | |' | st_backlog
+  bs_issue 018-91 "En cours" F-02 feat/b
+  gd_ add -A; gd_ commit -q -m "état de départ"
+  printf '#!/bin/sh\nexec scripts/controle-fusion.sh\n' > .git/hooks/pre-merge-commit; chmod +x .git/hooks/pre-merge-commit
+}
+cf_branche() { # cf_branche <nom> <commande...> : branche créée depuis develop, la commande y modifie les fichiers, commit, retour sur develop
+  local nom="$1"; shift
+  git checkout -q -b "$nom" && "$@" && gd_ add -A && gd_ commit -q -m "$nom"; git checkout -q develop
+}
+cf_fusion() { # cf_fusion <branche> : git merge --no-ff ; $cf_err (sortie d'erreur), $cf_code, $cf_avant et $cf_apres (HEAD avant et après)
+  cf_avant="$(git rev-parse HEAD)"
+  gd_ merge --no-ff -m "fusion $1" "$1" > "$racine_tmp/cf.out" 2> "$racine_tmp/cf.err"; cf_code=$?
+  cf_err="$(cat "$racine_tmp/cf.err")"; cf_apres="$(git rev-parse HEAD)"
+}
+cf_ok='STATUTS FUSION OK : aucune nouvelle erreur de statut'
+
+# ca01 : une branche sans erreur nouvelle est fusionnée, avec la ligne de succès
+cf_depot
+verifier "ca01_fusion_acceptee : le dépôt de départ n'a aucune erreur de statut" 0 "^STATUTS : 0 erreur" scripts/statuts.sh
+cf_branche feat/cf-legal bs_issue 018-91 "En revue" F-02 feat/b
+cf_fusion feat/cf-legal
+verifier "ca01_fusion_acceptee : issue En cours -> En revue : commit de fusion créé (deux parents), code 0, ligne « $cf_ok (0 déjà présente(s)) » sur la sortie d'erreur" 0 "" \
+  test "$cf_code|$([ "$cf_apres" != "$cf_avant" ] && git rev-parse -q --verify HEAD^2 >/dev/null && echo fusion)|$(grep -cxF "$cf_ok (0 déjà présente(s))" <<<"$cf_err")" = "0|fusion|1"
+
+# Fin de la suite :récapitulatif des échecs (s'il y en a) juste avant la ligne de résumé, que lisent verify-clean.sh et fin-issue.sh (PRD 012).
 # (Le début de la ligne ci-dessus est un repère lu par r12_suite : d'ici à la fin, recopié dans la suite factice ; unique, ne pas le changer.)
 echo
 [ "$echecs" -eq 0 ] || printf 'Récapitulatif des échecs (%s) :\n%s' "$echecs" "$recapitulatif"

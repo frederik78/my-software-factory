@@ -9,7 +9,7 @@ criteres: [CA-01, CA-02, CA-03, CA-04, CA-05, CA-06, CA-07, CA-08, CS-01, CS-02,
 criteres_justification: la comparaison et la sécurité des sorties se testent ensemble, sur les mêmes dépôts jetables (PRD 018, section 9)
 branche: feat/018-01-controle-fusion-comparaison
 commits: []
-revue:
+revue: docs/reviews/018-01.md
 ---
 
 ## Objectif

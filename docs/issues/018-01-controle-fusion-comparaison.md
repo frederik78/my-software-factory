@@ -40,3 +40,4 @@ Un test par critère dans `factory/scripts/tests/run.sh`, sur dépôts jetables 
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-28 : PRD 018 validé par l'utilisateur (Q-01 et Q-02 réponse b ; formes `-n` gardées).
 - 2026-11-28 : choix du developer retenus par la session (à confirmer à la relecture du PRD par l'utilisateur) : une clé nouvelle portée par plusieurs lignes n'est listée qu'une fois (première ligne) ; la coupe à 300 caractères inclut « … ».
+- 2026-11-28 : revue 2, constat de conformité (garde `|| exit 1` du chargement de lib-constats.sh, sans test) transféré à 018-02 par la session : relève de RG-08 (contrôle impossible, message et test CA-14).

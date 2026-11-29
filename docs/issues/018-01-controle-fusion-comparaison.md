@@ -3,13 +3,13 @@ id: 018-01
 titre: Contrôle de fusion : avant et après, comparaison par clé, refus et sécurité des sorties
 prd: docs/prd/018-fusion-sans-nouvelle-erreur.md
 besoin: F-38
-statut: À faire
+statut: Fait
 depend_de: []
 criteres: [CA-01, CA-02, CA-03, CA-04, CA-05, CA-06, CA-07, CA-08, CS-01, CS-02, CS-03]
 criteres_justification: la comparaison et la sécurité des sorties se testent ensemble, sur les mêmes dépôts jetables (PRD 018, section 9)
 branche: feat/018-01-controle-fusion-comparaison
-commits: []
-revue:
+commits: [505c78d, df0e56a, d97cb43, 183efe3, 9e33c85, 3b9284a, 07951ec, d0b6719, 1e3615d, 8e01571, 5af0b74, 5297ef9, 793131b, a740c27, dee88bd]
+revue: docs/reviews/018-01.md
 ---
 
 ## Objectif
@@ -39,3 +39,6 @@ Un test par critère dans `factory/scripts/tests/run.sh`, sur dépôts jetables 
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-28 : PRD 018 validé par l'utilisateur (Q-01 et Q-02 réponse b ; formes `-n` gardées).
+- 2026-11-28 : choix du developer retenus par la session (à confirmer à la relecture du PRD par l'utilisateur) : une clé nouvelle portée par plusieurs lignes n'est listée qu'une fois (première ligne) ; la coupe à 300 caractères inclut « … ».
+- 2026-11-28 : revue 2, constat de conformité (garde `|| exit 1` du chargement de lib-constats.sh, sans test) transféré à 018-02 par la session : relève de RG-08 (contrôle impossible, message et test CA-14).
+- 2026-11-29 : FIN-ISSUE OK 018-01 fa14c5f : 3664 tests, 0 échec, 0 ignoré

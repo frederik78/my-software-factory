@@ -99,7 +99,7 @@ ajoute() { raisons="${raisons:+$raisons ; }$1"; }
 # Résumé de verify-clean.sh -> total, echecs, ignores (vides si illisibles).
 resume="$(printf '%s\n' "$sortie" | sed -n 's/^Tests : //p' | tail -1)"
 total=""; echecs=""; ignores=""
-nombre_avant() { printf '%s\n' "$resume" | sed -nE "s/.*[^0-9]([0-9]+) $1.*/\\1/p;s/^([0-9]+) $1.*/\\1/p" | head -1; }
+nombre_avant() { printf '%s\n' "$resume" | sed -nE "s/.*[^0-9]([0-9]+) $1.*/\\1/p;s/^([0-9]+) $1.*/\\1/p" | sed -n '1p'; }
 case "$resume" in
   "Tests run: "*)
     total="$(printf '%s\n' "$resume" | sed -E 's/^Tests run: ([0-9]+).*/\1/')"

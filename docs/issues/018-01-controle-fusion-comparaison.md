@@ -3,7 +3,7 @@ id: 018-01
 titre: Contrôle de fusion : avant et après, comparaison par clé, refus et sécurité des sorties
 prd: docs/prd/018-fusion-sans-nouvelle-erreur.md
 besoin: F-38
-statut: En cours
+statut: En revue
 depend_de: []
 criteres: [CA-01, CA-02, CA-03, CA-04, CA-05, CA-06, CA-07, CA-08, CS-01, CS-02, CS-03]
 criteres_justification: la comparaison et la sécurité des sorties se testent ensemble, sur les mêmes dépôts jetables (PRD 018, section 9)
@@ -39,3 +39,4 @@ Un test par critère dans `factory/scripts/tests/run.sh`, sur dépôts jetables 
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-28 : PRD 018 validé par l'utilisateur (Q-01 et Q-02 réponse b ; formes `-n` gardées).
+- 2026-11-28 : choix du developer retenus par la session (à confirmer à la relecture du PRD par l'utilisateur) : une clé nouvelle portée par plusieurs lignes n'est listée qu'une fois (première ligne) ; la coupe à 300 caractères inclut « … ».

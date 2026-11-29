@@ -9427,6 +9427,176 @@ SH
 }
 cf_git_double
 cf_direct() { env PATH="$racine_tmp/cf-bin:$PATH" "$@" scripts/controle-fusion.sh; } # cf_direct [VAR=valeur...] : le contrôle lancé à la main dans la fusion en suspens, avec le double de git
+cf_compte="$racine_tmp/cf-compte" # une ligne par lancement de statuts.sh (double compteur)
+cf_compteur() { # cf_compteur : statuts.sh réel renommé statuts-vrai.sh (lien scripts/statuts-vrai.sh) ; statuts.sh devient un double qui note le lancement puis lance le vrai
+  git mv factory/scripts/statuts.sh factory/scripts/statuts-vrai.sh && ln -s ../factory/scripts/statuts-vrai.sh scripts/statuts-vrai.sh \
+    && printf '#!/usr/bin/env bash\necho x >> "%s"\nexec "$(dirname "$0")/statuts-vrai.sh" "$@"\n' "$cf_compte" > factory/scripts/statuts.sh && chmod +x factory/scripts/statuts.sh
+}
+cf_lancements() { if [ -f "$cf_compte" ]; then wc -l < "$cf_compte" | tr -d ' '; else echo 0; fi; } # cf_lancements : nombre de lancements de statuts.sh notés
+cf_depot_compte() { cf_depot && cf_develop cf_compteur && rm -f "$cf_compte"; } # cf_depot_compte : cf_depot avec le double compteur sur develop, compte à zéro
+cf_e06_f01='s/| F-01 | B | P1 | En clarification |/| F-01 | B | P1 | Spécifié |/' # expression sed : F-01 passe à Spécifié sans PRD (E06, cas de F-37)
+cf_e06_f01_ligne='ERREUR E06 besoin F-01 : statut Spécifié sans PRD valide (colonne PRD vide)'
+cf_non_controlee() { # cf_non_controlee : vrai si la dernière fusion a créé son commit de fusion, rendu 0, sans rien sur la sortie d'erreur ni lancement de statuts.sh
+  [ "$cf_code" -eq 0 ] && [ "$cf_apres" != "$cf_avant" ] && git rev-parse -q --verify HEAD^2 >/dev/null && [ -z "$cf_err" ] && [ "$(cf_lancements)" = 0 ]
+}
+cf_commit() { # cf_commit [arguments de git commit] : comme cf_fusion, pour git commit (--no-edit : message de fusion préparé par Git)
+  cf_avant="$(git rev-parse HEAD)"
+  gd_ commit -q --no-edit "$@" > "$racine_tmp/cf.out" 2> "$racine_tmp/cf.err"; cf_code=$?
+  cf_err="$(cat "$racine_tmp/cf.err")"; cf_apres="$(git rev-parse HEAD)"
+}
+cf_en_suspens() { git rev-parse -q --verify MERGE_HEAD >/dev/null; } # cf_en_suspens : vrai si une fusion est en cours
+
+# ca09 : fusion --no-ff dans une branche d'issue, main, hotfix/… et en HEAD détaché : aucun contrôle (RG-01)
+cf_depot_compte
+cf_branche feat/cf-f37 cf_backlog_modifier "$cf_e06_f01"
+for cf_cible in feat/018-99-x main hotfix/x detache; do
+  if [ "$cf_cible" = detache ]; then git checkout -q --detach develop; else git checkout -q -b "$cf_cible" develop; fi
+  rm -f "$cf_compte"; cf_fusion feat/cf-f37
+  verifier "ca09_hors_develop : fusion --no-ff d'une branche qui ajoute E06 dans $cf_cible : commit de fusion créé, code 0, rien sur la sortie d'erreur, statuts.sh lancé 0 fois ($(cf_lancements))" 0 "" cf_non_controlee
+  git checkout -q develop
+done
+rm -f "$cf_compte"; cf_fusion feat/cf-f37
+verifier "ca09_hors_develop : le cas est réel, la même fusion dans develop est refusée après deux lancements" 0 "" test "$(cf_refusee 1 <<<"$cf_e06_f01_ligne" && echo refus)|$(cf_lancements)" = "refus|2"
+gd_ merge --abort
+
+# ca13 : fusion conclue par git commit (conflit résolu, --no-commit, fusion refusée) : contrôlée par le hook pre-commit ; commit ordinaire : rien (RG-12)
+cf_conflit_develop() { cf_backlog_modifier 's/| F-02 | B | P1 |/| F-02 | B develop | P1 |/'; }
+cf_conflit_branche() { cf_backlog_modifier 's/| F-02 | B | P1 |/| F-02 | B branche | P1 |/'; }
+cf_resoudre() { # cf_resoudre <statut de F-01> : résout le conflit de backlog.md (F-02 « B résolu »), F-01 au statut donné, puis git add
+  printf '%s\n' "| F-01 | B | P1 | $1 | | |" '| F-02 | B résolu | P1 | En cours | `docs/prd/p.md` | |' | st_backlog && gd_ add backlog.md
+}
+cf_depot_compte
+cf_branche feat/cf-conflit cf_conflit_branche
+cf_develop cf_conflit_develop
+cf_fusion feat/cf-conflit
+verifier "ca13_conclusion_commit : le cas est réel, la fusion s'arrête sur un conflit dans backlog.md (en suspens, statuts.sh non lancé)" 0 "" \
+  test "$([ "$cf_code" -ne 0 ] && cf_en_suspens && echo suspens)|$(git diff --name-only --diff-filter=U)|$(cf_lancements)" = "suspens|backlog.md|0"
+cf_resoudre "Spécifié"
+cf_commit
+verifier "ca13_conclusion_commit : conflit résolu avec E06 sur F-01, git commit : refusé (message exact de la section 4), HEAD inchangé, fusion toujours en suspens" 0 "" \
+  test "$(cf_refusee 1 <<<"$cf_e06_f01_ligne" && cf_en_suspens && echo refus)|$(cf_lancements)" = "refus|2"
+cf_resoudre "En clarification"
+cf_commit
+verifier "ca13_conclusion_commit : même conclusion après correction de l'erreur : commit de fusion créé, ligne de succès" 0 "" cf_acceptee 0
+
+cf_depot_compte
+cf_branche feat/cf-f37 cf_backlog_modifier "$cf_e06_f01"
+gd_ merge -q --no-ff --no-commit feat/cf-f37 > /dev/null 2>&1
+verifier "ca13_no_commit : le cas est réel, git merge --no-commit s'arrête avant le commit (en suspens, statuts.sh non lancé)" 0 "" test "$(cf_en_suspens && echo suspens)|$(cf_lancements)" = "suspens|0"
+cf_commit
+verifier "ca13_no_commit : git commit d'une fusion --no-commit qui ajoute E06 : refusé (message exact), fusion toujours en suspens" 0 "" \
+  test "$(cf_refusee 1 <<<"$cf_e06_f01_ligne" && cf_en_suspens && echo refus)" = "refus"
+cf_backlog_modifier 's/| F-01 | B | P1 | Spécifié |/| F-01 | B | P1 | En clarification |/' && gd_ add backlog.md
+cf_commit
+verifier "ca13_no_commit : même conclusion après correction de l'erreur : commit de fusion créé, ligne de succès" 0 "" cf_acceptee 0
+
+cf_depot_compte
+cf_branche feat/cf-f37 cf_backlog_modifier "$cf_e06_f01"
+cf_fusion feat/cf-f37
+cf_commit
+verifier "ca13_apres_refus : fusion de CA-02 refusée puis conclue par git commit sans correction : refusé (message exact), fusion toujours en suspens" 0 "" \
+  test "$(cf_refusee 1 <<<"$cf_e06_f01_ligne" && cf_en_suspens && echo refus)" = "refus"
+cf_backlog_modifier 's/| F-01 | B | P1 | Spécifié |/| F-01 | B | P1 | En clarification |/' && gd_ add backlog.md
+cf_commit
+verifier "ca13_apres_refus : même conclusion après correction de l'erreur : commit de fusion créé, ligne de succès" 0 "" cf_acceptee 0
+
+cf_ordinaire() { # cf_ordinaire : commit ordinaire qui ajoute E06 (F-01 Spécifié) ; vrai si créé, code 0, rien sur la sortie d'erreur, statuts.sh non lancé
+  rm -f "$cf_compte"; cf_backlog_modifier "$cf_e06_f01" && gd_ add backlog.md && cf_commit -m "commit ordinaire"
+  [ "$cf_code" -eq 0 ] && [ "$cf_apres" != "$cf_avant" ] && [ -z "$cf_err" ] && [ "$(cf_lancements)" = 0 ]
+}
+cf_depot_compte
+verifier "ca13_commit_ordinaire : commit ordinaire sur develop (sans fusion en cours) : créé, rien affiché, statuts.sh lancé 0 fois" 0 "" cf_ordinaire
+git checkout -q -b feat/cf-autre HEAD~1
+verifier "ca13_commit_ordinaire : commit ordinaire sur une autre branche : créé, rien affiché, statuts.sh lancé 0 fois" 0 "" cf_ordinaire
+git checkout -q develop
+
+# ca10 : deux lancements par fusion contrôlée, acceptée ou refusée ; aucun fichier ajouté ni laissé (dossier de travail, dossier Git commun hors objets et état de fusion)
+cf_traces() { # cf_traces : fichiers du dossier Git commun (hors objets, journaux et état de fusion de Git) ; dossier de travail : fichiers non suivis ou ignorés, et écarts avec l'index (la fusion en suspens écrit l'index et le dossier de travail à l'identique)
+  find .git \( -path .git/objects -o -path .git/logs \) -prune -o \( -type f -o -type l \) -print \
+    | grep -v -x -e .git/MERGE_HEAD -e .git/MERGE_MSG -e .git/MERGE_MODE -e .git/ORIG_HEAD -e .git/AUTO_MERGE -e .git/index -e .git/COMMIT_EDITMSG | sort
+  git status --porcelain --ignored --untracked-files=all | grep -v '^[MADRCU ][MADRCU ] '; git diff --name-only
+}
+cf_depot_compte
+cf_branche feat/cf-legal bs_issue 018-91 "En revue" F-02 feat/b
+cf_branche feat/cf-f37 cf_backlog_modifier "$cf_e06_f01"
+cf_traces > "$racine_tmp/cf-traces.avant"
+cf_fusion feat/cf-f37
+verifier "ca10_deux_lancements : fusion refusée : statuts.sh lancé exactement 2 fois ($(cf_lancements))" 0 "" test "$(cf_refusee 1 <<<"$cf_e06_f01_ligne" && echo refus)|$(cf_lancements)" = "refus|2"
+verifier "ca10_aucune_trace : fusion refusée : aucun fichier ajouté ni laissé (dossier de travail, dossier Git hors objets et état de fusion)" 0 "" diff "$racine_tmp/cf-traces.avant" <(cf_traces)
+gd_ merge --abort; rm -f "$cf_compte"
+cf_fusion feat/cf-legal
+verifier "ca10_deux_lancements : fusion acceptée : statuts.sh lancé exactement 2 fois ($(cf_lancements))" 0 "" test "$(cf_acceptee 0 && echo acceptee)|$(cf_lancements)" = "acceptee|2"
+verifier "ca10_aucune_trace : fusion acceptée : aucun fichier ajouté ni laissé (dossier de travail, dossier Git hors objets et état de fusion)" 0 "" diff "$racine_tmp/cf-traces.avant" <(cf_traces)
+
+# ca11 : une avance rapide (--ff-only) ne crée pas de commit de fusion : aucun contrôle (limite de RG-11)
+cf_depot_compte
+cf_branche feat/cf-f37 cf_backlog_modifier "$cf_e06_f01"
+cf_avant="$(git rev-parse HEAD)"
+gd_ merge -q --ff-only feat/cf-f37 > "$racine_tmp/cf.out" 2> "$racine_tmp/cf.err"; cf_code=$?
+verifier "ca11_avance_rapide : git merge --ff-only d'une branche qui ajoute E06 : code 0, develop avancé sur la branche, statuts.sh lancé 0 fois ($(cf_lancements)), rien sur la sortie d'erreur" 0 "" \
+  test "$cf_code|$(git rev-parse HEAD)|$(cf_lancements)|$(cat "$racine_tmp/cf.err")" = "0|$(git rev-parse feat/cf-f37)|0|"
+verifier "ca11_avance_rapide : le cas est réel, develop porte E06 sur F-01 après l'avance rapide" 1 "^ERREUR E06 besoin F-01 : " scripts/statuts-vrai.sh
+
+# ca12 : --no-verify (décision de l'utilisateur) saute le contrôle, à la fusion comme à sa conclusion
+cf_depot_compte
+cf_branche feat/cf-f37 cf_backlog_modifier "$cf_e06_f01"
+cf_avant="$(git rev-parse HEAD)"
+gd_ merge -q --no-ff --no-verify -m "fusion" feat/cf-f37 > "$racine_tmp/cf.out" 2> "$racine_tmp/cf.err"; cf_code=$?
+cf_apres="$(git rev-parse HEAD)"; cf_err="$(cat "$racine_tmp/cf.err")"
+verifier "ca12_no_verify : git merge --no-ff --no-verify d'une branche qui ajoute E06 : commit de fusion créé, statuts.sh lancé 0 fois ($(cf_lancements))" 0 "" cf_non_controlee
+for cf_option in --no-verify -n; do
+  cf_depot_compte
+  cf_branche feat/cf-f37 cf_backlog_modifier "$cf_e06_f01"
+  cf_fusion feat/cf-f37
+  verifier "ca12_no_verify : le cas est réel, la fusion de CA-02 est refusée" 0 "" cf_refusee 1 <<<"$cf_e06_f01_ligne"
+  rm -f "$cf_compte"; cf_commit "$cf_option"
+  verifier "ca12_no_verify : fusion refusée puis git commit $cf_option : commit de fusion créé, statuts.sh lancé 0 fois ($(cf_lancements))" 0 "" cf_non_controlee
+done
+
+# cs06 : aucune trace (dossier temporaire du système compris), aucune référence créée ni déplacée, aucune commande réseau ; fusion refusée, acceptée, interrompue
+cf_tmp="$racine_tmp/cf-tmpdir-cs06"; cf_pid="$racine_tmp/cf-pid"
+cf_hooks_double() { # cf_hooks_double : les deux hooks lancent le contrôle avec le double de git en tête du PATH (Git y place d'abord son propre dossier)
+  local h; for h in pre-merge-commit pre-commit; do printf '#!/bin/sh\nPATH="%s:$PATH" exec scripts/controle-fusion.sh\n' "$racine_tmp/cf-bin" > ".git/hooks/$h"; done
+}
+cf_refs() { git for-each-ref --format='%(refname) %(objectname)' | grep -v '^refs/heads/develop '; } # cf_refs : références du dépôt, hors develop
+cf_reseau() { grep -c -E '(^| )(fetch|ls-remote|push)( |$)' "$racine_tmp/cf-git.log"; } # cf_reseau : appels réseau notés par le double de git
+cf_cs06_lent() { # cf_cs06_lent : statuts.sh double qui note le PID du contrôle (l'ancêtre le plus haut qui lance controle-fusion.sh), puis attend 3 s
+  cat > factory/scripts/statuts.sh <<SH
+#!/usr/bin/env bash
+p=\$PPID
+while [ "\${p:-1}" -gt 1 ]; do
+  case "\$(ps -o command= -p "\$p")" in *controle-fusion.sh*) echo "\$p" > "$cf_pid" ;; *) [ -s "$cf_pid" ] && break ;; esac
+  p="\$(ps -o ppid= -p "\$p" | tr -d ' ')"
+done
+sleep 3; echo "STATUTS : 0 erreur(s), 0 avis"
+SH
+}
+rm -rf "$cf_tmp"; mkdir -p "$cf_tmp"; : > "$racine_tmp/cf-git.log"
+cf_depot_compte
+cf_hooks_double
+cf_branche feat/cf-legal bs_issue 018-91 "En revue" F-02 feat/b
+cf_branche feat/cf-f37 cf_backlog_modifier "$cf_e06_f01"
+cf_branche feat/cf-lent cf_cs06_lent
+cf_refs > "$racine_tmp/cf-refs.avant"
+TMPDIR="$cf_tmp" cf_fusion feat/cf-f37
+verifier "cs06_aucune_trace : fusion refusée : dossier temporaire vide, aucune référence créée ni déplacée, develop inchangé" 0 "" \
+  test "$(cf_refusee 1 <<<"$cf_e06_f01_ligne" && echo refus)|$(ls -A "$cf_tmp")|$(cf_refs | diff "$racine_tmp/cf-refs.avant" - && echo memes)|$(git rev-parse develop)" = "refus||memes|$cf_avant"
+gd_ merge --abort
+TMPDIR="$cf_tmp" cf_fusion feat/cf-legal
+verifier "cs06_aucune_trace : fusion acceptée : dossier temporaire vide, aucune autre référence créée ni déplacée (develop sur le commit de fusion)" 0 "" \
+  test "$(cf_acceptee 0 && echo acceptee)|$(ls -A "$cf_tmp")|$(cf_refs | diff "$racine_tmp/cf-refs.avant" - && echo memes)|$(git rev-parse develop)" = "acceptee||memes|$cf_apres"
+cf_avant="$(git rev-parse HEAD)"; rm -f "$cf_pid"
+TMPDIR="$cf_tmp" gd_ merge --no-ff -m "fusion lente" feat/cf-lent > "$racine_tmp/cf.out" 2> "$racine_tmp/cf.err" & cf_merge_pid=$!
+for cf_i in $(seq 1 100); do [ -s "$cf_pid" ] && break; sleep 0.1; done
+cf_controle_pid="$(cat "$cf_pid" 2>/dev/null)"
+verifier "cs06_signal : le cas est réel, le contrôle est en cours dans le dossier temporaire au moment du signal" 0 "" test -n "$cf_controle_pid" -a -n "$(ls -A "$cf_tmp")"
+kill -TERM "$cf_controle_pid" 2>/dev/null
+wait "$cf_merge_pid"; cf_code=$?
+verifier "cs06_signal : contrôle interrompu par SIGTERM : fusion refusée (HEAD inchangé), dossier temporaire vide, aucune référence créée ni déplacée" 0 "" \
+  test "$([ "$cf_code" -ne 0 ] && echo refus)|$(git rev-parse HEAD)|$(ls -A "$cf_tmp")|$(cf_refs | diff "$racine_tmp/cf-refs.avant" - && echo memes)" = "refus|$cf_avant||memes"
+gd_ merge --abort
+verifier "cs06_reseau : aucune commande réseau (fetch, ls-remote, push) sur les trois fusions ; le cas est réel, le contrôle est passé par le double de git" 0 "" \
+  test "$(cf_reseau)|$(grep -c '^checkout-index -a --prefix=' "$racine_tmp/cf-git.log")" = "0|6"
 
 # ca14 : usage ; contrôle impossible (statuts.sh absent ou non exécutable, code autre que 0 ou 1, ligne ERREUR illisible, état illisible) : refus avec le motif exact
 cf_depot

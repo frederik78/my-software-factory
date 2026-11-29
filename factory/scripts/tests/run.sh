@@ -9771,6 +9771,17 @@ ar_ca07_fin() { ar_ca07 2>&1 | tail -n 1; } # code de la suite (pipefail)
 ar_ca07_cas() { ar_ca07 2>&1 | grep -E '^(  ok |  ECHEC|TESTS )'; } # lignes de cas et de résumé ; code de la suite
 verifier_exact "ca07_suite_factice_derniere_ligne_du_catalogue_avec_nom_et_ligne_code_2" 2 "$(ar_arret commande_introuvable_ca07 $((ar_entete + 2)))" ar_ca07_fin
 verifier_exact "ca07_verification_suivante_non_executee_aucune_ligne_TESTS" 2 "  ok   avant" ar_ca07_cas
+# CA-07, sous-shell (D-131) : un sous-shell ( x ) qui rend 127 au shell principal arrête l'extrait en bash 4 et plus ; en bash 3.2, dont le piège ERR ignore
+# les sous-shells, l'extrait continue. Le bash qui lance l'extrait est celui du PATH (ar_derniere).
+ar_x="$(mktemp -d "$racine_tmp/ar-sous-shell.XXXXXX")"; mkdir "$ar_x/tmp"
+printf '%s\n' '( cmd_sous_shell_ca07 arg )' 'echo poursuite' | gf_ecrire_extrait "$ar_x"
+ar_bash="$(bash -c 'echo "${BASH_VERSINFO[0]}"')"
+if [ "$ar_bash" -ge 4 ]; then
+  verifier_exact "ca07_sous_shell_qui_rend_127_arret_en_bash_4_et_plus (bash $ar_bash)" 2 "$(ar_arret cmd_sous_shell_ca07 "$((ar_entete + 1))")" ar_derniere "$ar_x"
+else
+  verifier_exact "ca07_sous_shell_qui_rend_127_poursuite_en_bash_3 (bash $ar_bash)" 0 "poursuite" ar_derniere "$ar_x"
+fi
+rm -rf "$ar_x"
 
 # CA-08 (RG-07) : une commande introuvable testée dans if, while, &&, après ||, après ! et comme commande de verifier, de verifier_exact et de verdict_cas
 # (définition de verdict-revue.sh, la dernière de run.sh, dont la commande lancée est $verdict) n'arrête pas la suite.

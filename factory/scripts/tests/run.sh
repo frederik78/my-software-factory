@@ -9324,6 +9324,61 @@ gd_ merge --abort
 cf_fusion feat/cf-50
 verifier "ca08_cinquante_au_plus : borne, 50 erreurs nouvelles : les 50 listées, sans ligne « … et »" 0 "" cf_refusee 50 < <(cf_e06_attendues 150)
 
+# Doubles de statuts.sh (posés dans factory/scripts/statuts.sh, que vise le lien scripts/statuts.sh) pour CS-01 à CS-03.
+cf_double_backlog() { # cf_double_backlog : statuts.sh double, une ligne ERREUR E06 par besoin Spécifié, l'identifiant recopié tel quel (octets bruts)
+  cat > factory/scripts/statuts.sh <<'SH'
+#!/usr/bin/env bash
+cd "$(dirname "$0")/.." || exit 1
+n=0
+while IFS='|' read -r _ id _ _ st _; do
+  [ "$st" = " Spécifié " ] || continue
+  printf 'ERREUR E06 besoin %s : brut\n' "${id# }"; n=$((n + 1))
+done < backlog.md
+echo "STATUTS : $n erreur(s), 0 avis"; [ "$n" -eq 0 ]
+SH
+}
+cf_double_fichier() { # cf_double_fichier : statuts.sh double qui recopie erreurs.txt (lignes écrites par le test) et rend 1 s'il contient une ligne ERREUR
+  cat > factory/scripts/statuts.sh <<'SH'
+#!/usr/bin/env bash
+cd "$(dirname "$0")/.." || exit 1
+cat erreurs.txt; echo "STATUTS : x"; ! grep -q '^ERREUR' erreurs.txt
+SH
+}
+cf_erreurs() { printf '%s\n' "$@" > erreurs.txt; } # cf_erreurs <ligne>... : contenu de erreurs.txt
+# cf_hors_controle <texte> : nombre de caractères de contrôle hors fins de ligne (ASCII 0 à 31 et 127, C1 en UTF-8, contrôles bidirectionnels U+200E/F, U+202A à U+202E, U+2066 à U+2069)
+cf_hors_controle() { printf '%s' "$1" | LC_ALL=C awk '{ n += gsub(/[\001-\037\177]|\302[\200-\237]|\342\200[\216\217\252-\256]|\342\201[\246-\251]/, "") } END { print n + 0 }'; }
+# cf_plus_longue <texte> : longueur en caractères UTF-8 de la plus longue ligne (les octets de suite 0x80 à 0xBF ne comptent pas)
+cf_plus_longue() { printf '%s\n' "$1" | LC_ALL=C awk '{ l = $0; n = length(l) - gsub(/[\200-\277]/, "", l); if (n > m) m = n } END { print m + 0 }'; }
+
+# cs01 : identifiant de besoin fait de séquences d'échappement, d'un retour chariot, de C1 et d'un contrôle bidirectionnel, recopié brut par statuts.sh
+cf_hostile="F-$(printf '\033[31mROUGE\033]0;titre\007\rEFFACE\302\233\342\200\256')$(printf 'A%.0s' $(seq 1 400))"
+cf_cs01() { cf_double_backlog && cf_besoin_ajouter "$cf_hostile" "Spécifié"; }
+cf_depot
+cf_branche feat/cf-echappement cf_cs01
+cf_fusion feat/cf-echappement
+verifier "cs01_sortie_neutralisee : la fusion est refusée (1 nouvelle erreur) et le cas est réel (la sortie brute du double contient ESC et CR)" 0 "" \
+  test "$cf_code|$(grep -cxF 'STATUTS FUSION REFUSÉE : 1 nouvelle(s) erreur(s) de statut' <<<"$cf_err")|$(git show feat/cf-echappement:backlog.md | LC_ALL=C grep -c "$(printf '\033\\[31m')")" = "1|1|1"
+verifier "cs01_sortie_neutralisee : aucun caractère de contrôle dans la sortie de la fusion, hors fins de ligne (ESC, BEL, CR, C1, bidi retirés ou remplacés)" 0 "" test "$(cf_hors_controle "$cf_err")" = 0
+verifier "cs01_sortie_neutralisee : chaque ligne fait 300 caractères au plus (identifiant de 400 caractères)" 0 "" test "$(cf_plus_longue "$cf_err")" -le 300
+verifier "cs01_sortie_neutralisee : la ligne listée garde le texte lisible (séquences retirées, retour chariot remplacé par une espace)" 0 "" \
+  test "$(grep -c '^ERREUR E06 besoin F-\[31mROUGE\]0;titre EFFACEAAAA' <<<"$cf_err")" = 1
+
+# cs03 : une ligne ERREUR de plus de 10 000 caractères : le contrôle conclut selon la clé, la ligne affichée est tronquée à 300 caractères
+cf_long="$(printf 'x%.0s' $(seq 1 10001))"
+cf_cs03() { cf_double_fichier && cf_erreurs "ERREUR E06 besoin F-01 : court"; } # develop : le double et une erreur déjà présente sur F-01
+cf_depot
+cf_develop cf_cs03
+cf_branche feat/cf-long-meme-cle cf_erreurs "ERREUR E06 besoin F-01 : $cf_long"
+cf_fusion feat/cf-long-meme-cle
+verifier "cs03_ligne_longue : même clé, texte de 10 001 caractères : fusion acceptée, sortie d'erreur réduite à la ligne de succès (aucune erreur du shell)" 0 "" \
+  test "$(cf_acceptee 1 && echo acceptee)|$cf_err" = "acceptee|$cf_ok (1 déjà présente(s))"
+cf_depot
+cf_develop cf_cs03
+cf_branche feat/cf-long-nouvelle cf_erreurs "ERREUR E06 besoin F-01 : court" "ERREUR E06 besoin F-02 : $cf_long"
+cf_fusion feat/cf-long-nouvelle
+verifier "cs03_ligne_longue : clé nouvelle, texte de 10 001 caractères : refus, ligne tronquée à 300 caractères (274 x puis « … »), aucune erreur du shell" 0 "" \
+  cf_refusee 1 <<<"ERREUR E06 besoin F-02 : $(printf 'x%.0s' $(seq 1 274))…"
+
 # Fin de la suite :récapitulatif des échecs (s'il y en a) juste avant la ligne de résumé, que lisent verify-clean.sh et fin-issue.sh (PRD 012).
 # (Le début de la ligne ci-dessus est un repère lu par r12_suite : d'ici à la fin, recopié dans la suite factice ; unique, ne pas le changer.)
 echo

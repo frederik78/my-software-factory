@@ -9869,8 +9869,9 @@ ar_cas="$(sed -n "/^echo \"run.sh : garde-fou d'écriture des fonctions d'aide (
 for ar_id in ca01 ca02 ca03 ca04 ca05 ca06 ca07 ca08 ca09 ca10 ca11 ca12 cs01 cs02 cs03 cs04 cs05; do
   verifier "ca12_le_critere_${ar_id}_est_un_cas_de_la_section_du_prd_014" 0 "" grep -qE "^[[:space:]]*(verifier|verifier_exact|verdict_cas) \"${ar_id}_" <<<"$ar_cas"
 done
+# Noms écrits avec une classe d'un caractère (c[u]rl…) : le motif ne se reconnaît pas lui-même, ni par ca36 (004-05), qui lit cette section.
 verifier_exact "ca12_aucune_commande_reseau_dans_les_cas_du_prd_014" 1 "" \
-  grep -E '(^|[^A-Za-z_-])(curl|wget|ssh|scp|nc|telnet)( |$)|git[^"]* (fetch|push|pull|clone|ls-remote)( |$)' < <(grep -v '^[[:space:]]*#' <<<"$ar_cas")
+  grep -E '(^|[^A-Za-z_-])(c[u]rl|w[g]et|s[s]h|s[c]p|n[c]|t[e]lnet)( |$)|git[^"]* (fetch|push|pull|clone|ls-remote)( |$)' < <(grep -v '^[[:space:]]*#' <<<"$ar_cas")
 # Un extrait (en-tête seul) lancé avec une configuration Git et un HOME hérités hors du dossier temporaire : il ne les voit pas.
 ar_x="$(mktemp -d "$racine_tmp/ar-ca12.XXXXXX")"; mkdir "$ar_x/tmp"
 gf_ecrire_extrait "$ar_x" <<'EOF_CA12'

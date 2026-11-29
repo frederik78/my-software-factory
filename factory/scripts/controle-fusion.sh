@@ -30,23 +30,34 @@ statuts_lancer() {
   (cd "$tmp/$1" && env -u GIT_INDEX_FILE -u GIT_WORK_TREE GIT_DIR="$gitdir" ./scripts/statuts.sh > "$tmp/$1.out" 2>/dev/null)
 }
 
-# cles_lire <fichier> : la clé (code et objet) de chaque ligne ERREUR, une par ligne, dans l'ordre.
-cles_lire() {
-  local ligne
-  while IFS= read -r ligne || [ -n "$ligne" ]; do
-    case "$ligne" in "ERREUR "*" : "*) ligne="${ligne#ERREUR }"; printf '%s\n' "${ligne%%" : "*}" ;; esac
-  done < "$1"
+# cle_de <ligne> : $cle = le code et l'objet d'une ligne « ERREUR <code> <objet> : <texte> » (vide pour toute autre ligne).
+cle_de() {
+  cle=""
+  case "$1" in "ERREUR "*" : "*) cle="${1#ERREUR }"; cle="${cle%%" : "*}" ;; esac
 }
 
 extraire_etats || exit 1
 statuts_lancer avant; statuts_lancer apres
-cles_avant=$'\n'"$(cles_lire "$tmp/avant.out")"$'\n'
-deja=0; vues=$'\n'
-while IFS= read -r cle; do
-  [ -n "$cle" ] || continue
+cles_avant=$'\n'
+while IFS= read -r ligne || [ -n "$ligne" ]; do
+  cle_de "$ligne"; [ -z "$cle" ] || cles_avant="$cles_avant$cle"$'\n'
+done < "$tmp/avant.out"
+# Une ligne par clé de l'état après (la première) : déjà présente, ou nouvelle (gardée dans l'ordre de statuts.sh).
+deja=0; vues=$'\n'; nouvelles=()
+while IFS= read -r ligne || [ -n "$ligne" ]; do
+  cle_de "$ligne"; [ -n "$cle" ] || continue
   case "$vues" in *$'\n'"$cle"$'\n'*) continue ;; esac
   vues="$vues$cle"$'\n'
-  case "$cles_avant" in *$'\n'"$cle"$'\n'*) deja=$((deja + 1)) ;; esac
-done < <(cles_lire "$tmp/apres.out")
-printf 'STATUTS FUSION OK : aucune nouvelle erreur de statut (%d déjà présente(s))\n' "$deja" >&2
-exit 0
+  case "$cles_avant" in *$'\n'"$cle"$'\n'*) deja=$((deja + 1)) ;; *) nouvelles+=("$ligne") ;; esac
+done < "$tmp/apres.out"
+if [ "${#nouvelles[@]}" -eq 0 ]; then
+  printf 'STATUTS FUSION OK : aucune nouvelle erreur de statut (%d déjà présente(s))\n' "$deja" >&2
+  exit 0
+fi
+{
+  printf 'STATUTS FUSION REFUSÉE : %d nouvelle(s) erreur(s) de statut\n' "${#nouvelles[@]}"
+  printf '%s\n' "${nouvelles[@]}"
+  printf '%s\n' 'La fusion est en suspens : corrigez puis concluez par git commit, ou annulez par git merge --abort.' \
+    "Passer outre (décision de l'utilisateur seulement) : git commit --no-verify, ou git merge --abort puis la même fusion avec --no-verify."
+} >&2
+exit 1

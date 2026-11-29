@@ -9219,6 +9219,25 @@ cf_fusion feat/cf-legal
 verifier "ca01_fusion_acceptee : issue En cours -> En revue : commit de fusion créé (deux parents), code 0, ligne « $cf_ok (0 déjà présente(s)) » sur la sortie d'erreur" 0 "" \
   test "$cf_code|$([ "$cf_apres" != "$cf_avant" ] && git rev-parse -q --verify HEAD^2 >/dev/null && echo fusion)|$(grep -cxF "$cf_ok (0 déjà présente(s))" <<<"$cf_err")" = "0|fusion|1"
 
+# ca02 : le cas de F-37 (besoin Spécifié sans PRD) est refusé, la fusion reste en suspens
+cf_suspens1='La fusion est en suspens : corrigez puis concluez par git commit, ou annulez par git merge --abort.'
+cf_suspens2="Passer outre (décision de l'utilisateur seulement) : git commit --no-verify, ou git merge --abort puis la même fusion avec --no-verify."
+cf_refus_attendu() { # cf_refus_attendu <n> : le message de refus attendu (lignes ERREUR sur l'entrée standard)
+  printf 'STATUTS FUSION REFUSÉE : %s nouvelle(s) erreur(s) de statut\n' "$1"; cat; printf '%s\n%s\n' "$cf_suspens1" "$cf_suspens2"
+}
+cf_refus_lu() { # cf_refus_lu : le message de refus lu dans $cf_err, de sa première ligne à la dernière ligne de RG-09 (Git écrit ensuite son propre message)
+  awk '/^STATUTS FUSION REFUSÉE : / { on = 1 } on { print } on && index($0, "Passer outre (") == 1 { exit }' <<<"$cf_err"
+}
+cf_backlog_modifier() { sed -i.bak "$1" backlog.md && rm -f backlog.md.bak; } # cf_backlog_modifier <expression sed> : modifie backlog.md sur place
+cf_depot
+cf_branche feat/cf-f37 cf_backlog_modifier 's/| F-01 | B | P1 | En clarification |/| F-01 | B | P1 | Spécifié |/'
+cf_fusion feat/cf-f37
+cf_refus_attendu 1 <<<'ERREUR E06 besoin F-01 : statut Spécifié sans PRD valide (colonne PRD vide)' > "$racine_tmp/cf.attendu"
+verifier "ca02_fusion_refusee : F-01 passé à Spécifié sans PRD : code de git merge non nul, aucun commit (HEAD inchangé), fusion en suspens (MERGE_HEAD présent)" 0 "" \
+  test "$([ "$cf_code" -ne 0 ] && echo refus)|$([ "$cf_apres" = "$cf_avant" ] && echo inchange)|$(git rev-parse -q --verify MERGE_HEAD >/dev/null && echo suspens)" = "refus|inchange|suspens"
+verifier "ca02_fusion_refusee : message exact (« STATUTS FUSION REFUSÉE : 1 nouvelle(s) erreur(s) de statut », la ligne E06 de F-01, les deux lignes de RG-09)" 0 "" diff "$racine_tmp/cf.attendu" <(cf_refus_lu)
+verifier "ca02_fusion_refusee : git merge --abort réussit ensuite et rend develop intact" 0 "" test "$(gd_ merge --abort >/dev/null 2>&1 && echo annule)|$(git rev-parse HEAD)|$(git status --porcelain | wc -l | tr -d ' ')" = "annule|$cf_avant|0"
+
 # Fin de la suite :récapitulatif des échecs (s'il y en a) juste avant la ligne de résumé, que lisent verify-clean.sh et fin-issue.sh (PRD 012).
 # (Le début de la ligne ci-dessus est un repère lu par r12_suite : d'ici à la fin, recopié dans la suite factice ; unique, ne pas le changer.)
 echo

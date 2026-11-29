@@ -113,7 +113,7 @@ Vocabulaire : **section** = un groupe de vérifications de `run.sh` ouvert par s
 | M1 suites complètes pour une issue relue en `k` tours | `3k + 2` (developer, session, relecteur par tour ; `fin-issue.sh` ; D-86) | `k + 1` (une par commit vérifié ; D-86) | CA-08, CA-09 (comptage par un build compteur) et l'ordre RG-14 (CA-34) |
 | M2 durée d'un passage de tests du developer | suite complète, mesurée au départ de 013-01 | `--touchees` sur le changement de 013-01 | `time`, chiffres dans la PR de 013-01 |
 | M3 volume lu au lancement d'un agent (brief + documents à lire en entier), issue de référence 012-02 | mesuré au départ de 013-06 (`wc -c`) | moitié au plus (indicatif) | chiffres dans la PR et le CHANGELOG (CA-35) |
-| M4 skill lu en mode `unique` | `SKILL.md` entier, `wc -c` au départ de 013-03 | noyau à 60 % au plus | CA-15 |
+| M4 skill lu en mode `unique` | `SKILL.md` entier, `wc -c` au départ de 013-03 | noyau à 60 % au plus et 15 000 octets au plus | CA-15 |
 | M5 durée d'une livraison (commit « en cours » à la clôture) | médiane des 3 dernières issues avant 013 | médiane des 3 premières après | relevé par la session à la clôture du besoin, `docs/lessons.md` ; pas un test |
 
 ### 2.9 Documentation, version
@@ -181,7 +181,7 @@ Tests dans `factory/scripts/tests/run.sh`, nommés `ca01_…`, `cs01_…`, dans 
 ### Skill découpé (F-30)
 - **CA-13** Given le dépôt, When on lit le skill `deliver`, Then le noyau a une ligne de renvoi par annexe (parallèle, revue externe, sans sous-agents) avec sa condition, ne contient aucune consigne propre au mode parallèle (`code-reviewer-conformite`, `briefs/relecteurs.md`, `### Relecteur :`) hors de ces renvois, et aucune annexe n'a d'en-tête de skill.
 - **CA-14** Given les vérifications existantes qui lisent le skill `deliver`, When elles lisent le noyau et les annexes réunis, Then elles passent sans autre modification que leur source (liste des vérifications adaptées dans l'issue).
-- **CA-15** Given le noyau, When on mesure sa taille, Then elle est au plus 60 % de celle de `SKILL.md` au commit de départ de l'issue (valeur figée dans le test).
+- **CA-15** Given le noyau, When on mesure sa taille, Then elle est au plus 60 % de celle de `SKILL.md` au commit de départ de l'issue (valeur figée dans le test) et au plus 15 000 octets (`wc -c`) ; les règles déjà écrites dans `AGENTS.md` (règles de l'orchestrateur 1 à 8, séquence d'un besoin) n'y sont pas recopiées mais citées par un renvoi d'une ligne, sauf les règles de sûreté exigées par CS-07 (D-122).
 - **CA-16** Given un projet initialisé puis `./factory/sync.sh`, When on suit les alias de skills (`.agents/skills`, `.claude/skills` avec `CLAUDE.md`), Then les annexes y sont lisibles à côté du noyau.
 - **CA-17** Given le noyau, When on cherche l'ordre des étapes 0 à 6 et la séquence d'une issue en mode `unique`, Then elles s'y lisent en entier, sans renvoi à une annexe.
 
@@ -292,6 +292,7 @@ Tests dans `factory/scripts/tests/run.sh`, nommés `ca01_…`, `cs01_…`, dans 
 | D-104 (amendement du PRD 013, 2026-11-28) | L'issue 013-01 ajoute un contrôle statique de l'index des sections : une section qui cite un chemin du dépôt sans le couvrir fait échouer un cas ; annotation pour un chemin qui n'est qu'un texte attendu ; chemin construit par une variable non détecté (limite assumée, couverte par un motif déclaré) | En clair, section 1 (Existant), RG-01, RG-35, section 4, CA-38, section 6 (A03, A04, A08, validation), section 9 (013-01) |
 | D-108 (amendement du PRD 013, 2026-11-28) | F-37 : `consigner.sh` écrit toutes les transitions d'un besoin (cadrage, PRD validé avec la colonne PRD, En cours, En revue, Fait, Abandonnée avec raison obligatoire dans la colonne Décisions) et ajoute une décision au backlog (`consigner.sh decision`, numéro suivant libre, insérée à sa place) | En clair, section 1, RG-34, RG-36 à RG-43, sections 3 et 4, CA-37, CA-39 à CA-45, section 6, CS-13 à CS-15, section 9 (013-07) |
 | D-121 (2026-11-29) | Clé(s) nouvelle(s) nommée(s) en anglais (REUSE_SUITE_RESULT ; PRD 020, section 2.6) ; clés déjà livrées citées sous leur ancien nom, renommées par le PRD 020 avec transition | noms seulement, critères inchangés |
+| D-122 (2026-11-29) | Noyau du skill `deliver` limité aussi en taille absolue : 15 000 octets au plus ; règles déjà dans `AGENTS.md` citées par renvoi, non recopiées (sauf sûreté, CS-07) | CA-15, M4 |
 | F-30 | Noyau et annexes, sans changement de comportement | RG-15, RG-16, CA-13 à CA-17, CS-07 |
 
 ## 8. Décisions du cadrage (questions tranchées)

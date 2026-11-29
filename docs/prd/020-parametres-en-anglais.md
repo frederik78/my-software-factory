@@ -100,6 +100,8 @@ Vocabulaire : **nouveau nom** / **ancien nom** : colonnes de la table 2.1 ; **ni
 - **RG-17 (tests)** Les tests existants suivent (noms, valeurs, textes figés, fichier de référence) sans qu'aucun cas ne soit retiré ; les anciens noms n'y restent que dans les cas de transition et de migration.
 
 ### 2.6 Amendements des PRD non livrés (Q-05)
+
+Application (2026-11-29) : seules les clés NOUVELLES de ces PRD ont été renommées (013 : `REUSE_SUITE_RESULT` ; 016 : les huit clés ; 019 : `VERSION_FILE`). Les clés et valeurs déjà livrées qu'ils citent (`MODE_REVUE`, `DEMARRAGE_AUTO`, `clair`/`sombre`…) gardent leur ancien nom : le PRD 020 les renomme avec transition et 020-04 met les documents actifs à jour.
 À faire par une relance du spec-writer sur une branche `docs/…`, avant la livraison de chacun de ces PRD et indépendamment des issues 020-01 à 020-04 (ce PRD ne les modifie pas) :
 
 | PRD ou besoin | Clé ou valeur citée | À remplacer par |

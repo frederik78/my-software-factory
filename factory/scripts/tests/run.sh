@@ -9203,7 +9203,9 @@ verifier "ca02_pr_revue_ecrit_sous_le_dossier_temporaire" 0 "" gf_dans "$gf_j" g
 verifier_exact "ca02_pr_revue_contenu_inchange" 0 "VERDICT: APPROUVÉ" cat "$gf_j/docs/reviews/001-03.md"
 gf_n="$(gf_commits)"
 verifier "ca02_enveloppe_gd_add_puis_commit_sous_le_dossier_temporaire" 0 "" gf_dans "$gf_j" gd_ add -A
-verifier "ca02_enveloppe_gd_commit_sous_le_dossier_temporaire" 0 "" gf_dans "$gf_j" gd_ commit -q -m backlog
+# L'identité exportée plus haut dans la suite (GIT_AUTHOR_NAME…, section worktree-issue.sh) l'emporterait sur celle de l'enveloppe : retirée le temps de l'appel.
+gf_sans_identite() { unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL; "$@"; } # gf_sans_identite <commande...> (dans le sous-shell de verifier)
+verifier "ca02_enveloppe_gd_commit_sous_le_dossier_temporaire" 0 "" gf_sans_identite gf_dans "$gf_j" gd_ commit -q -m backlog
 verifier_exact "ca02_enveloppe_gd_un_commit_de_plus_auteur_t" 0 "$((gf_n + 1)) t <t@t> backlog" bash -c 'printf "%s %s\n" "$(git -C "$1" rev-list --count HEAD)" "$(git -C "$1" log -1 --format="%an <%ae> %s")"' _ "$gf_j"
 printf 'x\n' > "$gf_j/docs/issues/001-04-x.md"
 verifier "ca02_rat_commit_sous_le_dossier_temporaire" 0 "" gf_dans "$gf_j" rat_commit

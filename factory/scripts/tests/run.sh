@@ -9715,6 +9715,67 @@ ar_ca07_cas() { ar_ca07 2>&1 | grep -E '^(  ok |  ECHEC|TESTS )'; } # lignes de 
 verifier_exact "ca07_suite_factice_derniere_ligne_du_catalogue_avec_nom_et_ligne_code_2" 2 "$(ar_arret commande_introuvable_ca07 $((ar_entete + 2)))" ar_ca07_fin
 verifier_exact "ca07_verification_suivante_non_executee_aucune_ligne_TESTS" 2 "  ok   avant" ar_ca07_cas
 
+# CA-08 (RG-07) : une commande introuvable testée dans if, while, &&, après ||, après ! et comme commande de verifier et de verifier_exact n'arrête pas la suite.
+ar_ca08() {
+  r12_suite <<'EOF'
+muet() { "$@" 2>/dev/null; } # la commande, sans le message du shell (« command not found », selon la langue)
+if commande_introuvable_ca08; then ko "if"; else ok "if"; fi
+while commande_introuvable_ca08; do ko "while"; break; done; ok "while"
+commande_introuvable_ca08 && ko "&&" || ok "&&"
+[ -n "" ] || commande_introuvable_ca08 || ok "après ||"
+! commande_introuvable_ca08 && ok "!"
+verifier "verifier, code 127 attendu" 127 "" commande_introuvable_ca08
+verifier_exact "verifier_exact, code 127 attendu" 127 "" muet commande_introuvable_ca08
+EOF
+}
+ar_ca08_fin() { ar_ca08 2>&1 | tail -n 1; } # code de la suite (pipefail)
+verifier_exact "ca08_commande_introuvable_testee_if_while_et_ou_non_verifier_la_suite_va_au_bout_code_0" 0 "TESTS OK : 7 vérifications" ar_ca08_fin
+
+# CA-10 (RG-09), partie mesurable dans la suite : un code autre que 127 dans le shell principal (1, 126, 128, fonction qui rend 128) n'arrête rien ; la sortie
+# et le code sont ceux de la version précédente (texte littéral). La comparaison des cas de la suite complète et la durée avant / après sont dans l'issue.
+ar_ca10() {
+  r12_suite <<'EOF'
+sh -c 'exit 1'
+false
+(exit 126)
+ar_code() { return "$1"; }; ar_code 128
+: > non_executable; ./non_executable 2>/dev/null
+verifier "a" 0 "" true
+ko "b" "raison"
+EOF
+}
+verifier_exact "ca10_codes_autres_que_127_dans_le_shell_principal_sortie_et_code_de_la_version_precedente" 1 "  ok   a
+  ECHEC b
+        raison
+
+Récapitulatif des échecs (1) :
+  - b : raison
+TESTS EN ECHEC : 1 sur 2" ar_ca10
+
+# CS-04 : arguments et nom de dossier hostiles ($(touch marque), backticks, ;, saut de ligne, ESC[31m) ; refus d'une fonction, puis arrêt d'un extrait sur une
+# commande introuvable dont le nom contient ESC[31m, ou donnée par un chemin : la ligne du catalogue exacte, sans caractère de contrôle, chemin ni argument.
+ar_hostile="ar-\$(touch marque)\`touch marque\`;x"$'\n'"y"$'\e'"[31m"
+ar_h="$(mktemp -d "${TMPDIR:-/tmp}/$ar_hostile.XXXXXX")" && gf_init "$ar_h" || exit 1
+ar_avant="$(gf_etat "$ar_h")"
+verifier_exact "cs04_refus_av_backlog_arguments_et_dossier_hostiles_ligne_exacte_du_catalogue" 2 "$(gf_refus av_backlog)" \
+  gf_dans "$ar_h" av_backlog '$(touch marque)' '`touch marque`' 'a;b' $'l1\nl2' $'\e[31m'
+ar_x="$(mktemp -d "$racine_tmp/ar-cs04.XXXXXX")"; mkdir "$ar_x/tmp"
+# Nom de commande avec l'octet ESC tel quel ; le saut de ligne est dans la valeur d'un argument ($'…'), la commande tient sur une ligne du fichier.
+gf_ecrire_extrait "$ar_x" < <(printf '%s\n' $'\'rat\e[31mdepot\' \'$(touch marque)\' \'`touch marque`\' \'a;b\' $\'l1\\nl2\'' 'touch marque')
+ar_ligne="$(grep -n "^'rat" "$ar_x/factory/scripts/tests/run.sh" | cut -d: -f1)"
+verifier_exact "cs04_arret_sur_commande_au_nom_ESC_31m_ligne_exacte_du_catalogue_code_2" 2 "$(ar_arret 'rat[31mdepot' "$ar_ligne")" gf_dans "$ar_h" ar_derniere "$ar_x"
+ar_controles() { local l; l="$(ar_derniere "$@")"; printf '%s' "$l" | LC_ALL=C grep -c '[[:cntrl:]]'; } # ar_controles <extrait> : nombre de lignes à caractère de contrôle
+verifier_exact "cs04_arret_ligne_sans_caractere_de_controle" 1 "0" gf_dans "$ar_h" ar_controles "$ar_x"
+ar_y="$(mktemp -d "$racine_tmp/ar-cs04-chemin.XXXXXX")"; mkdir "$ar_y/tmp"
+gf_ecrire_extrait "$ar_y" <<'EOF_CS04'
+"$racine_tmp/absent;x/cmd_ar" '$(touch marque)' 'a;b'
+touch marque
+EOF_CS04
+verifier_exact "cs04_arret_sur_commande_donnee_par_un_chemin_ni_chemin_ni_argument_recopie" 2 "$(ar_arret cmd_ar "$((ar_entete + 1))")" gf_dans "$ar_h" ar_derniere "$ar_y"
+verifier_exact "cs04_aucun_fichier_marque" 0 "" find "$ar_h" "$racine_tmp" -name marque
+verifier_exact "cs04_depot_factice_au_nom_hostile_identique_avant_et_apres" 0 "$ar_avant" gf_etat "$ar_h"
+rm -rf "$ar_h" "$ar_x" "$ar_y"
+
 # Fin des cas du PRD 014 (repère lu par ca12 : de la ligne « echo » de la section de l'issue 014-01 jusqu'ici).
 
 echo "controle-fusion.sh : fusion dans develop contrôlée avant et après, comparaison par clé, refus et sorties sûres (PRD 018, issue 018-01)"

@@ -3,11 +3,11 @@ id: 014-02
 titre: Garde-fou des tests : arrêt sur commande introuvable, pas de faux vert, documentation et version
 prd: docs/prd/014-garde-fou-ecriture-tests.md
 besoin: F-32
-statut: En revue
+statut: Fait
 depend_de: [014-01]
 criteres: [CA-06, CA-07, CA-08, CA-09, CA-10, CA-11, CA-12, CS-04, CS-05]
 branche: feat/014-02-arret-commande-introuvable
-commits: []
+commits: [4c4ef0c, 5498c11, e5103e8, 3ab9674, 469f913, ba554dc, 8cc7f12, 2d82b73, 26741a2, 35d30e3, bd3665e, c22ee86, dd5acc8, 285abdc, 23cea15, b8112fd, ca307a1, caa6d0d, 6e7c78a]
 revue: docs/reviews/014-02.md
 ---
 
@@ -52,3 +52,4 @@ Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-29 : revue 014-02, constats 2 à 6 : RG-06, RG-07, UPGRADE et CHANGELOG 1.30.0 alignés sur D-128 ; nom affiché (affectations en tête, `$(`, commande du pipeline qui rend 127 relue sur la ligne, chemin avec espace, parenthèse d'un sous-shell) ; `verdict_cas` dans CA-08 ; dépôt factice de CS-05 copié une fois ; en-tête de `run.sh` par `entete_run`.
 
 - CA-10 (session, 2026-11-29) : suite complète par verify-clean, develop 973 s (3761 cas) contre branche 896 s (3828 cas) : surcoût nul, cas existants inchangés.
+- FIN-ISSUE OK 014-02 6e7c78a : 3829 tests, 0 échec, 0 ignoré (2026-11-29)

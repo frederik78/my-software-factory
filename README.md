@@ -42,7 +42,7 @@ idée -> cadrage (/grill-with-docs) -> ADR -> PRD (agent spec-writer) -> issues 
 | **`developer`** | Code en TDD, commits atomiques, rapport avec preuve | Pousser, fusionner, toucher aux statuts |
 | **Relecteurs** | Relisent en lecture seule : un `code-reviewer` unique, ou trois en parallèle (conformité et tests, qualité, sécurité) | Modifier le code |
 
-Une issue suit le cycle **À faire → En cours → En revue → Fait**, avec au plus trois itérations de corrections (`MAX_ITERATIONS_REVUE`) ; au-delà, la décision vous revient. Un besoin suit son propre cycle, de la clarification à « Fait ». Les transitions légales sont définies une seule fois, dans [`factory/scripts/statuts.table`](factory/scripts/statuts.table), et illustrées dans [`factory/README.md`](factory/README.md) (« Machines à états des statuts »).
+Une issue suit le cycle **À faire → En cours → En revue → Fait**, avec un nombre limité d’itérations de corrections (`MAX_ITERATIONS_REVUE`, 3 par défaut) ; au-delà, la décision vous revient. Un besoin suit son propre cycle, de la clarification à « Fait ». Les transitions légales sont définies une seule fois, dans [`factory/scripts/statuts.table`](factory/scripts/statuts.table), et illustrées dans [`factory/README.md`](factory/README.md) (« Machines à états des statuts »).
 
 ## Démarrage rapide
 
@@ -65,7 +65,7 @@ Une issue suit le cycle **À faire → En cours → En revue → Fait**, avec au
 | `couverture-prd.sh <prd>` | Chaque critère du PRD couvert par exactement une issue |
 | `statuts.sh [--table]` | Cohérence des statuts des besoins et des issues (erreurs E01 à E15, avis A01 à A18) |
 | `etat-issues.sh [--prochaine]` | État des issues et prochaine issue démarrable |
-| `dashboard.sh` | Tableau de bord HTML statique |
+| `dashboard.sh` | Dashboard HTML statique |
 | `verdict-revue.sh` | Lecture stricte du verdict d'une revue |
 | `config-factory.sh` | Configuration effective (`.factory.conf`, `.factory.local.conf`, variables `FACTORY_*`) |
 | `notifier.sh` | Courriel quand une issue reste bloquée en revue |

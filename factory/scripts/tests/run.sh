@@ -9393,7 +9393,20 @@ ERREUR E06 besoin F-1* : x
 $cf_cs02_hostile"
 verifier "cs02_comparaison_litterale : aucun fichier pwned créé (dépôt, dossier temporaire du contrôle, dossier de la suite)" 0 "" test -z "$(find "$racine_tmp" -name pwned)"
 
-# Fin de la suite :récapitulatif des échecs (s'il y en a) juste avant la ligne de résumé, que lisent verify-clean.sh et fin-issue.sh (PRD 012).
+# ca03 (RG-06) : plusieurs erreurs de même clé comptent comme une seule clé, avant comme après
+cf_ca03_repetee() { cf_double_fichier && cf_erreurs 'ERREUR E06 besoin F-01 : un' 'ERREUR E06 besoin F-01 : deux'; } # develop : deux lignes de la clé E06 besoin F-01
+cf_depot
+cf_develop cf_ca03_repetee
+cf_branche feat/cf-repetee-deja cf_erreurs 'ERREUR E06 besoin F-01 : trois' 'ERREUR E06 besoin F-01 : quatre'
+cf_fusion feat/cf-repetee-deja
+verifier "ca03_cle_repetee : deux lignes de la clé E06 besoin F-01 avant et après : fusion acceptée, « (1 déjà présente(s)) »" 0 "" cf_acceptee 1
+cf_depot
+cf_develop cf_ca03_repetee
+cf_branche feat/cf-repetee-nouvelle cf_erreurs 'ERREUR E06 besoin F-01 : un' 'ERREUR E06 besoin F-02 : cinq' 'ERREUR E06 besoin F-02 : six'
+cf_fusion feat/cf-repetee-nouvelle
+verifier "ca03_cle_repetee : deux lignes de la clé nouvelle E06 besoin F-02 : refus « 1 nouvelle(s) », une seule ligne listée (la première)" 0 "" cf_refusee 1 <<<'ERREUR E06 besoin F-02 : cinq'
+
+# Fin de la suite : récapitulatif des échecs (s'il y en a) juste avant la ligne de résumé, que lisent verify-clean.sh et fin-issue.sh (PRD 012).
 # (Le début de la ligne ci-dessus est un repère lu par r12_suite : d'ici à la fin, recopié dans la suite factice ; unique, ne pas le changer.)
 echo
 [ "$echecs" -eq 0 ] || printf 'Récapitulatif des échecs (%s) :\n%s' "$echecs" "$recapitulatif"

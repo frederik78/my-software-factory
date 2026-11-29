@@ -8,7 +8,7 @@ depend_de: [014-01]
 criteres: [CA-06, CA-07, CA-08, CA-09, CA-10, CA-11, CA-12, CS-04, CS-05]
 branche: feat/014-02-arret-commande-introuvable
 commits: []
-revue:
+revue: docs/reviews/014-02.md
 ---
 
 ## Objectif

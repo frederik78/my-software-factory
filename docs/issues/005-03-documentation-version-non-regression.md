@@ -6,7 +6,7 @@ besoin: F-12
 statut: Fait
 depend_de: [005-02]
 criteres: [CA-19, CA-20, CA-21, CA-22]
-branche:
+branche: feat/005-03-documentation-version-non-regression
 commits: [215b420, 7cc80a0, 735af13, 4e8a901, cac6a85, 172f603]
 revue: APPROUVÉ (itération 2, docs/reviews/005-03.md)
 ---

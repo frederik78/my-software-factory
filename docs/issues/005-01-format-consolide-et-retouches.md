@@ -7,7 +7,7 @@ statut: Fait
 depend_de: [004-05]
 criteres: [CA-01, CA-02, CA-03, CA-04, CA-05, CA-06, CA-07, CA-08, CA-17, CA-18, CS-06]
 criteres_justification: Onze critères sur une seule règle (le format consolidé) et ses deux retouches de textes voisines ; les séparer ferait couvrir un même fichier de gabarit par deux issues.
-branche:
+branche: feat/005-01-format-consolide-et-retouches
 commits: [14a8de4, dcdf76c, 17f8764, baccd5a]
 revue: docs/reviews/005-01.md
 ---

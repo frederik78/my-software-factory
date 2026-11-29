@@ -1,0 +1,32 @@
+---
+id: 018-04
+titre: Contrôle de fusion : documentation, règle --no-verify et version
+prd: docs/prd/018-fusion-sans-nouvelle-erreur.md
+besoin: F-38
+statut: À faire
+depend_de: [018-03, 015-01]
+criteres: [CA-21, CA-22, CS-05]
+branche: feat/018-04-documentation-et-version
+commits: []
+revue:
+---
+
+## Objectif
+La documentation dit le contrôle de fusion, ses limites et que `--no-verify` est réservé à l'utilisateur (un refus est remonté sans contournement) ; la version est montée ; l'inventaire des tests de PRD 018 est complet (PRD 018, RG-10, RG-19).
+
+## Périmètre
+- Dans : `factory/README.md` (portée, deux hooks, comparaison, messages, limites de RG-11 et RG-20, installation et cas signalés) ; `AGENTS.md` et `factory/templates/AGENTS.md` (commande `scripts/controle-fusion.sh`, règle de RG-10, à l'identique) ; skill `deliver` (refus remonté à l'utilisateur, jamais `--no-verify`) ; garde de texte de la règle (D-85) ; `factory/VERSION`, `factory/CHANGELOG.md`, `factory/UPGRADE.md` ; inventaire des critères de 018-01 à 018-04 dans `run.sh`.
+- Hors : tout comportement de script (018-01 à 018-03).
+
+## Critères d'acceptation
+Chaque critère doit être couvert par au moins un test dont le nom contient son identifiant (`ca21_…`, `cs05_…`). Texte du PRD :
+- **CA-21** Given le dépôt livré, When on lit `factory/README.md`, `AGENTS.md`, `factory/templates/AGENTS.md`, la skill `deliver`, `factory/VERSION`, `factory/CHANGELOG.md` et `factory/UPGRADE.md`, Then ils contiennent ce que RG-19 décrit (dont les limites de RG-11 et de RG-20 et la règle de RG-10), la ligne de commande est identique dans `AGENTS.md` et son modèle, et la version suit celle de `develop` avant la livraison.
+- **CA-22** Given `run.sh`, When on le lance, Then CA-01 à CA-21 et CS-01 à CS-07 y figurent avec leur identifiant, `scripts/criteres-sans-test.sh` ne rend aucun critère pour les issues 018-01 à 018-04, et la suite ne modifie aucun fichier du dépôt de travail (`git status --porcelain` identique avant et après) ni le dossier de hooks de ce dépôt.
+- **CS-05** Given le dépôt livré, When on lit `AGENTS.md`, son modèle et la skill `deliver`, Then la règle « `--no-verify` réservé à l'utilisateur, un refus est remonté sans contournement » y figure à l'identique (garde de texte, D-85), et la mutation qui la retire ou remplace « jamais » par « si nécessaire » fait échouer la garde.
+
+## Preuve attendue
+Gardes de texte RED avant (lignes absentes) puis GREEN ; mutations appliquées sur copie, jamais au dépôt, et rejetées ; `git status --porcelain` identique avant et après la suite ; `scripts/criteres-sans-test.sh 018-04` répond OK.
+
+## Notes
+Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
+- Ordre imposé (zone `AGENTS.md`, son modèle et skill `deliver`) : 015-01, puis 018-04, puis 019-03 ; elles ne partent jamais en même temps.

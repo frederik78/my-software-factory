@@ -119,6 +119,7 @@ Risque résiduel accepté : une écriture du corps de la suite reprise dans un e
 | Backlog F-32 (2026-11-28) | Refus d'écrire ou de commiter hors du dossier temporaire, arrêt si une fonction d'aide manque, cas prouvant le refus sans rien écrire | RG-01 à RG-08, CA-01 à CA-09, CS-01 à CS-05 |
 | D-89 | F-32 en P1 à part, avant les optimisations de D-87 | En clair |
 | D-97 | Ordre de livraison : F-32 avant les issues 013 et 006-07 | Section 9 |
+| D-128 (2026-11-29) | Portée de l'arrêt sur commande introuvable (RG-06), limite assumée : seule une commande introuvable dont le code 127 parvient au shell principal de la suite (ou d'un extrait qui reprend l'en-tête) l'arrête, y compris par une fonction, un sous-shell ou une affectation `p="$(x)"` ; une commande introuvable dans le corps d'une fonction, dont le code n'est pas rendu au shell principal, ne l'arrête pas (pas de `set -E`, qui arrêterait aussi les 127 attendus de CA-08 ; bash 3.2 n'a pas `command_not_found_handle`) | RG-06, CA-06 à CA-09 |
 
 ## 8. Questions
 Aucune ouverte. Choix de spécification à valider avec le PRD : code 2 pour le refus et l'arrêt (distinct de 1, « tests en échec ») ; refus si le dossier courant OU le dossier visé est hors du dossier temporaire ; un refus dans le shell principal arrête la suite (RG-08) plutôt que de compter un échec ; borne de surcoût de 5 %.

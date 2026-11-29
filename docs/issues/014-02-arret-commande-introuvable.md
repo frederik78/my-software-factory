@@ -46,3 +46,4 @@ Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-29 : RG-08 (CA-09, CS-05) et le refus de CS-04 étaient déjà verts avec 014-01 (`garde_refus` fait `exit 2`) : preuve par mutation (`exit 2` remplacé par `return 2` : 4 cas en échec).
 - 2026-11-29 : cas existants : aucun nom ni résultat changé. `gf_factice` et la création de `gf_base` (014-01) notent leur dossier dans `gf-factices.txt`, lu par ca12. Les noms de cas qui citent la version (ca17, ca18, ca20, ca27, ca35) passent de 1.29.0 à 1.30.0.
 - 2026-11-29 : CA-10, mesure avant / après de la suite complète non faite par le developer (consigne : pas de suite complète en parallèle de 018-02) ; à consigner ici par la session.
+- 2026-11-29 : portée acceptée par l'utilisateur (D-128) : une commande introuvable dans le corps d'une fonction, sans code 127 rendu au shell principal, n'arrête pas la suite ; noté dans le PRD comme limite assumée.

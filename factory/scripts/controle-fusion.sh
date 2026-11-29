@@ -14,7 +14,7 @@ NOUVELLES_MAX=50 # erreurs nouvelles listées au plus dans un refus (RG-07), les
 LIGNE_MAX=300    # caractères au plus d'une ligne recopiée de statuts.sh, suffixe « … » compris (section 4)
 
 # shellcheck source=lib-constats.sh
-. "$(dirname "$0")/lib-constats.sh" # constat_neutraliser : même neutralisation que statuts.sh
+. "$(dirname "$0")/lib-constats.sh" || exit 1 # constat_neutraliser : même neutralisation que statuts.sh
 
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/controle-fusion.XXXXXX")" || exit 1
 trap 'rm -rf "$tmp"' EXIT

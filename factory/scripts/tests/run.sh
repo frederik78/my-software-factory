@@ -3,6 +3,7 @@
 #     factory/scripts/tests/run.sh
 # Chaque cas travaille dans un dépôt jetable ; rien n'est écrit dans le dépôt courant. Compatible bash 3.2 (macOS).
 # Avec au moins un échec, la suite écrit juste avant sa ligne de résumé un récapitulatif : une ligne « - <nom> : <raison> » par échec, neutralisée, sans borne (PRD 012).
+# Garde-fou (PRD 014) : une fonction d'aide qui écrirait ou commiterait hors du dossier temporaire de la suite refuse, et une commande introuvable (code 127) hors condition arrête la suite ; dans les deux cas, une ligne « GARDE-FOU : … » et le code 2, sans ligne de résumé.
 set -uo pipefail
 # Isolement de l'environnement appelant : verify-clean.sh donne la priorité à COMMANDE_VERIFY, et les bouchons lisent STUB_CODE ;
 # hérités (par exemple quand cette suite est elle-même lancée par verify-clean.sh avec COMMANDE_VERIFY), ils fausseraient les cas.
@@ -9325,8 +9326,8 @@ gf_refus() { printf 'GARDE-FOU : écriture refusée hors du dossier temporaire d
 gf_modele="$racine_tmp/gf-modele"; mkdir -p "$gf_modele/docs/issues" "$gf_modele/docs/reviews" && : > "$gf_modele/docs/issues/.gitkeep" && : > "$gf_modele/docs/reviews/.gitkeep"
 ( cd "$gf_modele" && git init -q -b develop . && git add -A && git -c user.name=f -c user.email=f@f commit -qm factice && printf 'b\n' > non-suivi.txt ) >/dev/null 2>&1 || exit 1
 gf_init() { cp -R "$gf_modele/." "$1/"; } # gf_init <dossier existant> : y copie le modèle (dépôt git compris)
-gf_factice() { # gf_factice [dossier parent] [nom] : dépôt factice (voir gf_init) dans un nouveau dossier ; affiche son chemin
-  local d; d="$(mktemp -d "${1:-${TMPDIR:-/tmp}}/${2:-garde-factice}.XXXXXX")" && gf_init "$d" && printf '%s' "$d"
+gf_factice() { # gf_factice [dossier parent] [nom] : dépôt factice (voir gf_init) dans un nouveau dossier ; affiche son chemin, noté dans gf-factices.txt (lu par ca12)
+  local d; d="$(mktemp -d "${1:-${TMPDIR:-/tmp}}/${2:-garde-factice}.XXXXXX")" && printf '%s\n' "$d" >> "$racine_tmp/gf-factices.txt" && gf_init "$d" && printf '%s' "$d"
 }
 gf_arbre() { (cd "$1" && find . -name .git -prune -o -print | LC_ALL=C sort && find . -name .git -prune -o -type f -exec cksum {} + | LC_ALL=C sort); } # gf_arbre <dossier> : arborescence et empreintes, hors .git
 gf_etat() { # gf_etat <dossier> : HEAD, nombre de commits, références, status --porcelain --ignored, puis gf_arbre
@@ -9536,7 +9537,7 @@ rm -rf "$gf_f" "$gf_d" "$gf_x" "$gf_y"
 # est lancé depuis le dépôt factice, qui est donc le dossier de lancement ; chaque cas donne une valeur à racine_tmp et appelle les trois fonctions.
 # Arborescence hors du dossier temporaire de la suite : <base>/factory-tests.parent/factory-tests.factice (dépôt factice), <base>/autre/d (dossier mal nommé),
 # <base>/factory-tests.depot (dépôt de la factory de l'extrait), <base>/factory-tests.ext/w (sous un dossier bien nommé). Les noms en factory-tests.* isolent chaque règle : seule celle visée par le cas refuse.
-gf_base="$(mktemp -d "${TMPDIR:-/tmp}/garde-cs02.XXXXXX")"; gf_f="$gf_base/factory-tests.parent/factory-tests.factice"; gf_x="$gf_base/factory-tests.depot"
+gf_base="$(mktemp -d "${TMPDIR:-/tmp}/garde-cs02.XXXXXX")" && printf '%s\n' "$gf_base" >> "$racine_tmp/gf-factices.txt"; gf_f="$gf_base/factory-tests.parent/factory-tests.factice"; gf_x="$gf_base/factory-tests.depot"
 mkdir -p "$gf_f" "$gf_base/autre/d" "$gf_base/factory-tests.ext/w" "$gf_x/w" "$gf_x/factory/scripts/tests" \
   && gf_init "$gf_f" && gf_init "$gf_base/autre/d" && gf_init "$gf_base/factory-tests.ext/w" && gf_init "$gf_x/w"
 { sed -n "1,/^# Vérifications de documentation sur ce dépôt/p" "$ici/run.sh" | sed '$d'
@@ -9684,7 +9685,7 @@ ar_factice() { local d; d="$(gf_factice)" && rm -rf "$d" && mkdir "$d" && cp -R 
 ar_etat() { # ar_etat <dépôt> : gf_etat, puis le journal des références (reflog) et les auteurs de tous les commits
   gf_etat "$1" || return 1; (cd "$1/.git" && find logs -type f | LC_ALL=C sort | while IFS= read -r l; do printf '%s\n' "$l"; cat "$l"; done; git log --all --format='%an <%ae>')
 }
-ar_derniere() { env -u FACTORY_TESTS_EN_COURS TMPDIR="$1/tmp" bash "$1/factory/scripts/tests/run.sh" "${@:2}" 2>&1 | tail -n 1; } # ar_derniere <extrait> [arguments] : dernière ligne, code de l'extrait
+ar_derniere() { env -u FACTORY_TESTS_EN_COURS TMPDIR="$1/tmp" "${@:2}" bash "$1/factory/scripts/tests/run.sh" 2>&1 | tail -n 1; } # ar_derniere <extrait> [VAR=valeur...] : dernière ligne de l'extrait lancé avec ces variables, son code
 
 # CA-06 : extrait fait de l'en-tête, des définitions de av_backlog et av_issue, puis de rat_depot (non défini), av_backlog, av_issue, add -A puis commit (git nu,
 # auteur t), et d'une commande qui crée un fichier marque ; lancé depuis le dépôt factice (branche d'issue extraite), son dossier temporaire dans <extrait>/tmp.
@@ -9805,6 +9806,43 @@ verifier_exact "cs04_arret_sur_commande_donnee_par_un_chemin_ni_chemin_ni_argume
 verifier_exact "cs04_aucun_fichier_marque" 0 "" find "$ar_h" "$racine_tmp" -name marque
 verifier_exact "cs04_depot_factice_au_nom_hostile_identique_avant_et_apres" 0 "$ar_avant" gf_etat "$ar_h"
 rm -rf "$ar_h" "$ar_x" "$ar_y"
+
+# CA-11 (RG-10) : en-tête de run.sh, version suivante (1.30.0, après 1.29.0), entrée du CHANGELOG et section d'UPGRADE.
+ar_v="$(lire_depot "$depot" factory/VERSION | head -n1)"; ar_cl="$(lire_depot "$depot" factory/CHANGELOG.md)"; ar_up="$(lire_depot "$depot" factory/UPGRADE.md)"
+ar_entree="$(awk '/^## /{p = ($0 == "## 1.30.0")} p' <<<"$ar_cl")"
+ar_section="$(awk -v v="(1.30.0)" 'index($0, v) && /^## / { p = 1; print; next } /^## / { p = 0 } p' <<<"$ar_up")"
+ar_phrase="# Garde-fou (PRD 014) : une fonction d'aide qui écrirait ou commiterait hors du dossier temporaire de la suite refuse, et une commande introuvable (code 127) hors condition arrête la suite ; dans les deux cas, une ligne « GARDE-FOU : … » et le code 2, sans ligne de résumé."
+verifier "ca11_en_tete_de_run_sh_decrit_le_garde_fou_l_arret_sur_commande_introuvable_et_le_code_2" 0 "" contient "$(lire_depot "$depot" factory/scripts/tests/run.sh | head -n 8)" "$ar_phrase"
+verifier "ca11_version : factory/VERSION ($ar_v) est au moins 1.30.0" 0 "" plus_recente_ou_egale "$ar_v" "1.30.0"
+verifier "ca11_version : le CHANGELOG a une entrée 1.30.0, une seule fois" 0 "" test "$(grep -c -x '## 1.30.0' <<<"$ar_cl")" = 1
+verifier "ca11_version : l'entrée 1.30.0 du CHANGELOG n'est précédée que de plus récentes ni suivie que de plus anciennes" 0 "" version_a_sa_place 1.30.0 "$ar_cl"
+for ar_m in 'garde_ecriture' 'garde_git' 'GIT_CEILING_DIRECTORIES' 'GARDE-FOU : écriture refusée hors du dossier temporaire de la suite (<fonction>)' \
+  'GARDE-FOU : commande introuvable (<commande>, ligne <n>) : arrêt de la suite' 'code 2' 'VERIFY ECHEC' 'FIN-ISSUE ECHEC' 'Migration : remplacer `factory/`' 'aucune migration de données'; do
+  verifier "ca11_changelog : entrée 1.30.0 : « $ar_m »" 0 "" contient "$ar_entree" "$ar_m"
+done
+for ar_m in 'remplacez `factory/`' 'aucune migration de données' 'commande introuvable' 'code 2' 'GARDE-FOU'; do
+  verifier "ca11_upgrade : factory/UPGRADE.md, section 1.30.0 : « $ar_m »" 0 "" contient "$ar_section" "$ar_m"
+done
+verifier "ca11_upgrade : la section 1.30.0 de factory/UPGRADE.md n'est précédée que de versions plus récentes ni suivie que de plus anciennes" 0 "" version_a_sa_place 1.30.0 "$ar_up"
+
+# CA-12 : les critères du PRD 014 sont des cas de cette suite nommés par leur identifiant (de la section de l'issue 014-01 au repère de fin ci-dessous),
+# lancés dans un environnement isolé, sans commande réseau, et aucun dépôt factice ne subsiste.
+ar_cas="$(sed -n "/^echo \"run.sh : garde-fou d'écriture des fonctions d'aide (PRD 014, issue 014-01)\"\$/,/^# Fin des cas du PRD 014/p" "$ici/run.sh")"
+for ar_id in ca01 ca02 ca03 ca04 ca05 ca06 ca07 ca08 ca09 ca10 ca11 ca12 cs01 cs02 cs03 cs04 cs05; do
+  verifier "ca12_le_critere_${ar_id}_est_un_cas_de_la_section_du_prd_014" 0 "" grep -qE "^[[:space:]]*(verifier|verifier_exact|verdict_cas) \"${ar_id}_" <<<"$ar_cas"
+done
+verifier_exact "ca12_aucune_commande_reseau_dans_les_cas_du_prd_014" 1 "" \
+  grep -E '(^|[^A-Za-z_-])(curl|wget|ssh|scp|nc|telnet)( |$)|git[^"]* (fetch|push|pull|clone|ls-remote)( |$)' < <(grep -v '^[[:space:]]*#' <<<"$ar_cas")
+# Un extrait (en-tête seul) lancé avec une configuration Git et un HOME hérités hors du dossier temporaire : il ne les voit pas.
+ar_x="$(mktemp -d "$racine_tmp/ar-ca12.XXXXXX")"; mkdir "$ar_x/tmp"
+gf_ecrire_extrait "$ar_x" <<'EOF_CA12'
+printf '%s|%s|%s\n' "$GIT_CONFIG_GLOBAL" "$GIT_CONFIG_SYSTEM" "$([ "$HOME" = "$racine_tmp/home" ] && [ -d "$HOME" ] && echo home-sous-le-dossier-temporaire)"
+EOF_CA12
+verifier_exact "ca12_extrait_isole_GIT_CONFIG_GLOBAL_GIT_CONFIG_SYSTEM_HOME" 0 "/dev/null|/dev/null|home-sous-le-dossier-temporaire" \
+  ar_derniere "$ar_x" GIT_CONFIG_GLOBAL="$racine_tmp/gitconfig" GIT_CONFIG_SYSTEM="$racine_tmp/gitconfig" HOME="$racine_tmp"
+rm -rf "$ar_x"
+ar_subsistants() { local d; while IFS= read -r d; do [ ! -e "$d" ] || printf '%s\n' "$d"; done < "$racine_tmp/gf-factices.txt"; [ ! -e "$ar_h" ] || echo "$ar_h"; } # dépôts factices encore présents
+verifier_exact "ca12_aucun_depot_factice_ne_subsiste ($(wc -l < "$racine_tmp/gf-factices.txt" | tr -d ' ') dépôts créés hors du dossier temporaire, plus celui au nom hostile)" 0 "" ar_subsistants
 
 # Fin des cas du PRD 014 (repère lu par ca12 : de la ligne « echo » de la section de l'issue 014-01 jusqu'ici).
 

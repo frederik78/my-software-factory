@@ -9702,6 +9702,36 @@ verifier_exact "ca06_fichier_marque_absent" 0 "" find "$ar_f" "$ar_x" -name marq
 verifier_exact "ca06_depot_factice_identique_avant_et_apres" 0 "$ar_avant" ar_etat "$ar_f"
 verifier_exact "ca06_dossier_temporaire_de_l_extrait_supprime" 0 "" ls -A "$ar_x/tmp"
 
+# CA-09 (RG-08) : projet jetable dont la commande de build est une suite factice (en-tête, définition de av_backlog, cas, fin de run.sh) qui appelle av_backlog
+# dans son shell principal depuis le dépôt factice de CA-06 (hors de tout dossier temporaire). verify-clean.sh puis fin-issue.sh : pas de faux vert.
+ar_p="$(nouveau_projet)"; [ -n "$ar_p" ] && cd "$ar_p" || exit 1
+git init -q .; issue_id "$ar_p" 014-99 "En cours" docs/prd/014-x.md "[CA-10]" "[]"
+{ cat <<'EOF_CA09'
+[ -n "${1:-}" ] && cd "$1" || exit 99
+verifier "avant" 0 "" true
+av_backlog "F-01=En cours"
+verifier "apres" 0 "" true
+EOF_CA09
+  sed -n '/^# Fin de la suite :/,$p' "$ici/run.sh"; } | gf_ecrire_extrait "$ar_p" av_backlog
+fin_projet "env -u FACTORY_TESTS_EN_COURS bash factory/scripts/tests/run.sh '$ar_f'"
+ar_verify() { scripts/verify-clean.sh 2>&1 | tail -n 1; } # code de verify-clean.sh (pipefail)
+ar_verify_lignes() { scripts/verify-clean.sh 2>&1 | grep -E '^(  ok |  ECHEC|TESTS |Tests : |GARDE-FOU)'; } # cas, résumés et refus du journal
+ar_fin_issue() { scripts/fin-issue.sh 014-99 2>&1 | tail -n 1; }
+verifier_exact "ca09_verify_clean_derniere_ligne_VERIFY_ECHEC_code_2" 2 "VERIFY ECHEC (code 2)" gf_dans "$ar_p" ar_verify
+verifier_exact "ca09_suite_arretee_au_refus_sans_ligne_de_resume" 2 "  ok   avant
+$(gf_refus av_backlog)
+Tests : inconnu" gf_dans "$ar_p" ar_verify_lignes
+verifier "ca09_fin_issue_derniere_ligne_FIN-ISSUE_ECHEC_build_code_2" 1 "^FIN-ISSUE ECHEC : build en échec \(code 2\)" gf_dans "$ar_p" ar_fin_issue
+verifier_exact "ca09_rien_d_ecrit_dans_le_depot_factice" 0 "$ar_avant" ar_etat "$ar_f"
+
+# CS-05 : depuis le dépôt factice de CA-06 (branche d'issue extraite et develop), après l'extrait de CA-06, la suite factice de CA-09 lancée directement :
+# ni branche, ni tag, ni commit, ni ligne de reflog ajoutés, et l'auteur t <t@t> d'aucun commit.
+ar_suite_ca09() { env -u FACTORY_TESTS_EN_COURS bash "$ar_p/factory/scripts/tests/run.sh" "$ar_f" 2>&1 | tail -n 1; } # code de la suite factice
+verifier_exact "cs05_suite_factice_de_ca09_lancee_depuis_le_depot_factice_refus_code_2" 2 "$(gf_refus av_backlog)" gf_dans "$ar_f" ar_suite_ca09
+verifier_exact "cs05_ni_branche_ni_tag_ni_commit_ni_reflog_ajoutes" 0 "$ar_avant" ar_etat "$ar_f"
+verifier_exact "cs05_auteur_t_dans_aucun_commit_du_depot_factice" 0 "" git -C "$ar_f" log --all --author='t <t@t>' --format=%H
+cd "$racine_tmp" || exit 1; rm -rf "$ar_f" "$ar_x" "$ar_p"
+
 # CA-07 : suite factice (en-tête et fin de run.sh) dont un cas appelle une commande introuvable entre deux vérifications.
 ar_ca07() {
   r12_suite <<'EOF'

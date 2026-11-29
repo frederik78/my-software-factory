@@ -13,6 +13,10 @@ quelle version il a été initialisé ; `factory/VERSION` donne celle du dossier
    reprendre à la main ce qui vous intéresse : `AGENTS.md`, `.claude/settings.json`, `docs/agents/*`, et pour la stack du projet `diff -r factory/stacks/<stack>/.github .github` (CI, Dependabot).
 5. Lancer `factory/scripts/tests/run.sh`, puis `scripts/verify-clean.sh`.
 
+## Garde-fou d'écriture et arrêt sur commande introuvable dans les tests de la factory (1.30.0)
+Remplacez `factory/` : aucune migration de données, aucun nouveau lien dans `scripts/`, aucun réglage. Seule la suite `factory/scripts/tests/run.sh` change.
+À savoir : ses fonctions d'aide refusent d'écrire ou de commiter hors du dossier temporaire de la suite (ligne `GARDE-FOU : écriture refusée hors du dossier temporaire de la suite (<fonction>)`, code 2), et une commande introuvable (code 127) hors condition l'arrête (dernière ligne `GARDE-FOU : commande introuvable (<commande>, ligne <n>) : arrêt de la suite`, code 2). Dans les deux cas il n'y a pas de ligne de résumé : `scripts/verify-clean.sh` finit en `VERIFY ECHEC (code 2)`, `scripts/fin-issue.sh` en `FIN-ISSUE ECHEC`. Si vous avez ajouté vos propres fonctions d'aide à `run.sh`, faites-les commencer par `garde_ecriture <nom> || return $?` (ou `garde_git <nom> "$@" || return $?` pour une enveloppe de git) : le cas d'inventaire nomme celles qui écrivent sans refuser.
+
 ## Champ branche rempli à la création et avis A17 (1.29.0)
 Remplacez `factory/` : aucune migration de données, aucun nouveau lien dans `scripts/`. Si votre projet a son propre `docs/issues/_template.md`, reprenez-y la ligne `branche: feat/<prd>-<nn>-<slug>` du modèle (`factory/templates/docs/issues/_template.md`), et le texte du README des issues (`factory/templates/docs/issues/README.md`) dans le vôtre.
 Nouveauté à connaître : `scripts/statuts.sh` donne l'avis A17 (`<statut> sans champ branche renseigné`) pour une issue démarrée et non terminée dont le champ `branche:` est vide ; c'est un avis, jamais une erreur. Remplissez le champ de ces issues (la branche de l'issue, `<type>/<id>-<slug>`) pour le faire disparaître ; une issue `Fait` au champ vide n'est pas signalée.

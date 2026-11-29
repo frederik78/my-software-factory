@@ -9267,7 +9267,8 @@ rm -rf "$gf_f"
 
 # CS-01 : un lien symbolique sous le dossier temporaire vers le dépôt factice, un dossier frère « <dossier temporaire>X » et un chemin
 # « <dossier temporaire>/p/../../<dépôt factice> » ne passent pas pour le dossier temporaire, ni comme dossier courant, ni comme dossier visé.
-gf_f="$(gf_factice)"; gf_frere="${racine_tmp}X"; mkdir "$gf_frere" && gf_init "$gf_frere"
+# Le dépôt factice est créé à côté du dossier temporaire de la suite (dans son parent) : « gf-p/../.. » y mène quel que soit TMPDIR à ce point de la suite.
+gf_f="$(gf_factice "${racine_tmp%/*}")"; gf_frere="${racine_tmp}X"; mkdir "$gf_frere" && gf_init "$gf_frere"
 ln -s "$gf_f" "$racine_tmp/gf-lien"; mkdir "$racine_tmp/gf-p"; gf_point="$racine_tmp/gf-p/../../${gf_f##*/}"
 gf_avant="$(gf_etat "$gf_f")"; gf_avant_frere="$(gf_etat "$gf_frere")"
 for gf_cas in "lien:$racine_tmp/gf-lien" "frere:$gf_frere" "point_point:$gf_point"; do

@@ -109,13 +109,37 @@ ko()  {
 neutraliser() { printf '%s' "$1" | LC_ALL=C tr '\r\n\t' '   ' | LC_ALL=C tr -d '\000-\037\177'; }
 # Arrêt sur commande introuvable (RG-06 du PRD 014). bash 3.2 n'a pas de gestionnaire de commande introuvable : le piège ERR reçoit le code 127 de la commande
 # du shell principal et arrête la suite (code 2 ; le piège EXIT supprime le dossier temporaire). Sans set -E, ce piège ne s'applique ni dans une condition
-# (if, while, &&, ||, !), ni dans une fonction, une substitution ou un sous-shell : la commande testée par verifier, verifier_exact ou verdict_cas garde son code (RG-07).
-garde_introuvable() { # garde_introuvable <code> <ligne> <commande> : sur 127, ligne fixe (premier mot de la commande, sans chemin, guillemets ni caractère de contrôle), exit 2
-  [ "$1" -eq 127 ] || return 0
-  local nom="${3%%[[:space:]]*}"; nom="$(neutraliser "${nom##*/}" | LC_ALL=C tr -d "\"'")"
-  printf 'GARDE-FOU : commande introuvable (%s, ligne %s) : arrêt de la suite\n' "$nom" "$2" >&2; exit 2
+# (if, while, &&, ||, !), ni dans le corps d'une fonction, d'une substitution ou d'un sous-shell : la commande testée par verifier, verifier_exact ou verdict_cas
+# garde son code (RG-07). Une fonction ou une affectation p="$(x)" qui rend 127 au shell principal l'arrête ; un sous-shell ( x ) aussi en bash 4 et plus,
+# pas en bash 3.2, dont le piège ERR ignore les sous-shells.
+garde_script="$ici/${0##*/}" # ce script, chemin absolu : garde_introuvable y relit la ligne d'un pipeline
+garde_nom_commande() { # garde_nom_commande <texte de commande> : le nom de la commande lancée, sans parenthèse, affectation en tête, « $( », chemin, guillemet, argument ni caractère de contrôle
+  local t="$1" affectation='^[A-Za-z_][A-Za-z0-9_]*='
+  while :; do # chaque tour retire au moins un caractère : « $( », « "$( » ou une affectation NOM=valeur
+    t="${t#"${t%%[![:space:](]*}"}"
+    case "$t" in
+      \"\$\(*) t="${t#???}" ;;
+      \$\(*) t="${t#??}" ;;
+      *) [[ $t =~ $affectation ]] || break
+         t="${t#*=}"
+         case "$t" in \"\$\(*|\$\(*) continue ;; \"*) t="${t#\"}"; t="${t#*\"}" ;; \'*) t="${t#\'}"; t="${t#*\'}" ;; esac
+         t="${t#"${t%%[[:space:]]*}"}" ;;
+    esac
+  done
+  case "$t" in \"*) t="${t#\"}"; t="${t%%\"*}" ;; \'*) t="${t#\'}"; t="${t%%\'*}" ;; *) t="${t%%[[:space:]\)\;\|\&\<\>]*}" ;; esac # premier mot, tel qu'écrit
+  neutraliser "${t##*/}" | LC_ALL=C tr -d "\"'"
 }
-trap 'garde_introuvable "$?" "$LINENO" "$BASH_COMMAND"' ERR
+garde_introuvable() { # garde_introuvable <code> <ligne> <commande> <codes du pipeline> : sur 127, ligne fixe avec le nom de la commande (garde_nom_commande), exit 2
+  [ "$1" -eq 127 ] || return 0
+  local commande="$3" codes=(${4:-127}) i=0 parties
+  if [ "${codes[${#codes[@]}-1]}" != 127 ]; then # pipeline dont la dernière commande n'est pas l'introuvable : <commande> est cette dernière, on lit sa partie sur la ligne
+    while [ "${codes[i]}" != 127 ]; do i=$((i + 1)); done
+    IFS='|' read -r -a parties <<<"$(sed -n "${2}p" "$garde_script" 2>/dev/null)"
+    [ "${#parties[@]}" -ne "${#codes[@]}" ] || commande="${parties[i]}" # à défaut (ligne coupée autrement, « || »), la dernière commande du pipeline
+  fi
+  printf 'GARDE-FOU : commande introuvable (%s, ligne %s) : arrêt de la suite\n' "$(garde_nom_commande "$commande")" "$2" >&2; exit 2
+}
+trap 'garde_introuvable "$?" "$LINENO" "$BASH_COMMAND" "${PIPESTATUS[*]}"' ERR
 # verifier <description> <code attendu> <sortie attendue (motif grep -E, vide = ignoré)> <commande...>
 verifier() {
   local desc="$1" attendu="$2" motif="$3"; shift 3
@@ -9803,6 +9827,14 @@ gf_ecrire_extrait "$ar_y" <<'EOF_CS04'
 touch marque
 EOF_CS04
 verifier_exact "cs04_arret_sur_commande_donnee_par_un_chemin_ni_chemin_ni_argument_recopie" 2 "$(ar_arret cmd_ar "$((ar_entete + 1))")" gf_dans "$ar_h" ar_derniere "$ar_y"
+# Nom affiché : celui de la commande introuvable, après les affectations en tête, après « $( » dans une affectation, celle du pipeline qui rend 127,
+# sans chemin même avec une espace ; dans un sous-shell (que bash 4 et plus signalent au piège), sans la parenthèse.
+ar_nom() { local x; x="$(mktemp -d "$racine_tmp/ar-nom.XXXXXX")" && mkdir "$x/tmp" && printf '%s\ntouch marque\n' "$1" | gf_ecrire_extrait "$x" && ar_derniere "$x"; } # ar_nom <ligne> : dernière ligne de l'extrait fait de cette ligne, son code
+verifier_exact "cs04_nom_affiche_sans_les_affectations_en_tete" 2 "$(ar_arret cmd_affectee "$((ar_entete + 1))")" ar_nom 'LANG=C MSG="a b" cmd_affectee arg'
+verifier_exact "cs04_nom_affiche_commande_qui_suit_la_substitution_d_une_affectation" 2 "$(ar_arret cmd_substituee "$((ar_entete + 1))")" ar_nom 'p="$(cmd_substituee arg)"'
+verifier_exact "cs04_nom_affiche_commande_du_pipeline_qui_rend_127" 2 "$(ar_arret cmd_pipeline "$((ar_entete + 1))")" ar_nom 'cmd_pipeline arg | cat'
+verifier_exact "cs04_nom_affiche_chemin_avec_espace_retire" 2 "$(ar_arret cmd_espace "$((ar_entete + 1))")" ar_nom '"$racine_tmp/a b/cmd_espace" arg'
+verifier_exact "cs04_nom_affiche_sous_shell_sans_parenthese" 2 "$(ar_arret cmd_sous_shell 7)" garde_introuvable 127 7 "( cmd_sous_shell arg )" 127
 verifier_exact "cs04_aucun_fichier_marque" 0 "" find "$ar_h" "$racine_tmp" -name marque
 verifier_exact "cs04_depot_factice_au_nom_hostile_identique_avant_et_apres" 0 "$ar_avant" gf_etat "$ar_h"
 rm -rf "$ar_h" "$ar_x" "$ar_y"

@@ -3,6 +3,7 @@
 #     factory/scripts/tests/run.sh
 # Chaque cas travaille dans un dépôt jetable ; rien n'est écrit dans le dépôt courant. Compatible bash 3.2 (macOS).
 # Avec au moins un échec, la suite écrit juste avant sa ligne de résumé un récapitulatif : une ligne « - <nom> : <raison> » par échec, neutralisée, sans borne (PRD 012).
+# Garde-fou (PRD 014) : une fonction d'aide qui écrirait ou commiterait hors du dossier temporaire de la suite refuse, et une commande introuvable (code 127) hors condition arrête la suite ; dans les deux cas, une ligne « GARDE-FOU : … » et le code 2, sans ligne de résumé.
 set -uo pipefail
 # Isolement de l'environnement appelant : verify-clean.sh donne la priorité à COMMANDE_VERIFY, et les bouchons lisent STUB_CODE ;
 # hérités (par exemple quand cette suite est elle-même lancée par verify-clean.sh avec COMMANDE_VERIFY), ils fausseraient les cas.
@@ -106,6 +107,39 @@ ko()  {
 # neutraliser <texte> : le texte sur une seule ligne, sans caractère de contrôle (retour chariot, saut de ligne et tabulation remplacés par une espace,
 # autres codes 0 à 31 et 127 retirés), comme la règle RG-21 du PRD 004
 neutraliser() { printf '%s' "$1" | LC_ALL=C tr '\r\n\t' '   ' | LC_ALL=C tr -d '\000-\037\177'; }
+# Arrêt sur commande introuvable (RG-06 du PRD 014). bash 3.2 n'a pas de gestionnaire de commande introuvable : le piège ERR reçoit le code 127 de la commande
+# du shell principal et arrête la suite (code 2 ; le piège EXIT supprime le dossier temporaire). Sans set -E, ce piège ne s'applique ni dans une condition
+# (if, while, &&, ||, !), ni dans le corps d'une fonction, d'une substitution ou d'un sous-shell : la commande testée par verifier, verifier_exact ou verdict_cas
+# garde son code (RG-07). Une fonction ou une affectation p="$(x)" qui rend 127 au shell principal l'arrête ; un sous-shell ( x ) aussi en bash 4 et plus,
+# pas en bash 3.2, dont le piège ERR ignore les sous-shells.
+garde_script="$ici/${0##*/}" # ce script, chemin absolu : garde_introuvable y relit la ligne d'un pipeline
+garde_nom_commande() { # garde_nom_commande <texte de commande> : le nom de la commande lancée, sans parenthèse, affectation en tête, « $( », chemin, guillemet, argument ni caractère de contrôle
+  local t="$1" affectation='^[A-Za-z_][A-Za-z0-9_]*='
+  while :; do # chaque tour retire au moins un caractère : « $( », « "$( » ou une affectation NOM=valeur
+    t="${t#"${t%%[![:space:](]*}"}"
+    case "$t" in
+      \"\$\(*) t="${t#???}" ;;
+      \$\(*) t="${t#??}" ;;
+      *) [[ $t =~ $affectation ]] || break
+         t="${t#*=}"
+         case "$t" in \"\$\(*|\$\(*) continue ;; \"*) t="${t#\"}"; t="${t#*\"}" ;; \'*) t="${t#\'}"; t="${t#*\'}" ;; esac
+         t="${t#"${t%%[[:space:]]*}"}" ;;
+    esac
+  done
+  case "$t" in \"*) t="${t#\"}"; t="${t%%\"*}" ;; \'*) t="${t#\'}"; t="${t%%\'*}" ;; *) t="${t%%[[:space:]\)\;\|\&\<\>]*}" ;; esac # premier mot, tel qu'écrit
+  neutraliser "${t##*/}" | LC_ALL=C tr -d "\"'"
+}
+garde_introuvable() { # garde_introuvable <code> <ligne> <commande> <codes du pipeline> : sur 127, ligne fixe avec le nom de la commande (garde_nom_commande), exit 2
+  [ "$1" -eq 127 ] || return 0
+  local commande="$3" codes=(${4:-127}) i=0 parties
+  if [ "${codes[${#codes[@]}-1]}" != 127 ]; then # pipeline dont la dernière commande n'est pas l'introuvable : <commande> est cette dernière, on lit sa partie sur la ligne
+    while [ "${codes[i]}" != 127 ]; do i=$((i + 1)); done
+    IFS='|' read -r -a parties <<<"$(sed -n "${2}p" "$garde_script" 2>/dev/null)"
+    [ "${#parties[@]}" -ne "${#codes[@]}" ] || commande="${parties[i]}" # à défaut (ligne coupée autrement, « || »), la dernière commande du pipeline
+  fi
+  printf 'GARDE-FOU : commande introuvable (%s, ligne %s) : arrêt de la suite\n' "$(garde_nom_commande "$commande")" "$2" >&2; exit 2
+}
+trap 'garde_introuvable "$?" "$LINENO" "$BASH_COMMAND" "${PIPESTATUS[*]}"' ERR
 # verifier <description> <code attendu> <sortie attendue (motif grep -E, vide = ignoré)> <commande...>
 verifier() {
   local desc="$1" attendu="$2" motif="$3"; shift 3
@@ -1588,14 +1622,16 @@ echo "run.sh : récapitulatif des échecs avant le résumé (PRD 012, issue 012-
 # l'entrée standard, puis la fin de run.sh (de la ligne qui commence par « # Fin de la suite : » à la dernière). Lancée sans FACTORY_TESTS_EN_COURS
 # hérité de cette suite : la garde reste dans la copie et s'applique à ses propres descendants.
 # Les deux repères sont des débuts de ligne de commentaire de run.sh ; chacun doit y figurer exactement une fois, sinon r12_suite échoue (code 1) sans rien lancer.
+entete_repere='# Vérifications de documentation sur ce dépôt' # début de la première ligne après l'en-tête de run.sh
+entete_run() { sed -n "1,/^$entete_repere/p" "${1:-$ici/run.sh}" | sed '$d'; } # entete_run [source, défaut run.sh] : l'en-tête, recopié par les suites factices et les extraits
 r12_suite() { # r12_suite [source, défaut run.sh] : lit les cas sur l'entrée standard, lance la suite factice ; sortie et code de la suite
-  local source="${1:-$ici/run.sh}" debut='# Vérifications de documentation sur ce dépôt' fin='# Fin de la suite :' repere n d
+  local source="${1:-$ici/run.sh}" debut="$entete_repere" fin='# Fin de la suite :' repere n d
   for repere in "$debut" "$fin"; do
     n="$(grep -c "^$repere" "$source")"
     [ "$n" -eq 1 ] || { echo "r12_suite : repère « $repere » présent $n fois (attendu 1), suite factice non lancée"; return 1; }
   done
   d="$(mktemp -d "$racine_tmp/r12.XXXXXX")"; mkdir -p "$d/factory/scripts/tests"
-  { sed -n "1,/^$debut/p" "$source" | sed '$d'; cat; sed -n "/^$fin/,\$p" "$source"; } > "$d/factory/scripts/tests/run.sh"
+  { entete_run "$source"; cat; sed -n "/^$fin/,\$p" "$source"; } > "$d/factory/scripts/tests/run.sh"
   (cd "$d" && perl -e 'alarm 60; exec @ARGV' env -u FACTORY_TESTS_EN_COURS bash factory/scripts/tests/run.sh)
 }
 r12_garde() { # r12_garde <fichier> : r12_suite sur une source fabriquée (lignes passées sur l'entrée standard), sans aucun cas
@@ -9315,9 +9351,9 @@ gf_refus() { printf 'GARDE-FOU : écriture refusée hors du dossier temporaire d
 # Les dépôts factices en sont des copies : les fonctions qui les créent hors du dossier temporaire ne lancent pas git et n'écrivent aucun fichier de suivi.
 gf_modele="$racine_tmp/gf-modele"; mkdir -p "$gf_modele/docs/issues" "$gf_modele/docs/reviews" && : > "$gf_modele/docs/issues/.gitkeep" && : > "$gf_modele/docs/reviews/.gitkeep"
 ( cd "$gf_modele" && git init -q -b develop . && git add -A && git -c user.name=f -c user.email=f@f commit -qm factice && printf 'b\n' > non-suivi.txt ) >/dev/null 2>&1 || exit 1
-gf_init() { cp -R "$gf_modele/." "$1/"; } # gf_init <dossier existant> : y copie le modèle (dépôt git compris)
-gf_factice() { # gf_factice [dossier parent] [nom] : dépôt factice (voir gf_init) dans un nouveau dossier ; affiche son chemin
-  local d; d="$(mktemp -d "${1:-${TMPDIR:-/tmp}}/${2:-garde-factice}.XXXXXX")" && gf_init "$d" && printf '%s' "$d"
+gf_init() { cp -R "${2:-$gf_modele}/." "$1/"; } # gf_init <dossier existant> [modèle, défaut gf_modele] : y copie le modèle (dépôt git compris)
+gf_factice() { # gf_factice [dossier parent] [nom] [modèle] : dépôt factice (voir gf_init) dans un nouveau dossier ; affiche son chemin, noté dans gf-factices.txt (lu par ca12)
+  local d; d="$(mktemp -d "${1:-${TMPDIR:-/tmp}}/${2:-garde-factice}.XXXXXX")" && printf '%s\n' "$d" >> "$racine_tmp/gf-factices.txt" && gf_init "$d" "${3:-}" && printf '%s' "$d"
 }
 gf_arbre() { (cd "$1" && find . -name .git -prune -o -print | LC_ALL=C sort && find . -name .git -prune -o -type f -exec cksum {} + | LC_ALL=C sort); } # gf_arbre <dossier> : arborescence et empreintes, hors .git
 gf_etat() { # gf_etat <dossier> : HEAD, nombre de commits, références, status --porcelain --ignored, puis gf_arbre
@@ -9453,7 +9489,7 @@ rm -rf "$gf_f" "$gf_frere" "$racine_tmp/gf-lien" "$racine_tmp/gf-p"
 # le dossier temporaire (hors dépôt), puis le nombre de commits du projet créé par rat_depot.
 gf_decoupe "$ici/run.sh" "$racine_tmp/gf-definitions.txt" || ko "cs01_decoupage_de_run_sh" "découpage incomplet"
 gf_ecrire_extrait() { # gf_ecrire_extrait <dossier> <fonction...> : <dossier>/factory/scripts/tests/run.sh = en-tête de run.sh, définitions nommées, puis l'entrée standard
-  mkdir -p "$1/factory/scripts/tests" && { sed -n "1,/^# Vérifications de documentation sur ce dépôt/p" "$ici/run.sh" | sed '$d'; gf_definitions "$racine_tmp/gf-definitions.txt" "${@:2}"; cat; } > "$1/factory/scripts/tests/run.sh"
+  mkdir -p "$1/factory/scripts/tests" && { entete_run; gf_definitions "$racine_tmp/gf-definitions.txt" "${@:2}"; cat; } > "$1/factory/scripts/tests/run.sh"
 }
 gf_f="$(gf_factice)"; gf_avant="$(gf_etat "$gf_f")"; gf_x="$(mktemp -d "$racine_tmp/gf-env.XXXXXX")"
 gf_ecrire_extrait "$gf_x" commit_tout rat_depot gd_ nouveau_projet <<'EOF_ENV'
@@ -9527,10 +9563,10 @@ rm -rf "$gf_f" "$gf_d" "$gf_x" "$gf_y"
 # est lancé depuis le dépôt factice, qui est donc le dossier de lancement ; chaque cas donne une valeur à racine_tmp et appelle les trois fonctions.
 # Arborescence hors du dossier temporaire de la suite : <base>/factory-tests.parent/factory-tests.factice (dépôt factice), <base>/autre/d (dossier mal nommé),
 # <base>/factory-tests.depot (dépôt de la factory de l'extrait), <base>/factory-tests.ext/w (sous un dossier bien nommé). Les noms en factory-tests.* isolent chaque règle : seule celle visée par le cas refuse.
-gf_base="$(mktemp -d "${TMPDIR:-/tmp}/garde-cs02.XXXXXX")"; gf_f="$gf_base/factory-tests.parent/factory-tests.factice"; gf_x="$gf_base/factory-tests.depot"
+gf_base="$(mktemp -d "${TMPDIR:-/tmp}/garde-cs02.XXXXXX")" && printf '%s\n' "$gf_base" >> "$racine_tmp/gf-factices.txt"; gf_f="$gf_base/factory-tests.parent/factory-tests.factice"; gf_x="$gf_base/factory-tests.depot"
 mkdir -p "$gf_f" "$gf_base/autre/d" "$gf_base/factory-tests.ext/w" "$gf_x/w" "$gf_x/factory/scripts/tests" \
   && gf_init "$gf_f" && gf_init "$gf_base/autre/d" && gf_init "$gf_base/factory-tests.ext/w" && gf_init "$gf_x/w"
-{ sed -n "1,/^# Vérifications de documentation sur ce dépôt/p" "$ici/run.sh" | sed '$d'
+{ entete_run
   gf_definitions "$racine_tmp/gf-definitions.txt" av_backlog rat_depot rat_commit gd_ nouveau_projet
   cat <<'EOF_CS02'
 gf_essai() { # gf_essai <cas> <dossier temporaire, « - » = variable absente> <dossier courant> : une ligne « <cas> <fonction> <code> » par fonction
@@ -9662,6 +9698,203 @@ verifier_exact "cs03_controle_du_dossier_vise_retire_inventaire_en_echec_qui_nom
   "$(printf 'ne refuse pas (dossier visé) : %s\n' issue_id issue_b depot_sync o9_fixture w9_issue)" gf_sans_dossier_vise
 verifier_exact "cs03_garde_fou_de_rat_issue_remplace_par_la_ligne_du_catalogue_et_le_code_0_inventaire_en_echec_qui_la_nomme" 1 "ne refuse pas : rat_issue" gf_cs03 rat_issue \
   '/^[ \t]*garde_ecriture rat_issue \|\| return \$\?;?$/ { print "  echo \"GARDE-FOU : écriture refusée hors du dossier temporaire de la suite (rat_issue)\" >&2; return 0"; next } 1'
+
+echo "run.sh : arrêt sur commande introuvable, pas de faux vert, messages neutralisés (PRD 014, issue 014-02)"
+# Les extraits (gf_ecrire_extrait) et les suites factices (r12_suite, ou en-tête et fin de run.sh) sont lancés comme processus séparés ; ceux qui le demandent
+# depuis un dépôt factice hors du dossier temporaire de la suite, dont l'état est relevé avant et après ; chaque dépôt factice est supprimé en fin de cas.
+cd "$racine_tmp" || exit 1
+ar_arret() { printf 'GARDE-FOU : commande introuvable (%s, ligne %s) : arrêt de la suite' "$1" "$2"; } # ar_arret <commande> <ligne> : la ligne attendue (catalogue du PRD 014)
+ar_entete="$(entete_run | wc -l | tr -d ' ')" # nombre de lignes de l'en-tête recopié
+# Modèle du dépôt factice de CS-05, créé sous le dossier temporaire : celui de gf_factice, plus une branche d'issue extraite (develop reste).
+ar_modele="$racine_tmp/ar-modele"; cp -R "$gf_modele" "$ar_modele" && git -C "$ar_modele" checkout -q -b feat/014-99-x || exit 1
+ar_factice() { gf_factice "" "" "$ar_modele"; } # ar_factice : dépôt factice avec branche d'issue (gf_factice, modèle ar_modele)
+ar_etat() { # ar_etat <dépôt> : gf_etat, puis le journal des références (reflog) et les auteurs de tous les commits
+  gf_etat "$1" || return 1; (cd "$1/.git" && find logs -type f | LC_ALL=C sort | while IFS= read -r l; do printf '%s\n' "$l"; cat "$l"; done; git log --all --format='%an <%ae>')
+}
+ar_derniere() { env -u FACTORY_TESTS_EN_COURS TMPDIR="$1/tmp" "${@:2}" bash "$1/factory/scripts/tests/run.sh" 2>&1 | tail -n 1; } # ar_derniere <extrait> [VAR=valeur...] : dernière ligne de l'extrait lancé avec ces variables, son code
+
+# CA-06 : extrait fait de l'en-tête, des définitions de av_backlog et av_issue, puis de rat_depot (non défini), av_backlog, av_issue, add -A puis commit (git nu,
+# auteur t), et d'une commande qui crée un fichier marque ; lancé depuis le dépôt factice (branche d'issue extraite), son dossier temporaire dans <extrait>/tmp.
+ar_f="$(ar_factice)"; ar_avant="$(ar_etat "$ar_f")"; ar_x="$(mktemp -d "$racine_tmp/ar-ca06.XXXXXX")"; mkdir "$ar_x/tmp"
+gf_ecrire_extrait "$ar_x" av_backlog av_issue <<'EOF_CA06'
+rat_depot
+av_backlog "F-01=En cours"
+av_issue 001-01 F-01 "En cours"
+git -c user.name=t -c user.email=t@t add -A; git -c user.name=t -c user.email=t@t commit -q -m backlog
+touch marque
+EOF_CA06
+ar_ligne="$(grep -n -x 'rat_depot' "$ar_x/factory/scripts/tests/run.sh" | cut -d: -f1)"
+verifier_exact "ca06_extrait_arrete_sur_rat_depot_derniere_ligne_du_catalogue_code_2" 2 "$(ar_arret rat_depot "$ar_ligne")" gf_dans "$ar_f" ar_derniere "$ar_x"
+verifier_exact "ca06_fichier_marque_absent" 0 "" find "$ar_f" "$ar_x" -name marque
+verifier_exact "ca06_depot_factice_identique_avant_et_apres" 0 "$ar_avant" ar_etat "$ar_f"
+verifier_exact "ca06_dossier_temporaire_de_l_extrait_supprime" 0 "" ls -A "$ar_x/tmp"
+
+# CA-09 (RG-08) : projet jetable dont la commande de build est une suite factice (en-tête, définition de av_backlog, cas, fin de run.sh) qui appelle av_backlog
+# dans son shell principal depuis le dépôt factice de CA-06 (hors de tout dossier temporaire). verify-clean.sh puis fin-issue.sh : pas de faux vert.
+ar_p="$(nouveau_projet)"; [ -n "$ar_p" ] && cd "$ar_p" || exit 1
+git init -q .; issue_id "$ar_p" 014-99 "En cours" docs/prd/014-x.md "[CA-10]" "[]"
+{ cat <<'EOF_CA09'
+[ -n "${1:-}" ] && cd "$1" || exit 99
+verifier "avant" 0 "" true
+av_backlog "F-01=En cours"
+verifier "apres" 0 "" true
+EOF_CA09
+  sed -n '/^# Fin de la suite :/,$p' "$ici/run.sh"; } | gf_ecrire_extrait "$ar_p" av_backlog
+fin_projet "env -u FACTORY_TESTS_EN_COURS bash factory/scripts/tests/run.sh '$ar_f'"
+ar_verify() { scripts/verify-clean.sh 2>&1 | tail -n 1; } # code de verify-clean.sh (pipefail)
+ar_verify_lignes() { scripts/verify-clean.sh 2>&1 | grep -E '^(  ok |  ECHEC|TESTS |Tests : |GARDE-FOU)'; } # cas, résumés et refus du journal
+ar_fin_issue() { scripts/fin-issue.sh 014-99 2>&1 | tail -n 1; }
+verifier_exact "ca09_verify_clean_derniere_ligne_VERIFY_ECHEC_code_2" 2 "VERIFY ECHEC (code 2)" gf_dans "$ar_p" ar_verify
+verifier_exact "ca09_suite_arretee_au_refus_sans_ligne_de_resume" 2 "  ok   avant
+$(gf_refus av_backlog)
+Tests : inconnu" gf_dans "$ar_p" ar_verify_lignes
+verifier "ca09_fin_issue_derniere_ligne_FIN-ISSUE_ECHEC_build_code_2" 1 "^FIN-ISSUE ECHEC : build en échec \(code 2\)" gf_dans "$ar_p" ar_fin_issue
+verifier_exact "ca09_rien_d_ecrit_dans_le_depot_factice" 0 "$ar_avant" ar_etat "$ar_f"
+
+# CS-05 : depuis le dépôt factice de CA-06 (branche d'issue extraite et develop), après l'extrait de CA-06, la suite factice de CA-09 lancée directement :
+# ni branche, ni tag, ni commit, ni ligne de reflog ajoutés, et l'auteur t <t@t> d'aucun commit.
+ar_suite_ca09() { env -u FACTORY_TESTS_EN_COURS bash "$ar_p/factory/scripts/tests/run.sh" "$ar_f" 2>&1 | tail -n 1; } # code de la suite factice
+verifier_exact "cs05_suite_factice_de_ca09_lancee_depuis_le_depot_factice_refus_code_2" 2 "$(gf_refus av_backlog)" gf_dans "$ar_f" ar_suite_ca09
+verifier_exact "cs05_ni_branche_ni_tag_ni_commit_ni_reflog_ajoutes" 0 "$ar_avant" ar_etat "$ar_f"
+verifier_exact "cs05_auteur_t_dans_aucun_commit_du_depot_factice" 0 "" git -C "$ar_f" log --all --author='t <t@t>' --format=%H
+cd "$racine_tmp" || exit 1; rm -rf "$ar_f" "$ar_x" "$ar_p"
+
+# CA-07 : suite factice (en-tête et fin de run.sh) dont un cas appelle une commande introuvable entre deux vérifications.
+ar_ca07() {
+  r12_suite <<'EOF'
+verifier "avant" 0 "" true
+commande_introuvable_ca07
+verifier "apres" 0 "" true
+EOF
+}
+ar_ca07_fin() { ar_ca07 2>&1 | tail -n 1; } # code de la suite (pipefail)
+ar_ca07_cas() { ar_ca07 2>&1 | grep -E '^(  ok |  ECHEC|TESTS )'; } # lignes de cas et de résumé ; code de la suite
+verifier_exact "ca07_suite_factice_derniere_ligne_du_catalogue_avec_nom_et_ligne_code_2" 2 "$(ar_arret commande_introuvable_ca07 $((ar_entete + 2)))" ar_ca07_fin
+verifier_exact "ca07_verification_suivante_non_executee_aucune_ligne_TESTS" 2 "  ok   avant" ar_ca07_cas
+# CA-07, sous-shell (D-131) : un sous-shell ( x ) qui rend 127 au shell principal arrête l'extrait en bash 4 et plus ; en bash 3.2, dont le piège ERR ignore
+# les sous-shells, l'extrait continue. Le bash qui lance l'extrait est celui du PATH (ar_derniere).
+ar_x="$(mktemp -d "$racine_tmp/ar-sous-shell.XXXXXX")"; mkdir "$ar_x/tmp"
+printf '%s\n' '( cmd_sous_shell_ca07 arg )' 'echo poursuite' | gf_ecrire_extrait "$ar_x"
+ar_bash="$(bash -c 'echo "${BASH_VERSINFO[0]}"')"
+if [ "$ar_bash" -ge 4 ]; then
+  verifier_exact "ca07_sous_shell_qui_rend_127_arret_en_bash_4_et_plus (bash $ar_bash)" 2 "$(ar_arret cmd_sous_shell_ca07 "$((ar_entete + 1))")" ar_derniere "$ar_x"
+else
+  verifier_exact "ca07_sous_shell_qui_rend_127_poursuite_en_bash_3 (bash $ar_bash)" 0 "poursuite" ar_derniere "$ar_x"
+fi
+rm -rf "$ar_x"
+
+# CA-08 (RG-07) : une commande introuvable testée dans if, while, &&, après ||, après ! et comme commande de verifier, de verifier_exact et de verdict_cas
+# (définition de verdict-revue.sh, la dernière de run.sh, dont la commande lancée est $verdict) n'arrête pas la suite.
+ar_ca08() {
+  { gf_definitions "$racine_tmp/gf-definitions.txt" verdict_cas; cat <<'EOF'
+muet() { "$@" 2>/dev/null; } # la commande, sans le message du shell (« command not found », selon la langue)
+if commande_introuvable_ca08; then ko "if"; else ok "if"; fi
+while commande_introuvable_ca08; do ko "while"; break; done; ok "while"
+commande_introuvable_ca08 && ko "&&" || ok "&&"
+[ -n "" ] || commande_introuvable_ca08 || ok "après ||"
+! commande_introuvable_ca08 && ok "!"
+verifier "verifier, code 127 attendu" 127 "" commande_introuvable_ca08
+verifier_exact "verifier_exact, code 127 attendu" 127 "" muet commande_introuvable_ca08
+verdict=commande_introuvable_ca08 dv="$racine_tmp"; : > "$racine_tmp/lu.md"
+verdict_cas "verdict_cas, code 127 attendu, message du shell sur la sortie d'erreur" 127 "" "." "$racine_tmp/lu.md"
+EOF
+  } | r12_suite
+}
+ar_ca08_fin() { ar_ca08 2>&1 | tail -n 1; } # code de la suite (pipefail)
+verifier_exact "ca08_commande_introuvable_testee_if_while_et_ou_non_verifier_verdict_cas_la_suite_va_au_bout_code_0" 0 "TESTS OK : 8 vérifications" ar_ca08_fin
+
+# CA-10 (RG-09), partie mesurable dans la suite : un code autre que 127 dans le shell principal (1, 126, 128, fonction qui rend 128) n'arrête rien ; la sortie
+# et le code sont ceux de la version précédente (texte littéral). La comparaison des cas de la suite complète et la durée avant / après sont dans l'issue.
+ar_ca10() {
+  r12_suite <<'EOF'
+sh -c 'exit 1'
+false
+(exit 126)
+ar_code() { return "$1"; }; ar_code 128
+: > non_executable; ./non_executable 2>/dev/null
+verifier "a" 0 "" true
+ko "b" "raison"
+EOF
+}
+verifier_exact "ca10_codes_autres_que_127_dans_le_shell_principal_sortie_et_code_de_la_version_precedente" 1 "  ok   a
+  ECHEC b
+        raison
+
+Récapitulatif des échecs (1) :
+  - b : raison
+TESTS EN ECHEC : 1 sur 2" ar_ca10
+
+# CS-04 : arguments et nom de dossier hostiles ($(touch marque), backticks, ;, saut de ligne, ESC[31m) ; refus d'une fonction, puis arrêt d'un extrait sur une
+# commande introuvable dont le nom contient ESC[31m, ou donnée par un chemin : la ligne du catalogue exacte, sans caractère de contrôle, chemin ni argument.
+ar_hostile="ar-\$(touch marque)\`touch marque\`;x"$'\n'"y"$'\e'"[31m"
+ar_h="$(mktemp -d "${TMPDIR:-/tmp}/$ar_hostile.XXXXXX")" && gf_init "$ar_h" || exit 1
+ar_avant="$(gf_etat "$ar_h")"
+verifier_exact "cs04_refus_av_backlog_arguments_et_dossier_hostiles_ligne_exacte_du_catalogue" 2 "$(gf_refus av_backlog)" \
+  gf_dans "$ar_h" av_backlog '$(touch marque)' '`touch marque`' 'a;b' $'l1\nl2' $'\e[31m'
+ar_x="$(mktemp -d "$racine_tmp/ar-cs04.XXXXXX")"; mkdir "$ar_x/tmp"
+# Nom de commande avec l'octet ESC tel quel ; le saut de ligne est dans la valeur d'un argument ($'…'), la commande tient sur une ligne du fichier.
+gf_ecrire_extrait "$ar_x" < <(printf '%s\n' $'\'rat\e[31mdepot\' \'$(touch marque)\' \'`touch marque`\' \'a;b\' $\'l1\\nl2\'' 'touch marque')
+ar_ligne="$(grep -n "^'rat" "$ar_x/factory/scripts/tests/run.sh" | cut -d: -f1)"
+verifier_exact "cs04_arret_sur_commande_au_nom_ESC_31m_ligne_exacte_du_catalogue_code_2" 2 "$(ar_arret 'rat[31mdepot' "$ar_ligne")" gf_dans "$ar_h" ar_derniere "$ar_x"
+ar_controles() { local l; l="$(ar_derniere "$@")"; printf '%s' "$l" | LC_ALL=C grep -c '[[:cntrl:]]'; } # ar_controles <extrait> : nombre de lignes à caractère de contrôle
+verifier_exact "cs04_arret_ligne_sans_caractere_de_controle" 1 "0" gf_dans "$ar_h" ar_controles "$ar_x"
+ar_y="$(mktemp -d "$racine_tmp/ar-cs04-chemin.XXXXXX")"; mkdir "$ar_y/tmp"
+gf_ecrire_extrait "$ar_y" <<'EOF_CS04'
+"$racine_tmp/absent;x/cmd_ar" '$(touch marque)' 'a;b'
+touch marque
+EOF_CS04
+verifier_exact "cs04_arret_sur_commande_donnee_par_un_chemin_ni_chemin_ni_argument_recopie" 2 "$(ar_arret cmd_ar "$((ar_entete + 1))")" gf_dans "$ar_h" ar_derniere "$ar_y"
+# Nom affiché : celui de la commande introuvable, après les affectations en tête, après « $( » dans une affectation, celle du pipeline qui rend 127,
+# sans chemin même avec une espace ; dans un sous-shell (que bash 4 et plus signalent au piège), sans la parenthèse.
+ar_nom() { local x; x="$(mktemp -d "$racine_tmp/ar-nom.XXXXXX")" && mkdir "$x/tmp" && printf '%s\ntouch marque\n' "$1" | gf_ecrire_extrait "$x" && ar_derniere "$x"; } # ar_nom <ligne> : dernière ligne de l'extrait fait de cette ligne, son code
+verifier_exact "cs04_nom_affiche_sans_les_affectations_en_tete" 2 "$(ar_arret cmd_affectee "$((ar_entete + 1))")" ar_nom 'LANG=C MSG="a b" cmd_affectee arg'
+verifier_exact "cs04_nom_affiche_commande_qui_suit_la_substitution_d_une_affectation" 2 "$(ar_arret cmd_substituee "$((ar_entete + 1))")" ar_nom 'p="$(cmd_substituee arg)"'
+verifier_exact "cs04_nom_affiche_commande_du_pipeline_qui_rend_127" 2 "$(ar_arret cmd_pipeline "$((ar_entete + 1))")" ar_nom 'cmd_pipeline arg | cat'
+verifier_exact "cs04_nom_affiche_chemin_avec_espace_retire" 2 "$(ar_arret cmd_espace "$((ar_entete + 1))")" ar_nom '"$racine_tmp/a b/cmd_espace" arg'
+verifier_exact "cs04_nom_affiche_sous_shell_sans_parenthese" 2 "$(ar_arret cmd_sous_shell 7)" garde_introuvable 127 7 "( cmd_sous_shell arg )" 127
+verifier_exact "cs04_aucun_fichier_marque" 0 "" find "$ar_h" "$racine_tmp" -name marque
+verifier_exact "cs04_depot_factice_au_nom_hostile_identique_avant_et_apres" 0 "$ar_avant" gf_etat "$ar_h"
+rm -rf "$ar_h" "$ar_x" "$ar_y"
+
+# CA-11 (RG-10) : en-tête de run.sh, version suivante (1.30.0, après 1.29.0), entrée du CHANGELOG et section d'UPGRADE.
+ar_v="$(lire_depot "$depot" factory/VERSION | head -n1)"; ar_cl="$(lire_depot "$depot" factory/CHANGELOG.md)"; ar_up="$(lire_depot "$depot" factory/UPGRADE.md)"
+ar_entree="$(awk '/^## /{p = ($0 == "## 1.30.0")} p' <<<"$ar_cl")"
+ar_section="$(awk -v v="(1.30.0)" 'index($0, v) && /^## / { p = 1; print; next } /^## / { p = 0 } p' <<<"$ar_up")"
+ar_phrase="# Garde-fou (PRD 014) : une fonction d'aide qui écrirait ou commiterait hors du dossier temporaire de la suite refuse, et une commande introuvable (code 127) hors condition arrête la suite ; dans les deux cas, une ligne « GARDE-FOU : … » et le code 2, sans ligne de résumé."
+verifier "ca11_en_tete_de_run_sh_decrit_le_garde_fou_l_arret_sur_commande_introuvable_et_le_code_2" 0 "" contient "$(lire_depot "$depot" factory/scripts/tests/run.sh | head -n 8)" "$ar_phrase"
+verifier "ca11_version : factory/VERSION ($ar_v) est au moins 1.30.0" 0 "" plus_recente_ou_egale "$ar_v" "1.30.0"
+verifier "ca11_version : le CHANGELOG a une entrée 1.30.0, une seule fois" 0 "" test "$(grep -c -x '## 1.30.0' <<<"$ar_cl")" = 1
+verifier "ca11_version : l'entrée 1.30.0 du CHANGELOG n'est précédée que de plus récentes ni suivie que de plus anciennes" 0 "" version_a_sa_place 1.30.0 "$ar_cl"
+for ar_m in 'garde_ecriture' 'garde_git' 'GIT_CEILING_DIRECTORIES' 'GARDE-FOU : écriture refusée hors du dossier temporaire de la suite (<fonction>)' \
+  'GARDE-FOU : commande introuvable (<commande>, ligne <n>) : arrêt de la suite' 'code 2' 'VERIFY ECHEC' 'FIN-ISSUE ECHEC' 'Migration : remplacer `factory/`' 'aucune migration de données'; do
+  verifier "ca11_changelog : entrée 1.30.0 : « $ar_m »" 0 "" contient "$ar_entree" "$ar_m"
+done
+for ar_m in 'remplacez `factory/`' 'aucune migration de données' 'commande introuvable' 'code 2' 'GARDE-FOU'; do
+  verifier "ca11_upgrade : factory/UPGRADE.md, section 1.30.0 : « $ar_m »" 0 "" contient "$ar_section" "$ar_m"
+done
+verifier "ca11_upgrade : la section 1.30.0 de factory/UPGRADE.md n'est précédée que de versions plus récentes ni suivie que de plus anciennes" 0 "" version_a_sa_place 1.30.0 "$ar_up"
+
+# CA-12 : les critères du PRD 014 sont des cas de cette suite nommés par leur identifiant (de la section de l'issue 014-01 au repère de fin ci-dessous),
+# lancés dans un environnement isolé, sans commande réseau, et aucun dépôt factice ne subsiste.
+ar_cas="$(sed -n "/^echo \"run.sh : garde-fou d'écriture des fonctions d'aide (PRD 014, issue 014-01)\"\$/,/^# Fin des cas du PRD 014/p" "$ici/run.sh")"
+for ar_id in ca01 ca02 ca03 ca04 ca05 ca06 ca07 ca08 ca09 ca10 ca11 ca12 cs01 cs02 cs03 cs04 cs05; do
+  verifier "ca12_le_critere_${ar_id}_est_un_cas_de_la_section_du_prd_014" 0 "" grep -qE "^[[:space:]]*(verifier|verifier_exact|verdict_cas) \"${ar_id}_" <<<"$ar_cas"
+done
+# Noms écrits avec une classe d'un caractère (c[u]rl…) : le motif ne se reconnaît pas lui-même, ni par ca36 (004-05), qui lit cette section.
+verifier_exact "ca12_aucune_commande_reseau_dans_les_cas_du_prd_014" 1 "" \
+  grep -E '(^|[^A-Za-z_-])(c[u]rl|w[g]et|s[s]h|s[c]p|n[c]|t[e]lnet)( |$)|git[^"]* (fetch|push|pull|clone|ls-remote)( |$)' < <(grep -v '^[[:space:]]*#' <<<"$ar_cas")
+# Un extrait (en-tête seul) lancé avec une configuration Git et un HOME hérités hors du dossier temporaire : il ne les voit pas.
+ar_x="$(mktemp -d "$racine_tmp/ar-ca12.XXXXXX")"; mkdir "$ar_x/tmp"
+gf_ecrire_extrait "$ar_x" <<'EOF_CA12'
+printf '%s|%s|%s\n' "$GIT_CONFIG_GLOBAL" "$GIT_CONFIG_SYSTEM" "$([ "$HOME" = "$racine_tmp/home" ] && [ -d "$HOME" ] && echo home-sous-le-dossier-temporaire)"
+EOF_CA12
+verifier_exact "ca12_extrait_isole_GIT_CONFIG_GLOBAL_GIT_CONFIG_SYSTEM_HOME" 0 "/dev/null|/dev/null|home-sous-le-dossier-temporaire" \
+  ar_derniere "$ar_x" GIT_CONFIG_GLOBAL="$racine_tmp/gitconfig" GIT_CONFIG_SYSTEM="$racine_tmp/gitconfig" HOME="$racine_tmp"
+rm -rf "$ar_x"
+ar_subsistants() { local d; while IFS= read -r d; do [ ! -e "$d" ] || printf '%s\n' "$d"; done < "$racine_tmp/gf-factices.txt"; [ ! -e "$ar_h" ] || echo "$ar_h"; } # dépôts factices encore présents
+verifier_exact "ca12_aucun_depot_factice_ne_subsiste ($(wc -l < "$racine_tmp/gf-factices.txt" | tr -d ' ') dépôts créés hors du dossier temporaire, plus celui au nom hostile)" 0 "" ar_subsistants
+
+# Fin des cas du PRD 014 (repère lu par ca12 : de la ligne « echo » de la section de l'issue 014-01 jusqu'ici).
 
 echo "controle-fusion.sh : fusion dans develop contrôlée avant et après, comparaison par clé, refus et sorties sûres (PRD 018, issue 018-01)"
 # Assistants de la section. Le hook pre-merge-commit est posé par le test (son installation est l'issue 018-03) ; les fusions sont réelles (git merge).

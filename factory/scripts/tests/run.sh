@@ -9238,6 +9238,80 @@ verifier "ca02_fusion_refusee : F-01 passé à Spécifié sans PRD : code de git
 verifier "ca02_fusion_refusee : message exact (« STATUTS FUSION REFUSÉE : 1 nouvelle(s) erreur(s) de statut », la ligne E06 de F-01, les deux lignes de RG-09)" 0 "" diff "$racine_tmp/cf.attendu" <(cf_refus_lu)
 verifier "ca02_fusion_refusee : git merge --abort réussit ensuite et rend develop intact" 0 "" test "$(gd_ merge --abort >/dev/null 2>&1 && echo annule)|$(git rev-parse HEAD)|$(git status --porcelain | wc -l | tr -d ' ')" = "annule|$cf_avant|0"
 
+cf_develop() { "$@" && gd_ add -A && gd_ commit -q -m "develop modifié"; } # cf_develop <commande...> : la commande modifie les fichiers de develop, puis commit
+cf_besoin_ajouter() { printf '| %s | B | P1 | %s | | |\n' "$1" "$2" >> backlog.md; } # cf_besoin_ajouter <id> <statut> : une ligne de besoin sans PRD à la fin du tableau
+cf_acceptee() { # cf_acceptee <k> : vrai si la dernière fusion a créé son commit de fusion, rendu 0 et écrit la ligne de succès avec <k> déjà présente(s)
+  [ "$cf_code" -eq 0 ] && [ "$cf_apres" != "$cf_avant" ] && git rev-parse -q --verify HEAD^2 >/dev/null && [ "$(grep -cxF "$cf_ok ($1 déjà présente(s))" <<<"$cf_err")" = 1 ]
+}
+cf_refusee() { # cf_refusee <n> : vrai si la dernière fusion est refusée (code non nul, HEAD inchangé) avec le message exact de <n> erreur(s) nouvelle(s) lues sur l'entrée standard
+  cf_refus_attendu "$1" > "$racine_tmp/cf.attendu"
+  [ "$cf_code" -ne 0 ] && [ "$cf_apres" = "$cf_avant" ] && cf_refus_lu | diff "$racine_tmp/cf.attendu" - >&2
+}
+
+# ca03 : une erreur déjà présente dont seul le texte change n'est pas nouvelle (clé = code et objet)
+cf_depot
+cf_develop cf_backlog_modifier 's/| F-02 | B | P1 | En cours |/| F-02 | B | P1 | Spécifié |/'
+verifier "ca03_meme_cle : develop porte E07 sur F-02 (motif : l'issue 018-91 est démarrée)" 1 "^ERREUR E07 besoin F-02 : .*l'issue 018-91 est démarrée" scripts/statuts.sh
+cf_ca03() { bs_issue 018-91 "À faire" F-02; bs_issue 018-92 "En cours" F-02 feat/b; }
+cf_branche feat/cf-motif cf_ca03
+cf_fusion feat/cf-motif
+verifier "ca03_meme_cle : motif de E07 changé sans nouvelle clé : fusion acceptée, « (1 déjà présente(s)) »" 0 "" cf_acceptee 1
+verifier "ca03_meme_cle : le cas est réel, develop fusionné porte E07 sur F-02 avec le nouveau motif (l'issue 018-92 est démarrée)" 1 "^ERREUR E07 besoin F-02 : .*l'issue 018-92 est démarrée" scripts/statuts.sh
+
+# ca04 : une erreur qui en remplace une autre sur le même objet avec un autre code est nouvelle ; une erreur supprimée ne bloque pas
+cf_depot
+cf_develop cf_besoin_ajouter F-03 Inconnu
+verifier "ca04_autre_code : develop porte E05 sur F-03" 1 "^ERREUR E05 besoin F-03 : " scripts/statuts.sh
+cf_branche feat/cf-e06 cf_backlog_modifier 's/| F-03 | B | P1 | Inconnu |/| F-03 | B | P1 | Spécifié |/'
+cf_branche feat/cf-sans-erreur cf_backlog_modifier 's/| F-03 | B | P1 | Inconnu |/| F-03 | B | P1 | À faire |/'
+cf_fusion feat/cf-e06
+verifier "ca04_autre_code : F-03 passe de E05 à E06 : fusion refusée, seule « ERREUR E06 besoin F-03 : … » est listée" 0 "" cf_refusee 1 <<<'ERREUR E06 besoin F-03 : statut Spécifié sans PRD valide (colonne PRD vide)'
+gd_ merge --abort
+cf_fusion feat/cf-sans-erreur
+verifier "ca04_erreur_supprimee : la branche supprime E05 sans rien ajouter : fusion acceptée, « (0 déjà présente(s)) »" 0 "" cf_acceptee 0
+
+# ca05 : les avis ne comptent pas
+cf_depot
+cf_ca05() { bs_issue 018-93 "À faire" F-02; sed -i.bak 's/^depend_de: \[\]$/depend_de: [999-99]/' docs/issues/018-93-x.md && rm -f docs/issues/018-93-x.md.bak; }
+cf_branche feat/cf-avis cf_ca05
+cf_fusion feat/cf-avis
+verifier "ca05_avis_ignores : la branche n'ajoute qu'un avis A10 (dépendance inconnue) : fusion acceptée, « (0 déjà présente(s)) »" 0 "" cf_acceptee 0
+verifier "ca05_avis_ignores : le cas est réel, develop fusionné porte l'avis A10 de 018-93 et aucune erreur" 0 "" test "$(scripts/statuts.sh | grep -c -e '^AVIS A10 issue 018-93 : ' -e '^STATUTS : 0 erreur')" = 2
+
+# ca06 : mêmes références Git avant et après (RG-03) ; l'arbre de travail ne compte pas (RG-04)
+cf_depot
+cf_develop bs_issue 018-91 "En revue" F-02 feat/018-91-x
+git branch feat/018-91-x
+cf_ca06() { bs_issue 018-91 Fait F-02 feat/018-91-x; cf_backlog_modifier 's/| F-02 | B | P1 | En cours |/| F-02 | B | P1 | En revue |/'; }
+git checkout -q feat/018-91-x && cf_ca06 && gd_ add -A && gd_ commit -q -m "018-91 Fait, F-02 En revue"; git checkout -q develop
+cf_fusion feat/018-91-x
+verifier "ca06_memes_references : dernière issue de F-02 passée à Fait sur sa branche, F-02 En revue : fusion acceptée (la branche n'est pas encore fusionnée pour statuts.sh)" 0 "" cf_acceptee 0
+verifier "ca06_memes_references : le cas est réel, après la fusion develop porte E07 « attendu : Fait » sur F-02" 1 "^ERREUR E07 besoin F-02 : .*\(attendu : Fait\)" scripts/statuts.sh
+cf_depot
+cf_branche feat/cf-legal bs_issue 018-91 "En revue" F-02 feat/b
+cf_backlog_modifier 's/| F-01 | B | P1 | En clarification |/| F-01 | B | P1 | Spécifié |/'
+verifier "ca06_arbre_ignore : la modification non indexée de backlog.md donnerait E06 sur F-01" 1 "^ERREUR E06 besoin F-01 : " scripts/statuts.sh
+cf_fusion feat/cf-legal
+verifier "ca06_arbre_ignore : fusion d'une branche sans erreur avec cette modification non indexée : acceptée, « (0 déjà présente(s)) », modification conservée" 0 "" \
+  test "$(cf_acceptee 0 && echo acceptee)|$(git diff --name-only)" = "acceptee|backlog.md"
+
+# ca07 : les deux lancements utilisent le statuts.sh de l'état après (RG-05)
+cf_e99='  while IFS="|" read -r _ id _ _ st _; do [ "$st" = " En clarification " ] && constat_ajouter ERREUR E99 1 0 "besoin ${id// /}" "vérification ajoutée"; done < backlog.md'
+cf_statuts_e99() { # cf_statuts_e99 : statuts.sh reçoit une vérification de plus (E99 sur chaque besoin En clarification)
+  awk -v l="$cf_e99" '$0 == "  constats_rendre" { print l } { print }' factory/scripts/statuts.sh > "$racine_tmp/cf.statuts" && cat "$racine_tmp/cf.statuts" > factory/scripts/statuts.sh
+}
+cf_ca07() { cf_statuts_e99 && cf_besoin_ajouter F-04 "En clarification"; }
+cf_depot
+cf_branche feat/cf-verif cf_statuts_e99
+cf_branche feat/cf-verif-donnees cf_ca07
+cf_fusion feat/cf-verif
+verifier "ca07_statuts_apres : statuts.sh de la branche signale E99 sur F-01, déjà présent dans develop : fusion acceptée, « (1 déjà présente(s)) »" 0 "" cf_acceptee 1
+verifier "ca07_statuts_apres : le cas est réel, develop fusionné porte E99 sur F-01" 1 "^ERREUR E99 besoin F-01 : vérification ajoutée" scripts/statuts.sh
+cf_depot
+cf_branche feat/cf-verif-donnees cf_ca07
+cf_fusion feat/cf-verif-donnees
+verifier "ca07_statuts_apres : même branche dont les données ajoutent F-04 En clarification : fusion refusée, seule « ERREUR E99 besoin F-04 : … » est listée" 0 "" cf_refusee 1 <<<'ERREUR E99 besoin F-04 : vérification ajoutée'
+
 # Fin de la suite :récapitulatif des échecs (s'il y en a) juste avant la ligne de résumé, que lisent verify-clean.sh et fin-issue.sh (PRD 012).
 # (Le début de la ligne ci-dessus est un repère lu par r12_suite : d'ici à la fin, recopié dans la suite factice ; unique, ne pas le changer.)
 echo

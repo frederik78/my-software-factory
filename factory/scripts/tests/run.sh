@@ -7715,6 +7715,7 @@ verifier "ca40_premier_tour_incomplet_aucun_fichier" 0 "" test -z "$(ls -A docs/
 pr_depot; git checkout -q -b feat/006-06-x; printf 'a\n' > f; gd_ add f; gd_ commit -q -m deux
 rb_f=docs/reviews/branche-feat-006-06-x.md
 rb_statuts() { # rb_statuts <statut> : sortie de statuts.sh pour une issue complète à ce statut dont le champ revue désigne le fichier de revue de branche
+  garde_ecriture rb_statuts || return $?
   if [ "$1" = Fait ]; then pr_besoin "En revue"; else pr_besoin "En cours"; fi # besoin au statut attendu : aucun avis A12
   rm -f docs/issues/006-9*.md; pr_issue 006-91 "$1" "$rb_f" "[$pr_c]" "$(pr_ok 006-91)" "" feat/006-06-x
   scripts/statuts.sh 2>&1
@@ -9230,16 +9231,17 @@ $(cat "$1")
 }" && declare -f gf_corps__' _ "$1" | bash -c '
     nl="
 "; n=0; while IFS= read -r l; do L[n]="$l"; n=$((n + 1)); done
-    k=0; re="^( *)function ([A-Za-z_][A-Za-z0-9_]*) \\(\\) *$"
+    k=0; e=0; re="^( *)function ([A-Za-z_][A-Za-z0-9_]*) \\(\\) *$"
     for ((i = 0; i < n; i++)); do
       [[ ${L[i]} =~ $re ]] || continue
-      ind="${BASH_REMATCH[1]}"; nom="${BASH_REMATCH[2]}"; t="${L[i]#"$ind"}"
+      e=$((e + 1)); ind="${BASH_REMATCH[1]}"; nom="${BASH_REMATCH[2]}"; t="${L[i]#"$ind"}"
       for ((j = i + 1; j < n; j++)); do
         t="$t$nl${L[j]#"$ind"}"
         case "${L[j]}" in "$ind}"|"$ind};"|"$ind} "|"$ind}; ") ;; *) continue ;; esac
         if eval "$t" 2>/dev/null; then k=$((k + 1)); printf "#### gf-definition %s %s\n%s\n" "$k" "$nom" "$t"; break; fi
       done
-    done' > "$2"
+    done
+    [ "$k" -eq "$e" ] || { printf "gf_decoupe : %s en-têtes de fonction, %s définition(s) retenue(s)\n" "$e" "$k" >&2; exit 1; }' > "$2" # un en-tête sans définition : échec
 }
 gf_definitions() { # gf_definitions <découpage> <nom...> : la dernière définition de chaque fonction nommée
   local n; for n in "${@:2}"; do
@@ -9250,7 +9252,7 @@ gf_definitions() { # gf_definitions <découpage> <nom...> : la dernière défini
 # CA-05 : un extrait fait des seules définitions de av_backlog, av_issue et rat_commit, sans l'en-tête (donc sans garde-fou), suivies de leurs appels,
 # lancé depuis le dépôt factice : chaque appel rend un code non nul (127 : garde-fou introuvable) et rien n'est écrit.
 gf_f="$(gf_factice)"; gf_avant="$(gf_etat "$gf_f")"; gf_x="$(mktemp -d "$racine_tmp/gf-extrait.XXXXXX")"
-gf_decoupe "$ici/run.sh" "$gf_x/definitions.txt"
+gf_decoupe "$ici/run.sh" "$gf_x/definitions.txt" || ko "ca05_decoupage_de_run_sh" "découpage incomplet"
 { gf_definitions "$gf_x/definitions.txt" av_backlog av_issue rat_commit
   printf '%s\n' 'av_backlog "F-01=En cours"; echo "av_backlog $?"' 'av_issue 001-01 F-01 "En cours"; echo "av_issue $?"' 'rat_commit; echo "rat_commit $?"'; } > "$gf_x/extrait.sh"
 gf_extrait() { bash "$1" 2>/dev/null; } # gf_extrait <script> : sortie standard seule (la sortie d'erreur porte « command not found »)
@@ -9278,7 +9280,7 @@ rm -rf "$gf_f" "$gf_frere" "$racine_tmp/gf-lien" "$racine_tmp/gf-p"
 # CS-01 (suite) : un dépôt hors du dossier temporaire n'est désigné ni par l'environnement hérité (GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE), ni par un
 # TMPDIR placé dans un dépôt, ni par un fichier .git qui pointe dehors. L'extrait reprend l'en-tête de run.sh ; il affiche le code de commit_tout lancé dans
 # le dossier temporaire (hors dépôt), puis le nombre de commits du projet créé par rat_depot.
-gf_decoupe "$ici/run.sh" "$racine_tmp/gf-definitions.txt"
+gf_decoupe "$ici/run.sh" "$racine_tmp/gf-definitions.txt" || ko "cs01_decoupage_de_run_sh" "découpage incomplet"
 gf_ecrire_extrait() { # gf_ecrire_extrait <dossier> <fonction...> : <dossier>/factory/scripts/tests/run.sh = en-tête de run.sh, définitions nommées, puis l'entrée standard
   mkdir -p "$1/factory/scripts/tests" && { sed -n "1,/^# Vérifications de documentation sur ce dépôt/p" "$ici/run.sh" | sed '$d'; gf_definitions "$racine_tmp/gf-definitions.txt" "${@:2}"; cat; } > "$1/factory/scripts/tests/run.sh"
 }
@@ -9365,7 +9367,7 @@ verifier_exact "cs02_aucun_dossier_ni_fichier_cree_sous_la_base" 0 "$gf_avant_ba
 rm -rf "$gf_base"
 
 # CA-04 : inventaire mécanique des fonctions d'aide d'écriture (découpage ci-dessus) : une fonction en est si elle écrit vers backlog.md, docs/issues,
-# docs/reviews ou DOSSIER_B (redirection > ou >>, tee, mv, cp, touch, ln, install, sed -i, perl -i ; chemin écrit tel quel ou rangé dans une variable,
+# docs/reviews ou DOSSIER_B (redirection >, >> ou >|, tee, mv, cp, rm, touch, ln, install, sed -i, perl -i ; chemin écrit tel quel ou rangé dans une variable,
 # shell ou awk, qui est ensuite la cible d'une redirection), lance git init ou clone, commite (commit, commit-tree, merge, cherry-pick, revert, rebase, am)
 # directement ou par une enveloppe de git (fonction qui passe "$@" à git sans sous-commande), ou est elle-même une telle enveloppe.
 gf_inventaire() { # gf_inventaire <découpage> <dossier> : écrit chaque définition retenue dans <dossier>/<k>.def ; affiche « <k> <nom> » par définition
@@ -9375,8 +9377,8 @@ gf_inventaire() { # gf_inventaire <découpage> <dossier> : écrit chaque défini
     END {
       chemin = "(backlog" "[.]md|docs" "/issues|docs" "/reviews|DOSSIER" "_B)" # en morceaux : ce programme ne se retient pas lui-même
       mot = "[^ ;|&\n]+"; fin = "([ ;)\n]|$)"
-      redirection = ">>? *\"?[^ ;|&<>\n]*" chemin
-      commande = "(^|[;&|\n]|[^$][(]) *(mv|cp|tee|touch|ln|install|sed +-i[^ \n]*|perl +-[A-Za-z]*i[^ \n]*) [^;|&]*" chemin # en tête de commande, pas dans $( )
+      redirection = ">[>|]? *\"?[^ ;|&<>\n]*" chemin
+      commande = "(^|[;&|\n]|[^$][(]) *(mv|cp|rm|tee|touch|ln|install|sed +-i[^ \n]*|perl +-[A-Za-z]*i[^ \n]*) [^;|&]*" chemin # en tête de commande, pas dans $( )
       affectation = "[A-Za-z_][A-Za-z0-9_]* *= *\"?[^;\"\n]*" chemin
       enveloppe = "(^|[^A-Za-z0-9_])git( +-[cC] +" mot ")* +\"[$]@\""; git = "git"
       for (i = 1; i <= n; i++) if (corps[i] ~ enveloppe) git = git "|" nom[i]
@@ -9394,7 +9396,7 @@ gf_inventaire() { # gf_inventaire <découpage> <dossier> : écrit chaque défini
 gf_controle_inventaire() { # gf_controle_inventaire <run.sh> : appelle chaque fonction recensée depuis un dépôt factice ; « ne refuse pas : <nom> » pour chacune qui ne rend pas 2 avec la seule ligne du catalogue ou qui modifie le dépôt ; code 1 s'il y en a
   local d f j k nom avant code premier echec=0
   d="$(mktemp -d "$racine_tmp/gf-inventaire.XXXXXX")" && f="$(gf_factice)" && j="$(gf_factice "$racine_tmp" gf-inventaire-courant)" || return 1
-  gf_decoupe "$1" "$d/definitions.txt"; gf_inventaire "$d/definitions.txt" "$d" > "$d/liste.txt"
+  gf_decoupe "$1" "$d/definitions.txt" || { echo "découpage incomplet"; echec=1; }; gf_inventaire "$d/definitions.txt" "$d" > "$d/liste.txt"
   [ -s "$d/liste.txt" ] || { echo "inventaire vide"; echec=1; }
   avant="$(gf_etat "$f")"; touch "$d/repere"
   # Premier passage, depuis le dépôt factice. Le dépôt factice est aussi chaque argument et DOSSIER_B : une fonction sans garde-fou qui écrit sous un dossier
@@ -9417,7 +9419,7 @@ gf_controle_inventaire() { # gf_controle_inventaire <run.sh> : appelle chaque fo
   [ "$echec" -eq 1 ] || [ "$(gf_etat "$f")" = "$avant" ] || { echo "dépôt factice modifié"; echec=1; }
   rm -rf "$f" "$j" "$d"; return "$echec"
 }
-gf_noms_inventaire() { local d; d="$(mktemp -d "$racine_tmp/gf-noms.XXXXXX")"; gf_decoupe "$1" "$d/definitions.txt"; gf_inventaire "$d/definitions.txt" "$d" | awk '{ print $2 }' | LC_ALL=C sort -u; rm -rf "$d"; } # gf_noms_inventaire <run.sh>
+gf_noms_inventaire() { local d; d="$(mktemp -d "$racine_tmp/gf-noms.XXXXXX")"; gf_decoupe "$1" "$d/definitions.txt" && gf_inventaire "$d/definitions.txt" "$d" | awk '{ print $2 }' | LC_ALL=C sort -u; rm -rf "$d"; } # gf_noms_inventaire <run.sh>
 gf_noms_inventaire "$ici/run.sh" > "$racine_tmp/gf-noms.txt"
 for gf_fn in rat_depot st_depot bs_depot av_backlog av_issue st_backlog rat_commit gd_ dd_permuter ro_volume a18_volume nr_issue; do
   verifier "ca04_inventaire_recense_$gf_fn" 0 "" grep -qx -- "$gf_fn" "$racine_tmp/gf-noms.txt"
@@ -9443,10 +9445,16 @@ f_heredoc() {
 FIN
   printf 'x\n' > docs/reviews/r.md
 }
+f_rm() { rm -f docs/issues/006-9*.md; }
+f_ecrase() { printf 'x\n' >| backlog.md; }
+f_cd() { ( cd "$racine_tmp" && printf 'x\n' > docs/reviews/r.md ); }
 f_lecture() { grep -c F- backlog.md > "$racine_tmp/compte"; }
 f_texte() { printf 'voir docs/reviews/r.md\n' > "$racine_tmp/note"; }
 EOF_SOURCE
-verifier_exact "ca04_inventaire_trouve_mv_cp_sed_perl_awk_variable_chaine_et_here_document_sans_les_lectures" 0 $'f_awk\nf_chaine\nf_cp\nf_heredoc\nf_mv\nf_perl\nf_sed\nf_variable' gf_noms_inventaire "$racine_tmp/gf-source.sh"
+verifier_exact "ca04_inventaire_trouve_mv_cp_rm_sed_perl_awk_ecrasement_cd_variable_chaine_et_here_document_sans_les_lectures" 0 $'f_awk\nf_cd\nf_chaine\nf_cp\nf_ecrase\nf_heredoc\nf_mv\nf_perl\nf_rm\nf_sed\nf_variable' gf_noms_inventaire "$racine_tmp/gf-source.sh"
+# Découpage : un en-tête de fonction sans définition que bash accepte (ici une ligne d'un here-document qui en a la forme) fait échouer le découpage.
+printf '%s\n' 'f_b() {' '  cat <<'"'"'FIN'"'"'' '    function faux () ' 'FIN' '}' > "$racine_tmp/gf-source-entete.sh"
+verifier_exact "ca04_decoupage_en_echec_si_un_en_tete_n_aboutit_a_aucune_definition" 1 "gf_decoupe : 2 en-têtes de fonction, 1 définition(s) retenue(s)" gf_decoupe "$racine_tmp/gf-source-entete.sh" "$racine_tmp/gf-entete.txt"
 verifier_exact "ca04_chaque_fonction_recensee_refuse_depuis_un_depot_factice_sans_rien_ecrire ($(wc -l < "$racine_tmp/gf-noms.txt" | tr -d ' ') fonctions)" 0 "" gf_controle_inventaire "$ici/run.sh"
 
 # CS-03 : sur une copie de run.sh où le garde-fou d'une seule fonction est retiré (ou placé après son écriture), le cas d'inventaire échoue en la nommant.

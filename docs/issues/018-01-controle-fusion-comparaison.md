@@ -3,7 +3,7 @@ id: 018-01
 titre: Contrôle de fusion : avant et après, comparaison par clé, refus et sécurité des sorties
 prd: docs/prd/018-fusion-sans-nouvelle-erreur.md
 besoin: F-38
-statut: À faire
+statut: En cours
 depend_de: []
 criteres: [CA-01, CA-02, CA-03, CA-04, CA-05, CA-06, CA-07, CA-08, CS-01, CS-02, CS-03]
 criteres_justification: la comparaison et la sécurité des sorties se testent ensemble, sur les mêmes dépôts jetables (PRD 018, section 9)

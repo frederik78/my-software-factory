@@ -22,7 +22,7 @@ Au dashboard, le titre d'une colonne limitée affiche `<compte>/<limite>`. Une c
   - la ligne A19 dans la section « Contrôle des statuts ».
 - Hors :
   - la mention « prochaine issue prête » à la limite : 016-03 ;
-  - l'âge des cartes et les clés `AGE_MAX_…` et `HISTORIQUE_…` : 016-04 ;
+  - l'âge des cartes et les clés `MAX_AGE_…` et `HISTORY_…` : 016-04 ;
   - la section « Pilotage » et la documentation : 016-05.
 
 ## Critères d'acceptation
@@ -38,4 +38,4 @@ Un test par critère, RED constaté puis GREEN, sur le HTML généré dans des d
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-28 : livrée après les issues P1 (014, 015-01, 013).
-- 2026-11-28 : CA-09 vise les huit clés. Si les clés `AGE_MAX_…` et `HISTORIQUE_…` ne sont pas encore lues par le dashboard, le cas porte sur les clés `LIMITE_…`, et 016-04 l'étend (CA-15, CS-05).
+- 2026-11-28 : CA-09 vise les huit clés. Si les clés `MAX_AGE_…` et `HISTORY_…` ne sont pas encore lues par le dashboard, le cas porte sur les clés `WIP_LIMIT_…`, et 016-04 l'étend (CA-15, CS-05).

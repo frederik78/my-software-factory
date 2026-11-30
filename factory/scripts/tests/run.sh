@@ -263,6 +263,9 @@ END {
 sections_lire() { # sections_lire <mode> <fichier de la suite> [entrées] : le programme ci-dessus en mode lister, index, touchees, non_couverts, citations ou annotees
   LC_ALL=C awk -v mode="$1" -v hors="${sections_hors_suite[*]}" "$sections_programme" "$2" "${3:-/dev/null}"
 }
+sel_neutraliser() { # sel_neutraliser <nom de fichier> : neutraliser, puis retrait des contrôles C1 (C2 80 à C2 9F) et bidirectionnels (E2 80 8E/8F/AA à AE, E2 81 A6 à A9), comme constat_neutraliser
+  neutraliser "$1" | LC_ALL=C awk 'BEGIN { ORS = "" } { gsub(/\302[\200-\237]|\342\200[\216\217\252-\256]|\342\201[\246-\251]/, ""); print }'
+}
 sel_usage() { # sel_usage <raison> : refus d'usage (RG-03), code 64, rien lancé ; la raison est un texte fixe, jamais la valeur reçue
   printf 'run.sh : %s\nusage : run.sh [--section <texte>]... | --touchees <base> | --lister-sections\n' "$1" >&2; exit 64
 }
@@ -311,7 +314,7 @@ if [ -n "$sel_mode" ]; then # index lu une fois (titres dans l'ordre du fichier)
       git -C "$sel_racine" diff --no-renames --name-only -z -- && git -C "$sel_racine" ls-files -z --others --exclude-standard; } > "$sel_noms" &&
       git -C "$sel_racine" diff -U0 --no-renames --no-color --no-ext-diff "$sel_base" -- "$sel_script_rel" > "$sel_lignes" ||
       { echo "run.sh : fichiers modifiés illisibles"; exit 1; }
-    while IFS= read -r -d '' sel_f; do [ "$sel_f" = "$sel_script_rel" ] || printf 'F %s\n' "$(neutraliser "$sel_f")"; done < "$sel_noms" > "$sel_entrees"
+    while IFS= read -r -d '' sel_f; do [ "$sel_f" = "$sel_script_rel" ] || printf 'F %s\n' "$(sel_neutraliser "$sel_f")"; done < "$sel_noms" > "$sel_entrees"
     LC_ALL=C awk '/^@@ / { n = split($3, p, ","); c = substr(p[1], 2) + 0; d = n > 1 ? p[2] + 0 : 1
       if (d == 0) { print "L " c; print "L " c + 1 } else for (j = c; j < c + d; j++) print "L " j }' "$sel_lignes" >> "$sel_entrees"
     sel_choix="$(sections_lire touchees "$garde_script" "$sel_entrees")"
@@ -11001,7 +11004,7 @@ if section "run.sh : sections, options et résumé partiel (PRD 013, issue 013-0
 # « @section <titre> [fichiers] », « @fi » et « @# Fin de la suite : » deviennent « if section <titre> [fichiers]; then », « fi » et « # Fin de la suite : » :
 # écrites ainsi, ces lignes ne sont ni des sections ni la fin de cette suite.
 cd "$racine_tmp" || exit 1
-s13_filtre() { sed -e 's/^@section \(.*\)$/if section \1; then/' -e 's/^@fi$/fi/' -e 's/^@\(# Fin de la suite :\)/\1/'; } # s13_filtre : lignes des suites factices (filtre)
+s13_filtre() { sed -e 's/^@section \(.*\)$/if section \1; then/' -e 's/^@fi$/fi/' -e 's/^@\(# Fin de la suite :\)/\1/' -e 's/^@brut //'; } # s13_filtre : lignes des suites factices (filtre ; « @brut <ligne> » : la ligne telle quelle)
 s13_ecrire() { # s13_ecrire <dossier> : y écrit la suite factice factory/scripts/tests/run.sh (sections sur l'entrée standard)
   garde_ecriture s13_ecrire "$1" || return $?
   mkdir -p "$1/factory/scripts/tests" &&
@@ -11201,6 +11204,45 @@ s13_sections="$(grep -c '^if section "' "$ici/run.sh")"
 verifier_exact "ca06_aucune_verification_hors_section : la suite réelle sans aucune section sélectionnée ne lance aucune vérification" 0 "Sélection : 0 section(s) sur $s13_sections ()
 
 TESTS PARTIELS OK : 0 vérifications, 0 section(s) sur $s13_sections" s13_lancer "$s13_reelle" --section 'aucun titre ne contient ce texte'
+
+# CS-02 (suite) : les noms recopiés dans « Sélection : » perdent aussi les contrôles C1 (C2 80 à C2 9F) et bidirectionnels (E2 80 8E/8F/AA à AE, E2 81 A6 à A9)
+s13_premiere() { local s; s="$(s13_lancer "$@" 2>&1)"; printf '%s' "${s%%$'\n'*}"; } # s13_premiere <dossier> [options...] : première ligne de la sortie
+s13_c1_bidi() { local d; d="$(s13_cas 'printf x > "$(printf "docs/s13/a\302\205b\342\200\256c\342\201\246d\342\200\217e")"')" || return 1; s13_premiere "$d" --touchees "$s13_base"; }
+verifier_exact "cs02_nom_c1_bidi : C2 85, E2 80 AE, E2 81 A6 et E2 80 8F retirés du nom recopié dans « Sélection : »" 0 "Sélection : toute la suite (docs/s13/abcde n'est couvert par aucune section)" s13_c1_bidi
+
+# Gardes de l'index à l'exécution : une section appelée sans être dans l'index (ligne indentée), puis une ligne de section de l'index jamais exécutée
+# (dans un here-document) : ligne GARDE-FOU exacte sur la sortie d'erreur, code 2, aucune ligne de résumé.
+s13_garde_titre="$(mktemp -d "$racine_tmp/s13-garde-titre.XXXXXX")"
+printf '%s\n' '@brut   if section "Cachée"; then verifier "cache" 0 "" true; fi' '@section "A"' 'verifier "a1" 0 "" true' '@fi' | s13_ecrire "$s13_garde_titre"
+verifier_exact "ca01_garde_titre : une section absente de l'index arrête la suite partielle (GARDE-FOU, code 2)" 2 "Sélection : 1 section(s) sur 1 (1)
+GARDE-FOU : section 1 absente de l'index des sections : arrêt de la suite" s13_lancer "$s13_garde_titre" --section A
+s13_garde_nombre="$(mktemp -d "$racine_tmp/s13-garde-nombre.XXXXXX")"
+printf '%s\n' '@section "A"' 'verifier "a1" 0 "" true' 'cat > /dev/null <<'"'"'S13X'"'" '@section "Fantôme"' 'S13X' '@fi' | s13_ecrire "$s13_garde_nombre"
+verifier_exact "ca01_garde_nombre : une section de l'index jamais rencontrée arrête la suite avant le résumé (GARDE-FOU, code 2)" 2 "Sélection : 1 section(s) sur 2 (1)
+A
+  ok   a1
+GARDE-FOU : 1 section(s) rencontrée(s) pour 2 dans l'index des sections : arrêt de la suite" s13_lancer "$s13_garde_nombre" --section A
+
+# CA-05 / CA-01 : un index illisible est refusé avant toute vérification, par --lister-sections comme par --section : ligne « ERREUR ligne <n> : <raison> »
+# (<n> : numéro de la ligne fautive dans la suite factice, relevé par grep), puis « run.sh : index des sections illisible », code 1.
+s13_index_casse() { # s13_index_casse <dossier> <motif fixe de la ligne fautive> <raison> <option...> : sortie attendue comparée à celle de la suite
+  local n; n="$(grep -n -F -- "$2" "$1/factory/scripts/tests/run.sh" | head -1 | cut -d: -f1)"
+  verifier_exact "ca05_index_illisible : $3 ($4) : refus, code 1, rien lancé" 1 "ERREUR ligne $n : $3
+run.sh : index des sections illisible" s13_lancer "$1" "${@:4}"
+}
+s13_casse() { local d; d="$(mktemp -d "$racine_tmp/s13-casse.XXXXXX")"; s13_ecrire "$d" && printf '%s' "$d"; } # s13_casse : suite factice (lignes sur l'entrée standard)
+s13_c="$(printf '%s\n' '@brut if section "A"' 'then verifier "a1" 0 "" true' '@fi' | s13_casse)"
+s13_index_casse "$s13_c" 'if section "A"' "section sans « ; then »" --lister-sections; s13_index_casse "$s13_c" 'if section "A"' "section sans « ; then »" --section A
+s13_c="$(printf '%s\n' '@section "A$x"' 'verifier "a1" 0 "" true' '@fi' | s13_casse)"
+s13_index_casse "$s13_c" 'if section "A$x"' "titre de section illisible" --lister-sections; s13_index_casse "$s13_c" 'if section "A$x"' "titre de section illisible" --section A
+s13_c="$(printf '%s\n' '@section "A"' '@fi' '@section "A"' '@fi' | s13_casse)"
+s13_ligne_double() { grep -n -F 'if section "A"' "$s13_c/factory/scripts/tests/run.sh" | sed -n 2p | cut -d: -f1; } # deuxième ligne « A »
+verifier_exact "ca05_index_illisible : titre de section en double (--lister-sections) : refus à la seconde, code 1" 1 "ERREUR ligne $(s13_ligne_double) : titre de section en double
+run.sh : index des sections illisible" s13_lancer "$s13_c" --lister-sections
+verifier_exact "ca05_index_illisible : titre de section en double (--section A) : refus à la seconde, code 1" 1 "ERREUR ligne $(s13_ligne_double) : titre de section en double
+run.sh : index des sections illisible" s13_lancer "$s13_c" --section A
+s13_c="$(printf '%s\n' '@section "A" docs/s13/a@b' 'verifier "a1" 0 "" true' '@fi' | s13_casse)"
+s13_index_casse "$s13_c" 'if section "A" docs/s13/a@b' "fichier couvert illisible" --lister-sections; s13_index_casse "$s13_c" 'if section "A" docs/s13/a@b' "fichier couvert illisible" --section A
 rm -rf "$s13_d" "$s13_hostile" "$s13_reelle"
 fi
 

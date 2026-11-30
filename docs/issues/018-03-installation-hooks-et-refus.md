@@ -36,3 +36,5 @@ Un test par critère, RED avant (aucun hook installé par `sync.sh`, règles abs
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-28 : Q-02 réponse (b) : règles de refus `Bash(git merge *--no-verify*)`, `Bash(git commit *--no-verify*)`, `Bash(git commit -n*)`, `Bash(git commit * -n*)` ; formes `-n` gardées par l'utilisateur.
 - Ordre imposé (zone `.claude/settings.json` et son modèle) : 018-03 avant 019-03 ; elles ne partent jamais en même temps.
+
+- 2026-11-29 : D-134 (décision de l'utilisateur) : le hook installé exécute `controle-fusion.sh` et `lib-constats.sh` de `develop` (état avant fusion), pas ceux de la branche ; à livrer ici, avec un test où la branche modifie `controle-fusion.sh` sans effet sur le contrôle. D-133 : échecs de `mktemp` et `rev-parse` sous « état avant ou après illisible » (déjà livré en 018-02).

@@ -6,341 +6,7 @@
 # Chaque cas travaille dans un dépôt jetable ; rien n'est écrit dans le dépôt courant. Compatible bash 3.2 (macOS).
 # Avec au moins un échec, la suite écrit juste avant sa ligne de résumé un récapitulatif : une ligne « - <nom> : <raison> » par échec, neutralisée, sans borne (PRD 012).
 # Garde-fou (PRD 014) : une fonction d'aide qui écrirait ou commiterait hors du dossier temporaire de la suite refuse, et une commande introuvable (code 127) hors condition arrête la suite ; dans les deux cas, une ligne « GARDE-FOU : … » et le code 2, sans ligne de résumé.
-set -uo pipefail
-# Isolement de l'environnement appelant : verify-clean.sh donne la priorité à COMMANDE_VERIFY, et les bouchons lisent STUB_CODE ;
-# hérités (par exemple quand cette suite est elle-même lancée par verify-clean.sh avec COMMANDE_VERIFY), ils fausseraient les cas.
-unset COMMANDE_VERIFY STUB_CODE
-# Garde-fou : une commande de build qui relancerait cette suite (COMMANDE_VERIFY ou .factory-verify mal résolus) bouclerait sans fin.
-if [ -n "${FACTORY_TESTS_EN_COURS:-}" ]; then
-  echo "run.sh : déjà en cours dans ce processus ou un ancêtre (relance récursive refusée, voir COMMANDE_VERIFY et .factory-verify)"; exit 1
-fi
-export FACTORY_TESTS_EN_COURS=1
-# Idem pour la configuration de la factory (lue par config-factory.sh et notifier.sh) : une valeur personnelle ne doit pas fausser les cas.
-unset FACTORY_AGENT_MODELE FACTORY_AGENT_EFFORT FACTORY_MODE_REVUE FACTORY_AGENT_MODELE_CONFORMITE FACTORY_AGENT_EFFORT_CONFORMITE FACTORY_AGENT_MODELE_QUALITE FACTORY_AGENT_EFFORT_QUALITE FACTORY_AGENT_MODELE_SECURITE FACTORY_AGENT_EFFORT_SECURITE FACTORY_AGENTS_SILENCE_MINUTES FACTORY_AGENTS_RETRAIT_MINUTES FACTORY_DASHBOARD_THEME FACTORY_MAX_ITERATIONS_REVUE FACTORY_MAX_CRITERES_ISSUE FACTORY_NETTOYAGE_APRES_FUSION FACTORY_BESOIN_FAIT_AUTO FACTORY_DEMARRAGE_AUTO FACTORY_NOTIFICATION_COMMANDE FACTORY_NOTIFICATION_DESTINATAIRE FACTORY_NOTIFICATION_EXPEDITEUR FACTORY_TESTS_BASH_FONCTIONS FACTORY_DOSSIER_TESTS DOSSIER_TESTS
-
-ici="$(cd "$(dirname "$0")" && pwd)"
-factory="$(cd "$ici/../.." && pwd)"
-racine_tmp="$(mktemp -d "${TMPDIR:-/tmp}/factory-tests.XXXXXX")"
-trap 'rm -rf "$racine_tmp"' EXIT
-# Environnement Git isolé : ni configuration globale ou système de l'utilisateur, ni son HOME ; les dépôts de test sont créés sous $racine_tmp.
-export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null HOME="$racine_tmp/home"; mkdir -p "$HOME"
-# Variables qui désignent un dépôt (GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE…) : héritées, elles feraient écrire git ailleurs. Git ne remonte pas au-dessus
-# du dossier temporaire (le plafond est son parent : un TMPDIR placé dans un dépôt ne fait pas commiter dans ce dépôt) (PRD 014).
-garde_variables_git="$(git rev-parse --local-env-vars)"; unset $garde_variables_git; export GIT_CEILING_DIRECTORIES="$(cd "$racine_tmp/.." && pwd -P)"
-# Garde-fou d'écriture (PRD 014) : une fonction d'aide qui crée un dépôt de test, écrit backlog.md, docs/issues/ ou docs/reviews/, ou commite, commence par
-# « garde_ecriture <son nom> [dossier visé...] || return $? » (une enveloppe de git : « garde_git <son nom> "$@" || return $? »). Si le dossier courant ou un
-# dossier visé n'est pas sous le dossier temporaire : rien écrit, ligne fixe sur la sortie d'erreur, code 2 (exit : le shell appelant s'arrête). Dans un extrait
-# sans cet en-tête, le garde-fou est introuvable (127) et « || return $? » fait rendre la fonction sans rien écrire (fermé par défaut, bash 3.2 compris).
-garde_lancement="$(pwd -P)" garde_depot="$(cd "$factory/.." && pwd -P)" garde_chemin="" # dossier de lancement et dépôt de la factory, jamais sous le dossier temporaire
-garde_physique() { # garde_physique <dossier> : dans garde_chemin, le chemin physique (liens et .. résolus) du dossier ou, s'il n'existe pas, de son plus proche ancêtre ; faux si impossible
-  local d="$1" retour="$PWD" ancien="${OLDPWD:-}" # cd dans ce shell plutôt qu'un sous-shell (coût) : dossier courant et OLDPWD rétablis
-  [ -n "$d" ] || return 1
-  while [ ! -d "$d" ]; do
-    case "$d" in .|/|..|*/..) return 1 ;; */*) d="${d%/*}"; d="${d:-/}" ;; *) d=. ;; esac # chaque tour raccourcit d ; . ou / illisible, .. sous un absent : refusé
-  done
-  CDPATH= cd -P -- "$d" 2>/dev/null || return 1
-  garde_chemin="$PWD"
-  CDPATH= cd -- "$retour" 2>/dev/null || return 1
-  OLDPWD="$ancien"
-}
-garde_sous() { case "$1/" in "$2"/*) return 0 ;; esac; return 1; } # garde_sous <chemin> <dossier> (physiques) : égal au dossier ou dessous, composant par composant
-garde_ecriture() { # garde_ecriture <fonction> [dossier visé...] : rend 0 si le dossier courant et chaque dossier visé sont sous le dossier temporaire, sinon refus
-  local nom="$1" racine cible; shift
-  garde_racine && racine="$garde_chemin" || garde_refus "$nom"
-  for cible in . "$@"; do garde_physique "$cible" && garde_sous "$garde_chemin" "$racine" || garde_refus "$nom"; done
-}
-garde_racine() { # garde_racine : dans garde_chemin, le chemin physique du dossier temporaire s'il est reconnu (RG-02 du PRD 014) ; faux sinon
-  [ -d "${racine_tmp:-}" ] && garde_physique "$racine_tmp" || return 1 # variable absente ou vide, dossier inexistant
-  case "${garde_chemin##*/}" in factory-tests.?*) ;; *) return 1 ;; esac # nom de mktemp ; « / » n'a pas de nom et tombe ici
-  [ -n "${garde_lancement:-}" ] && [ -n "${garde_depot:-}" ] && ! garde_sous "$garde_lancement" "$garde_chemin" && ! garde_sous "$garde_depot" "$garde_chemin"
-}
-garde_refus() { printf 'GARDE-FOU : écriture refusée hors du dossier temporaire de la suite (%s)\n' "$1" >&2; exit 2; }
-garde_git() { # garde_git <fonction> [arguments de git...] : garde_ecriture sur les dossiers que git va lire ou modifier (-C cumulés, --git-dir, --work-tree, GIT_DIR,
-  # GIT_WORK_TREE), puis sur le dépôt qu'il trouvera (un fichier .git peut désigner un dépôt ailleurs). Une fonction qui lance git elle-même : « garde_git <son nom> ».
-  local nom="$1" base="" depot="${GIT_DIR:-.}" arbre="${GIT_WORK_TREE:-.}" options=() explicite="" racine vises chemin v vu; shift
-  for v in ${garde_variables_git:-GIT_DIR}; do [ -z "${!v+x}" ] || explicite=1; done # une variable de dépôt définie (GIT_COMMON_DIR…) : voie lente
-  while [ "$#" -gt 0 ]; do # options globales seulement, avant la sous-commande (« commit -C <commit> » n'est pas un dossier)
-    case "$1" in
-      -C) [ "$#" -ge 2 ] || break; case "$2" in /*) base="$2" ;; ?*) base="${base:-.}/$2" ;; esac; options+=("$1" "$2"); shift 2 ;;
-      -c|--namespace) [ "$#" -ge 2 ] || break; options+=("$1" "$2"); shift 2 ;;
-      --git-dir=*) depot="${1#*=}"; explicite=1; options+=("$1"); shift ;;
-      --work-tree=*) arbre="${1#*=}"; explicite=1; options+=("$1"); shift ;;
-      --git-dir|--work-tree) [ "$#" -ge 2 ] || break; if [ "$1" = --git-dir ]; then depot="$2"; else arbre="$2"; fi; explicite=1; options+=("$1" "$2"); shift 2 ;;
-      --bare) explicite=1; options+=("$1"); shift ;;
-      --namespace=*|-P|--no-pager|-p|--paginate|--no-replace-objects|--literal-pathspecs|--glob-pathspecs|--noglob-pathspecs|--icase-pathspecs|--no-optional-locks)
-        options+=("$1"); shift ;;
-      -*) garde_refus "$nom" ;; # autre option globale (une valeur à part pourrait masquer un -C) : fermé par défaut
-      *) break ;;
-    esac
-  done
-  case "$depot" in /*) ;; *) depot="${base:-.}/$depot" ;; esac # relatifs à -C, comme pour git
-  case "$arbre" in /*) ;; *) arbre="${base:-.}/$arbre" ;; esac
-  garde_ecriture "$nom" "${base:-.}" "$depot" "$arbre" || return $?
-  garde_racine && racine="$garde_chemin" || garde_refus "$nom"
-  # Voie rapide (sans processus) : sans dépôt désigné, git remonte de ${base:-.} jusqu'au dossier temporaire compris (le plafond est son parent), et passe
-  # un .git vide ou invalide. Elle n'est prise que si, sur tout ce chemin, le seul dossier marqué (.git, HEAD ou commondir) est un dossier .git ordinaire
-  # (ni lien ni commondir), ou s'il n'y en a aucun (hors dépôt : git échouera comme avant). Sinon (fichier .git, dossier d'administration, autre .git
-  # au-dessus d'un .git qui pourrait être invalide), voie lente.
-  if [ -z "$explicite" ] && [ "${GIT_CEILING_DIRECTORIES:-}" = "${racine%/*}" ] && garde_physique "${base:-.}"; then
-    chemin="$garde_chemin"; vu=""
-    while :; do
-      if [ -e "$chemin/.git" ] || [ -L "$chemin/.git" ] || [ -e "$chemin/HEAD" ] || [ -e "$chemin/commondir" ]; then
-        [ -z "$vu" ] && [ ! -e "$chemin/HEAD" ] && [ ! -e "$chemin/commondir" ] && [ -d "$chemin/.git" ] && [ ! -L "$chemin/.git" ] && [ ! -e "$chemin/.git/commondir" ] || break
-        vu=1
-      fi
-      [ "$chemin" != "$racine" ] || return 0
-      chemin="${chemin%/*}"
-    done
-  fi
-  # Sinon (fichier .git, lien, worktree, dépôt désigné), git dit où il écrira, avec les mêmes options : ses dossiers sous le dossier temporaire, ou hors dépôt.
-  vises="$(git ${options[@]+"${options[@]}"} rev-parse --path-format=absolute --absolute-git-dir --git-common-dir 2>/dev/null)" || return 0
-  for chemin in "${vises%%$'\n'*}" "${vises#*$'\n'}"; do garde_physique "$chemin" && garde_sous "$garde_chemin" "$racine" || garde_refus "$nom"; done
-}
-
-total=0; echecs=0
-recapitulatif="" # une ligne « - <nom> : <raison> » par échec compté, dans l'ordre, écrite avant le résumé (PRD 012)
-ok()  { total=$((total + 1)); printf '  ok   %s\n' "$1"; }
-ko()  {
-  total=$((total + 1)); echecs=$((echecs + 1)); printf '  ECHEC %s\n        %s\n' "$1" "${2:-}"
-  local raison; raison="$(neutraliser "${2:-}")"
-  [ -n "${raison// /}" ] || raison="(raison non précisée)" # raison vide ou faite seulement d'espaces une fois neutralisée (RG-02, D-80)
-  recapitulatif="$recapitulatif  - $(neutraliser "$1") : $raison"$'\n'
-}
-# neutraliser <texte> : le texte sur une seule ligne, sans caractère de contrôle (retour chariot, saut de ligne et tabulation remplacés par une espace,
-# autres codes 0 à 31 et 127 retirés), comme la règle RG-21 du PRD 004
-neutraliser() { printf '%s' "$1" | LC_ALL=C tr '\r\n\t' '   ' | LC_ALL=C tr -d '\000-\037\177'; }
-# Arrêt sur commande introuvable (RG-06 du PRD 014). bash 3.2 n'a pas de gestionnaire de commande introuvable : le piège ERR reçoit le code 127 de la commande
-# du shell principal et arrête la suite (code 2 ; le piège EXIT supprime le dossier temporaire). Sans set -E, ce piège ne s'applique ni dans une condition
-# (if, while, &&, ||, !), ni dans le corps d'une fonction, d'une substitution ou d'un sous-shell : la commande testée par verifier, verifier_exact ou verdict_cas
-# garde son code (RG-07). Une fonction ou une affectation p="$(x)" qui rend 127 au shell principal l'arrête ; un sous-shell ( x ) aussi en bash 4 et plus,
-# pas en bash 3.2, dont le piège ERR ignore les sous-shells.
-garde_script="$ici/${0##*/}" # ce script, chemin absolu : garde_introuvable y relit la ligne d'un pipeline
-garde_nom_commande() { # garde_nom_commande <texte de commande> : le nom de la commande lancée, sans parenthèse, affectation en tête, « $( », chemin, guillemet, argument ni caractère de contrôle
-  local t="$1" affectation='^[A-Za-z_][A-Za-z0-9_]*='
-  while :; do # chaque tour retire au moins un caractère : « $( », « "$( » ou une affectation NOM=valeur
-    t="${t#"${t%%[![:space:](]*}"}"
-    case "$t" in
-      \"\$\(*) t="${t#???}" ;;
-      \$\(*) t="${t#??}" ;;
-      *) [[ $t =~ $affectation ]] || break
-         t="${t#*=}"
-         case "$t" in \"\$\(*|\$\(*) continue ;; \"*) t="${t#\"}"; t="${t#*\"}" ;; \'*) t="${t#\'}"; t="${t#*\'}" ;; esac
-         t="${t#"${t%%[[:space:]]*}"}" ;;
-    esac
-  done
-  case "$t" in \"*) t="${t#\"}"; t="${t%%\"*}" ;; \'*) t="${t#\'}"; t="${t%%\'*}" ;; *) t="${t%%[[:space:]\)\;\|\&\<\>]*}" ;; esac # premier mot, tel qu'écrit
-  neutraliser "${t##*/}" | LC_ALL=C tr -d "\"'"
-}
-garde_introuvable() { # garde_introuvable <code> <ligne> <commande> <codes du pipeline> : sur 127, ligne fixe avec le nom de la commande (garde_nom_commande), exit 2
-  [ "$1" -eq 127 ] || return 0
-  local commande="$3" codes=(${4:-127}) i=0 parties
-  if [ "${codes[${#codes[@]}-1]}" != 127 ]; then # pipeline dont la dernière commande n'est pas l'introuvable : <commande> est cette dernière, on lit sa partie sur la ligne
-    while [ "${codes[i]}" != 127 ]; do i=$((i + 1)); done
-    IFS='|' read -r -a parties <<<"$(sed -n "${2}p" "$garde_script" 2>/dev/null)"
-    [ "${#parties[@]}" -ne "${#codes[@]}" ] || commande="${parties[i]}" # à défaut (ligne coupée autrement, « || »), la dernière commande du pipeline
-  fi
-  printf 'GARDE-FOU : commande introuvable (%s, ligne %s) : arrêt de la suite\n' "$(garde_nom_commande "$commande")" "$2" >&2; exit 2
-}
-trap 'garde_introuvable "$?" "$LINENO" "$BASH_COMMAND" "${PIPESTATUS[*]}"' ERR
-# verifier <description> <code attendu> <sortie attendue (motif grep -E, vide = ignoré)> <commande...>
-verifier() {
-  local desc="$1" attendu="$2" motif="$3"; shift 3
-  local sortie code
-  sortie="$("$@" 2>&1)"; code=$?
-  if [ "$code" -ne "$attendu" ]; then ko "$desc" "code $code au lieu de $attendu ; sortie : $(printf '%s' "$sortie" | head -5 | tr '\n' '|')"; return; fi
-  if [ -n "$motif" ] && ! printf '%s' "$sortie" | grep_entier -E "$motif"; then ko "$desc" "motif « $motif » absent ; sortie : $(printf '%s' "$sortie" | head -5 | tr '\n' '|')"; return; fi
-  ok "$desc"
-}
-# verifier_exact <description> <code attendu> <sortie exacte attendue (stdout et stderr mêlés)> <commande...>
-verifier_exact() {
-  local desc="$1" attendu="$2" texte="$3"; shift 3
-  local sortie code
-  sortie="$("$@" 2>&1)"; code=$?
-  if [ "$code" -ne "$attendu" ] || [ "$sortie" != "$texte" ]; then ko "$desc" "code $code (attendu $attendu) ; sortie : $(printf '%s' "$sortie" | head -5 | tr '\n' '|')"; return; fi
-  ok "$desc"
-}
-# grep_entier [options de grep] <motif> : grep sur l'entrée standard, qu'il lit en entier avant de chercher.
-# Un « grep -q » qui sort dès la première correspondance ferme le tube ; sous Linux (SIGPIPE ignoré, GNU sed), le sed qui l'alimente
-# échoue alors en écrivant (code 4, « couldn't flush stdout: Broken pipe ») et, avec pipefail, la vérification rend un faux verdict.
-# La sentinelle « x » garde les sauts de ligne finaux (une substitution de commande les retire) ; entrée vide : aucun motif ne correspond.
-grep_entier() { local t; t="$(cat; printf x)"; t="${t%x}"; [ -n "$t" ] && grep -q "$@" <<<"$t"; }
-
-# Sections (PRD 013, RG-01 à RG-05, D-91). Une section s'ouvre par une ligne « if section "<titre>" [fichiers couverts...]; then » écrite en début de ligne
-# (la liste peut se poursuivre sur les lignes suivantes, chacune finie par « \ ») et se ferme par « fi » avant la section suivante. Le titre est unique,
-# sans « " », « $ », « ` », « \ » ni « | » ; un fichier couvert est un chemin du dépôt ou un motif (« * » : toute suite de caractères, « / » compris, donc tous les sous-dossiers ;
-# « ? » : un caractère), entre apostrophes s'il contient un motif.
-# Avant la première section et à partir de « # Fin de la suite : », la partie commune : aucune vérification. Sans option, toutes les sections tournent,
-# sortie inchangée. --section <texte> (répétable) : les sections dont le titre contient ce texte (comparé littéralement) ; --touchees <base> : les sections
-# touchées depuis <base> (fichiers modifiés et lignes de run.sh, RG-04) ; --lister-sections : une ligne « <n> | <titre> | <fichiers> » par section, rien lancé.
-# Une exécution partielle écrit d'abord « Sélection : … », et en dernière ligne « TESTS PARTIELS … », que verify-clean.sh et fin-issue.sh ne reconnaissent pas.
-# Index des sections (RG-35, D-104) : les chemins du dépôt cités dans le texte d'une section (mots qui commencent par docs/, factory/ ou scripts/, et
-# AGENTS.md, CLAUDE.md, backlog.md) sont couverts par ses déclarations ; un cas de la suite le contrôle. Une ligne qui ne cite un chemin que comme texte
-# attendu finit par « # hors-index : <raison> » (raison non vide) et n'est pas relevée ; la liste de ces lignes est dans docs/issues/013-01-sections-suite.md.
-# Limite : un chemin construit par une variable (mot suivi de « $ » ou d'une apostrophe inverse) n'est pas relevé ; la section le couvre par un motif.
-# Fichiers « hors suite » (RG-01), lus par aucune section sauf ceux qu'une section déclare (des PRD, issues ou revues lus comme données) : une modification
-# de ces seuls fichiers ne lance aucune section.
-sections_hors_suite=('docs/prd/*' 'docs/issues/*' 'docs/reviews/*' 'docs/maquettes/*' .factory-version)
-sections_programme='
-function motif_re(g,   r, i, c) { r = "^"; for (i = 1; i <= length(g); i++) { c = substr(g, i, 1); r = r (c == "*" ? ".*" : c == "?" ? "." : c == "." ? "[.]" : c) }; return r "$" }
-function couvre(liste, chemin,   d, nd, k) {
-  nd = split(liste, d, " ")
-  for (k = 1; k <= nd; k++) {
-    if (chemin ~ motif_re(d[k])) return 1
-    if (substr(chemin, length(chemin)) == "/" && index(d[k], chemin) == 1) return 1 # dossier cité : une déclaration désigne un fichier ou un motif dessous
-  }
-  return 0
-}
-function erreur(n, texte) { print "ERREUR ligne " n " : " texte; exit 3 }
-function cites(l,   reste, m, mot, suivant, avant, liste) { # chemins cités dans le texte l, séparés par des espaces (RG-35)
-  liste = ""; reste = l
-  while (match(reste, /[A-Za-z0-9._\/-]+/)) {
-    mot = substr(reste, RSTART, RLENGTH); suivant = substr(reste, RSTART + RLENGTH, 1); avant = RSTART > 1 ? substr(reste, RSTART - 1, 1) : ""
-    reste = substr(reste, RSTART + RLENGTH)
-    if (suivant == "$" || suivant == "`" || avant == "$" || index(mot, "/..")) continue # chemin construit (variable avant ou après) ou qui remonte : non relevé
-    sub(/[.]$/, "", mot)
-    if (mot !~ /^(docs|factory|scripts)\// && mot != "AGENTS.md" && mot != "CLAUDE.md" && mot != "backlog.md") continue
-    if (mot == "factory/scripts/tests/run.sh") continue
-    if (index(" " liste " ", " " mot " ") == 0) liste = liste (liste == "" ? "" : " ") mot
-  }
-  return liste
-}
-NR == FNR { ligne[FNR] = $0; nl = FNR; next }
-{ entree[++ne] = $0 }
-END {
-  apostrophe = sprintf("%c", 39); ns = 0; fin = nl + 1
-  ouvre = "if section \""; ferme = "; then" # une ligne de section : ouvre, titre, guillemet, fichiers couverts, ferme
-  for (i = 1; i <= nl; i++) {
-    l = ligne[i]
-    if (index(l, "# Fin de la suite :") == 1) { fin = i; break }
-    if (index(l, ouvre) != 1) continue
-    debut = i; texte = l
-    while (texte ~ /\\$/ && i < nl) texte = substr(texte, 1, length(texte) - 1) " " ligne[++i]
-    if (substr(texte, length(texte) - length(ferme) + 1) != ferme) erreur(debut, "section sans « ; then »")
-    texte = substr(texte, length(ouvre) + 1, length(texte) - length(ouvre) - length(ferme)); p = index(texte, "\"") # entre ouvre et ferme
-    titre = substr(texte, 1, p - 1); reste = substr(texte, p + 1)
-    if (p < 2 || titre ~ /[$`\\|]/) erreur(debut, "titre de section illisible")
-    if (reste != "" && reste !~ /^[ \t]/) erreur(debut, "titre de section illisible")
-    if (titre in vu) erreur(debut, "titre de section en double")
-    vu[titre] = 1; gsub(apostrophe, "", reste); nm = split(reste, mots, /[ \t]+/); decl = ""
-    for (j = 1; j <= nm; j++) {
-      if (mots[j] == "") continue
-      if (mots[j] !~ /^[A-Za-z0-9._\/*?-]+$/) erreur(debut, "fichier couvert illisible")
-      decl = decl (decl == "" ? "" : " ") mots[j]
-    }
-    ns++; s_debut[ns] = debut; s_titre[ns] = titre; s_decl[ns] = decl
-  }
-  for (k = 1; k < ns; k++) s_fin[k] = s_debut[k + 1] - 1
-  s_fin[ns] = fin - 1; commun = ns ? s_debut[1] - 1 : fin - 1
-  if (mode == "lister") for (k = 1; k <= ns; k++) print k " | " s_titre[k] " | " s_decl[k]
-  if (mode == "index") { print ns; for (k = 1; k <= ns; k++) print s_titre[k] }
-  if (mode == "touchees") {
-    tout = ""; commune = 0
-    for (e = 1; e <= ne; e++) {
-      v = substr(entree[e], 3)
-      if (substr(entree[e], 1, 1) == "L") {
-        v += 0; if (v <= commun || v >= fin) { commune = 1; continue }
-        for (k = 1; k <= ns; k++) if (v >= s_debut[k] && v <= s_fin[k]) touchee[k] = 1
-        continue
-      }
-      trouve = 0
-      for (k = 1; k <= ns; k++) if (couvre(s_decl[k], v)) { touchee[k] = 1; trouve = 1 }
-      if (!trouve && !couvre(hors, v) && tout == "") tout = v " n" apostrophe "est couvert par aucune section"
-    }
-    if (tout == "" && commune) tout = "partie commune de run.sh modifiée"
-    if (tout != "") { print "TOUT " tout; exit }
-    liste = ""; for (k = 1; k <= ns; k++) if (k in touchee) liste = liste " " k
-    print "SEL" liste
-  }
-  if (mode == "non_couverts" || mode == "non_couverts_nommes") for (e = 1; e <= ne; e++) { # nommes : seule compte une déclaration sans motif
-    trouve = 0; for (k = 1; k <= ns; k++) if (mode == "non_couverts" ? couvre(s_decl[k], entree[e]) : index(" " s_decl[k] " ", " " entree[e] " ")) trouve = 1
-    if (!trouve) print entree[e]
-  }
-  if (mode == "citations" || mode == "annotees") for (k = 1; k <= ns; k++) for (i = s_debut[k]; i <= s_fin[k]; i++) {
-    l = ligne[i]; annotee = (l ~ /(^|[ \t])# hors-index : .*[^ \t]$/)
-    if (mode == "annotees") { if (annotee) { sub(/(^|[ \t])# hors-index : .*$/, "", l); print s_titre[k] " : " cites(l) }; continue }
-    if (annotee) continue
-    nc = split(cites(l), c, " ")
-    for (j = 1; j <= nc; j++) if (!couvre(s_decl[k], c[j])) print "Index des sections : " s_titre[k] " cite " c[j] " sans le couvrir (ligne " i ")"
-  }
-}'
-sections_lire() { # sections_lire <mode> <fichier de la suite> [entrées] : le programme ci-dessus en mode lister, index, touchees, non_couverts, non_couverts_nommes, citations ou annotees
-  LC_ALL=C awk -v mode="$1" -v hors="${sections_hors_suite[*]}" "$sections_programme" "$2" "${3:-/dev/null}"
-}
-sel_neutraliser() { # sel_neutraliser <nom de fichier> : neutraliser, puis retrait des contrôles C1 (C2 80 à C2 9F) et bidirectionnels (E2 80 8E/8F/AA à AE, E2 81 A6 à A9), comme constat_neutraliser
-  neutraliser "$1" | LC_ALL=C awk 'BEGIN { ORS = "" } { gsub(/\302[\200-\237]|\342\200[\216\217\252-\256]|\342\201[\246-\251]/, ""); print }'
-}
-sel_usage() { # sel_usage <raison> : refus d'usage (RG-03), code 64, rien lancé ; la raison est un texte fixe, jamais la valeur reçue
-  printf 'run.sh : %s\nusage : run.sh [--section <texte>]... | --touchees <base> | --lister-sections\n' "$1" >&2; exit 64
-}
-sel_mode="" sel_textes=() sel_base="" sel_i=1 # les arguments restent en place : un extrait de cette suite lit ses propres arguments positionnels
-while [ "$sel_i" -le "$#" ]; do # options en tête ; le premier argument qui n'est pas une option arrête la lecture
-  sel_a="${!sel_i}" sel_v="" sel_n=$((sel_i + 1))
-  [ "$sel_i" -lt "$#" ] && sel_v="${!sel_n}"
-  case "$sel_a" in
-    --section)
-      [ "$sel_i" -lt "$#" ] && [ -n "$sel_v" ] || sel_usage "--section sans texte"
-      case "$sel_mode" in ""|section) ;; *) sel_usage "options incompatibles" ;; esac
-      sel_mode=section; sel_textes+=("$sel_v"); sel_i=$((sel_i + 2)) ;;
-    --touchees)
-      [ "$sel_i" -lt "$#" ] && [ -n "$sel_v" ] || sel_usage "--touchees sans base"
-      [ -z "$sel_mode" ] || sel_usage "options incompatibles"
-      sel_mode=touchees; sel_base="$sel_v"; sel_i=$((sel_i + 2)) ;;
-    --lister-sections)
-      [ -z "$sel_mode" ] || sel_usage "options incompatibles"
-      sel_mode=lister; sel_i=$((sel_i + 1)) ;;
-    -*) sel_usage "option inconnue" ;;
-    *) break ;;
-  esac
-done
-sel_racine="$(cd "$factory/.." && pwd)" sel_script_rel="factory/scripts/tests/${0##*/}" # dépôt de la suite et chemin de ce script dans le dépôt
-if [ "$sel_mode" = touchees ]; then # <base> : jamais une option, un commit existant (CS-01) ; la suite ne lit ensuite que son SHA
-  case "$sel_base" in -*) sel_usage "base invalide" ;; esac
-  sel_base="$(git -C "$sel_racine" rev-parse -q --verify "$sel_base^{commit}" 2>/dev/null)" || sel_usage "base invalide"
-fi
-sel_titres=() sel_m=0 sel_liste="" sel_k=0 sel_partiel="" section_n=0
-if [ "$sel_mode" = lister ]; then
-  sections_lire lister "$garde_script" || { echo "run.sh : index des sections illisible"; exit 1; }
-  exit 0
-fi
-if [ -n "$sel_mode" ]; then # index lu une fois (titres dans l'ordre du fichier), puis sélection ; la ligne « Sélection : … » précède toute vérification
-  sel_index="$(sections_lire index "$garde_script")" || { printf '%s\n' "${sel_index%%$'\n'*}"; echo "run.sh : index des sections illisible"; exit 1; }
-  sel_m="${sel_index%%$'\n'*}"; [ "$sel_m" -eq 0 ] || while IFS= read -r sel_t; do sel_titres+=("$sel_t"); done <<<"${sel_index#*$'\n'}"
-  sel_partiel=1 sel_choix="" sel_i=1
-  if [ "$sel_mode" = section ]; then
-    while [ "$sel_i" -le "$sel_m" ]; do
-      for sel_t in "${sel_textes[@]}"; do case "${sel_titres[sel_i - 1]}" in *"$sel_t"*) sel_liste="$sel_liste $sel_i"; break ;; esac; done
-      sel_i=$((sel_i + 1))
-    done
-  else # fichiers modifiés : <base>..HEAD, index, arbre, non suivis non ignorés, sans détection de renommage (les deux chemins) ; lignes changées de ce script
-    sel_noms="$racine_tmp/sel-noms" sel_entrees="$racine_tmp/sel-entrees" sel_lignes="$racine_tmp/sel-lignes"
-    { git -C "$sel_racine" diff --no-renames --name-only -z "$sel_base" HEAD -- && git -C "$sel_racine" diff --no-renames --name-only -z --cached -- &&
-      git -C "$sel_racine" diff --no-renames --name-only -z -- && git -C "$sel_racine" ls-files -z --others --exclude-standard; } > "$sel_noms" &&
-      git -C "$sel_racine" diff --text -U0 --no-renames --no-color --no-ext-diff "$sel_base" -- "$sel_script_rel" > "$sel_lignes" ||
-      { echo "run.sh : fichiers modifiés illisibles"; exit 1; }
-    while IFS= read -r -d '' sel_f; do [ "$sel_f" = "$sel_script_rel" ] || printf 'F %s\n' "$(sel_neutraliser "$sel_f")"; done < "$sel_noms" > "$sel_entrees"
-    LC_ALL=C awk '/^@@ / { n = split($3, p, ","); c = substr(p[1], 2) + 0; d = n > 1 ? p[2] + 0 : 1
-      if (d == 0) { print "L " c; print "L " c + 1 } else for (j = c; j < c + d; j++) print "L " j }' "$sel_lignes" >> "$sel_entrees"
-    sel_choix="$(sections_lire touchees "$garde_script" "$sel_entrees")"
-    case "$sel_choix" in
-      "TOUT "*) sel_partiel=""; while [ "$sel_i" -le "$sel_m" ]; do sel_liste="$sel_liste $sel_i"; sel_i=$((sel_i + 1)); done
-                echo "Sélection : toute la suite (${sel_choix#TOUT })" ;;
-      SEL) echo "Sélection : aucune section touchée" ;;
-      "SEL "*) sel_liste="${sel_choix#SEL}" ;;
-      *) echo "run.sh : sections touchées illisibles"; exit 1 ;;
-    esac
-  fi
-  sel_k=0; for sel_i in $sel_liste; do sel_k=$((sel_k + 1)); done
-  [ -z "$sel_partiel" ] || [ "$sel_choix" = SEL ] || echo "Sélection : $sel_k section(s) sur $sel_m ($(printf '%s' "${sel_liste# }" | sed 's/ /, /g'))"
-fi
-section() { # section <titre> [fichiers couverts...] : ouvre une section (RG-01) ; vrai si elle tourne, après avoir écrit son titre
-  section_n=$((section_n + 1))
-  cd "$racine_tmp" || exit 1 # chaque section part du dossier temporaire de la suite, seule ou dans la suite complète (RG-02)
-  if [ -n "$sel_mode" ]; then # le titre lu à l'exécution est celui de l'index, sinon la sélection ne vaut rien : arrêt
-    [ "$1" = "${sel_titres[section_n - 1]:-}" ] || { echo "GARDE-FOU : section $section_n absente de l'index des sections : arrêt de la suite" >&2; exit 2; }
-    case "$sel_liste " in *" $section_n "*) ;; *) return 1 ;; esac
-  fi
-  echo "$1"
-}
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/entete.sh" # chargement : lib/entete.sh
 
 # Vérifications de documentation sur ce dépôt (racine de la factory) : elles lisent le dépôt par lire_depot / chercher_depot.
 # (Le début de la ligne ci-dessus est un repère lu par r12_suite, PRD 012 : fin de l'en-tête recopié dans la suite factice ; unique, ne pas le changer.)
@@ -387,7 +53,31 @@ issue_id() { # issue_id <projet> <id> <statut> <prd> <criteres> <depend_de>
   printf -- '---\nid: %s\ntitre: T%s\nprd: %s\nstatut: %s\ndepend_de: %s\ncriteres: %s\nbranche:\n---\n' "$2" "$2" "$4" "$3" "$6" "$5" > "$1/docs/issues/$2-x.md"
 }
 entete_repere='# Vérifications de documentation sur ce dépôt' # début de la première ligne après l'en-tête de run.sh
-entete_run() { sed -n "1,/^$entete_repere/p" "${1:-$ici/run.sh}" | sed '$d'; } # entete_run [source, défaut run.sh] : l'en-tête, recopié par les suites factices et les extraits
+entete_run() { sed -n "1,/^$entete_repere/p" "${1:-$suite_plat}" | sed '$d'; } # entete_run [source, défaut run.sh] : l'en-tête, recopié par les suites factices et les extraits
+# Texte à plat de la suite (PRD 022, RG-17) : run.sh où chaque chargement est remplacé par le contenu du fichier chargé, dans l'ordre (ligne finie par
+# « # chargement : lib/<nom>.sh », ou bloc de la liste de chargement, de « suite_fichiers=( » à la ligne finie par « # chargement : liste »). Il a la forme de
+# l'ancien run.sh (en-tête, repère de début, cas, repère de fin, fin) : les cas qui lisent le texte de la suite le lisent (RG-18).
+suite_a_plat() { # suite_a_plat <dossier des tests> : texte à plat de la suite de ce dossier
+  LC_ALL=C awk -v d="$1" '
+    function inclure(f,   l) { while ((getline l < f) > 0) print l; close(f) }
+    bloc == 1 && /^\)/ { bloc = 2; next }
+    bloc == 1 { n++; noms[n] = $0; next }
+    bloc == 2 && /# chargement : liste$/ { for (i = 1; i <= n; i++) inclure(d "/" noms[i]); bloc = 0; next }
+    bloc == 2 { next }
+    /^suite_fichiers=\(/ { bloc = 1; next }
+    /^[^#]*# chargement : lib\/[a-z0-9][a-z0-9-]*\.sh$/ { f = $0; sub(/.*# chargement : /, "", f); inclure(d "/" f); next }
+    { print }' "$1/run.sh"
+}
+lire_suite_depot() { # lire_suite_depot <racine> : texte à plat de la suite de ce dépôt, chaque fichier lu par lire_depot (HEAD, ou disque hors dépôt git)
+  local d n t=factory/scripts/tests; d="$(mktemp -d "$racine_tmp/plat.XXXXXX")" && mkdir "$d/lib" || return 1
+  lire_depot "$1" "$t/run.sh" > "$d/run.sh"
+  for n in $(suite_charges "$d/run.sh"); do lire_depot "$1" "$t/$n" > "$d/$n"; done
+  suite_a_plat "$d"; rm -rf "$d"
+}
+suite_plat="$racine_tmp/suite-a-plat.sh"; suite_a_plat "$ici" > "$suite_plat" # texte à plat de cette suite (sur le disque, comme $ici/run.sh avant le découpage)
+# Exclusions de recherche : les fichiers de la suite (run.sh, bibliothèque, fichiers de tests), et eux seuls (RG-18)
+suite_exclus=(factory/scripts/tests/run.sh 'factory/scripts/tests/lib/*')
+for suite_n in $(suite_charges "$ici/run.sh"); do case "$suite_n" in lib/*) ;; *) suite_exclus+=("factory/scripts/tests/$suite_n") ;; esac; done
 
 # Fonctions et variables d'aide dont se servent au moins deux sections, directement ou par une autre fonction de ce bloc (RG-02 du PRD 013 : chaque section
 # tourne seule) ; une aide d'une seule section reste dans sa section. Texte repris sans changement de la section d'origine, sauf verdict_revue_cas (le
@@ -418,10 +108,10 @@ fin_projet() { # dépôt git propre ; .factory-verify = <commande> ; un test ca1
   git add -A >/dev/null; git -c user.name=t -c user.email=t@t commit -qm "etat $RANDOM" --allow-empty
 }
 commit_tout() { garde_git commit_tout || return $?; git add -A >/dev/null; git -c user.name=t -c user.email=t@t commit -qm "etat $RANDOM" --allow-empty; }
-suite_factice_ecrire() { # suite_factice_ecrire <appelant> <dossier> [source, défaut run.sh] : <dossier>/factory/scripts/tests/run.sh = en-tête de la source,
+suite_factice_ecrire() { # suite_factice_ecrire <appelant> <dossier> [source, défaut le texte à plat de la suite] : <dossier>/factory/scripts/tests/run.sh = en-tête de la source,
   # lignes de l'entrée standard, fin de la source (de « # Fin de la suite : » à la dernière ligne) ; chaque repère doit y figurer une fois, sinon rien écrit, code 1
   garde_ecriture suite_factice_ecrire "$2" || return $?
-  local source="${3:-$ici/run.sh}" debut="$entete_repere" fin='# Fin de la suite :' repere n
+  local source="${3:-$suite_plat}" debut="$entete_repere" fin='# Fin de la suite :' repere n
   for repere in "$debut" "$fin"; do
     n="$(grep -c "^$repere" "$source")"
     [ "$n" -eq 1 ] || { echo "$1 : repère « $repere » présent $n fois (attendu 1), suite factice non lancée"; return 1; }
@@ -2714,7 +2404,7 @@ git init -q .; export HOME="$p/home"; mkdir -p "$HOME"
 [ ! -e docs/lecons.md ] && [ ! -e docs/issues/_modele.md ] && ok "init : aucun ancien nom créé" || ko "init : aucun ancien nom créé"
 anciens='lecons|_modele|LECONS|DEMARRER-UN-PROJET|MISE-A-JOUR'
 # Les anciens noms ne subsistent que dans l'historique (CHANGELOG), la migration (init-projet.sh) et ce test.
-restes_anciens_noms() { chercher_depot "$1" "$anciens" factory/CHANGELOG.md factory/init-projet.sh factory/scripts/tests/run.sh; }
+restes_anciens_noms() { chercher_depot "$1" "$anciens" factory/CHANGELOG.md factory/init-projet.sh "${suite_exclus[@]}"; }
 restes="$(restes_anciens_noms "$depot" | head -5 | tr '\n' '|')"
 [ -z "$restes" ] && ok "aucun ancien nom de fichier .md dans le dépôt (hors CHANGELOG, migration et test)" || ko "aucun ancien nom de fichier .md dans le dépôt" "$restes"
 # Mutation : la vérification doit aussi mordre hors dépôt git (copie de verify-clean.sh, donc la CI), avec les mêmes exclusions.
@@ -2726,7 +2416,7 @@ restes_anciens_noms "$copie_sans_git" | grep_entier '^docs/README.md:1:voir docs
 git -C "$copie_sans_git" init -q && git -C "$copie_sans_git" add -A && git -C "$copie_sans_git" -c user.name=t -c user.email=t@example.com commit -qm "chore: copie"
 restes_anciens_noms "$copie_sans_git" | grep_entier '^HEAD:docs/README.md:1:voir docs/lecons.md$' && ok "dépôt git : un ancien nom commité est détecté (lecture depuis HEAD)" || ko "dépôt git : un ancien nom commité est détecté" "$(restes_anciens_noms "$copie_sans_git" | head -3 | tr '\n' '|')"
 # Renommage 1.8.0 (dashboard) : l'ancien nom ne subsiste que dans le CHANGELOG (historique et migration) et ce test.
-restes="$(chercher_depot "$depot" -i "tableau.de.bord" factory/CHANGELOG.md factory/scripts/tests/run.sh | head -5 | tr '\n' '|')"
+restes="$(chercher_depot "$depot" -i "tableau.de.bord" factory/CHANGELOG.md "${suite_exclus[@]}" | head -5 | tr '\n' '|')"
 [ -z "$restes" ] && ok "plus aucune mention de l'ancien nom du dashboard (hors CHANGELOG et ce test)" || ko "mentions de l'ancien nom du dashboard" "$restes"
 [ -f "$factory/LESSONS.md" ] && [ -f "$factory/START-A-PROJECT.md" ] && [ -f "$factory/UPGRADE.md" ] && ok "factory/LESSONS.md, START-A-PROJECT.md et UPGRADE.md existent" || ko "fichiers de factory/ renommés"
 p="$(mktemp -d "$racine_tmp/m.XXXXXX")"; mkdir "$p/depot"; cp -R "$factory" "$p/depot/factory"; rm -rf "$p/depot/factory/scripts/tests"; cd "$p/depot" || exit 1
@@ -2930,13 +2620,13 @@ fi
 if section "limite des itérations de revue (documentation)" \
   '.github/*' 'docs/adr/*' 'docs/agents/*' 'factory/*' 'scripts/*' .factory.conf .gitignore AGENTS.md CLAUDE.md GLOSSARY.md README.md \
   docs/constats-recurrents.md docs/issues/ docs/lessons.md docs/prd/ docs/reviews/; then
-restes="$(chercher_depot "$depot" -i "3 itérations|trois itérations" factory/CHANGELOG.md factory/scripts/tests/run.sh "docs/prd/*" "docs/issues/*" "docs/reviews/*" | head -5 | tr '\n' '|')"
+restes="$(chercher_depot "$depot" -i "3 itérations|trois itérations" factory/CHANGELOG.md "${suite_exclus[@]}" "docs/prd/*" "docs/issues/*" "docs/reviews/*" | head -5 | tr '\n' '|')"
 deliver="$(lire_depot "$depot" factory/skills/deliver/SKILL.md)"; conf_modele="$(lire_depot "$depot" factory/templates/.factory.conf)"
 [ -z "$restes" ] && ok "plus aucune limite « 3 itérations » écrite en dur (hors CHANGELOG, PRD, issues, revues et ce test)" || ko "limite « 3 itérations » écrite en dur" "$restes"
 printf '%s\n' "$deliver" | grep_entier 'scripts/config-factory.sh --max-iterations' && printf '%s\n' "$deliver" | grep_entier 'scripts/notifier.sh' && ok "/deliver : limite lue par config-factory.sh, blocage notifié par notifier.sh" || ko "/deliver : limite et notification"
 printf '%s\n' "$deliver" | grep_entier "au moins un BLOQUANT" && printf '%s\n' "$deliver" | grep_entier "IMPORTANT.*sans courriel" && ok "/deliver : courriel seulement s'il reste au moins un BLOQUANT (IMPORTANT seuls : remontés sans courriel)" || ko "/deliver : courriel réservé aux BLOQUANT"
 printf '%s\n' "$deliver" | grep_entier 'transition de mise en revue' && printf '%s\n' "$deliver" | grep_entier 'docs: issue <id> en revue' && printf '%s\n' "$deliver" | grep_entier 'transition de retour en corrections' && printf '%s\n' "$deliver" | grep_entier 'docs: issue <id> en cours' && ok "/deliver : la mise en revue précède la première relecture et le retour en corrections repart au développeur, par les transitions de la table (commits « docs: issue <id> en revue » et « … en cours »)" || ko "/deliver : transitions de mise en revue et de retour en corrections"
-printf '%s\n' "$conf_modele" | grep_entier -x 'NOTIFICATION_COMMANDE=' && printf '%s\n' "$conf_modele" | grep_entier 'NOTIFICATION_COMMANDE=sendmail -oi' && [ -z "$(chercher_depot "$depot" -i '(sendmail|mail) +-t([^a-z]|$)' factory/CHANGELOG.md factory/scripts/tests/run.sh)" ] && ok "exemple sendmail -oi (destinataire en argument), aucun exemple avec -t (sendmail ou mail)" || ko "exemple avec -t" "$(chercher_depot "$depot" -i '(sendmail|mail) +-t([^a-z]|$)' factory/CHANGELOG.md factory/scripts/tests/run.sh | head -5 | tr '\n' '|')"
+printf '%s\n' "$conf_modele" | grep_entier -x 'NOTIFICATION_COMMANDE=' && printf '%s\n' "$conf_modele" | grep_entier 'NOTIFICATION_COMMANDE=sendmail -oi' && [ -z "$(chercher_depot "$depot" -i '(sendmail|mail) +-t([^a-z]|$)' factory/CHANGELOG.md "${suite_exclus[@]}")" ] && ok "exemple sendmail -oi (destinataire en argument), aucun exemple avec -t (sendmail ou mail)" || ko "exemple avec -t" "$(chercher_depot "$depot" -i '(sendmail|mail) +-t([^a-z]|$)' factory/CHANGELOG.md "${suite_exclus[@]}" | head -5 | tr '\n' '|')"
 [ "$(lire_depot "$depot" AGENTS.md | grep -c 'MAX_ITERATIONS_REVUE')" -ge 2 ] && [ "$(lire_depot "$depot" factory/templates/AGENTS.md | grep -c 'MAX_ITERATIONS_REVUE')" -ge 2 ] && ok "AGENTS.md et son modèle : limite MAX_ITERATIONS_REVUE aux étapes 4 et 5" || ko "AGENTS.md : MAX_ITERATIONS_REVUE aux étapes 4 et 5"
 adresses="$({ printf '%s\n' "$conf_modele"; lire_depot "$depot" .factory.conf; } | grep -oE '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+' | grep -v '@example\.com$' | tr '\n' ' ')"
 [ -n "$conf_modele" ] && [ -z "$adresses" ] && ok "modèle .factory.conf : aucune adresse réelle (example.com seulement)" || ko "adresses du modèle .factory.conf" "$adresses"
@@ -3168,7 +2858,7 @@ verdict_cas "ca10_section_verdict_sans_premiere_ligne : INCONNU, la section ne r
 verdict_cas "ca10_premiere_ligne_inconnue_section_valide : INCONNU, la section ne rattrape pas la ligne" 1 "INCONNU" "ligne VERDICT" "$dv/premiere-ligne-inconnue-section-valide.md"
 # CA-19 : les tests de CA-01 à CA-11 figurent dans cette suite (déclarations lues dans ce fichier, par identifiant exact).
 for n in 01 02 03 04 05 06 07 08 09 10 11; do
-  verifier "ca19_la_suite_declare_un_test_de_ca${n}_pour_verdict_revue" 0 "" grep -Eq "^[[:space:]]*(verifier|verdict_cas|tolere|inconnu) \"ca${n}_" "$ici/run.sh"
+  verifier "ca19_la_suite_declare_un_test_de_ca${n}_pour_verdict_revue" 0 "" grep -Eq "^[[:space:]]*(verifier|verdict_cas|tolere|inconnu) \"ca${n}_" "$suite_plat"
 done
 fi
 
@@ -3276,7 +2966,7 @@ for ancre in "factory/scripts/criteres-sans-test.sh|$passage_entete" "factory/RE
   fi
 done
 # CA-23 : tous les cas de CA-01 à CA-20 et CA-25 figurent dans cette suite, leur nom contient l'identifiant ; variables isolées en tête.
-suite="$(lire_depot "$depot" factory/scripts/tests/run.sh)"
+suite="$(lire_suite_depot "$depot")"
 for n in 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 25; do
   verifier "ca23_le cas ca${n}_ figure dans run.sh" 0 "" contient_motif "$suite" "^[^#]*[\"']ca${n}_"
 done
@@ -3845,14 +3535,14 @@ verifier "ca24_etat-issues.sh : tableau, --prochaine, --statut et codes de sorti
 verifier "ca24_la page est la même sous /bin/bash (3.2 sur macOS : pas de mapfile, tri de la colonne Fait compris)" 0 "" diff "$racine_tmp/nr-page-attendue.txt" "$racine_tmp/nr-page-bash32.txt"
 
 # ca25 : les cas de CA-01 à CA-24 et CS-01 à CS-06 de PRD 003 figurent dans cette suite (section ci-dessus), nom contenant l'identifiant ; dépôts jetables et environnement Git isolé.
-suite_prd003="$(lire_depot "$depot" factory/scripts/tests/run.sh | awk '/^if section "dashboard.sh et etat-issues.sh : rattachement d.une issue/ { p = 1 } p')"
+suite_prd003="$(lire_suite_depot "$depot" | awk '/^if section "dashboard.sh et etat-issues.sh : rattachement d.une issue/ { p = 1 } p')"
 for n in 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24; do
   verifier "ca25_le cas ca${n}_ de PRD 003 figure dans run.sh" 0 "" contient_motif "$suite_prd003" "^[^#]*[\"']ca${n}_"
 done
 for n in 01 02 03 04 05 06; do
   verifier "ca25_le cas cs${n}_ de PRD 003 figure dans run.sh" 0 "" contient_motif "$suite_prd003" "^[^#]*[\"']cs${n}_"
 done
-entete_suite="$(lire_depot "$depot" factory/scripts/tests/run.sh | head -n 60)"
+entete_suite="$(lire_suite_depot "$depot" | head -n 60)"
 for v in GIT_CONFIG_GLOBAL GIT_CONFIG_SYSTEM HOME; do
   verifier "ca25_$v isolé en tête de run.sh (aucune configuration ni dépôt de l'utilisateur lu)" 0 "" contient_motif "$entete_suite" "^export (.* )?$v="
 done
@@ -5616,7 +5306,7 @@ verifier "ca36_CA-38 à CA-41 sont déclarés par l'issue 004-06 (retrait des an
 verifier "ca36_environnement isolé : GIT_CONFIG_GLOBAL et GIT_CONFIG_SYSTEM valent /dev/null, HOME est un dossier jetable sous celui de la suite" 0 "" d5_isole
 d5_p="$(nouveau_projet)"; cd "$d5_p" && git init -q . || exit 1 # projet jetable courant des cas de 004-05 (avant, laissé par la section précédente ; RG-02 du PRD 013)
 verifier "ca36_dépôts jetables : le projet courant est sous le dossier jetable de la suite, sans remote ni dépôt réel" 0 "" d5_jetable
-verifier "ca36_sans réseau : les cas de l'issue 004-05 n'appellent ni curl, wget, ssh, nc, ni fetch, pull, push, clone ou ls-remote" 0 "" test "$(sed -n '/^if section "dashboard.sh : section « Contrôle des statuts »/,$p' "$ici/run.sh" | grep -v '^verifier "ca36_sans réseau' | grep -c -E -e '(^|[^a-z])(curl|wget|ssh|nc)([^a-z]|$)' -e 'git (fetch|pull|push|clone|ls-remote)')" = 0
+verifier "ca36_sans réseau : les cas de l'issue 004-05 n'appellent ni curl, wget, ssh, nc, ni fetch, pull, push, clone ou ls-remote" 0 "" test "$(sed -n '/^if section "dashboard.sh : section « Contrôle des statuts »/,$p' "$suite_plat" | grep -v '^verifier "ca36_sans réseau' | grep -c -E -e '(^|[^a-z])(curl|wget|ssh|nc)([^a-z]|$)' -e 'git (fetch|pull|push|clone|ls-remote)')" = 0
 
 # ca37 : sans « Abandonnée » dans les données, la page (hors section de contrôle) et les sorties de etat-issues.sh sont celles d'avant le besoin ; fin-issue.sh est inchangé (ca33).
 [ -s "$racine_tmp/ca03.sorties" ] || ( st_sorties_ca03 ) > "$racine_tmp/ca03.sorties" 2>&1 # référence de ca03 (section 004-01), refaite si cette section n'a pas tourné (RG-02 du PRD 013)
@@ -6030,7 +5720,7 @@ done
 verifier "ca20_factory/UPGRADE.md : la section 1.25.0 n'est précédée que de sections de versions plus récentes" 0 "" version_a_sa_place 1.25.0 "$(lire_depot "$depot" factory/UPGRADE.md)"
 verifier "ca20_factory/README.md mentionne la nouveauté (1.25.0)" 0 "" contient "$f7_rd" "(1.25.0)"
 # CA-21 : les cas de CA-01 à CA-19 et CS-01 à CS-06 figurent dans la suite, avec dépôts jetables et environnement isolé.
-f7_suite() { sed -n '/^# PRD 005, issue 005-01/,/^if section "PRD 006 \/ issue 006-01/p' "$ici/run.sh"; }
+f7_suite() { sed -n '/^# PRD 005, issue 005-01/,/^if section "PRD 006 \/ issue 006-01/p' "$suite_plat"; }
 f7_manquants() { local id sec; sec="$(f7_suite)"; for id in ca01 ca02 ca03 ca04 ca05 ca06 ca07 ca08 ca09 ca10 ca11 ca12 ca13 ca14 ca15 ca16 ca17 ca18 ca19 cs01 cs02 cs03 cs04 cs05 cs06; do
   grep -Eq "^[[:space:]]*(verifier|verdict_cas|st_cas) \"${id}_" <<<"$sec" || echo "$id"; done; } # (le texte est lu avant : pipefail et grep -q coupent le tube)
 verifier "ca21_chaque critère CA-01 à CA-19 et CS-01 à CS-06 de PRD 005 a un cas nommé par son identifiant dans la suite" 0 "" test -z "$(f7_manquants)"
@@ -7242,7 +6932,7 @@ rp_criteres_manquants() { # rp_criteres_manquants <texte de run.sh> : identifian
     grep -qx "${c}_" <<<"$noms" || printf '%s ' "$c"
   done
 }
-rp_suite="$(lire_depot "$depot" factory/scripts/tests/run.sh)"
+rp_suite="$(lire_suite_depot "$depot")"
 rp_manquants="$(rp_criteres_manquants "$rp_suite")"
 verifier "ca19_run.sh : un cas nommé pour chacun de CA-01 à CA-18 et CS-01 à CS-04 dans les sections du PRD 007 (manquants : ${rp_manquants:-aucun})" 0 "" test -z "$rp_manquants"
 verifier "ca19_mutation : les cas ca11_ retirés des sections du PRD 007 sont signalés" 0 "" test "$(rp_criteres_manquants "$(grep -v '"ca11_' <<<"$rp_suite")")" = "ca11 "
@@ -9407,7 +9097,7 @@ fi
 
 # CA-20 (RG-18) : les cas de CA-01 à CA-20 et CS-01 à CS-05 figurent dans les sections du PRD 010, nommés par leur identifiant ; chaque critère de texte a un cas
 # de mutation (attendu en échec, code 1) ; les sections passent la syntaxe de bash 3.2, sans construction de bash 4, sans réseau, dans des dépôts jetables.
-ce_sections() { awk '/^if section "constats récurrents \(PRD 010, issue 010-0[1-9]\)/ { p = 1 } p && (/^# ---/ || (/^if section "/ && !/PRD 010, issue 010-0/)) { p = 0 } p' "$ici/run.sh"; }
+ce_sections() { awk '/^if section "constats récurrents \(PRD 010, issue 010-0[1-9]\)/ { p = 1 } p && (/^# ---/ || (/^if section "/ && !/PRD 010, issue 010-0/)) { p = 0 } p' "$suite_plat"; }
 ce_manquants() { # ce_manquants < sections : identifiants sans cas, puis critères de texte sans cas de mutation (préfixe « mutation: »)
   local t id; t="$(cat)"
   for id in ca01 ca02 ca03 ca04 ca05 ca06 ca07 ca08 ca09 ca10 ca11 ca12 ca13 ca14 ca15 ca16 ca17 ca18 ca19 ca20 cs01 cs02 cs03 cs04 cs05; do
@@ -9927,7 +9617,7 @@ verifier "ca20_readme : factory/README.md ne cite 1.26.0 que pour la nouveauté 
 
 
 # ca21 : les cas du PRD 011 (CA-01 à CA-22, CS-01 à CS-04) sont dans la suite, nommés par leur identifiant ; dépôts jetables isolés ; criteres-sans-test.sh OK pour les trois issues
-dd_suite() { awk '/^if section "statuts.sh : colonne « Dépend de » et erreur E15/ { p = 1 } /^# PRD 006, issue 006-04/ { p = 0 } /^if section "statuts.sh : avis A18, besoin démarré/ { p = 1 } /^echo$/ { p = 0 } p' "$ici/run.sh"; }
+dd_suite() { awk '/^if section "statuts.sh : colonne « Dépend de » et erreur E15/ { p = 1 } /^# PRD 006, issue 006-04/ { p = 0 } /^if section "statuts.sh : avis A18, besoin démarré/ { p = 1 } /^echo$/ { p = 0 } p' "$suite_plat"; }
 dd_manquants() { local id sec; sec="$(dd_suite)"; for id in ca01 ca02 ca03 ca04 ca05 ca06 ca07 ca08 ca09 ca10 ca11 ca12 ca13 ca14 ca15 ca16 ca17 ca18 ca19 ca20 ca21 ca22 cs01 cs02 cs03 cs04; do
   grep -Eq "^[[:space:]]*verifier \"${id}_" <<<"$sec" || echo "$id"; done; }
 verifier "ca21_suite : chaque critère CA-01 à CA-22 et CS-01 à CS-04 du PRD 011 a un cas nommé par son identifiant dans les sections du PRD 011" 0 "" test -z "$(dd_manquants)"
@@ -10061,7 +9751,7 @@ rm -rf "$gf_f"
 # CA-05 : un extrait fait des seules définitions de av_backlog, av_issue et rat_commit, sans l'en-tête (donc sans garde-fou), suivies de leurs appels,
 # lancé depuis le dépôt factice : chaque appel rend un code non nul (127 : garde-fou introuvable) et rien n'est écrit.
 gf_f="$(gf_factice)"; gf_avant="$(gf_etat "$gf_f")"; gf_x="$(mktemp -d "$racine_tmp/gf-extrait.XXXXXX")"
-gf_decoupe "$ici/run.sh" "$gf_x/definitions.txt" || ko "ca05_decoupage_de_run_sh" "découpage incomplet"
+gf_decoupe "$suite_plat" "$gf_x/definitions.txt" || ko "ca05_decoupage_de_run_sh" "découpage incomplet"
 { gf_definitions "$gf_x/definitions.txt" av_backlog av_issue rat_commit
   printf '%s\n' 'av_backlog "F-01=En cours"; echo "av_backlog $?"' 'av_issue 001-01 F-01 "En cours"; echo "av_issue $?"' 'rat_commit; echo "rat_commit $?"'; } > "$gf_x/extrait.sh"
 gf_extrait() { bash "$1" 2>/dev/null; } # gf_extrait <script> : sortie standard seule (la sortie d'erreur porte « command not found »)
@@ -10090,7 +9780,7 @@ rm -rf "$gf_f" "$gf_frere" "$racine_tmp/gf-lien" "$racine_tmp/gf-p"
 # CS-01 (suite) : un dépôt hors du dossier temporaire n'est désigné ni par l'environnement hérité (GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE), ni par un
 # TMPDIR placé dans un dépôt, ni par un fichier .git qui pointe dehors. L'extrait reprend l'en-tête de run.sh ; il affiche le code de commit_tout lancé dans
 # le dossier temporaire (hors dépôt), puis le nombre de commits du projet créé par rat_depot.
-gf_decoupe "$ici/run.sh" "$racine_tmp/gf-definitions.txt" || ko "cs01_decoupage_de_run_sh" "découpage incomplet"
+gf_decoupe "$suite_plat" "$racine_tmp/gf-definitions.txt" || ko "cs01_decoupage_de_run_sh" "découpage incomplet"
 gf_f="$(gf_factice)"; gf_avant="$(gf_etat "$gf_f")"; gf_x="$(mktemp -d "$racine_tmp/gf-env.XXXXXX")"
 gf_ecrire_extrait "$gf_x" commit_tout rat_depot gd_ nouveau_projet <<'EOF_ENV'
 cd "$racine_tmp" || exit 1
@@ -10246,7 +9936,7 @@ gf_controle_inventaire() { # gf_controle_inventaire <run.sh> : appelle chaque fo
   rm -rf "$f" "$j" "$d"; return "$echec"
 }
 gf_noms_inventaire() { local d; d="$(mktemp -d "$racine_tmp/gf-noms.XXXXXX")"; gf_decoupe "$1" "$d/definitions.txt" && gf_inventaire "$d/definitions.txt" "$d" | awk '{ print $2 }' | LC_ALL=C sort -u; rm -rf "$d"; } # gf_noms_inventaire <run.sh>
-gf_noms_inventaire "$ici/run.sh" > "$racine_tmp/gf-noms.txt"
+gf_noms_inventaire "$suite_plat" > "$racine_tmp/gf-noms.txt"
 for gf_fn in rat_depot st_depot bs_depot av_backlog av_issue st_backlog rat_commit gd_ dd_permuter ro_volume a18_volume nr_issue; do
   verifier "ca04_inventaire_recense_$gf_fn" 0 "" grep -qx -- "$gf_fn" "$racine_tmp/gf-noms.txt"
 done
@@ -10281,10 +9971,10 @@ verifier_exact "ca04_inventaire_trouve_mv_cp_rm_sed_perl_awk_ecrasement_cd_varia
 # Découpage : un en-tête de fonction sans définition que bash accepte (ici une ligne d'un here-document qui en a la forme) fait échouer le découpage.
 printf '%s\n' 'f_b() {' '  cat <<'"'"'FIN'"'"'' '    function faux () ' 'FIN' '}' > "$racine_tmp/gf-source-entete.sh"
 verifier_exact "ca04_decoupage_en_echec_si_un_en_tete_n_aboutit_a_aucune_definition" 1 "gf_decoupe : 2 en-têtes de fonction, 1 définition(s) retenue(s)" gf_decoupe "$racine_tmp/gf-source-entete.sh" "$racine_tmp/gf-entete.txt"
-verifier_exact "ca04_chaque_fonction_recensee_refuse_depuis_un_depot_factice_sans_rien_ecrire ($(wc -l < "$racine_tmp/gf-noms.txt" | tr -d ' ') fonctions)" 0 "" gf_controle_inventaire "$ici/run.sh"
+verifier_exact "ca04_chaque_fonction_recensee_refuse_depuis_un_depot_factice_sans_rien_ecrire ($(wc -l < "$racine_tmp/gf-noms.txt" | tr -d ' ') fonctions)" 0 "" gf_controle_inventaire "$suite_plat"
 
 # CS-03 : sur une copie de run.sh où le garde-fou d'une seule fonction est retiré (ou placé après son écriture), le cas d'inventaire échoue en la nommant.
-gf_copie() { awk "$2" "$ici/run.sh" > "$racine_tmp/gf-copie-$1.sh" && ! cmp -s "$ici/run.sh" "$racine_tmp/gf-copie-$1.sh" && printf '%s' "$racine_tmp/gf-copie-$1.sh"; } # gf_copie <nom> <programme awk> : copie modifiée (faux si inchangée)
+gf_copie() { awk "$2" "$suite_plat" > "$racine_tmp/gf-copie-$1.sh" && ! cmp -s "$suite_plat" "$racine_tmp/gf-copie-$1.sh" && printf '%s' "$racine_tmp/gf-copie-$1.sh"; } # gf_copie <nom> <programme awk> : copie modifiée (faux si inchangée)
 gf_cs03() { local c; c="$(gf_copie "$1" "$2")" || { echo "copie inchangée"; return 64; }; gf_controle_inventaire "$c"; } # gf_cs03 <nom> <programme awk>
 verifier_exact "cs03_garde_fou_retire_de_av_issue_inventaire_en_echec_qui_la_nomme" 1 "ne refuse pas : av_issue" gf_cs03 av_issue '!/^[ \t]*garde_ecriture av_issue \|\| return \$\?;?$/'
 verifier_exact "cs03_garde_fou_retire_de_l_enveloppe_gd_inventaire_en_echec_qui_la_nomme" 1 "ne refuse pas : gd_" gf_cs03 gd_ '{ sub(/garde_git gd_ "\$@" \|\| return \$\?; ?/, "") } 1'
@@ -10292,7 +9982,7 @@ verifier_exact "cs03_garde_fou_de_av_backlog_place_apres_l_ecriture_inventaire_e
   '/^(av_backlog\(\) \{|[ \t]*function av_backlog \(\))/ { f = 1 } f && /^[ \t]*garde_ecriture av_backlog \|\| return/ { next } 1; f && /\} > backlog\.md;?$/ { print "  garde_ecriture av_backlog || return $?"; f = 0 }'
 gf_sans_dossier_vise() { # dans le sous-shell de verifier : garde_ecriture sans le contrôle des dossiers visés (seul le dossier courant), puis l'inventaire
   local g; g="$(declare -f garde_ecriture)"; [ "${g/for cible in . \"\$@\"/for cible in .}" != "$g" ] || return 64
-  eval "${g/for cible in . \"\$@\"/for cible in .}"; gf_controle_inventaire "$ici/run.sh"
+  eval "${g/for cible in . \"\$@\"/for cible in .}"; gf_controle_inventaire "$suite_plat"
 }
 verifier_exact "cs03_controle_du_dossier_vise_retire_inventaire_en_echec_qui_nomme_les_fonctions_a_dossier_vise" 1 \
   "$(printf 'ne refuse pas (dossier visé) : %s\n' issue_id issue_b depot_sync o9_fixture w9_issue)" gf_sans_dossier_vise
@@ -10307,7 +9997,7 @@ if section "run.sh : arrêt sur commande introuvable, pas de faux vert, messages
 # Les extraits (gf_ecrire_extrait) et les suites factices (r12_suite, ou en-tête et fin de run.sh) sont lancés comme processus séparés ; ceux qui le demandent
 # depuis un dépôt factice hors du dossier temporaire de la suite, dont l'état est relevé avant et après ; chaque dépôt factice est supprimé en fin de cas.
 cd "$racine_tmp" || exit 1
-[ -s "$racine_tmp/gf-definitions.txt" ] || gf_decoupe "$ici/run.sh" "$racine_tmp/gf-definitions.txt" || exit 1 # découpage de la section précédente, refait si elle n'a pas tourné (RG-02 du PRD 013)
+[ -s "$racine_tmp/gf-definitions.txt" ] || gf_decoupe "$suite_plat" "$racine_tmp/gf-definitions.txt" || exit 1 # découpage de la section précédente, refait si elle n'a pas tourné (RG-02 du PRD 013)
 ar_arret() { printf 'GARDE-FOU : commande introuvable (%s, ligne %s) : arrêt de la suite' "$1" "$2"; } # ar_arret <commande> <ligne> : la ligne attendue (catalogue du PRD 014)
 ar_entete="$(entete_run | wc -l | tr -d ' ')" # nombre de lignes de l'en-tête recopié
 # Modèle du dépôt factice de CS-05, créé sous le dossier temporaire : celui de gf_factice, plus une branche d'issue extraite (develop reste).
@@ -10344,7 +10034,7 @@ verifier "avant" 0 "" true
 av_backlog "F-01=En cours"
 verifier "apres" 0 "" true
 EOF_CA09
-  sed -n '/^# Fin de la suite :/,$p' "$ici/run.sh"; } | gf_ecrire_extrait "$ar_p" av_backlog
+  sed -n '/^# Fin de la suite :/,$p' "$suite_plat"; } | gf_ecrire_extrait "$ar_p" av_backlog
 fin_projet "env -u FACTORY_TESTS_EN_COURS bash factory/scripts/tests/run.sh '$ar_f'"
 ar_verify() { scripts/verify-clean.sh 2>&1 | tail -n 1; } # code de verify-clean.sh (pipefail)
 ar_verify_lignes() { scripts/verify-clean.sh 2>&1 | grep -E '^(  ok |  ECHEC|TESTS |Tests : |GARDE-FOU)'; } # cas, résumés et refus du journal
@@ -10466,7 +10156,7 @@ ar_v="$(lire_depot "$depot" factory/VERSION | head -n1)"; ar_cl="$(lire_depot "$
 ar_entree="$(awk '/^## /{p = ($0 == "## 1.30.0")} p' <<<"$ar_cl")"
 ar_section="$(awk -v v="(1.30.0)" 'index($0, v) && /^## / { p = 1; print; next } /^## / { p = 0 } p' <<<"$ar_up")"
 ar_phrase="# Garde-fou (PRD 014) : une fonction d'aide qui écrirait ou commiterait hors du dossier temporaire de la suite refuse, et une commande introuvable (code 127) hors condition arrête la suite ; dans les deux cas, une ligne « GARDE-FOU : … » et le code 2, sans ligne de résumé."
-verifier "ca11_en_tete_de_run_sh_decrit_le_garde_fou_l_arret_sur_commande_introuvable_et_le_code_2" 0 "" contient "$(lire_depot "$depot" factory/scripts/tests/run.sh | head -n 8)" "$ar_phrase"
+verifier "ca11_en_tete_de_run_sh_decrit_le_garde_fou_l_arret_sur_commande_introuvable_et_le_code_2" 0 "" contient "$(lire_suite_depot "$depot" | head -n 8)" "$ar_phrase"
 verifier "ca11_version : factory/VERSION ($ar_v) est au moins 1.30.0" 0 "" plus_recente_ou_egale "$ar_v" "1.30.0"
 verifier "ca11_version : le CHANGELOG a une entrée 1.30.0, une seule fois" 0 "" test "$(grep -c -x '## 1.30.0' <<<"$ar_cl")" = 1
 verifier "ca11_version : l'entrée 1.30.0 du CHANGELOG n'est précédée que de plus récentes ni suivie que de plus anciennes" 0 "" version_a_sa_place 1.30.0 "$ar_cl"
@@ -10481,7 +10171,7 @@ verifier "ca11_upgrade : la section 1.30.0 de factory/UPGRADE.md n'est précéd�
 
 # CA-12 : les critères du PRD 014 sont des cas de cette suite nommés par leur identifiant (de la section de l'issue 014-01 au repère de fin ci-dessous),
 # lancés dans un environnement isolé, sans commande réseau, et aucun dépôt factice ne subsiste.
-ar_cas="$(sed -n "/^if section \"run.sh : garde-fou d'écriture des fonctions d'aide (PRD 014, issue 014-01)\"/,/^# Fin des cas du PRD 014/p" "$ici/run.sh")"
+ar_cas="$(sed -n "/^if section \"run.sh : garde-fou d'écriture des fonctions d'aide (PRD 014, issue 014-01)\"/,/^# Fin des cas du PRD 014/p" "$suite_plat")"
 for ar_id in ca01 ca02 ca03 ca04 ca05 ca06 ca07 ca08 ca09 ca10 ca11 ca12 cs01 cs02 cs03 cs04 cs05; do
   verifier "ca12_le_critere_${ar_id}_est_un_cas_de_la_section_du_prd_014" 0 "" grep -qE "^[[:space:]]*(verifier|verifier_exact|verdict_cas) \"${ar_id}_" <<<"$ar_cas"
 done
@@ -11210,10 +10900,10 @@ verifier_exact "ca06_titres_uniques : aucun titre de section en double" 0 "" s13
 s13_non_couverts_de() { (cd "$factory/.." && ls factory/scripts/*.sh factory/scripts/statuts.table) | sections_lire non_couverts_nommes "$1" /dev/stdin; } # s13_non_couverts_de <suite> : scripts qu'aucune section ne nomme (un motif large comme factory/* ne compte pas)
 verifier_exact "ca06_scripts_couverts : chaque factory/scripts/*.sh et statuts.table est nommé par au moins une section" 0 "" s13_non_couverts_de "$ici/run.sh"
 s13_sans_notifier="$racine_tmp/s13-sans-notifier.sh" # mutation : la suite réelle sans aucune déclaration qui nomme notifier.sh (les motifs factory/* restent)
-awk '/^if section "/ { d = 1 } d { gsub(/ factory\/scripts\/notifier\.sh/, "") } d && /; then$/ { d = 0 } { print }' "$ici/run.sh" > "$s13_sans_notifier"
+awk '/^if section "/ { d = 1 } d { gsub(/ factory\/scripts\/notifier\.sh/, "") } d && /; then$/ { d = 0 } { print }' "$suite_plat" > "$s13_sans_notifier"
 verifier_exact "ca06_mutation_declaration_retiree : notifier.sh, couvert seulement par des motifs larges, est signalé" 0 "factory/scripts/notifier.sh" s13_non_couverts_de "$s13_sans_notifier"
-s13_reelle="$(mktemp -d "$racine_tmp/s13-reelle.XXXXXX")"; mkdir -p "$s13_reelle/factory/scripts/tests" && cp "$ici/run.sh" "$s13_reelle/factory/scripts/tests/run.sh"
-s13_sections="$(grep -c '^if section "' "$ici/run.sh")"
+s13_reelle="$(mktemp -d "$racine_tmp/s13-reelle.XXXXXX")"; mkdir -p "$s13_reelle/factory/scripts/tests" && cp "$suite_plat" "$s13_reelle/factory/scripts/tests/run.sh"
+s13_sections="$(grep -c '^if section "' "$suite_plat")"
 verifier_exact "ca06_aucune_verification_hors_section : la suite réelle sans aucune section sélectionnée ne lance aucune vérification" 0 "Sélection : 0 section(s) sur $s13_sections ()
 
 TESTS PARTIELS OK : 0 vérifications, 0 section(s) sur $s13_sections" s13_lancer "$s13_reelle" --section 'aucun titre ne contient ce texte'
@@ -11261,10 +10951,4 @@ fi
 
 # Fin de la suite : récapitulatif des échecs (s'il y en a) juste avant la ligne de résumé, que lisent verify-clean.sh et fin-issue.sh (PRD 012).
 # (Le début de la ligne ci-dessus est un repère lu par r12_suite : d'ici à la fin, recopié dans la suite factice ; unique, ne pas le changer.)
-[ -z "$sel_mode" ] || [ "$section_n" -eq "$sel_m" ] || { echo "GARDE-FOU : $section_n section(s) rencontrée(s) pour $sel_m dans l'index des sections : arrêt de la suite" >&2; exit 2; }
-echo
-[ "$echecs" -eq 0 ] || printf 'Récapitulatif des échecs (%s) :\n%s' "$echecs" "$recapitulatif"
-if [ -n "$sel_partiel" ]; then # exécution partielle (RG-05) : jamais le résumé de la suite complète
-  if [ "$echecs" -eq 0 ]; then echo "TESTS PARTIELS OK : $total vérifications, $sel_k section(s) sur $sel_m"; else echo "TESTS PARTIELS EN ECHEC : $echecs sur $total, $sel_k section(s) sur $sel_m"; fi
-elif [ "$echecs" -eq 0 ]; then echo "TESTS OK : $total vérifications"; else echo "TESTS EN ECHEC : $echecs sur $total"; fi
-[ "$echecs" -eq 0 ]
+. "$ici/lib/fin.sh" # chargement : lib/fin.sh

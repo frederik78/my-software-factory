@@ -54,6 +54,8 @@ besoins_lire() {
         if (mots[k] ~ /^docs\/prd\/[A-Za-z0-9._-]+\.md$/) { liste = liste (nl ? " " : "") mots[k]; nl++ }
       return liste
     }
+    BEGIN { NUL = sprintf("%c", 0) } # vide sous awk BWK (qui coupe déjà la ligne au NUL), un octet sous gawk et mawk
+    length(NUL) == 1 && (p = index($0, NUL)) > 0 { $0 = substr($0, 1, p - 1) } # un NUL coupe la ligne, quel que soit l awk (cs01)
     etat == 1 && $0 !~ /^[[:space:]]*\|/ { exit }
     $0 ~ /^[[:space:]]*\|/ {
       cellules($0)

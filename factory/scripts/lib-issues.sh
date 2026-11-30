@@ -126,6 +126,7 @@ issues_en_tetes_charger() {
     function valeur(l, cle,   v) { v = l; sub("^" cle ":[[:space:]]*", "", v); gsub(/^["\047]|["\047]$/, "", v); sub(/[[:space:]]+$/, "", v); return v }
     BEGIN {
       SEP = "\037"; FIN = "\036"
+      NUL = sprintf("%c", 0) # vide sous awk BWK (qui coupe déjà la ligne au NUL), un octet sous gawk et mawk
       nc = split("id statut besoin prd branche revue", cle, " ")
       nl = split("depend_de commits", lcle, " ")
     }
@@ -136,6 +137,7 @@ issues_en_tetes_charger() {
       ln = 0; ok = 0; entete = 0; notes = 0; fin = 0; ab = 0; cible = ""
       while ((getline l < f) > 0) {
         ln++
+        if (length(NUL) == 1 && (p = index(l, NUL)) > 0) l = substr(l, 1, p - 1) # un NUL coupe la ligne, quel que soit l awk (cs01)
         gsub("[\036\037]", "\001", l)
         if (ln == 1) { if (l != "---") break; entete = 1; continue }
         if (entete) {

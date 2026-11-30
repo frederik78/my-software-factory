@@ -37,7 +37,7 @@ Le « produit » est la factory elle-même (scripts bash). Les noms de fichiers 
   - **fonctions** : `gf_decoupe`, `gf_inventaire`, `gf_controle_inventaire`, `gf_copie` (PRD 014, CA-04, CA-05, CS-01, CS-03) découpent tout le texte de `run.sh` en définitions ;
   - **déclarations et comptages** : présence des cas `caNN_` (`ca19`, `ca23`, `ca25`, `ca12` du PRD 014), lignes `unset`, commandes réseau (`ca36` du PRD 004 lit de la section « dashboard.sh : section « Contrôle des statuts » » à la fin du fichier) ;
   - **plages entre repères** : `f7_suite`, `dd_suite`, `ce_sections`, `ar_cas`, `suite_prd003` ;
-  - **exclusions de recherche** : `chercher_depot … factory/scripts/tests/run.sh` (anciens noms, `sendmail -t`, « trois itérations ») ;
+  - **exclusions de recherche** : `chercher_depot … factory/scripts/tests/run.sh` (anciens noms, `sendmail` suivi de l'option `-t`, « trois itérations ») ;
   - **historique** : lignes retirées de `run.sh` par les commits d'une issue passée (`f01_lignes_retirees`, `f12_lignes_retirees`, `ce_retirees`).
 - `lire_depot "$depot" factory/scripts/tests/run.sh` lit le fichier dans `HEAD` (dépôt git) ou sur le disque (copie propre).
 - `criteres-sans-test.sh` lit tous les `*.sh` de `DOSSIER_TESTS=factory/scripts/tests`, sous-dossiers compris, hors documents ici ; `verify-clean.sh` copie ce que Git voit (`ls-files -co --exclude-standard`, modes conservés) et ne reconnaît que `TESTS OK` / `TESTS EN ECHEC` ; `fin-issue.sh` lit ce résumé.

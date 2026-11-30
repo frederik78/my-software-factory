@@ -3,12 +3,12 @@ id: 013-01
 titre: Coût des livraisons : sections de la suite, options de run.sh et résumé partiel
 prd: docs/prd/013-cout-des-livraisons.md
 besoin: F-24
-statut: À faire
+statut: Fait
 depend_de: []
 criteres: [CA-01, CA-02, CA-03, CA-04, CA-05, CA-06, CA-07, CA-38, CS-01, CS-02]
 branche: feat/013-01-sections-suite
-commits: []
-revue:
+commits: [f4b09d8, 13203c7, 36a30b3, 4068362, e5547dc, ea25e70, e2b454e, 48cd47f, 979140c, 6a8c384, a7c855e]
+revue: docs/reviews/013-01.md
 ---
 
 ## Objectif
@@ -41,3 +41,15 @@ Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-28 : CS-02 vérifie qu'un résumé partiel n'est reconnu ni par `verify-clean.sh` ni par `fin-issue.sh` tels qu'ils sont aujourd'hui ; aucun résultat gardé n'existe encore (013-02), l'assertion « aucun résultat gardé » se lit alors trivialement vraie et reste dans le test.
 - 2026-11-28 : D-104 : ajout de CA-38 (contrôle statique de l'index des sections, RG-35) ; l'issue passe à 10 critères ; aucun CS ajouté (chemin recopié restreint à une liste blanche de caractères, annotation jamais évaluée).
 - 2026-11-28 : lignes de la suite réelle annotées `# hors-index : …`, à lister ici (CA-38).
+- 2026-11-29 : lignes de la suite réelle annotées `# hors-index : <raison>` (CA-38, lues par `ca38_lignes_annotees`), une par ligne annotée, sous la forme « <titre de la section> : <chemins cités par la ligne> » :
+  - run.sh : sections, options et résumé partiel (PRD 013, issue 013-01) : docs/attendu.md
+- 2026-11-29 : vérifications ajoutées à la suite (CA-07) : une section, « run.sh : sections, options et résumé partiel (PRD 013, issue 013-01) », 46 vérifications (`ca01_` à `ca07_`, `ca38_`, `cs01_`, `cs02_`) ; toutes les autres gardent nom, ordre et verdict (comparaison avant / après jointe à la PR).
+- 2026-11-29 : RG-02 : chaque section part du dossier temporaire de la suite (`section` y fait `cd`, dans la suite complète comme seule) ; les fonctions et variables d'aide qu'une section prenait à une autre sont reprises telles quelles dans la partie commune (avant la première section), dont l'identité Git des commits (`GIT_AUTHOR_NAME`…, avant dans la section worktree-issue.sh) ; `verdict_cas` de verdict-revue.sh y devient `verdict_revue_cas`, `verdict_cas` restant le nom des cas (lu par criteres-sans-test.sh) ; les sections sync.sh, sync-claude.sh, init-projet.sh --sans-claude et --stack ont leur propre dossier ; les contrôles « projet courant jetable » des PRD 004 et 005 se placent dans un projet jetable ; la référence ca03 (004-05) et le découpage de run.sh (014-02) sont refaits si leur section n'a pas tourné.
+- 2026-11-29 : les tests qui retrouvaient une section par sa ligne `echo "<titre>"` la retrouvent par `if section "<titre>"` (PRD 003 ca25, PRD 004 ca36, PRD 005 ca21, PRD 007 ca19, PRD 010, PRD 011, PRD 014 ca12) ; sans ce changement, ca36 du PRD 004 passait sans rien lire.
+- 2026-11-29 : déclarations : les chemins cités par chaque section (RG-35), les scripts qu'elle nomme avec leurs bibliothèques, et des motifs larges (`factory/*`…) pour les sections qui copient la factory ou cherchent dans tout le dépôt ; hors suite : `docs/prd/*`, `docs/issues/*`, `docs/reviews/*`, `docs/maquettes/*`, `.factory-version` (un PRD, une issue ou une revue qu'une section lit est déclaré par elle).
+- 2026-11-29 : la ligne figée du brief (constats récurrents, `lb_ligne_*`) sert à deux sections : reprise dans la partie commune (non relevée), donc sans annotation ; les autres textes attendus sont couverts par déclaration (RG-35 laisse le choix). Seule ligne annotée : la chaîne attendue de la suite factice de CA-38.
+- 2026-11-29 : la fin de la suite (à partir de `# Fin de la suite :`) compte comme partie commune : la modifier lance toute la suite, comme une modification avant la première section.
+- 2026-11-29 : preuve RG-02 (hors de la suite) : chaque section lancée seule (`run.sh --section <titre>`, depuis un clone jetable) comparée à la suite complète : 85 sections sur 86 identiques (vérifications, ordre, verdicts) ; la 86e, `init-projet.sh --stack`, ne diffère que par le cas « .gitignore existant sans .factory.local.conf », en échec dans cette suite complète et vert seul comme dans les sections 1 à 25 enchaînées (cas intermittent préexistant : `printf … | grep -q` sous `pipefail`, non corrigé ici).
+- 2026-11-30 : revue 1, constat 1 : les aides qu'une seule section appelle (directement ou par une autre aide) sont remises, texte inchangé, à leur place d'origine (carte, droits, autres, maven, refuse_f, ro_issue, ro_volume, a18_volume, dd_permuter, espaces, inconnu, ecrire, o9_fixture, w9_issue) ; restent dans la partie commune celles dont se servent au moins deux sections, dont pr_cas (pr_revue, 004-02 et 014-01), oo_lancer et oo_option (oo_accepte, 009-01 ×2), plus_grande (version_a_sa_place), gf_arbre (gf_etat) et r6_noms ; les aides de 018-01 dont se sert 018-02 (cf_depot, cf_fusion…) y passent.
+- 2026-11-30 : M2 (mesures, `time`) : suite complète au départ de l'issue 16 min 36 s (une autre suite tournait en même temps) ; `run.sh --touchees 02efe3b` sur le changement de l'issue 16 min 05 s (toute la suite : la partie commune de run.sh change) ; changement courant (une ligne de notifier.sh, `--touchees HEAD`) : 9 sections sur 86, 428 vérifications, 45,8 s.
+- FIN-ISSUE OK 013-01 712726e : 3959 tests, 0 échec, 0 ignoré (2026-11-30)

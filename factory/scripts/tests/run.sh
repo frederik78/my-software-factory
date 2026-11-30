@@ -383,13 +383,10 @@ issue_id() { # issue_id <projet> <id> <statut> <prd> <criteres> <depend_de>
 entete_repere='# Vérifications de documentation sur ce dépôt' # début de la première ligne après l'en-tête de run.sh
 entete_run() { sed -n "1,/^$entete_repere/p" "${1:-$ici/run.sh}" | sed '$d'; } # entete_run [source, défaut run.sh] : l'en-tête, recopié par les suites factices et les extraits
 
-# Fonctions et variables d'aide partagées par plusieurs sections (RG-02 du PRD 013 : chaque section tourne seule), reprises telles quelles de leur section.
-refuse_f() { # refuse_f <description> <valeur>
-  verifier_exact "$1" 64 "$invalide_f" env FACTORY_TESTS_BASH_FONCTIONS="$2" DOSSIER_TESTS=absent scripts/criteres-sans-test.sh 002-01
-}
+# Fonctions et variables d'aide dont se servent au moins deux sections, directement ou par une autre fonction de ce bloc (RG-02 du PRD 013 : chaque section
+# tourne seule) ; une aide d'une seule section reste dans sa section. Texte repris sans changement de la section d'origine, sauf verdict_revue_cas (le
+# verdict_cas de verdict-revue.sh, voir sa section) ; les dernières lignes préparent des données lues par plusieurs sections ($dv, gf_modele).
 colonnes() { awk -v id="$1" 'index($0, "<section id=\"" id "\"") { dedans = 1 } dedans && /<\/section>/ { dedans = 0 } dedans && /<h3/ { gsub(/<[^>]*>/, ""); printf "%s|", $0 }' dashboard.html; }
-carte() { grep -F "<strong>$1</strong>" dashboard.html | grep -F 'class="carte'; } # carte <id> : la ligne de la carte
-droits() { ls -l "$1" | cut -c1-10; }
 gd_() { garde_git gd_ "$@" || return $?; git -c user.name=t -c user.email=t@t "$@"; }
 issue_b() { # issue_b <id> <statut> <branche> [dépendances] : écrit l'issue
   garde_ecriture issue_b "${DOSSIER_B:-docs/issues}" || return $?
@@ -409,13 +406,11 @@ sans_controle() { # sans_controle : filtre (entrée standard) qui retire la sect
   awk 'index($0, "<section id=\"controle-statuts\"") { on = 1 } !on { print } on && /<\/section>/ { on = 0 }'
 }
 date_t() { date -r "$1" +%Y%m%d%H%M.%S 2>/dev/null || date -d "@$1" +%Y%m%d%H%M.%S; } # date_t <epoch> : format de touch -t (BSD puis GNU)
-autres() { awk '/<section id="autres-travaux">/ { s = 1 } s { print } s && /<\/section>/ { exit }' "$1"; }
 fin_projet() { # dépôt git propre ; .factory-verify = <commande> ; un test ca10 dans src/test
   garde_git fin_projet || return $?
   printf '%s\n' "$1" > .factory-verify; printf 'void ca10_x() {}\n' > src/test/A.java
   git add -A >/dev/null; git -c user.name=t -c user.email=t@t commit -qm "etat $RANDOM" --allow-empty
 }
-maven() { printf "echo '[INFO] Tests run: %s, Failures: 0, Errors: 0, Skipped: %s'" "$1" "$2"; }
 commit_tout() { garde_git commit_tout || return $?; git add -A >/dev/null; git -c user.name=t -c user.email=t@t commit -qm "etat $RANDOM" --allow-empty; }
 r12_suite() { # r12_suite [source, défaut run.sh] : lit les cas sur l'entrée standard, lance la suite factice ; sortie et code de la suite
   local source="${1:-$ici/run.sh}" debut="$entete_repere" fin='# Fin de la suite :' repere n d
@@ -431,8 +426,6 @@ depot_sync() { # depot_sync <nom> : copie de la factory dans un dépôt vide
   garde_ecriture depot_sync "${p:-}" && garde_git depot_sync || return $?
   local d="$p/$1"; mkdir "$d"; cp -R "$factory" "$d/factory"; rm -rf "$d/factory/scripts/tests"; git -C "$d" init -q .; printf '%s' "$d"
 }
-espaces() { head -c "$1" /dev/zero | tr '\0' ' '; }
-inconnu() { ecrire "$1" "$3"; verdict_cas "$4 : INCONNU, code 1" 1 "INCONNU" "^verdict-revue : .{0,200}$" "$dv/$1.md"; } # inconnu <nom> <_> <format printf> <description>
 doc_a() { lire_depot "$depot" "$1" | grep_entier -E -- "$2"; } # doc_a <chemin> <motif grep -E> : vrai si une ligne du fichier correspond
 doc_ordre() { # doc_ordre <chemin> <motif A> <motif B> : vrai si A apparaît (première ligne) strictement avant B
   lire_depot "$depot" "$1" | awk -v a="$2" -v b="$3" '$0 ~ a && !la {la = NR} $0 ~ b && !lb {lb = NR} END {exit !(la && lb && la < lb)}'
@@ -599,32 +592,6 @@ ro_contient() { # ro_contient <fichier> <ligne exacte>... : vrai si chaque ligne
 ro_sans_marque() { # ro_sans_marque : aucun fichier « marque » dans le projet jetable (hors .git) ni à sa racine
   test -z "$(find . -name marque -not -path './.git/*' | head -1)"
 }
-ro_volume() { # ro_volume <issues> <besoins> : projet jetable ; issue n (Fait si n <= 95 % des issues, En cours jusqu'à 97,5 %, À faire ensuite) du besoin F-<n>, de même statut
-  garde_ecriture ro_volume || return $?
-  bs_depot
-  awk -v n="$2" -v m="$1" -v c="$bs_c" 'BEGIN {
-    f = "backlog.md"; fait = int(m * 19 / 20); cours = int(m * 39 / 40)
-    print "# Backlog\n\n## Besoins fonctionnels\n\n| ID | Besoin | Priorité | Statut | PRD | Décisions |\n|----|--------|----------|--------|-----|-----------|" > f
-    gros = sprintf("%1048576s", ""); gsub(/ /, "z", gros)
-    for (i = 1; i <= n; i++) {
-      s = "À faire"; if (i <= fait) s = "Fait"; else if (i <= cours) s = "En cours"
-      if (i == n) printf "| F-%05d | B | P1 | %s | `docs/prd/p.md` | |\n", i, gros > f
-      else if (i == n - 1) printf "| F-%05d | B | P1 | %s | `docs/prd/p.md` | %s |\n", i, s, gros > f
-      else printf "| F-%05d | B | P1 | %s | `docs/prd/p.md` | |\n", i, s > f
-    }
-    close(f)
-    for (i = 1; i <= m; i++) {
-      s = "À faire"; if (i <= fait) s = "Fait"; else if (i <= cours) s = "En cours"
-      g = sprintf("docs/issues/004-%04d-x.md", i)
-      printf "---\nid: 004-%04d\ntitre: T\nbesoin: F-%05d\nprd: docs/prd/p.md\nstatut: %s\ndepend_de: [%s]\ncriteres: [CA-01]\nbranche: %s\ncommits: [%s]\nrevue: %s\n---\n\n## Objectif\nx\n\n## Notes\n- `FIN-ISSUE OK 004-%04d abc1234 : 1 test`\n", \
-        i, i, s, (i > 1 && i <= fait ? sprintf("004-%04d", i - 1) : ""), (s == "À faire" ? "" : "feat/b"), (s == "Fait" ? c : ""), (s == "Fait" ? sprintf("docs/reviews/004-%04d.md", i) : ""), i > g
-      close(g)
-      if (s == "Fait") { r = sprintf("docs/reviews/004-%04d.md", i); printf "VERDICT: APPROUVÉ\n\n# Revue\nx\n" > r; close(r) }
-    }
-  }'
-  awk 'BEGIN { l = sprintf("%1023s", ""); gsub(/ /, "r", l); for (i = 0; i < 5120; i++) print l }' > docs/reviews/gros.md # 5 Mio
-  ro_issue 004-9999 Fait F-00001 "[]" feat/b "[$bs_c]" docs/reviews/gros.md
-}
 d5_section() { # d5_section <page> : le texte (balises retirées, une ligne par élément) de la section « Contrôle des statuts »
   awk 'index($0, "<section id=\"controle-statuts\"") { on = 1 } on { print } on && /<\/section>/ { exit }' "$1" | sed -e 's/<[^>]*>//g' -e '/^$/d'
 }
@@ -668,16 +635,6 @@ a17_issue() { # a17_issue <id> <statut> [lignes brutes de l'en-tête à la place
   printf -- '---\nid: %s\ntitre: T%s\nbesoin: F-01\nstatut: %s\ndepend_de: []\ncriteres: [CA-01]\n%s---\n\n## Objectif\nx\n\n## Notes\n%s\n' "$1" "$1" "$2" "${3:+$3$'\n'}" "${4:-}" > "docs/issues/$1-x.md"
 }
 o9_section() { awk -v t="$2" 'index($0, t) == 1 { p = 1; print; next } /^## / { p = 0 } p' <<<"$1"; } # o9_section <texte> <début du titre> : la section
-o9_fixture() { # o9_fixture <projet> : rapport lu APPROUVÉ avec un IMPORTANT ouvert, puis fichier de revue tel que la règle 6 le fait écrire
-  garde_ecriture o9_fixture "$1" || return $?
-  local p="$1" rapport="$1/rapport.txt"
-  printf 'VERDICT: APPROUVÉ\n\n## Constats\nIMPORTANT : x.sh:3 le garde-fou est absent.\n' > "$rapport"
-  printf 'VERDICT: CHANGEMENTS DEMANDÉS\n\n| N° | Gravité | Résumé | Statut | Itération |\n|---|---|---|---|---|\n| 1 | IMPORTANT | garde-fou absent | ouvert | 1 |\n\n## Itération 1 (2026-01-01)\nVerdict de l'"'"'itération : CHANGEMENTS DEMANDÉS\nNote de la session : le verdict APPROUVÉ du rapport est abaissé, le constat 1 (IMPORTANT) est ouvert.\n\n## Constats\nIMPORTANT : x.sh:3 le garde-fou est absent.\n' > "$p/docs/reviews/009-90.md"
-}
-w9_issue() { # w9_issue <dossier> <id> <branche (vide = défaut)>
-  garde_ecriture w9_issue "$1/docs/issues" || return $?
-  printf -- '---\nid: %s\ntitre: T\nprd: docs/prd/1.md\nstatut: À faire\ndepend_de: []\ncriteres: [CA-1]\nbranche: %s\n---\n' "$2" "$3" > "$1/docs/issues/$2-x.md"
-}
 b8_depot() { # b8_depot : projet jetable avec un dépôt git, on s'y place ; statuts.sh de comptage (voir b8_chaines)
   garde_git b8_depot || return $?
   p="$(nouveau_projet)"; cd "$p" || exit 1
@@ -732,29 +689,6 @@ cr_lignes_gardees() { # cr_lignes_gardees [sed -E] : chaque ligne de la référe
 lb_section() { lire_depot "$depot" $lb_dl | sed -n "/^## $1/,/^## $2/p"; } # lb_section <début> <fin> : titres de section (motifs sed)
 a18_ligne() { # a18_ligne <id> <statut> <cellule « Dépend de »> [Décisions] : une ligne du tableau à sept colonnes, PRD présent (docs/prd/p.md, aucun E06)
   printf '| %s | B | P1 | %s | `docs/prd/p.md` | %s | %s |\n' "$1" "$2" "$3" "${4:-}"
-}
-a18_volume() { # a18_volume <chaine|chaine_seule|cycle> <besoins> <issues> : projet jetable ; chaîne : chaque besoin En cours dépend du précédent, plus F-99999 à la cellule de 1 Mio (sans elle pour chaine_seule) ; cycle : besoins À faire en boucle
-  garde_ecriture a18_volume || return $?
-  bs_depot
-  awk -v mode="$1" -v n="$2" -v m="$3" 'BEGIN {
-    f = "backlog.md"
-    print "# Backlog\n\n## Besoins fonctionnels\n\n| ID | Besoin | Priorité | Statut | PRD | Dépend de | Décisions |\n|--|--|--|--|--|--|--|" > f
-    for (i = 1; i <= n; i++) {
-      if (mode ~ /^chaine/) printf "| F-%05d | B | P1 | En cours | `docs/prd/p.md` | %s | |\n", i, (i == 1 ? "-" : sprintf("F-%05d", i - 1)) > f
-      else printf "| F-%05d | B | P1 | À faire | `docs/prd/p.md` | F-%05d | |\n", i, (i == n ? 1 : i + 1) > f
-    }
-    if (mode == "chaine") {
-      c = sprintf("%130s", ""); gsub(/ /, "y", c)
-      for (k = 1; k <= 140000; k++) c = c ", z" k
-      printf "| F-99999 | B | P1 | En cours | `docs/prd/p.md` | %s | |\n", c > f
-    }
-    close(f)
-    for (i = 1; i <= m; i++) { g = sprintf("docs/issues/011-%04d-x.md", i); printf "---\nid: 011-%04d\ntitre: T\nbesoin: F-00001\nprd: docs/prd/p.md\nstatut: À faire\ndepend_de: []\ncriteres: [CA-01]\nbranche:\ncommits: []\nrevue:\n---\n", i > g; close(g) }
-  }'
-}
-dd_permuter() { # dd_permuter : réécrit les lignes des tableaux de « ## Besoins fonctionnels » de backlog.md, cellules dans l'ordre inverse (même contenu, autres positions)
-  garde_ecriture dd_permuter || return $?
-  awk '/^## / { actif = ($0 ~ /^## Besoins fonctionnels/) } actif && /^\|/ { gsub(/\\\|/, "\001"); sub(/[[:space:]]+$/, ""); sub(/^\|/, ""); sub(/\|$/, ""); n = split($0, c, "|"); l = "|"; for (k = n; k >= 1; k--) l = l c[k] "|"; gsub(/\001/, "\\|", l); print l; next } { print }' backlog.md > backlog.permute && mv backlog.permute backlog.md
 }
 gf_refus() { printf 'GARDE-FOU : écriture refusée hors du dossier temporaire de la suite (%s)' "$1"; } # gf_refus <fonction> : la ligne attendue (catalogue du PRD 014)
 gf_init() { cp -R "${2:-$gf_modele}/." "$1/"; } # gf_init <dossier existant> [modèle, défaut gf_modele] : y copie le modèle (dépôt git compris)
@@ -828,15 +762,9 @@ $(cat "$1")
     done
     [ "$k" -eq "$e" ] || { printf "gf_decoupe : %s en-têtes de fonction, %s définition(s) retenue(s)\n" "$e" "$k" >&2; exit 1; }' > "$2" # un en-tête sans définition : échec
 }
-ecrire() { printf "$2" > "$dv/$1.md"; } # ecrire <nom> <format printf> : fichier jetable du dossier de tests
 plus_grande() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -t. -k1,1n -k2,2n -k3,3n | tail -n1)" = "$1" ]; } # plus_grande <a> <b> : a > b (versions x.y.z)
 pr_cas() { # pr_cas <id> <chemin ou champ revue> : issue Fait complète sauf le champ revue
   pr_issue "$1" Fait "$2" "[$pr_c]" "$(pr_ok "$1")"
-}
-ro_issue() { # ro_issue <id> <statut> <besoin> <depend_de (liste en ligne)> <branche> <commits (liste en ligne)> <revue> [nom du fichier] : issue complète, valeurs écrites telles quelles
-  garde_ecriture ro_issue || return $?
-  printf -- '---\nid: %s\ntitre: T\nbesoin: %s\nprd:\nstatut: %s\ndepend_de: %s\ncriteres: [CA-01]\nbranche: %s\ncommits: %s\nrevue: %s\n---\n\n## Objectif\nx\n\n## Notes\n- `FIN-ISSUE OK %s abc1234 : 1 test`\n' \
-    "$1" "$3" "$2" "$4" "$5" "$6" "$7" "$1" > "docs/issues/${8:-$1}-x.md"
 }
 d5_sous_la_suite() { local base; base="$(cd "$racine_tmp" && pwd -P)"; case "$(cd "$1" && pwd -P)" in "$base"/*) return 0 ;; *) return 1 ;; esac; } # d5_sous_la_suite <dossier> : le dossier est sous le dossier jetable de la suite
 r6_noms() { lire_depot "$depot" factory/scripts/statuts.table | awk -F'|' '$1 ~ /^[[:space:]]*statut[[:space:]]*$/ { v = $3; gsub(/^[[:space:]]+|[[:space:]]+$/, "", v); print v }' | sort -u | paste -sd'|' -; }
@@ -847,6 +775,56 @@ oo_lancer() { # oo_lancer <clé> [VARIABLE=valeur...] : lance l'option de la cl�
 gf_arbre() { (cd "$1" && find . -name .git -prune -o -print | LC_ALL=C sort && find . -name .git -prune -o -type f -exec cksum {} + | LC_ALL=C sort); } # gf_arbre <dossier> : arborescence et empreintes, hors .git
 oo_option() { case "$1" in NETTOYAGE_APRES_FUSION) echo --nettoyage-apres-fusion ;; BESOIN_FAIT_AUTO) echo --besoin-fait-auto ;; DEMARRAGE_AUTO) echo --demarrage-auto ;; esac; }
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=t@example.com
+cf_depot() { # cf_depot : bs_depot, backlog sans erreur (F-01 En clarification sans PRD, F-02 En cours, issue 018-91 En cours), hooks pre-merge-commit et pre-commit posés, commit sur develop
+  garde_git cf_depot || return $?
+  bs_depot
+  printf '%s\n' '| F-01 | B | P1 | En clarification | | |' '| F-02 | B | P1 | En cours | `docs/prd/p.md` | |' | st_backlog
+  bs_issue 018-91 "En cours" F-02 feat/b
+  gd_ add -A; gd_ commit -q -m "état de départ"
+  local h; for h in pre-merge-commit pre-commit; do printf '#!/bin/sh\nexec scripts/controle-fusion.sh\n' > ".git/hooks/$h"; chmod +x ".git/hooks/$h"; done
+}
+cf_branche() { # cf_branche <nom> <commande...> : branche créée depuis develop, la commande y modifie les fichiers, commit, retour sur develop
+  garde_git cf_branche || return $?
+  local nom="$1"; shift
+  git checkout -q -b "$nom" && "$@" && gd_ add -A && gd_ commit -q -m "$nom"; git checkout -q develop
+}
+cf_capturer() { # cf_capturer <commande git...> : lance la commande ; $cf_err (sortie d'erreur), $cf_code, $cf_avant et $cf_apres (HEAD avant et après)
+  garde_git cf_capturer || return $?
+  cf_avant="$(git rev-parse HEAD)"
+  "$@" > "$racine_tmp/cf.out" 2> "$racine_tmp/cf.err"; cf_code=$?
+  cf_err="$(cat "$racine_tmp/cf.err")"; cf_apres="$(git rev-parse HEAD)"
+}
+cf_fusion() { garde_git cf_fusion || return $?; cf_capturer gd_ merge --no-ff -m "fusion ${!#}" "$@"; } # cf_fusion [options de git merge] <branche> : git merge --no-ff, capturé
+cf_refus_attendu() { # cf_refus_attendu <n> : le message de refus attendu (lignes ERREUR sur l'entrée standard)
+  printf 'STATUTS FUSION REFUSÉE : %s nouvelle(s) erreur(s) de statut\n' "$1"; cat; printf '%s\n%s\n' "$cf_suspens1" "$cf_suspens2"
+}
+cf_refus_lu() { # cf_refus_lu : le message de refus lu dans $cf_err, de sa première ligne à la dernière ligne de RG-09 (Git écrit ensuite son propre message)
+  awk '/^STATUTS FUSION REFUSÉE : / { on = 1 } on { print } on && index($0, "Passer outre (") == 1 { exit }' <<<"$cf_err"
+}
+cf_backlog_modifier() { garde_ecriture cf_backlog_modifier || return $?; sed -i.bak "$1" backlog.md && rm -f backlog.md.bak; } # cf_backlog_modifier <expression sed> : modifie backlog.md sur place
+cf_develop() { garde_git cf_develop || return $?; "$@" && gd_ add -A && gd_ commit -q -m "develop modifié"; } # cf_develop <commande...> : la commande modifie les fichiers de develop, puis commit
+cf_acceptee() { # cf_acceptee <k> : vrai si la dernière fusion a créé son commit de fusion, rendu 0 et écrit la ligne de succès avec <k> déjà présente(s)
+  [ "$cf_code" -eq 0 ] && [ "$cf_apres" != "$cf_avant" ] && git rev-parse -q --verify HEAD^2 >/dev/null && [ "$(grep -cxF "$cf_ok ($1 déjà présente(s))" <<<"$cf_err")" = 1 ]
+}
+cf_refusee() { # cf_refusee <n> : vrai si la dernière fusion est refusée (code non nul, HEAD inchangé) avec le message exact de <n> erreur(s) nouvelle(s) lues sur l'entrée standard
+  cf_refus_attendu "$1" > "$racine_tmp/cf.attendu"
+  [ "$cf_code" -ne 0 ] && [ "$cf_apres" = "$cf_avant" ] && cf_refus_lu | diff "$racine_tmp/cf.attendu" - >&2
+}
+cf_double_fichier() { # cf_double_fichier : statuts.sh double qui recopie erreurs.txt (lignes écrites par le test), écrit le récapitulatif et rend 1 s'il contient une ligne ERREUR
+  garde_ecriture cf_double_fichier || return $?
+  cat > factory/scripts/statuts.sh <<'SH'
+#!/usr/bin/env bash
+cd "$(dirname "$0")/.." || exit 1
+n="$(grep -c '^ERREUR' erreurs.txt)"; cat erreurs.txt; echo "STATUTS : $n erreur(s), 0 avis"; [ "$n" -eq 0 ]
+SH
+}
+cf_erreurs() { garde_ecriture cf_erreurs || return $?; printf '%s\n' "$@" > erreurs.txt; } # cf_erreurs <ligne>... : contenu de erreurs.txt
+cf_ok='STATUTS FUSION OK : aucune nouvelle erreur de statut'
+cf_e06_f01='s/| F-01 | B | P1 | En clarification |/| F-01 | B | P1 | Spécifié |/' # expression sed : F-01 passe à Spécifié sans PRD (E06, cas de F-37)
+cf_e06_f01_inverse='s/| F-01 | B | P1 | Spécifié |/| F-01 | B | P1 | En clarification |/' # expression sed : correction de E06 (F-01 revient En clarification)
+cf_e06_f01_ligne='ERREUR E06 besoin F-01 : statut Spécifié sans PRD valide (colonne PRD vide)'
+cf_suspens1='La fusion est en suspens : corrigez puis concluez par git commit, ou annulez par git merge --abort.'
+cf_suspens2="Passer outre (décision de l'utilisateur seulement) : git commit --no-verify, ou git merge --abort puis la même fusion avec --no-verify."
 
 if section "run.sh : un tube lu en entier (SIGPIPE ignoré)"; then
 # Sous Linux (CI), SIGPIPE est ignoré : un « grep -q » qui sort tôt fait échouer le sed qui l'alimente (code 4, « Broken pipe »).
@@ -1295,6 +1273,9 @@ verifier "ca03_la liste remplace le défaut : verifier ne couvre plus (MANQUE)" 
 verifier "ca03_sans clé : défaut inchangé" 0 "^OK " scripts/criteres-sans-test.sh 002-01
 
 # Valeur refusée : code 64, message exact, et l'erreur précède toute lecture des tests (le dossier de tests absent n'est pas signalé).
+refuse_f() { # refuse_f <description> <valeur>
+  verifier_exact "$1" 64 "$invalide_f" env FACTORY_TESTS_BASH_FONCTIONS="$2" DOSSIER_TESTS=absent scripts/criteres-sans-test.sh 002-01
+}
 # Les cas ci-dessous passent par refuse_f (message exact) ; une déclaration `verifier` littérale par critère le rend visible du contrôle des critères.
 verifier "ca14_liste vide : code 64 et message TESTS_BASH_FONCTIONS invalide" 64 "^TESTS_BASH_FONCTIONS invalide" env FACTORY_TESTS_BASH_FONCTIONS= DOSSIER_TESTS=absent scripts/criteres-sans-test.sh 002-01
 refuse_f "ca14_liste vide refusée" ""
@@ -1503,6 +1484,7 @@ grep -q '001-02' dashboard.html && grep -q 'T001-02' dashboard.html && ok "les i
 grep -q 'Prochaine issue prête : <strong>001-02</strong>' dashboard.html && ok "prochaine issue prête = 001-02" || ko "prochaine issue prête"
 ! grep -q '<script' dashboard.html && grep -q '&lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;co&quot;' dashboard.html && ok "cs01_ texte du backlog échappé (pas de <script>)" || ko "cs01_ échappement du backlog" "$(grep -n 'script' dashboard.html | head -3)"
 # Kanban : en-têtes « Statut (n) » d'une section, dans l'ordre de la page, séparés par « | ».
+carte() { grep -F "<strong>$1</strong>" dashboard.html | grep -F 'class="carte'; } # carte <id> : la ligne de la carte
 [ "$(colonnes besoins)" = "À faire (1)|En clarification (0)|Spécifié (0)|En cours (1)|En revue (0)|Fait (1)|" ] && ok "kanban besoins : une colonne par statut du backlog, dans l'ordre, avec le nombre (pas de (autre) inutile)" || ko "colonnes des besoins" "$(colonnes besoins)"
 [ "$(colonnes issues)" = "À faire (2)|En cours (0)|En revue (0)|Fait (1)|" ] && ok "kanban issues : une colonne par statut du cycle des issues, dans l'ordre (pas de (autre) inutile)" || ko "colonnes des issues" "$(colonnes issues)"
 grep -q '<h3 class="statut-fait">Fait (1)</h3>' dashboard.html && grep -q '<h3 class="statut-afaire">À faire (2)</h3>' dashboard.html && ok "en-tête de colonne coloré selon le statut" || ko "couleur des en-têtes" "$(grep -n '<h3' dashboard.html | head -5)"
@@ -1640,6 +1622,7 @@ err="$(scripts/dashboard.sh --sortie absent/x.html 2>&1 >/dev/null)"; code=$?
 { [ "$code" -eq 64 ] && [ "$err" = "Erreur : le dossier de sortie « $PWD/absent » n'existe pas." ] && [ ! -e absent ]; } && ok "--sortie vers un dossier inexistant : message clair, code 64, dossier non créé" || ko "--sortie dossier inexistant" "code $code ; $err"
 rm -rf docs/issues backlog.md dashboard.html; mkdir -p docs/issues
 verifier "sans backlog ni issue : page générée sans erreur" 0 "dashboard.html" scripts/dashboard.sh
+droits() { ls -l "$1" | cut -c1-10; }
 rm -f dashboard.html; (umask 022 && scripts/dashboard.sh >/dev/null)
 [ "$(droits dashboard.html)" = "-rw-r--r--" ] && ok "page lisible selon l'umask (022 : -rw-r--r--, pas 0600)" || ko "page lisible selon l'umask 022" "$(droits dashboard.html)"
 rm -f dashboard.html; (umask 027 && scripts/dashboard.sh >/dev/null)
@@ -1844,6 +1827,7 @@ printf 'a\n' > "$racine_tmp/wt-ha/a.txt"
 printf 'gitdir: /inexistant\n' > "$racine_tmp/wt-dz/.git"
 sortie_a="$racine_tmp/autres.html"
 verifier_exact "autres travaux : aucune erreur (branche hostile, détachée, .git corrompu)" 0 "$sortie_a" scripts/dashboard.sh --sortie "$sortie_a"
+autres() { awk '/<section id="autres-travaux">/ { s = 1 } s { print } s && /<\/section>/ { exit }' "$1"; }
 autres "$sortie_a" | grep_entier -F '<li><strong>refactor/x</strong> <span class="signal">2 fichiers non commités · activité il y a moins d'"'"'1 min</span></li>' && ok "autres travaux : worktree sans issue = branche, fichiers non commités et activité" || ko "autres travaux : ligne refactor/x" "$(autres "$sortie_a")"
 ! autres "$sortie_a" | grep_entier -F 'feat/i1' && [ -n "$(autres "$sortie_a")" ] && ok "autres travaux : la branche d'une issue n'y figure pas" || ko "autres travaux : branche d'issue présente" "$(autres "$sortie_a")"
 ! autres "$sortie_a" | grep_entier -F '<strong>develop</strong>' && ! autres "$sortie_a" | grep_entier -F '<strong>main</strong>' && [ -n "$(autres "$sortie_a")" ] && ok "autres travaux : ni develop ni main" || ko "autres travaux : develop ou main présent" "$(autres "$sortie_a")"
@@ -1955,6 +1939,7 @@ p="$(nouveau_projet)"; cd "$p" || exit 1
 git init -q .; printf 'args.txt\n' > .gitignore
 issue_id "$p" 001-01 "En cours" docs/prd/001-m.md "[CA-10]" "[]"
 issue_id "$p" 001-02 "En cours" docs/prd/001-m.md "[CA-99]" "[]"
+maven() { printf "echo '[INFO] Tests run: %s, Failures: 0, Errors: 0, Skipped: %s'" "$1" "$2"; }
 fin_projet "$(maven 7 0)"; court="$(git rev-parse --short HEAD)"
 verifier_exact "fin-issue : dernière ligne de succès" 0 "FIN-ISSUE OK 001-01 $court : 7 tests, 0 échec, 0 ignoré" sh -c 'scripts/fin-issue.sh 001-01 2>&1 | tail -1; exit $(scripts/fin-issue.sh 001-01 >/dev/null 2>&1; echo $?)'
 verifier "fin-issue : commit vérifié complet affiché" 0 "Commit vérifié : $(git rev-parse HEAD)" scripts/fin-issue.sh 001-01
@@ -3079,6 +3064,7 @@ mkdir -p "$dv/h"; printf 'VERDICT: APPROUVÉ\n' > "$dv/h/-x"
 ( cd "$dv/h" && verifier "cs02_chemin_hostile_tiret_prefixe : ./-x lu" 0 "^APPROUVÉ$" "$verdict" ./-x )
 
 # CA-06 et CA-07 : la ligne VERDICT: est unique et en première ligne ; une ambiguïté est refusée, jamais devinée.
+ecrire() { printf "$2" > "$dv/$1.md"; } # ecrire <nom> <format printf> : fichier jetable du dossier de tests
 ecrire double-identique 'VERDICT: APPROUVÉ\nVERDICT: APPROUVÉ\n'
 ecrire double-divergent 'VERDICT: APPROUVÉ\nVERDICT: CHANGEMENTS DEMANDÉS\n'
 ecrire double-casse 'VERDICT: APPROUVÉ\ntexte\nverdict: approuvé\n'
@@ -3100,6 +3086,7 @@ for f in place-ligne-vide place-espaces place-titre place-titre-valeur-changemen
 done
 # Lecture bornée : la première ligne est limitée à 200 octets (au-delà, une valeur valide pourrait cacher du texte après des espaces), le fichier à 1 Mio
 # (au-delà, un doublon pourrait échapper au décompte). Bornes testées par leur valeur : acceptée à la limite, refusée à la limite + 1.
+espaces() { head -c "$1" /dev/zero | tr '\0' ' '; }
 { printf 'VERDICT: APPROUVÉ'; espaces 182; printf '\n'; } > "$dv/ligne-200.md"   # 8 + 1 + 7 + 2 (É) = 18 octets + 182 espaces = 200 octets
 { printf 'VERDICT: APPROUVÉ'; espaces 183; printf '\n'; } > "$dv/ligne-201.md"
 { printf 'VERDICT: APPROUVÉ'; espaces 300; printf 'x\n'; } > "$dv/ligne-espaces-puis-texte.md"
@@ -3131,6 +3118,7 @@ tolere changements-minuscules "CHANGEMENTS DEMANDÉS" 'verdict: changements dema
 tolere changements-casse-melangee "CHANGEMENTS DEMANDÉS" 'Verdict: Changements DemandÉs\n'
 tolere sans-saut-de-ligne-final "APPROUVÉ" 'verdict: approuvé'
 tolere crlf-fichier-complet "APPROUVÉ" 'VERDICT: APPROUVÉ\r\n\r\n## Verdict\r\nAPPROUVÉ\r\n'
+inconnu() { ecrire "$1" "$3"; verdict_cas "$4 : INCONNU, code 1" 1 "INCONNU" "^verdict-revue : .{0,200}$" "$dv/$1.md"; } # inconnu <nom> <_> <format printf> <description>
 inconnu sans-accent-approuve x 'VERDICT: APPROUVE\n' "ca08_accent_exige_approuve_sans_accent"
 inconnu sans-accent-minuscule x 'verdict: approuve\n' "ca08_accent_exige_minuscules_sans_accent"
 inconnu sans-accent-changements x 'VERDICT: CHANGEMENTS DEMANDES\n' "ca08_accent_exige_changements_sans_accent"
@@ -5196,6 +5184,11 @@ done
 
 # cs02 : valeurs qu'un shell, un motif ou une commande lirait autrement : lues comme du texte dans chaque champ.
 ro_valeurs=('$(touch${IFS}marque)' '`touch${IFS}marque`' ';touch${IFS}marque' '-rf' '--help' '*' '[a-z]' '.*')
+ro_issue() { # ro_issue <id> <statut> <besoin> <depend_de (liste en ligne)> <branche> <commits (liste en ligne)> <revue> [nom du fichier] : issue complète, valeurs écrites telles quelles
+  garde_ecriture ro_issue || return $?
+  printf -- '---\nid: %s\ntitre: T\nbesoin: %s\nprd:\nstatut: %s\ndepend_de: %s\ncriteres: [CA-01]\nbranche: %s\ncommits: %s\nrevue: %s\n---\n\n## Objectif\nx\n\n## Notes\n- `FIN-ISSUE OK %s abc1234 : 1 test`\n' \
+    "$1" "$3" "$2" "$4" "$5" "$6" "$7" "$1" > "docs/issues/${8:-$1}-x.md"
+}
 ro_sort_egal() { # ro_sort_egal <fichier sortie> <fichier attendu> : mêmes lignes, dans un ordre quelconque (l'ordre est vérifié par ailleurs)
   [ "$(LC_ALL=C sort "$1")" = "$(LC_ALL=C sort "$2")" ]
 }
@@ -5293,6 +5286,32 @@ done
 
 # cs04 : volumes : 5 000 besoins, 2 000 issues (1 900 Fait avec leur revue et leur commit, 50 En cours, 50 À faire), une cellule de statut de 1 Mio, une cellule de décisions
 # de 1 Mio et un fichier de revue de 5 Mio. Borne de temps : 2 s par centaine d'issues (de l'ordre de la seconde, avec une marge pour les machines chargées) ; la durée mesurée est consignée.
+ro_volume() { # ro_volume <issues> <besoins> : projet jetable ; issue n (Fait si n <= 95 % des issues, En cours jusqu'à 97,5 %, À faire ensuite) du besoin F-<n>, de même statut
+  garde_ecriture ro_volume || return $?
+  bs_depot
+  awk -v n="$2" -v m="$1" -v c="$bs_c" 'BEGIN {
+    f = "backlog.md"; fait = int(m * 19 / 20); cours = int(m * 39 / 40)
+    print "# Backlog\n\n## Besoins fonctionnels\n\n| ID | Besoin | Priorité | Statut | PRD | Décisions |\n|----|--------|----------|--------|-----|-----------|" > f
+    gros = sprintf("%1048576s", ""); gsub(/ /, "z", gros)
+    for (i = 1; i <= n; i++) {
+      s = "À faire"; if (i <= fait) s = "Fait"; else if (i <= cours) s = "En cours"
+      if (i == n) printf "| F-%05d | B | P1 | %s | `docs/prd/p.md` | |\n", i, gros > f
+      else if (i == n - 1) printf "| F-%05d | B | P1 | %s | `docs/prd/p.md` | %s |\n", i, s, gros > f
+      else printf "| F-%05d | B | P1 | %s | `docs/prd/p.md` | |\n", i, s > f
+    }
+    close(f)
+    for (i = 1; i <= m; i++) {
+      s = "À faire"; if (i <= fait) s = "Fait"; else if (i <= cours) s = "En cours"
+      g = sprintf("docs/issues/004-%04d-x.md", i)
+      printf "---\nid: 004-%04d\ntitre: T\nbesoin: F-%05d\nprd: docs/prd/p.md\nstatut: %s\ndepend_de: [%s]\ncriteres: [CA-01]\nbranche: %s\ncommits: [%s]\nrevue: %s\n---\n\n## Objectif\nx\n\n## Notes\n- `FIN-ISSUE OK 004-%04d abc1234 : 1 test`\n", \
+        i, i, s, (i > 1 && i <= fait ? sprintf("004-%04d", i - 1) : ""), (s == "À faire" ? "" : "feat/b"), (s == "Fait" ? c : ""), (s == "Fait" ? sprintf("docs/reviews/004-%04d.md", i) : ""), i > g
+      close(g)
+      if (s == "Fait") { r = sprintf("docs/reviews/004-%04d.md", i); printf "VERDICT: APPROUVÉ\n\n# Revue\nx\n" > r; close(r) }
+    }
+  }'
+  awk 'BEGIN { l = sprintf("%1023s", ""); gsub(/ /, "r", l); for (i = 0; i < 5120; i++) print l }' > docs/reviews/gros.md # 5 Mio
+  ro_issue 004-9999 Fait F-00001 "[]" feat/b "[$bs_c]" docs/reviews/gros.md
+}
 ro_chrono() { # ro_chrono <shell> : durée en secondes de statuts.sh dans $ro_duree, code dans $ro_c
   local debut=$SECONDS
   ro_statuts "$1" > "$racine_tmp/st.out" 2> "$racine_tmp/st.err"; ro_c=$?
@@ -7288,6 +7307,12 @@ verifier "ca07_aucun fichier de factory/ (hors tests) ne contient de chemin abso
 
 # CA-08, CS-06 : règle 6 (APPROUVÉ incompatible avec un constat sérieux ouvert) ; fixture produite comme la skill le demande.
 o9_etape3="$(o9_section "$o9_deliver" '## 3. Relire')"; o9_etape5="$(o9_section "$o9_deliver" '## 5. Terminer')"
+o9_fixture() { # o9_fixture <projet> : rapport lu APPROUVÉ avec un IMPORTANT ouvert, puis fichier de revue tel que la règle 6 le fait écrire
+  garde_ecriture o9_fixture "$1" || return $?
+  local p="$1" rapport="$1/rapport.txt"
+  printf 'VERDICT: APPROUVÉ\n\n## Constats\nIMPORTANT : x.sh:3 le garde-fou est absent.\n' > "$rapport"
+  printf 'VERDICT: CHANGEMENTS DEMANDÉS\n\n| N° | Gravité | Résumé | Statut | Itération |\n|---|---|---|---|---|\n| 1 | IMPORTANT | garde-fou absent | ouvert | 1 |\n\n## Itération 1 (2026-01-01)\nVerdict de l'"'"'itération : CHANGEMENTS DEMANDÉS\nNote de la session : le verdict APPROUVÉ du rapport est abaissé, le constat 1 (IMPORTANT) est ouvert.\n\n## Constats\nIMPORTANT : x.sh:3 le garde-fou est absent.\n' > "$p/docs/reviews/009-90.md"
+}
 p="$(nouveau_projet)"; mkdir -p "$p/docs/reviews"; o9_fixture "$p"
 verifier "ca08_le script lit APPROUVÉ sur le rapport à constat sérieux ouvert (cas de la règle 6)" 0 "^APPROUVÉ$" "$p/scripts/verdict-revue.sh" "$p/rapport.txt"
 verifier "ca08_le fichier de revue abaissé est lu CHANGEMENTS DEMANDÉS par verdict-revue.sh" 0 "^CHANGEMENTS DEMANDÉS$" "$p/scripts/verdict-revue.sh" "$p/docs/reviews/009-90.md"
@@ -7329,6 +7354,10 @@ if section "règles à clé et protection des branches (PRD 009, issue 009-03)" 
   factory/scripts/statuts.table factory/scripts/worktree-issue.sh factory/skills/deliver/SKILL.md factory/templates/.claude/settings.json \
   scripts/config-factory.sh scripts/etat-issues.sh scripts/statuts.sh scripts/worktree-issue.sh; then
 gw() { garde_git gw "$@" || return $?; git -c user.name=t -c user.email=t@t "$@"; }
+w9_issue() { # w9_issue <dossier> <id> <branche (vide = défaut)>
+  garde_ecriture w9_issue "$1/docs/issues" || return $?
+  printf -- '---\nid: %s\ntitre: T\nprd: docs/prd/1.md\nstatut: À faire\ndepend_de: []\ncriteres: [CA-1]\nbranche: %s\n---\n' "$2" "$3" > "$1/docs/issues/$2-x.md"
+}
 w9_conteneur() { # w9_conteneur : conteneur bare jetable (worktrees develop, main, master) ; affiche son chemin physique
   garde_git w9_conteneur || return $?
   local d src c
@@ -9618,6 +9647,25 @@ printf "ERREUR E03 besoin F-02 : ligne illisible (nombre de colonnes différent 
 verifier "ca14_ligne_coupee : une ligne coupée avant la colonne « Dépend de » = E03, sans A18 pour le besoin En cours qui en dépend, rien sur la sortie d'erreur" 0 "" dp_cas 1
 
 # cs04 : volumes : chaîne de 5 000 besoins démarrés, cellule de 1 Mio de plus de 100 000 identifiants, cycle de 5 000 besoins, 2 000 fichiers d'issue ; borne de 40 s
+a18_volume() { # a18_volume <chaine|chaine_seule|cycle> <besoins> <issues> : projet jetable ; chaîne : chaque besoin En cours dépend du précédent, plus F-99999 à la cellule de 1 Mio (sans elle pour chaine_seule) ; cycle : besoins À faire en boucle
+  garde_ecriture a18_volume || return $?
+  bs_depot
+  awk -v mode="$1" -v n="$2" -v m="$3" 'BEGIN {
+    f = "backlog.md"
+    print "# Backlog\n\n## Besoins fonctionnels\n\n| ID | Besoin | Priorité | Statut | PRD | Dépend de | Décisions |\n|--|--|--|--|--|--|--|" > f
+    for (i = 1; i <= n; i++) {
+      if (mode ~ /^chaine/) printf "| F-%05d | B | P1 | En cours | `docs/prd/p.md` | %s | |\n", i, (i == 1 ? "-" : sprintf("F-%05d", i - 1)) > f
+      else printf "| F-%05d | B | P1 | À faire | `docs/prd/p.md` | F-%05d | |\n", i, (i == n ? 1 : i + 1) > f
+    }
+    if (mode == "chaine") {
+      c = sprintf("%130s", ""); gsub(/ /, "y", c)
+      for (k = 1; k <= 140000; k++) c = c ", z" k
+      printf "| F-99999 | B | P1 | En cours | `docs/prd/p.md` | %s | |\n", c > f
+    }
+    close(f)
+    for (i = 1; i <= m; i++) { g = sprintf("docs/issues/011-%04d-x.md", i); printf "---\nid: 011-%04d\ntitre: T\nbesoin: F-00001\nprd: docs/prd/p.md\nstatut: À faire\ndepend_de: []\ncriteres: [CA-01]\nbranche:\ncommits: []\nrevue:\n---\n", i > g; close(g) }
+  }'
+}
 a18_chrono() { # a18_chrono <commande...> : durée en centièmes de seconde dans $a18_duree (code dans $a18_code)
   local t0 t1
   t0="$(perl -MTime::HiRes=time -e 'printf "%d", time * 100')"; perl -e 'alarm 120; exec @ARGV' "$@" > "$racine_tmp/st.out" 2> "$racine_tmp/st.err"; a18_code=$?
@@ -9766,6 +9814,10 @@ bs_depot
 printf '%s\n' '| F-01 | B1 | P1 | Fait | `docs/prd/p.md` | - | x | - |' '| F-02 | B2 | P2 | À faire | `docs/prd/p.md` | F-01 |' | dp_backlog '| ID | Besoin | Priorité | Statut | PRD | Dépend de | X | Dépend de |'
 dd_page
 verifier "ca17_ligne_courte_depend_de : la cellule F-01 de la première colonne « Dépend de », dernière de la ligne courte, n'est pas la description : carte F-02 exacte (code $dd_code)" 0 "" test "$dd_code|$(dd_carte F-02)" = "0|<div class=\"carte\"><strong>F-02</strong> <span class=\"titre\">B2</span><span class=\"detail\">P2</span>$dd_pp<span class=\"detail\">dépend de F-01 (Fait)</span></div>"
+dd_permuter() { # dd_permuter : réécrit les lignes des tableaux de « ## Besoins fonctionnels » de backlog.md, cellules dans l'ordre inverse (même contenu, autres positions)
+  garde_ecriture dd_permuter || return $?
+  awk '/^## / { actif = ($0 ~ /^## Besoins fonctionnels/) } actif && /^\|/ { gsub(/\\\|/, "\001"); sub(/[[:space:]]+$/, ""); sub(/^\|/, ""); sub(/\|$/, ""); n = split($0, c, "|"); l = "|"; for (k = n; k >= 1; k--) l = l c[k] "|"; gsub(/\001/, "\\|", l); print l; next } { print }' backlog.md > backlog.permute && mv backlog.permute backlog.md
+}
 dd_sans_date() { grep -v '^<p>Généré le ' "$1"; } # dd_sans_date <page> : la page sans la date de génération
 lire_depot "$depot" backlog.md > backlog.md
 gd_ add -A; gd_ commit -q -m backlog
@@ -10445,30 +10497,6 @@ if section "controle-fusion.sh : fusion dans develop contrôlée avant et après
   factory/scripts/lib-preuves.sh factory/scripts/lib-verdict.sh factory/scripts/statuts.sh factory/scripts/statuts.table scripts/controle-fusion.sh \
   scripts/statuts.sh; then
 # Assistants de la section. Les hooks pre-merge-commit et pre-commit sont posés par le test (leur installation est l'issue 018-03) ; les fusions sont réelles (git merge).
-cf_depot() { # cf_depot : bs_depot, backlog sans erreur (F-01 En clarification sans PRD, F-02 En cours, issue 018-91 En cours), hooks pre-merge-commit et pre-commit posés, commit sur develop
-  garde_git cf_depot || return $?
-  bs_depot
-  printf '%s\n' '| F-01 | B | P1 | En clarification | | |' '| F-02 | B | P1 | En cours | `docs/prd/p.md` | |' | st_backlog
-  bs_issue 018-91 "En cours" F-02 feat/b
-  gd_ add -A; gd_ commit -q -m "état de départ"
-  local h; for h in pre-merge-commit pre-commit; do printf '#!/bin/sh\nexec scripts/controle-fusion.sh\n' > ".git/hooks/$h"; chmod +x ".git/hooks/$h"; done
-}
-cf_branche() { # cf_branche <nom> <commande...> : branche créée depuis develop, la commande y modifie les fichiers, commit, retour sur develop
-  garde_git cf_branche || return $?
-  local nom="$1"; shift
-  git checkout -q -b "$nom" && "$@" && gd_ add -A && gd_ commit -q -m "$nom"; git checkout -q develop
-}
-cf_capturer() { # cf_capturer <commande git...> : lance la commande ; $cf_err (sortie d'erreur), $cf_code, $cf_avant et $cf_apres (HEAD avant et après)
-  garde_git cf_capturer || return $?
-  cf_avant="$(git rev-parse HEAD)"
-  "$@" > "$racine_tmp/cf.out" 2> "$racine_tmp/cf.err"; cf_code=$?
-  cf_err="$(cat "$racine_tmp/cf.err")"; cf_apres="$(git rev-parse HEAD)"
-}
-cf_fusion() { garde_git cf_fusion || return $?; cf_capturer gd_ merge --no-ff -m "fusion ${!#}" "$@"; } # cf_fusion [options de git merge] <branche> : git merge --no-ff, capturé
-cf_ok='STATUTS FUSION OK : aucune nouvelle erreur de statut'
-cf_e06_f01='s/| F-01 | B | P1 | En clarification |/| F-01 | B | P1 | Spécifié |/' # expression sed : F-01 passe à Spécifié sans PRD (E06, cas de F-37)
-cf_e06_f01_inverse='s/| F-01 | B | P1 | Spécifié |/| F-01 | B | P1 | En clarification |/' # expression sed : correction de E06 (F-01 revient En clarification)
-cf_e06_f01_ligne='ERREUR E06 besoin F-01 : statut Spécifié sans PRD valide (colonne PRD vide)'
 
 # ca01 : une branche sans erreur nouvelle est fusionnée, avec la ligne de succès
 cf_depot
@@ -10479,15 +10507,6 @@ verifier "ca01_fusion_acceptee : issue En cours -> En revue : commit de fusion c
   test "$cf_code|$([ "$cf_apres" != "$cf_avant" ] && git rev-parse -q --verify HEAD^2 >/dev/null && echo fusion)|$(grep -cxF "$cf_ok (0 déjà présente(s))" <<<"$cf_err")" = "0|fusion|1"
 
 # ca02 : le cas de F-37 (besoin Spécifié sans PRD) est refusé, la fusion reste en suspens
-cf_suspens1='La fusion est en suspens : corrigez puis concluez par git commit, ou annulez par git merge --abort.'
-cf_suspens2="Passer outre (décision de l'utilisateur seulement) : git commit --no-verify, ou git merge --abort puis la même fusion avec --no-verify."
-cf_refus_attendu() { # cf_refus_attendu <n> : le message de refus attendu (lignes ERREUR sur l'entrée standard)
-  printf 'STATUTS FUSION REFUSÉE : %s nouvelle(s) erreur(s) de statut\n' "$1"; cat; printf '%s\n%s\n' "$cf_suspens1" "$cf_suspens2"
-}
-cf_refus_lu() { # cf_refus_lu : le message de refus lu dans $cf_err, de sa première ligne à la dernière ligne de RG-09 (Git écrit ensuite son propre message)
-  awk '/^STATUTS FUSION REFUSÉE : / { on = 1 } on { print } on && index($0, "Passer outre (") == 1 { exit }' <<<"$cf_err"
-}
-cf_backlog_modifier() { garde_ecriture cf_backlog_modifier || return $?; sed -i.bak "$1" backlog.md && rm -f backlog.md.bak; } # cf_backlog_modifier <expression sed> : modifie backlog.md sur place
 cf_depot
 cf_branche feat/cf-f37 cf_backlog_modifier "$cf_e06_f01"
 cf_fusion feat/cf-f37
@@ -10497,15 +10516,7 @@ verifier "ca02_fusion_refusee : F-01 passé à Spécifié sans PRD : code de git
 verifier "ca02_fusion_refusee : message exact (« STATUTS FUSION REFUSÉE : 1 nouvelle(s) erreur(s) de statut », la ligne E06 de F-01, les deux lignes de RG-09)" 0 "" diff "$racine_tmp/cf.attendu" <(cf_refus_lu)
 verifier "ca02_fusion_refusee : git merge --abort réussit ensuite et rend develop intact" 0 "" test "$(gd_ merge --abort >/dev/null 2>&1 && echo annule)|$(git rev-parse HEAD)|$(git status --porcelain | wc -l | tr -d ' ')" = "annule|$cf_avant|0"
 
-cf_develop() { garde_git cf_develop || return $?; "$@" && gd_ add -A && gd_ commit -q -m "develop modifié"; } # cf_develop <commande...> : la commande modifie les fichiers de develop, puis commit
 cf_besoin_ajouter() { garde_ecriture cf_besoin_ajouter || return $?; printf '| %s | B | P1 | %s | | |\n' "$1" "$2" >> backlog.md; } # cf_besoin_ajouter <id> <statut> : une ligne de besoin sans PRD à la fin du tableau
-cf_acceptee() { # cf_acceptee <k> : vrai si la dernière fusion a créé son commit de fusion, rendu 0 et écrit la ligne de succès avec <k> déjà présente(s)
-  [ "$cf_code" -eq 0 ] && [ "$cf_apres" != "$cf_avant" ] && git rev-parse -q --verify HEAD^2 >/dev/null && [ "$(grep -cxF "$cf_ok ($1 déjà présente(s))" <<<"$cf_err")" = 1 ]
-}
-cf_refusee() { # cf_refusee <n> : vrai si la dernière fusion est refusée (code non nul, HEAD inchangé) avec le message exact de <n> erreur(s) nouvelle(s) lues sur l'entrée standard
-  cf_refus_attendu "$1" > "$racine_tmp/cf.attendu"
-  [ "$cf_code" -ne 0 ] && [ "$cf_apres" = "$cf_avant" ] && cf_refus_lu | diff "$racine_tmp/cf.attendu" - >&2
-}
 
 # ca03 : une erreur déjà présente dont seul le texte change n'est pas nouvelle (clé = code et objet)
 cf_depot
@@ -10597,15 +10608,6 @@ done < backlog.md
 echo "STATUTS : $n erreur(s), 0 avis"; [ "$n" -eq 0 ]
 SH
 }
-cf_double_fichier() { # cf_double_fichier : statuts.sh double qui recopie erreurs.txt (lignes écrites par le test), écrit le récapitulatif et rend 1 s'il contient une ligne ERREUR
-  garde_ecriture cf_double_fichier || return $?
-  cat > factory/scripts/statuts.sh <<'SH'
-#!/usr/bin/env bash
-cd "$(dirname "$0")/.." || exit 1
-n="$(grep -c '^ERREUR' erreurs.txt)"; cat erreurs.txt; echo "STATUTS : $n erreur(s), 0 avis"; [ "$n" -eq 0 ]
-SH
-}
-cf_erreurs() { garde_ecriture cf_erreurs || return $?; printf '%s\n' "$@" > erreurs.txt; } # cf_erreurs <ligne>... : contenu de erreurs.txt
 # cf_hors_controle <texte> : nombre de caractères de contrôle hors fins de ligne (ASCII 0 à 31 et 127, C1 en UTF-8, contrôles bidirectionnels U+200E/F, U+202A à U+202E, U+2066 à U+2069)
 cf_hors_controle() { printf '%s' "$1" | LC_ALL=C awk '{ n += gsub(/[\001-\037\177]|\302[\200-\237]|\342\200[\216\217\252-\256]|\342\201[\246-\251]/, "") } END { print n + 0 }'; }
 # cf_plus_longue <texte> : longueur en caractères UTF-8 de la plus longue ligne (les octets de suite 0x80 à 0xBF ne comptent pas)

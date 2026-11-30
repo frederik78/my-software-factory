@@ -3,7 +3,7 @@ id: 022-01
 titre: Découpage de la suite : en-tête et fin communs, chargement de fichiers de tests, lancement seul
 prd: docs/prd/022-decoupage-suite-de-tests.md
 besoin: F-45
-statut: À faire
+statut: En cours
 depend_de: [013-01]
 criteres: [CA-01, CA-02, CA-03, CA-04, CA-05, CA-06, CA-07, CS-01, CS-02, CS-03]
 branche: feat/022-01-mecanisme-fichiers-de-tests

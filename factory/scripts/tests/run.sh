@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tests des scripts de la factory (sans dépendance : bash, git, rsync). À lancer depuis n'importe où :
-#     factory/scripts/tests/run.sh [--section <texte>]... | [--touchees <base>] | [--lister-sections]
+#     factory/scripts/tests/run.sh [--section <texte>]... | --touchees <base> | --lister-sections   (même forme que le message d'usage, code 64)
 # Sans option, la suite complète (sortie et code inchangés) ; avec une option, les seules sections choisies et un résumé « TESTS PARTIELS … » qui ne passe
 # jamais pour la suite complète (PRD 013, voir « Sections » plus bas). Pendant le développement : --touchees <base> ; la suite complète en fin d'issue.
 # Chaque cas travaille dans un dépôt jetable ; rien n'est écrit dans le dépôt courant. Compatible bash 3.2 (macOS).
@@ -167,7 +167,8 @@ grep_entier() { local t; t="$(cat; printf x)"; t="${t%x}"; [ -n "$t" ] && grep -
 
 # Sections (PRD 013, RG-01 à RG-05, D-91). Une section s'ouvre par une ligne « if section "<titre>" [fichiers couverts...]; then » écrite en début de ligne
 # (la liste peut se poursuivre sur les lignes suivantes, chacune finie par « \ ») et se ferme par « fi » avant la section suivante. Le titre est unique,
-# sans « " », « $ », « ` », « \ » ni « | » ; un fichier couvert est un chemin du dépôt ou un motif (« * », « ? »), entre apostrophes s'il contient un motif.
+# sans « " », « $ », « ` », « \ » ni « | » ; un fichier couvert est un chemin du dépôt ou un motif (« * » : toute suite de caractères, « / » compris, donc tous les sous-dossiers ;
+# « ? » : un caractère), entre apostrophes s'il contient un motif.
 # Avant la première section et à partir de « # Fin de la suite : », la partie commune : aucune vérification. Sans option, toutes les sections tournent,
 # sortie inchangée. --section <texte> (répétable) : les sections dont le titre contient ce texte (comparé littéralement) ; --touchees <base> : les sections
 # touchées depuis <base> (fichiers modifiés et lignes de run.sh, RG-04) ; --lister-sections : une ligne « <n> | <titre> | <fichiers> » par section, rien lancé.
@@ -190,11 +191,12 @@ function couvre(liste, chemin,   d, nd, k) {
   return 0
 }
 function erreur(n, texte) { print "ERREUR ligne " n " : " texte; exit 3 }
-function cites(l,   reste, m, mot, suivant, liste) { # chemins cités dans le texte l, séparés par des espaces (RG-35)
+function cites(l,   reste, m, mot, suivant, avant, liste) { # chemins cités dans le texte l, séparés par des espaces (RG-35)
   liste = ""; reste = l
   while (match(reste, /[A-Za-z0-9._\/-]+/)) {
-    mot = substr(reste, RSTART, RLENGTH); suivant = substr(reste, RSTART + RLENGTH, 1); reste = substr(reste, RSTART + RLENGTH)
-    if (suivant == "$" || suivant == "`") continue
+    mot = substr(reste, RSTART, RLENGTH); suivant = substr(reste, RSTART + RLENGTH, 1); avant = RSTART > 1 ? substr(reste, RSTART - 1, 1) : ""
+    reste = substr(reste, RSTART + RLENGTH)
+    if (suivant == "$" || suivant == "`" || avant == "$" || index(mot, "/..")) continue # chemin construit (variable avant ou après) ou qui remonte : non relevé
     sub(/[.]$/, "", mot)
     if (mot !~ /^(docs|factory|scripts)\// && mot != "AGENTS.md" && mot != "CLAUDE.md" && mot != "backlog.md") continue
     if (mot == "factory/scripts/tests/run.sh") continue
@@ -206,14 +208,15 @@ NR == FNR { ligne[FNR] = $0; nl = FNR; next }
 { entree[++ne] = $0 }
 END {
   apostrophe = sprintf("%c", 39); ns = 0; fin = nl + 1
+  ouvre = "if section \""; ferme = "; then" # une ligne de section : ouvre, titre, guillemet, fichiers couverts, ferme
   for (i = 1; i <= nl; i++) {
     l = ligne[i]
     if (index(l, "# Fin de la suite :") == 1) { fin = i; break }
-    if (index(l, "if section \"") != 1) continue
+    if (index(l, ouvre) != 1) continue
     debut = i; texte = l
     while (texte ~ /\\$/ && i < nl) texte = substr(texte, 1, length(texte) - 1) " " ligne[++i]
-    if (texte !~ /; then$/) erreur(debut, "section sans « ; then »")
-    texte = substr(texte, 13, length(texte) - 18); p = index(texte, "\"")
+    if (substr(texte, length(texte) - length(ferme) + 1) != ferme) erreur(debut, "section sans « ; then »")
+    texte = substr(texte, length(ouvre) + 1, length(texte) - length(ouvre) - length(ferme)); p = index(texte, "\"") # entre ouvre et ferme
     titre = substr(texte, 1, p - 1); reste = substr(texte, p + 1)
     if (p < 2 || titre ~ /[$`\\|]/) erreur(debut, "titre de section illisible")
     if (reste != "" && reste !~ /^[ \t]/) erreur(debut, "titre de section illisible")
@@ -248,8 +251,8 @@ END {
     liste = ""; for (k = 1; k <= ns; k++) if (k in touchee) liste = liste " " k
     print "SEL" liste
   }
-  if (mode == "non_couverts") for (e = 1; e <= ne; e++) {
-    trouve = 0; for (k = 1; k <= ns; k++) if (couvre(s_decl[k], entree[e])) trouve = 1
+  if (mode == "non_couverts" || mode == "non_couverts_nommes") for (e = 1; e <= ne; e++) { # nommes : seule compte une déclaration sans motif
+    trouve = 0; for (k = 1; k <= ns; k++) if (mode == "non_couverts" ? couvre(s_decl[k], entree[e]) : index(" " s_decl[k] " ", " " entree[e] " ")) trouve = 1
     if (!trouve) print entree[e]
   }
   if (mode == "citations" || mode == "annotees") for (k = 1; k <= ns; k++) for (i = s_debut[k]; i <= s_fin[k]; i++) {
@@ -260,7 +263,7 @@ END {
     for (j = 1; j <= nc; j++) if (!couvre(s_decl[k], c[j])) print "Index des sections : " s_titre[k] " cite " c[j] " sans le couvrir (ligne " i ")"
   }
 }'
-sections_lire() { # sections_lire <mode> <fichier de la suite> [entrées] : le programme ci-dessus en mode lister, index, touchees, non_couverts, citations ou annotees
+sections_lire() { # sections_lire <mode> <fichier de la suite> [entrées] : le programme ci-dessus en mode lister, index, touchees, non_couverts, non_couverts_nommes, citations ou annotees
   LC_ALL=C awk -v mode="$1" -v hors="${sections_hors_suite[*]}" "$sections_programme" "$2" "${3:-/dev/null}"
 }
 sel_neutraliser() { # sel_neutraliser <nom de fichier> : neutraliser, puis retrait des contrôles C1 (C2 80 à C2 9F) et bidirectionnels (E2 80 8E/8F/AA à AE, E2 81 A6 à A9), comme constat_neutraliser
@@ -312,7 +315,7 @@ if [ -n "$sel_mode" ]; then # index lu une fois (titres dans l'ordre du fichier)
     sel_noms="$racine_tmp/sel-noms" sel_entrees="$racine_tmp/sel-entrees" sel_lignes="$racine_tmp/sel-lignes"
     { git -C "$sel_racine" diff --no-renames --name-only -z "$sel_base" HEAD -- && git -C "$sel_racine" diff --no-renames --name-only -z --cached -- &&
       git -C "$sel_racine" diff --no-renames --name-only -z -- && git -C "$sel_racine" ls-files -z --others --exclude-standard; } > "$sel_noms" &&
-      git -C "$sel_racine" diff -U0 --no-renames --no-color --no-ext-diff "$sel_base" -- "$sel_script_rel" > "$sel_lignes" ||
+      git -C "$sel_racine" diff --text -U0 --no-renames --no-color --no-ext-diff "$sel_base" -- "$sel_script_rel" > "$sel_lignes" ||
       { echo "run.sh : fichiers modifiés illisibles"; exit 1; }
     while IFS= read -r -d '' sel_f; do [ "$sel_f" = "$sel_script_rel" ] || printf 'F %s\n' "$(sel_neutraliser "$sel_f")"; done < "$sel_noms" > "$sel_entrees"
     LC_ALL=C awk '/^@@ / { n = split($3, p, ","); c = substr(p[1], 2) + 0; d = n > 1 ? p[2] + 0 : 1
@@ -415,14 +418,19 @@ fin_projet() { # dépôt git propre ; .factory-verify = <commande> ; un test ca1
   git add -A >/dev/null; git -c user.name=t -c user.email=t@t commit -qm "etat $RANDOM" --allow-empty
 }
 commit_tout() { garde_git commit_tout || return $?; git add -A >/dev/null; git -c user.name=t -c user.email=t@t commit -qm "etat $RANDOM" --allow-empty; }
-r12_suite() { # r12_suite [source, défaut run.sh] : lit les cas sur l'entrée standard, lance la suite factice ; sortie et code de la suite
-  local source="${1:-$ici/run.sh}" debut="$entete_repere" fin='# Fin de la suite :' repere n d
+suite_factice_ecrire() { # suite_factice_ecrire <appelant> <dossier> [source, défaut run.sh] : <dossier>/factory/scripts/tests/run.sh = en-tête de la source,
+  # lignes de l'entrée standard, fin de la source (de « # Fin de la suite : » à la dernière ligne) ; chaque repère doit y figurer une fois, sinon rien écrit, code 1
+  garde_ecriture suite_factice_ecrire "$2" || return $?
+  local source="${3:-$ici/run.sh}" debut="$entete_repere" fin='# Fin de la suite :' repere n
   for repere in "$debut" "$fin"; do
     n="$(grep -c "^$repere" "$source")"
-    [ "$n" -eq 1 ] || { echo "r12_suite : repère « $repere » présent $n fois (attendu 1), suite factice non lancée"; return 1; }
+    [ "$n" -eq 1 ] || { echo "$1 : repère « $repere » présent $n fois (attendu 1), suite factice non lancée"; return 1; }
   done
-  d="$(mktemp -d "$racine_tmp/r12.XXXXXX")"; mkdir -p "$d/factory/scripts/tests"
-  { entete_run "$source"; cat; sed -n "/^$fin/,\$p" "$source"; } > "$d/factory/scripts/tests/run.sh"
+  mkdir -p "$2/factory/scripts/tests" && { entete_run "$source"; cat; sed -n "/^$fin/,\$p" "$source"; } > "$2/factory/scripts/tests/run.sh"
+}
+r12_suite() { # r12_suite [source, défaut run.sh] : lit les cas sur l'entrée standard, lance la suite factice ; sortie et code de la suite
+  local d; d="$(mktemp -d "$racine_tmp/r12.XXXXXX")"
+  suite_factice_ecrire r12_suite "$d" "${1:-}" || return 1
   (cd "$d" && perl -e 'alarm 60; exec @ARGV' env -u FACTORY_TESTS_EN_COURS bash factory/scripts/tests/run.sh)
 }
 depot_sync() { # depot_sync <nom> : copie de la factory dans un dépôt vide
@@ -2207,7 +2215,7 @@ nomp="$(basename "$p")"
 [ "$code" -eq 0 ] && [ -d "../$nomp-001-01" ] && [ ! -e "../$nomp-001-01/.agents/sync-lance" ] && printf '%s' "$sortie_cl" | grep_entier "structure bare recommand" && ok "dépôt classique : emplacement inchangé, sans sync, avec avertissement" || ko "dépôt classique" "$sortie_cl"
 fi
 
-if section "couverture-prd.sh" \
+if section "couverture-prd.sh" factory/scripts/config-factory.sh factory/scripts/lib-config.sh \
   docs/prd docs/prd/001-m.md docs/prd/002-v.md factory/scripts/couverture-prd.sh factory/scripts/lib-issues.sh factory/scripts/statuts.table \
   scripts/couverture-prd.sh; then
 p="$(nouveau_projet)"; cd "$p" || exit 1
@@ -2614,7 +2622,7 @@ verifier "commande inconnue = 64" 64 "" scripts/worktree-issue.sh danser
 fi
 
 if section "modèle de branches (develop)" \
-  'factory/stacks/*' .github/workflows/ci.yml docs/prd/p.md factory/../.github/workflows/ci.yml factory/scripts/lib-issues.sh \
+  'factory/stacks/*' .github/workflows/ci.yml docs/prd/p.md factory/scripts/lib-issues.sh \
   factory/scripts/statuts.table factory/scripts/worktree-issue.sh scripts/worktree-issue.sh; then
 w="$(nouveau_projet)"; cd "$w" || exit 1
 git init -q -b main . && issue_id "$w" 002-01 "À faire" docs/prd/p.md "[CA-01]" "[]" && issue_id "$w" 002-02 "À faire" docs/prd/p.md "[CA-02]" "[]" && issue_id "$w" 002-03 "À faire" docs/prd/p.md "[CA-03]" "[]"
@@ -4326,11 +4334,11 @@ if section "statuts.sh : preuves d'une issue, branche retenue, Abandonnée et d�
   docs/issues docs/issues/ docs/issues/.gitkeep docs/issues/00 docs/issues/002-01- docs/issues/002-03- docs/issues/004-61-lien.md docs/issues/004-7 \
   docs/issues/004-71-x.md docs/issues/004-71-x.md.bak docs/issues/004-72-x.md docs/issues/004-72-x.md.bak docs/issues/004-80-x.md \
   docs/issues/004-81-x.md docs/issues/004-89-x.md docs/issues/004-89-x.md.bak docs/prd docs/prd/p.md docs/reviews docs/reviews/ \
-  docs/reviews/../../etc/hostname docs/reviews/004-63.md docs/reviews/004-64.md docs/reviews/004-65.md docs/reviews/004-66.md docs/reviews/004-68.md \
+   docs/reviews/004-63.md docs/reviews/004-64.md docs/reviews/004-65.md docs/reviews/004-66.md docs/reviews/004-68.md \
   docs/reviews/004-71.md docs/reviews/004-72.md docs/reviews/004-73.md docs/reviews/004-74.md docs/reviews/004-75.md docs/reviews/004-76.md \
   docs/reviews/004-77.md docs/reviews/004-79.md docs/reviews/004-83.md docs/reviews/004-84.md docs/reviews/004-85.md docs/reviews/004-91.md \
   docs/reviews/004-92.md docs/reviews/004-93.md docs/reviews/absent.md docs/reviews/d.md docs/reviews/p.md docs/reviews/revue.md docs/reviews/sub/x.md \
-  docs/reviews/x.md.bak docs/reviews/x/../y.md factory/assets/pico.classless.min.css factory/scripts/ factory/scripts/dashboard.sh \
+  docs/reviews/x.md.bak factory/assets/pico.classless.min.css factory/scripts/ factory/scripts/dashboard.sh \
   factory/scripts/etat-issues.sh factory/scripts/lib-besoins.sh factory/scripts/lib-config.sh factory/scripts/lib-constats.sh \
   factory/scripts/lib-dependances.sh factory/scripts/lib-fusion.sh factory/scripts/lib-issues.sh factory/scripts/lib-preuves.sh \
   factory/scripts/lib-verdict.sh factory/scripts/statuts.sh factory/scripts/statuts.table scripts/dashboard.sh scripts/etat-issues.sh scripts/statuts.sh; then
@@ -4698,7 +4706,7 @@ fi
 
 if section "statuts.sh : cohérence des besoins avec leurs issues (PRD 004, issue 004-03)" \
   'scripts/*' docs/issues/ docs/issues/.gitkeep docs/issues/004-7 docs/issues/004-73-x.md docs/issues/004-74-x.md docs/issues/004-75-x.md docs/prd \
-  docs/prd/../prd/p.md docs/prd/absent.md docs/prd/lien.md docs/prd/p.md docs/prd/p.md.bak docs/prd/q.md docs/reviews docs/reviews/revue.md \
+   docs/prd/absent.md docs/prd/lien.md docs/prd/p.md docs/prd/p.md.bak docs/prd/q.md docs/reviews docs/reviews/revue.md \
   factory/scripts factory/scripts/lib- factory/scripts/lib-besoins.sh factory/scripts/lib-constats.sh factory/scripts/lib-dependances.sh \
   factory/scripts/lib-fusion.sh factory/scripts/lib-issues.sh factory/scripts/lib-preuves.sh factory/scripts/lib-verdict.sh factory/scripts/statuts.sh \
   factory/scripts/statuts.table; then
@@ -5003,8 +5011,8 @@ if section "statuts.sh : sûreté et coût (PRD 004, issue 004-04)" \
   docs/issues/004-04-x.md docs/issues/004-05-x.md docs/issues/004-06-x.md docs/issues/004-07-x.md docs/issues/004-08-x.md docs/issues/004-09-x.md \
   docs/issues/004-71-x.md docs/issues/004-72-x.md docs/issues/004-73-x.md docs/issues/004-74-x.md docs/issues/004-75-x.md docs/issues/004-76-x.md \
   docs/issues/004-77-x.md docs/issues/004-77-x.md.bak docs/issues/004-78-x.md docs/issues/004-87-x.md docs/prd docs/prd/lien.md docs/prd/non-suivi.md \
-  docs/prd/p.md docs/reviews docs/reviews/../../etc/hostname docs/reviews/004- docs/reviews/004-71.md docs/reviews/004-77.md docs/reviews/004-84.md \
-  docs/reviews/gros.md docs/reviews/revue.md docs/reviews/x.md docs/reviews/x/../y.md factory/assets/pico.classless.min.css factory/scripts/dashboard.sh \
+  docs/prd/p.md docs/reviews docs/reviews/004- docs/reviews/004-71.md docs/reviews/004-77.md docs/reviews/004-84.md \
+  docs/reviews/gros.md docs/reviews/revue.md docs/reviews/x.md factory/assets/pico.classless.min.css factory/scripts/dashboard.sh \
   factory/scripts/etat-issues.sh factory/scripts/lib-besoins.sh factory/scripts/lib-config.sh factory/scripts/lib-constats.sh \
   factory/scripts/lib-dependances.sh factory/scripts/lib-fusion.sh factory/scripts/lib-issues.sh factory/scripts/lib-preuves.sh \
   factory/scripts/lib-verdict.sh factory/scripts/statuts.sh factory/scripts/statuts.table scripts/dashboard.sh scripts/lib-issues.sh scripts/statuts.sh; then
@@ -5759,10 +5767,10 @@ fi
 
 
 if section "statuts.sh : avis A16, fichier de revue mal formé (PRD 005, issue 005-02)" \
-  backlog.md docs/issues/005-80-x.md docs/reviews docs/reviews/ docs/reviews/../../etc/hostname docs/reviews/005-71.md docs/reviews/005-72.md \
+  backlog.md docs/issues/005-80-x.md docs/reviews docs/reviews/ docs/reviews/005-71.md docs/reviews/005-72.md \
   docs/reviews/005-81.md docs/reviews/005-82.md docs/reviews/005-83.md docs/reviews/005-84.md docs/reviews/005-85.md docs/reviews/005-86.md \
   docs/reviews/005-87.md docs/reviews/005-88.md docs/reviews/005-89.md docs/reviews/les-deux.md docs/reviews/mal.md docs/reviews/sub \
-  docs/reviews/sub/y.md docs/reviews/x.md.bak docs/reviews/x/../y.md factory/assets/pico.classless.min.css factory/scripts/dashboard.sh \
+  docs/reviews/sub/y.md docs/reviews/x.md.bak factory/assets/pico.classless.min.css factory/scripts/dashboard.sh \
   factory/scripts/etat-issues.sh factory/scripts/lib-besoins.sh factory/scripts/lib-config.sh factory/scripts/lib-constats.sh \
   factory/scripts/lib-dependances.sh factory/scripts/lib-fusion.sh factory/scripts/lib-issues.sh factory/scripts/lib-preuves.sh \
   factory/scripts/lib-verdict.sh factory/scripts/statuts.sh factory/scripts/statuts.table factory/scripts/verdict-revue.sh scripts/dashboard.sh \
@@ -6523,7 +6531,7 @@ done
 fi
 
 
-if section "champ branche rempli à la création : modèle d'issue et README des issues (PRD 007, issue 007-01)" \
+if section "champ branche rempli à la création : modèle d'issue et README des issues (PRD 007, issue 007-01)" factory/scripts/config-factory.sh \
   docs/issues/ docs/issues/003-01-x.md docs/issues/README.md docs/issues/_template.md docs/prd docs/prd/003-m.md factory/assets/pico.classless.min.css \
   factory/scripts/couverture-prd.sh factory/scripts/criteres-sans-test.sh factory/scripts/dashboard.sh factory/scripts/etat-issues.sh \
   factory/scripts/fin-issue.sh factory/scripts/lib-besoins.sh factory/scripts/lib-config.sh factory/scripts/lib-constats.sh \
@@ -6899,7 +6907,7 @@ verifier "ca38_code_review_parallele_tour_final_non_approuve_a_la_limite_regle_d
 fi
 
 
-if section "statuts.sh : avis A17, issue démarrée sans champ branche renseigné (PRD 007, issue 007-02)" \
+if section "statuts.sh : avis A17, issue démarrée sans champ branche renseigné (PRD 007, issue 007-02)" factory/scripts/config-factory.sh \
   'factory/scripts/tests/golden/*' docs/issues/ docs/issues/004-91-x.md docs/issues/007-76-x.md docs/issues/007-77-x.md docs/issues/007-78-x.md \
   docs/issues/007-84-x.md docs/issues/007-85-x.md docs/issues/008-01-gros.md docs/issues/009-01-lien.md docs/reviews/revue.md \
   factory/assets/pico.classless.min.css factory/scripts/dashboard.sh factory/scripts/etat-issues.sh factory/scripts/lib-besoins.sh \
@@ -7073,7 +7081,7 @@ verifier "ca13_a17 : la référence ca41-sorties.txt ne diffère de celle d'avan
 fi
 
 # PRD 007, issue 007-03 : reprise des issues existantes au champ branche vide (procédure factory/scripts/tests/reprise-branches.sh), documentation, version, tests réunis.
-if section "reprise du champ branche des issues existantes, documentation et version (PRD 007, issue 007-03)" \
+if section "reprise du champ branche des issues existantes, documentation et version (PRD 007, issue 007-03)" factory/scripts/config-factory.sh factory/scripts/lib-config.sh \
   AGENTS.md docs/issues docs/issues/ docs/issues/007-03-reprise-documentation-version.md docs/issues/007-79-x.md docs/issues/007-81-x.md \
   docs/issues/007-82-x.md docs/issues/007-83-x.md docs/issues/007-84-x.md docs/issues/007-85-x.md docs/issues/007-86-x.md docs/issues/007-87-x.md \
   docs/issues/007-88-x.md docs/issues/007-89-x.md docs/issues/007-90-x.md factory/ factory/CHANGELOG.md factory/README.md factory/UPGRADE.md \
@@ -10995,9 +11003,9 @@ verifier "ca14_sortie_absente : fichier de sortie de statuts.sh absent : fusion 
 gd_ merge --abort
 fi
 
-if section "run.sh : sections, options et résumé partiel (PRD 013, issue 013-01)" \
+if section "run.sh : sections, options et résumé partiel (PRD 013, issue 013-01)" factory/scripts/notifier.sh \
   'docs/s13/*' AGENTS.md docs/a.md docs/attendu.md docs/b.md docs/commun.md docs/fin.md docs/issues/ docs/issues/013-01-sections-suite.md \
-  docs/prd/001-m.md docs/prd/c.md docs/prd/p.md factory/. factory/scripts/ factory/scripts/criteres-sans-test.sh factory/scripts/fin-issue.sh \
+  docs/prd/001-m.md docs/prd/c.md docs/prd/p.md factory/scripts/ factory/scripts/criteres-sans-test.sh factory/scripts/fin-issue.sh \
   factory/scripts/lib-config.sh factory/scripts/lib-issues.sh factory/scripts/statuts.table factory/scripts/verify-clean.sh scripts/fin-issue.sh \
   scripts/verify-clean.sh; then
 # Suites factices dans des dépôts jetables : l'en-tête de run.sh, les sections lues sur l'entrée standard, puis la fin de run.sh. Dans ces lignes,
@@ -11007,8 +11015,7 @@ cd "$racine_tmp" || exit 1
 s13_filtre() { sed -e 's/^@section \(.*\)$/if section \1; then/' -e 's/^@fi$/fi/' -e 's/^@\(# Fin de la suite :\)/\1/' -e 's/^@brut //'; } # s13_filtre : lignes des suites factices (filtre ; « @brut <ligne> » : la ligne telle quelle)
 s13_ecrire() { # s13_ecrire <dossier> : y écrit la suite factice factory/scripts/tests/run.sh (sections sur l'entrée standard)
   garde_ecriture s13_ecrire "$1" || return $?
-  mkdir -p "$1/factory/scripts/tests" &&
-    { entete_run; s13_filtre; sed -n '/^# Fin de la suite :/,$p' "$ici/run.sh"; } > "$1/factory/scripts/tests/run.sh"
+  s13_filtre | suite_factice_ecrire s13_ecrire "$1"
 }
 s13_abc() { # les trois sections A, B, C de la suite factice (S13_ECHEC_B non vide : b2 échoue)
   cat <<'EOF'
@@ -11187,6 +11194,9 @@ sed "s/ $s13_marque : texte attendu\$/ $s13_marque :/" "$s13_index" > "$s13_inde
 verifier_exact "ca38_raison_retiree : une annotation sans raison n'exclut rien : B, docs/attendu.md et sa ligne" 0 "Index des sections : B cite docs/attendu.md sans le couvrir (ligne 9)" s13_controle "$s13_index.sans-raison"
 sed "s/^if section \"B\" docs\/b.md '[^']*' /if section \"B\" docs\/b.md /" "$s13_index" > "$s13_index.sans-motif" # B sans son motif : seul le chemin construit le citait
 verifier_exact "ca38_chemin_construit : un chemin suivi de \$ (construit par une variable) n'est pas relevé, même sans le motif qui le couvre (limite assumée)" 0 "" s13_controle "$s13_index.sans-motif"
+s13_index_var="$racine_tmp/s13-index-var.sh" # B cite un chemin après une variable et un chemin qui remonte, sans les déclarer
+printf '%s\n' '@section "B" docs/b.md' 'lire "$factory/scripts/absent.sh"' 'lire docs/b/../c.md' '@fi' | s13_filtre > "$s13_index_var"
+verifier_exact "ca38_variable_et_remontee : un mot précédé de \$ (\$factory/…) ou qui contient /.. n'est pas relevé" 0 "" s13_controle "$s13_index_var"
 verifier_exact "ca38_suite_reelle : chaque chemin cité par une section de run.sh est couvert par ses déclarations" 0 "" s13_controle "$ici/run.sh"
 s13_annotees_absentes() { # s13_annotees_absentes : lignes annotées de run.sh (« <titre> : <chemins> ») absentes de la liste de l'issue 013-01 (lignes « - <titre> : <chemins> »)
   local liste; liste="$(lire_depot "$depot" docs/issues/013-01-sections-suite.md)"
@@ -11197,8 +11207,11 @@ verifier_exact "ca38_lignes_annotees : chaque ligne annotée de run.sh figure da
 # CA-06 : la suite réelle (copie lancée sans aucune section : seule la partie commune tourne)
 s13_titres_doubles() { sections_lire lister "$ici/run.sh" | awk -F ' [|] ' '{ print $2 }' | LC_ALL=C sort | uniq -d; } # titres présents deux fois
 verifier_exact "ca06_titres_uniques : aucun titre de section en double" 0 "" s13_titres_doubles
-s13_scripts_non_couverts() { (cd "$factory/.." && ls factory/scripts/*.sh factory/scripts/statuts.table) | sections_lire non_couverts "$ici/run.sh" /dev/stdin; }
-verifier_exact "ca06_scripts_couverts : chaque factory/scripts/*.sh et statuts.table est couvert par au moins une section" 0 "" s13_scripts_non_couverts
+s13_non_couverts_de() { (cd "$factory/.." && ls factory/scripts/*.sh factory/scripts/statuts.table) | sections_lire non_couverts_nommes "$1" /dev/stdin; } # s13_non_couverts_de <suite> : scripts qu'aucune section ne nomme (un motif large comme factory/* ne compte pas)
+verifier_exact "ca06_scripts_couverts : chaque factory/scripts/*.sh et statuts.table est nommé par au moins une section" 0 "" s13_non_couverts_de "$ici/run.sh"
+s13_sans_notifier="$racine_tmp/s13-sans-notifier.sh" # mutation : la suite réelle sans aucune déclaration qui nomme notifier.sh (les motifs factory/* restent)
+awk '/^if section "/ { d = 1 } d { gsub(/ factory\/scripts\/notifier\.sh/, "") } d && /; then$/ { d = 0 } { print }' "$ici/run.sh" > "$s13_sans_notifier"
+verifier_exact "ca06_mutation_declaration_retiree : notifier.sh, couvert seulement par des motifs larges, est signalé" 0 "factory/scripts/notifier.sh" s13_non_couverts_de "$s13_sans_notifier"
 s13_reelle="$(mktemp -d "$racine_tmp/s13-reelle.XXXXXX")"; mkdir -p "$s13_reelle/factory/scripts/tests" && cp "$ici/run.sh" "$s13_reelle/factory/scripts/tests/run.sh"
 s13_sections="$(grep -c '^if section "' "$ici/run.sh")"
 verifier_exact "ca06_aucune_verification_hors_section : la suite réelle sans aucune section sélectionnée ne lance aucune vérification" 0 "Sélection : 0 section(s) sur $s13_sections ()

@@ -3,11 +3,11 @@ id: 013-01
 titre: Coût des livraisons : sections de la suite, options de run.sh et résumé partiel
 prd: docs/prd/013-cout-des-livraisons.md
 besoin: F-24
-statut: En revue
+statut: Fait
 depend_de: []
 criteres: [CA-01, CA-02, CA-03, CA-04, CA-05, CA-06, CA-07, CA-38, CS-01, CS-02]
 branche: feat/013-01-sections-suite
-commits: []
+commits: [f4b09d8, 13203c7, 36a30b3, 4068362, e5547dc, ea25e70, e2b454e, 48cd47f, 979140c, 6a8c384, a7c855e]
 revue: docs/reviews/013-01.md
 ---
 
@@ -52,3 +52,4 @@ Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-29 : preuve RG-02 (hors de la suite) : chaque section lancée seule (`run.sh --section <titre>`, depuis un clone jetable) comparée à la suite complète : 85 sections sur 86 identiques (vérifications, ordre, verdicts) ; la 86e, `init-projet.sh --stack`, ne diffère que par le cas « .gitignore existant sans .factory.local.conf », en échec dans cette suite complète et vert seul comme dans les sections 1 à 25 enchaînées (cas intermittent préexistant : `printf … | grep -q` sous `pipefail`, non corrigé ici).
 - 2026-11-30 : revue 1, constat 1 : les aides qu'une seule section appelle (directement ou par une autre aide) sont remises, texte inchangé, à leur place d'origine (carte, droits, autres, maven, refuse_f, ro_issue, ro_volume, a18_volume, dd_permuter, espaces, inconnu, ecrire, o9_fixture, w9_issue) ; restent dans la partie commune celles dont se servent au moins deux sections, dont pr_cas (pr_revue, 004-02 et 014-01), oo_lancer et oo_option (oo_accepte, 009-01 ×2), plus_grande (version_a_sa_place), gf_arbre (gf_etat) et r6_noms ; les aides de 018-01 dont se sert 018-02 (cf_depot, cf_fusion…) y passent.
 - 2026-11-30 : M2 (mesures, `time`) : suite complète au départ de l'issue 16 min 36 s (une autre suite tournait en même temps) ; `run.sh --touchees 02efe3b` sur le changement de l'issue 16 min 05 s (toute la suite : la partie commune de run.sh change) ; changement courant (une ligne de notifier.sh, `--touchees HEAD`) : 9 sections sur 86, 428 vérifications, 45,8 s.
+- FIN-ISSUE OK 013-01 712726e : 3959 tests, 0 échec, 0 ignoré (2026-11-30)

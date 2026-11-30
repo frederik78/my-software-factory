@@ -8,7 +8,7 @@ depend_de: []
 criteres: [CA-01, CA-02, CA-03, CA-04, CA-05, CA-06, CA-07, CA-38, CS-01, CS-02]
 branche: feat/013-01-sections-suite
 commits: []
-revue:
+revue: docs/reviews/013-01.md
 ---
 
 ## Objectif

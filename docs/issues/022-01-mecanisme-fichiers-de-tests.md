@@ -3,11 +3,11 @@ id: 022-01
 titre: Découpage de la suite : en-tête et fin communs, chargement de fichiers de tests, lancement seul
 prd: docs/prd/022-decoupage-suite-de-tests.md
 besoin: F-45
-statut: En revue
+statut: Fait
 depend_de: [013-01]
 criteres: [CA-01, CA-02, CA-03, CA-04, CA-05, CA-06, CA-07, CS-01, CS-02, CS-03]
 branche: feat/022-01-mecanisme-fichiers-de-tests
-commits: []
+commits: [531ba11, 578177e, b05ab84, daa09f4, 7c1a6f4, 4b2e858]
 revue: docs/reviews/022-01.md
 ---
 
@@ -46,3 +46,5 @@ Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
   - exclusions de recherche (`factory/scripts/tests/run.sh` remplacé par `"${suite_exclus[@]}"`) : 2717→2407, 2729→2419, 2933→2623, 2939→2629.
 - 2026-12-01 : RED constaté par neutralisation du code en copie jetable, critère par critère ; CA-05 forme « seule » et `b.sh` seul : pas de RED possible (LINENO déjà relatif au fichier).
 - 2026-12-01 : décisions en attente de l'utilisateur : `<nom>` d'une bibliothèque exécutée = `lib/entete.sh` (avec `lib/`, recommandé) ; `run.sh` lancé par un autre nom (lien) traité comme un fichier de tests lancé seul (PRD muet).
+- 2026-12-01 : `FIN-ISSUE OK 022-01 bf59e3d : 4021 tests, 0 échec, 0 ignoré` ; revue APPROUVÉ en 2 itérations (8 mutations tuées).
+- 2026-12-01 : les deux décisions en attente sont acceptées par l'utilisateur (D-139).

@@ -11205,9 +11205,14 @@ s22_h2="$(s22_cas "cd $s22_t && $s22_noms && printf 'touch marque\n' > ../../../
 for s22_h in "$s22_h1" "$s22_h2"; do for s22_f in run.sh a.sh; do
   verifier_exact "cs02_noms_hostiles ($([ "$s22_h" = "$s22_h1" ] && echo non listés || echo et lien), $s22_f) : arrêt code 2, ligne neutralisée, aucune ligne TESTS, marque absente" 2 "garde|||" s22_hostile "$s22_h" "$s22_f"
 done; done
-s22_neutre() { s22_lancer "$s22_h1" run.sh 2>&1 | LC_ALL=C sort; } # la ligne d'arrêt pour les noms non listés (le premier dans l'ordre du dossier)
-verifier "cs02_nom_neutralise : saut de ligne remplacé, ESC retiré, \$(…) recopié sans être évalué" 2 '^GARDE-FOU : fichier de tests non chargé \((\$\(touch marque\)\.sh|x\[31m y\.sh)\) : arrêt de la suite$' s22_neutre
-rm -rf "$s22_h1" "$s22_h2"
+# Ligne exacte : le premier nom non listé dans l'ordre du dossier, « $(touch marque).sh », recopié sans être évalué ; puis un dossier où le seul nom non listé
+# contient ESC et un saut de ligne (saut de ligne remplacé par une espace, ESC retiré)
+verifier_exact "cs02_nom_recopie_sans_evaluation (run.sh) : \$(touch marque).sh, code 2" 2 "GARDE-FOU : fichier de tests non chargé (\$(touch marque).sh) : arrêt de la suite" s22_lancer "$s22_h1" run.sh
+s22_h3="$(s22_cas "cd $s22_t && printf x > \"\$(printf \"x\\033[31m\\ny.sh\")\"")"
+for s22_f in run.sh a.sh; do
+  verifier_exact "cs02_nom_neutralise ($s22_f) : ESC retiré, saut de ligne remplacé par une espace, code 2" 2 "GARDE-FOU : fichier de tests non chargé (x[31m y.sh) : arrêt de la suite" s22_lancer "$s22_h3" "$s22_f"
+done
+rm -rf "$s22_h1" "$s22_h2" "$s22_h3"
 rm -rf "$s22_d"
 fi
 

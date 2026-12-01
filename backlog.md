@@ -71,6 +71,7 @@ L'orchestrateur ne met à jour ici que les statuts et les décisions ; il ne ref
 | ID | Besoin | Statut |
 |----|--------|--------|
 | NF-01 | Sécurité OWASP Top 10, vérifiée à chaque revue | À faire |
+| NF-02 | Aucun script de la factory ne rend un faux échec quand le consommateur d'un tube s'arrête avant la fin (SIGPIPE ignoré, cas de GitHub Actions) : un flux dont l'échec du producteur compte est lu en entier avant d'être filtré, et un contrôle automatique refuse la réintroduction d'un `grep -q` ou d'un `head` en fin de tube dans les scripts de la factory | À faire |
 
 ## Décisions prises
 
@@ -209,3 +210,4 @@ L'orchestrateur ne met à jour ici que les statuts et les décisions ; il ne ref
 | D-135 | 2026-11-29 | F-45 : `run.sh` découpé en un fichier par script testé (pas par PRD), après 013-01 qui continue dans le fichier unique (décision de l'utilisateur) | F-45, 013-01 |
 | D-136 | 2026-11-29 | PRD 022 (F-45) : fichiers de tests dans `factory/scripts/tests/<script>.sh`, aides communes dans `factory/scripts/tests/lib/` ; pas de limite de taille ; tests lancés fichier par fichier (mêmes vérifications et verdicts, ordre documenté) ; chaque fichier se lance seul (en-tête commun chargé, résumé partiel) | F-45 |
 | D-137 | 2026-11-29 | PRD 022 : tests de l'outil `reprise-branches.sh` dans `reprise-branches-cas.sh` ; sections sans script dans `doc-<artefact>.sh` et `suite.sh` ; cas existants inchangés sauf lectures de `run.sh` passées au texte à plat (adaptations listées) ; 022-02 ne démarre que si aucune issue ouverte n'a de commit non fusionné sur `run.sh` | F-45 |
+| D-138 | 2026-11-30 | Reprise de la branche `fix/suite-sigpipe` (sa décision, numérotée D-136, n'avait pas été fusionnée) : correctif de la suite (commit 351ccf9) : les lectures par `grep -q` d'un tube passent par `grep_entier`, qui lit tout avant de chercher ; les `head` qui suivaient un `sed` deviennent des `sed -n` bornés ; règle générale (NF-02) : ne jamais faire dépendre le verdict d'un tube de l'arrêt précoce du consommateur ; et toute plage d'octets d'un motif grep est lue sous `LC_ALL=C` (cs01_neutralisation), pour un même verdict quelle que soit la locale | NF-02 |

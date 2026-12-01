@@ -4900,7 +4900,8 @@ printf -- '---\nid: 004-76\nbesoin: F-01\nstatut: %s\n---\n' "$ro_long" > docs/i
 for ro_sh in $ro_shells; do
   ro_statuts "$ro_sh" > "$racine_tmp/st.out" 2> "$racine_tmp/st.err"; ro_c=$?
   verifier "cs01_neutralisation [$ro_sh] : code 1, sortie d'erreur vide, au moins un constat par valeur forgée" 0 "" test "$ro_c|$(wc -c < "$racine_tmp/st.err" | tr -d ' ')|$(grep -c -E '^(ERREUR|AVIS) ' "$racine_tmp/st.out" | awk '{ print ($1 >= 8) }')" = "1|0|1"
-  verifier "cs01_neutralisation [$ro_sh] : aucun caractère de contrôle (ni CR, tabulation, ESC ni NUL) hors le saut de ligne final, aucun octet 0x00 à 0x09, 0x0B à 0x1F ou 0x7F" 1 "" grep -a -c -E "$(printf '[\001-\011\013-\037\177]')" "$racine_tmp/st.out"
+  # LC_ALL=C : la plage porte sur des octets ; dans une locale UTF-8, BSD grep refuse « [\001-\011…] » (invalid character range).
+  verifier "cs01_neutralisation [$ro_sh] : aucun caractère de contrôle (ni CR, tabulation, ESC ni NUL) hors le saut de ligne final, aucun octet 0x00 à 0x09, 0x0B à 0x1F ou 0x7F" 1 "" env LC_ALL=C grep -a -c -E "$(printf '[\001-\011\013-\037\177]')" "$racine_tmp/st.out"
   verifier "cs01_neutralisation [$ro_sh] : chaque ligne est un constat de forme « ERREUR|AVIS Exx|Axx objet : texte » ou le récapitulatif ; aucune ligne ne commence par le code forgé E99 ou A99" 0 "" test "$(grep -a -c -v -E '^((ERREUR E[0-9][0-9]|AVIS A[0-9][0-9]) (backlog|besoin|issue|fichier) .* : .+|STATUTS : [0-9]+ erreur\(s\), [0-9]+ avis)$' "$racine_tmp/st.out")|$(grep -a -c -E '^(ERREUR E99|AVIS A99)' "$racine_tmp/st.out")" = "0|0"
   verifier "cs01_neutralisation [$ro_sh] : chaque valeur forgée reste dans sa ligne, neutralisée (CR et tabulation = espace, ESC et contrôles retirés, un NUL coupe la valeur d'un en-tête et rend la ligne du backlog illisible, E03)" 0 "" ro_contient "$racine_tmp/st.out" \
     "ERREUR E10 issue 004-71 : statut inconnu « Fa » (attendus : $ATTENDUS_I)" \

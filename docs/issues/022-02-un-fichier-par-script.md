@@ -3,7 +3,7 @@ id: 022-02
 titre: Découpage de la suite : sections rangées dans un fichier par script testé, documentation et version
 prd: docs/prd/022-decoupage-suite-de-tests.md
 besoin: F-45
-statut: À faire
+statut: En cours
 depend_de: [022-01]
 criteres: [CA-08, CA-09, CA-10, CA-11]
 branche: feat/022-02-un-fichier-par-script

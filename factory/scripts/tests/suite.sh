@@ -1143,7 +1143,7 @@ verifier "ca08_ca99_couvert_par_b_sh_n_est_pas_sans_test" 0 "^OK " gf_dans "$d22
 fin_projet "env -u FACTORY_TESTS_EN_COURS bash factory/scripts/tests/b.sh"; d22_court="$(git rev-parse --short HEAD)"
 verifier_exact "ca08_b_sh_seul_verify_clean : Tests : inconnu (résumé partiel, jamais la suite complète)" 0 "Tests : inconnu
 VERIFY OK" gf_dans "$d22_p" d22_verify
-verifier "ca08_b_sh_seul_fin_issue : FIN-ISSUE ECHEC" 1 "^FIN-ISSUE ECHEC : " gf_dans "$d22_p" d22_fin
+verifier_exact "ca08_b_sh_seul_fin_issue : FIN-ISSUE ECHEC" 1 "DECOUVRIR" gf_dans "$d22_p" d22_fin
 cd "$racine_tmp" || exit 1; rm -rf "$d22_p"
 # Sur le dépôt livré : aucune issue Fait de docs/issues/ n'a de critère sans test (les déclarations sont lues dans tous les fichiers de tests)
 d22_fait_sans_test() { # une ligne par issue Fait dont criteres-sans-test.sh ne rend pas OK

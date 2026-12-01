@@ -1130,17 +1130,18 @@ if section "run.sh : un fichier de tests par script, bibliothèque commune, docu
   factory/scripts/verify-clean.sh factory/scripts/tests/reprise-branches.sh scripts/criteres-sans-test.sh scripts/fin-issue.sh scripts/verify-clean.sh; then
 # CA-08 : un projet dont la commande de build est la suite factice à plusieurs fichiers (s22_ecrire), puis b.sh seul ; CA-99 n'est couvert que par une
 # déclaration de b.sh. verify-clean.sh, fin-issue.sh et criteres-sans-test.sh, inchangés (RG-20), la lisent comme la suite d'un fichier.
+d22_t="factory/scripts/${ici##*/}" # dossier des tests, relatif à la racine d'un dépôt : celui de cette suite
 d22_p="$(nouveau_projet)"; [ -n "$d22_p" ] && cd "$d22_p" || exit 1
-git init -q . && s22_ecrire "$d22_p" && perl -pi -e 's/^(verifier "b1" .*)$/$1\nverifier "ca99_couvert_par_b_seulement" 0 "" true/' factory/scripts/tests/b.sh && # hors-index : suite factice du projet jetable
-  printf 'DOSSIER_TESTS=factory/scripts/tests\n' > .factory.conf && issue_id "$d22_p" 099-01 "En cours" docs/prd/p.md "[CA-99]" "[]" || exit 1 # hors-index : suite factice du projet jetable
+git init -q . && s22_ecrire "$d22_p" && perl -pi -e 's/^(verifier "b1" .*)$/$1\nverifier "ca99_couvert_par_b_seulement" 0 "" true/' "$d22_t/b.sh" &&
+  printf 'DOSSIER_TESTS=%s\n' "$d22_t" > .factory.conf && issue_id "$d22_p" 099-01 "En cours" docs/prd/p.md "[CA-99]" "[]" || exit 1
 d22_verify() { scripts/verify-clean.sh 2>&1 | grep -E '^(Tests :|VERIFY)'; } # lignes « Tests : » et « VERIFY … » de verify-clean.sh
 d22_fin() { scripts/fin-issue.sh 099-01 2>&1 | tail -n 1; }                     # dernière ligne de fin-issue.sh
-fin_projet "env -u FACTORY_TESTS_EN_COURS bash factory/scripts/tests/run.sh"; d22_court="$(git rev-parse --short HEAD)"
+fin_projet "env -u FACTORY_TESTS_EN_COURS bash $d22_t/run.sh"; d22_court="$(git rev-parse --short HEAD)"
 verifier_exact "ca08_suite_a_plusieurs_fichiers_verify_clean : Tests : TESTS OK : 6 vérifications, VERIFY OK" 0 "Tests : TESTS OK : 6 vérifications
 VERIFY OK" gf_dans "$d22_p" d22_verify
 verifier_exact "ca08_suite_a_plusieurs_fichiers_fin_issue : FIN-ISSUE OK" 0 "FIN-ISSUE OK 099-01 $d22_court : 6 tests, 0 échec, 0 ignoré" gf_dans "$d22_p" d22_fin
 verifier "ca08_ca99_couvert_par_b_sh_n_est_pas_sans_test" 0 "^OK " gf_dans "$d22_p" scripts/criteres-sans-test.sh 099-01
-fin_projet "env -u FACTORY_TESTS_EN_COURS bash factory/scripts/tests/b.sh"; d22_court="$(git rev-parse --short HEAD)" # hors-index : suite factice du projet jetable
+fin_projet "env -u FACTORY_TESTS_EN_COURS bash $d22_t/b.sh"; d22_court="$(git rev-parse --short HEAD)"
 verifier_exact "ca08_b_sh_seul_verify_clean : Tests : inconnu (résumé partiel, jamais la suite complète)" 0 "Tests : inconnu
 VERIFY OK" gf_dans "$d22_p" d22_verify
 verifier_exact "ca08_b_sh_seul_fin_issue : FIN-ISSUE ECHEC, résumé partiel illisible" 1 "FIN-ISSUE ECHEC : nombre de tests ignorés illisible dans le résumé (« inconnu »), aucun succès annoncé" gf_dans "$d22_p" d22_fin
@@ -1278,7 +1279,7 @@ d22_recopies() { # lignes d'un fichier de tests identiques à une ligne de lib/e
 }
 verifier_exact "ca09_aucun_fichier_de_tests_ne_recopie_l_en_tete_ou_la_fin" 0 "" d22_recopies
 d22_modes() { # « mode chemin » de run.sh, des fichiers de tests et de la bibliothèque dans HEAD qui ne sont pas ceux de RG-06
-  git -C "$depot" ls-tree -r HEAD -- factory/scripts/tests | awk -v f=" $d22_fichiers " '{ p = $4; n = p; sub(/.*\//, "", n) } # hors-index : dossier de la suite, lu dans HEAD
+  git -C "$depot" ls-tree -r HEAD -- "$d22_t" | awk -v f=" $d22_fichiers " '{ p = $4; n = p; sub(/.*\//, "", n) }
     p ~ /^factory\/scripts\/tests\/lib\/[^\/]*\.sh$/ { if ($1 != "100644") print $1, p; next }
     p == "factory/scripts/tests/run.sh" || (p == "factory/scripts/tests/" n && index(f, " " n " ")) { if ($1 != "100755") print $1, p }'
 }
@@ -1297,7 +1298,7 @@ else ok "ca09_modes_non vérifiables hors dépôt git (copie sans historique)"; 
 d22_diffs() { # d22_diffs : diff (-U0) de chaque commit qui nomme 022-02, limité au dossier des tests
   local c
   for c in $(git -C "$depot" log --no-merges --fixed-strings --grep=022-02 --format=%H HEAD); do
-    git -C "$depot" show --format= --no-renames --no-color --no-ext-diff -U0 "$c" -- factory/scripts/tests # hors-index : dossier de la suite, lu dans HEAD
+    git -C "$depot" show --format= --no-renames --no-color --no-ext-diff -U0 "$c" -- "$d22_t"
   done
 }
 d22_bilan() { # d22_bilan <retirees|ecart> : nombre net de lignes retirées de run.sh, ou une ligne « + <texte> » / « - <texte> » par ligne non compensée

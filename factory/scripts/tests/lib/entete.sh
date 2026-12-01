@@ -1,6 +1,10 @@
 # En-tête commun de la suite (PRD 022, RG-02) : chargé par run.sh et par chaque fichier de tests, jamais lancé seul ; isolement, dossier temporaire,
 # garde-fous du PRD 014, compteurs, verifier, options et sections du PRD 013. Aucune vérification.
+if [ "${BASH_SOURCE[0]}" = "$0" ] && [ "${0##*/}" = entete.sh ]; then # exécuté comme script, et non chargé (PRD 022, RG-13) : rien d'autre
+  echo "lib/entete.sh : bibliothèque de la suite, chargée par run.sh et les fichiers de tests" >&2; exit 64
+fi
 set -uo pipefail
+unset suite_initialisee; suite_initialisee=$$ # une seule initialisation par processus (PRD 022, RG-11) : marque propre à ce processus, jamais héritée
 # Isolement de l'environnement appelant : verify-clean.sh donne la priorité à COMMANDE_VERIFY, et les bouchons lisent STUB_CODE ;
 # hérités (par exemple quand cette suite est elle-même lancée par verify-clean.sh avec COMMANDE_VERIFY), ils fausseraient les cas.
 unset COMMANDE_VERIFY STUB_CODE
@@ -125,17 +129,18 @@ garde_nom_commande() { # garde_nom_commande <texte de commande> : le nom de la c
   case "$t" in \"*) t="${t#\"}"; t="${t%%\"*}" ;; \'*) t="${t#\'}"; t="${t%%\'*}" ;; *) t="${t%%[[:space:]\)\;\|\&\<\>]*}" ;; esac # premier mot, tel qu'écrit
   neutraliser "${t##*/}" | LC_ALL=C tr -d "\"'"
 }
-garde_introuvable() { # garde_introuvable <code> <ligne> <commande> <codes du pipeline> : sur 127, ligne fixe avec le nom de la commande (garde_nom_commande), exit 2
+garde_introuvable() { # garde_introuvable <code> <ligne> <commande> <codes du pipeline> [fichier] : sur 127, ligne fixe avec le nom de la commande (garde_nom_commande), exit 2
   [ "$1" -eq 127 ] || return 0
-  local commande="$3" codes=(${4:-127}) i=0 parties
+  local commande="$3" codes=(${4:-127}) i=0 parties fichier="${5:-}"
+  case "$fichier" in /*) ;; *) fichier="$garde_script" ;; esac # <ligne> est relative au fichier de la commande (PRD 022, RG-10) : chargé par un chemin absolu, sinon ce script
   if [ "${codes[${#codes[@]}-1]}" != 127 ]; then # pipeline dont la dernière commande n'est pas l'introuvable : <commande> est cette dernière, on lit sa partie sur la ligne
     while [ "${codes[i]}" != 127 ]; do i=$((i + 1)); done
-    IFS='|' read -r -a parties <<<"$(sed -n "${2}p" "$garde_script" 2>/dev/null)"
+    IFS='|' read -r -a parties <<<"$(sed -n "${2}p" "$fichier" 2>/dev/null)"
     [ "${#parties[@]}" -ne "${#codes[@]}" ] || commande="${parties[i]}" # à défaut (ligne coupée autrement, « || »), la dernière commande du pipeline
   fi
   printf 'GARDE-FOU : commande introuvable (%s, ligne %s) : arrêt de la suite\n' "$(garde_nom_commande "$commande")" "$2" >&2; exit 2
 }
-trap 'garde_introuvable "$?" "$LINENO" "$BASH_COMMAND" "${PIPESTATUS[*]}"' ERR
+trap 'garde_introuvable "$?" "$LINENO" "$BASH_COMMAND" "${PIPESTATUS[*]}" "${BASH_SOURCE[0]:-}"' ERR
 # verifier <description> <code attendu> <sortie attendue (motif grep -E, vide = ignoré)> <commande...>
 verifier() {
   local desc="$1" attendu="$2" motif="$3"; shift 3
@@ -185,7 +190,7 @@ function couvre(liste, chemin,   d, nd, k) {
   return 0
 }
 function erreur(n, texte) { print "ERREUR ligne " n " : " texte; exit 3 }
-function cites(l,   reste, m, mot, suivant, avant, liste) { # chemins cités dans le texte l, séparés par des espaces (RG-35)
+function cites(l,   reste, m, mot, suivant, avant, liste, g) { # chemins cités dans le texte l, séparés par des espaces (RG-35)
   liste = ""; reste = l
   while (match(reste, /[A-Za-z0-9._\/-]+/)) {
     mot = substr(reste, RSTART, RLENGTH); suivant = substr(reste, RSTART + RLENGTH, 1); avant = RSTART > 1 ? substr(reste, RSTART - 1, 1) : ""
@@ -193,47 +198,59 @@ function cites(l,   reste, m, mot, suivant, avant, liste) { # chemins cités dan
     if (suivant == "$" || suivant == "`" || avant == "$" || index(mot, "/..")) continue # chemin construit (variable avant ou après) ou qui remonte : non relevé
     sub(/[.]$/, "", mot)
     if (mot !~ /^(docs|factory|scripts)\// && mot != "AGENTS.md" && mot != "CLAUDE.md" && mot != "backlog.md") continue
-    if (mot == "factory/scripts/tests/run.sh") continue
+    if (mot == "factory/scripts/tests/run.sh" || index(mot, "factory/scripts/tests/lib/") == 1) continue # fichiers de la suite (PRD 022, RG-16) : run.sh, bibliothèque
+    for (g = 2; g <= nf && mot != "factory/scripts/tests/" f_nom[g]; g++); if (g <= nf) continue # et fichiers de tests
     if (index(" " liste " ", " " mot " ") == 0) liste = liste (liste == "" ? "" : " ") mot
   }
   return liste
 }
-NR == FNR { ligne[FNR] = $0; nl = FNR; next }
-{ entree[++ne] = $0 }
-END {
-  apostrophe = sprintf("%c", 39); ns = 0; fin = nl + 1
+BEGIN { # fichiers de la suite (run.sh, puis ceux de sa liste de chargement), puis le fichier des entrées, tous lus ici : un fichier vide garde son rang
+  for (a = 1; a < ARGC - 1; a++) { nf++; f_nom[nf] = ARGV[a]; sub(/.*\//, "", f_nom[nf]); n = 0; while ((getline l < ARGV[a]) > 0) ligne[nf, ++n] = l; nl[nf] = n; close(ARGV[a]) }
+  while ((getline l < ARGV[ARGC - 1]) > 0) entree[++ne] = l
+  apostrophe = sprintf("%c", 39); ns = 0
   ouvre = "if section \""; ferme = "; then" # une ligne de section : ouvre, titre, guillemet, fichiers couverts, ferme
-  for (i = 1; i <= nl; i++) {
-    l = ligne[i]
-    if (index(l, "# Fin de la suite :") == 1) { fin = i; break }
-    if (index(l, ouvre) != 1) continue
-    debut = i; texte = l
-    while (texte ~ /\\$/ && i < nl) texte = substr(texte, 1, length(texte) - 1) " " ligne[++i]
-    if (substr(texte, length(texte) - length(ferme) + 1) != ferme) erreur(debut, "section sans « ; then »")
-    texte = substr(texte, length(ouvre) + 1, length(texte) - length(ouvre) - length(ferme)); p = index(texte, "\"") # entre ouvre et ferme
-    titre = substr(texte, 1, p - 1); reste = substr(texte, p + 1)
-    if (p < 2 || titre ~ /[$`\\|]/) erreur(debut, "titre de section illisible")
-    if (reste != "" && reste !~ /^[ \t]/) erreur(debut, "titre de section illisible")
-    if (titre in vu) erreur(debut, "titre de section en double")
-    vu[titre] = 1; gsub(apostrophe, "", reste); nm = split(reste, mots, /[ \t]+/); decl = ""
-    for (j = 1; j <= nm; j++) {
-      if (mots[j] == "") continue
-      if (mots[j] !~ /^[A-Za-z0-9._\/*?-]+$/) erreur(debut, "fichier couvert illisible")
-      decl = decl (decl == "" ? "" : " ") mots[j]
+  for (f = 1; f <= nf; f++) { # sections de chaque fichier dans l ordre de chargement ; dans run.sh, jusqu à sa liste de chargement ou au repère de fin
+    fin[f] = nl[f] + 1; premiere[f] = ns + 1
+    for (i = 1; i <= nl[f]; i++) {
+      l = ligne[f, i]
+      if (f == 1 && (index(l, "# Fin de la suite :") == 1 || l == "suite_fichiers=(")) { fin[f] = i; break }
+      if (index(l, ouvre) != 1) continue
+      debut = i; texte = l
+      while (texte ~ /\\$/ && i < nl[f]) texte = substr(texte, 1, length(texte) - 1) " " ligne[f, ++i]
+      if (substr(texte, length(texte) - length(ferme) + 1) != ferme) erreur(debut, "section sans « ; then »")
+      texte = substr(texte, length(ouvre) + 1, length(texte) - length(ouvre) - length(ferme)); p = index(texte, "\"") # entre ouvre et ferme
+      titre = substr(texte, 1, p - 1); reste = substr(texte, p + 1)
+      if (p < 2 || titre ~ /[$`\\|]/) erreur(debut, "titre de section illisible")
+      if (reste != "" && reste !~ /^[ \t]/) erreur(debut, "titre de section illisible")
+      if (titre in vu) erreur(debut, "titre de section en double")
+      vu[titre] = 1; gsub(apostrophe, "", reste); nm = split(reste, mots, /[ \t]+/); decl = ""
+      for (j = 1; j <= nm; j++) {
+        if (mots[j] == "") continue
+        if (mots[j] !~ /^[A-Za-z0-9._\/*?-]+$/) erreur(debut, "fichier couvert illisible")
+        decl = decl (decl == "" ? "" : " ") mots[j]
+      }
+      ns++; s_debut[ns] = debut; s_titre[ns] = titre; s_decl[ns] = decl; s_fichier[ns] = f
     }
-    ns++; s_debut[ns] = debut; s_titre[ns] = titre; s_decl[ns] = decl
+    derniere[f] = ns # sections premiere[f] à derniere[f] (aucune si premiere[f] > derniere[f])
   }
-  for (k = 1; k < ns; k++) s_fin[k] = s_debut[k + 1] - 1
-  s_fin[ns] = fin - 1; commun = ns ? s_debut[1] - 1 : fin - 1
+  for (k = 1; k <= ns; k++) s_fin[k] = k < ns && s_fichier[k + 1] == s_fichier[k] ? s_debut[k + 1] - 1 : fin[s_fichier[k]] - 1
+  commun = premiere[1] <= derniere[1] ? s_debut[premiere[1]] - 1 : fin[1] - 1 # partie commune de run.sh : avant sa première section, et à partir de fin[1]
   if (mode == "lister") for (k = 1; k <= ns; k++) print k " | " s_titre[k] " | " s_decl[k]
   if (mode == "index") { print ns; for (k = 1; k <= ns; k++) print s_titre[k] }
+  if (mode == "fichier") for (f = 2; f <= nf; f++) if (f_nom[f] == cible) { # lancement seul : sections passées avant ce fichier, puis les siennes
+    liste = ""; for (k = premiere[f]; k <= derniere[f]; k++) liste = liste " " k
+    print premiere[f] - 1 " |" liste
+  }
   if (mode == "touchees") {
     tout = ""; commune = 0
     for (e = 1; e <= ne; e++) {
+      if (entree[e] == "C") { commune = 1; continue } # fichier de la bibliothèque modifié
       v = substr(entree[e], 3)
-      if (substr(entree[e], 1, 1) == "L") {
-        v += 0; if (v <= commun || v >= fin) { commune = 1; continue }
-        for (k = 1; k <= ns; k++) if (v >= s_debut[k] && v <= s_fin[k]) touchee[k] = 1
+      if (substr(entree[e], 1, 1) == "L") { # « L <fichier de la suite> <ligne> »
+        nom = v; sub(/ .*/, "", nom); v = substr(v, length(nom) + 2) + 0
+        for (f = 1; f <= nf && f_nom[f] != nom; f++);
+        if (f > nf || (f == 1 && (v <= commun || v >= fin[1]))) { commune = 1; continue }
+        for (k = premiere[f]; k <= derniere[f]; k++) if (v < s_debut[premiere[f]] || (v >= s_debut[k] && v <= s_fin[k])) touchee[k] = 1 # avant la première section du fichier : toutes ses sections
         continue
       }
       trouve = 0
@@ -249,8 +266,8 @@ END {
     trouve = 0; for (k = 1; k <= ns; k++) if (mode == "non_couverts" ? couvre(s_decl[k], entree[e]) : index(" " s_decl[k] " ", " " entree[e] " ")) trouve = 1
     if (!trouve) print entree[e]
   }
-  if (mode == "citations" || mode == "annotees") for (k = 1; k <= ns; k++) for (i = s_debut[k]; i <= s_fin[k]; i++) {
-    l = ligne[i]; annotee = (l ~ /(^|[ \t])# hors-index : .*[^ \t]$/)
+  if (mode == "citations" || mode == "annotees") for (k = 1; k <= ns; k++) for (i = s_debut[k]; i <= s_fin[k]; i++) { # <i> : ligne dans le fichier de la section
+    l = ligne[s_fichier[k], i]; annotee = (l ~ /(^|[ \t])# hors-index : .*[^ \t]$/)
     if (mode == "annotees") { if (annotee) { sub(/(^|[ \t])# hors-index : .*$/, "", l); print s_titre[k] " : " cites(l) }; continue }
     if (annotee) continue
     nc = split(cites(l), c, " ")
@@ -259,11 +276,14 @@ END {
 }'
 suite_charges() { # suite_charges <run.sh> : les fichiers qu'il charge (PRD 022), relatifs au dossier des tests : bibliothèque (lignes finies par
   # « # chargement : lib/<nom>.sh »), puis liste de chargement (de « suite_fichiers=( » à « ) », un nom par ligne) ; un par ligne, seuls les noms permis
-  LC_ALL=C awk '/^suite_fichiers=\(/ { bloc = 1; next } bloc && /^\)/ { bloc = 0; next } bloc { if ($0 ~ /^[a-z0-9][a-z0-9-]*\.sh$/) print; next }
+  LC_ALL=C awk '/^suite_fichiers=\($/ { bloc = 1; next } bloc && /^\)/ { bloc = 0; next } bloc { if ($0 ~ /^[a-z0-9][a-z0-9-]*\.sh$/) print; next }
     /^[^#]*# chargement : lib\/[a-z0-9][a-z0-9-]*\.sh$/ { f = $0; sub(/.*# chargement : /, "", f); print f }' "$1"
 }
-sections_lire() { # sections_lire <mode> <fichier de la suite> [entrées] : le programme ci-dessus en mode lister, index, touchees, non_couverts, non_couverts_nommes, citations ou annotees
-  LC_ALL=C awk -v mode="$1" -v hors="${sections_hors_suite[*]}" "$sections_programme" "$2" "${3:-/dev/null}"
+sections_lire() { # sections_lire <mode> <run.sh> [entrées] [fichier] : le programme ci-dessus en mode lister, index, fichier (sections du fichier de tests <fichier>),
+  # touchees, non_couverts, non_couverts_nommes, citations ou annotees, sur run.sh puis les fichiers de sa liste de chargement, dans l'ordre (PRD 022, RG-14)
+  local d n fichiers=("$2"); d="$(dirname "$2")"
+  for n in $(suite_charges "$2"); do case "$n" in lib/*) ;; *) fichiers+=("$d/$n") ;; esac; done
+  LC_ALL=C awk -v mode="$1" -v hors="${sections_hors_suite[*]}" -v cible="${4:-}" "$sections_programme" "${fichiers[@]}" "${3:-/dev/null}"
 }
 sel_neutraliser() { # sel_neutraliser <nom de fichier> : neutraliser, puis retrait des contrôles C1 (C2 80 à C2 9F) et bidirectionnels (E2 80 8E/8F/AA à AE, E2 81 A6 à A9), comme constat_neutraliser
   neutraliser "$1" | LC_ALL=C awk 'BEGIN { ORS = "" } { gsub(/\302[\200-\237]|\342\200[\216\217\252-\256]|\342\201[\246-\251]/, ""); print }'
@@ -271,6 +291,15 @@ sel_neutraliser() { # sel_neutraliser <nom de fichier> : neutraliser, puis retra
 sel_usage() { # sel_usage <raison> : refus d'usage (RG-03), code 64, rien lancé ; la raison est un texte fixe, jamais la valeur reçue
   printf 'run.sh : %s\nusage : run.sh [--section <texte>]... | --touchees <base> | --lister-sections\n' "$1" >&2; exit 64
 }
+# Fichiers de tests (PRD 022) : run.sh déclare la liste de chargement ; un fichier de tests chargé finit par « suite_fichier_fini=<son nom> », sinon son
+# chargement s'est interrompu (RG-09). Lancé seul (RG-11 à RG-13), un fichier de tests (suite_seul : son nom ; vide pour run.sh, une suite factice ou un
+# extrait, qui s'appellent run.sh) n'accepte aucun argument et ne lance que ses sections, avec le résumé partiel.
+suite_orchestrateur="$ici/run.sh" suite_fichier_fini="" suite_seul=""
+case "${0##*/}" in run.sh) ;; *) suite_seul="${0##*/}" ;; esac
+suite_arret() { printf 'GARDE-FOU : fichier de tests %s (%s) : arrêt de la suite\n' "$1" "$(sel_neutraliser "$2")" >&2; exit 2; } # suite_arret <raison> <nom> (RG-08, RG-09)
+if [ -n "$suite_seul" ] && [ "$#" -gt 0 ]; then
+  printf 'Usage : factory/scripts/tests/%s (sans argument ; sélection fine : factory/scripts/tests/run.sh --section <texte>)\n' "$(sel_neutraliser "$suite_seul")" >&2; exit 64
+fi
 sel_mode="" sel_textes=() sel_base="" sel_i=1 # les arguments restent en place : un extrait de cette suite lit ses propres arguments positionnels
 while [ "$sel_i" -le "$#" ]; do # options en tête ; le premier argument qui n'est pas une option arrête la lecture
   sel_a="${!sel_i}" sel_v="" sel_n=$((sel_i + 1))
@@ -291,35 +320,78 @@ while [ "$sel_i" -le "$#" ]; do # options en tête ; le premier argument qui n'e
     *) break ;;
   esac
 done
-sel_racine="$(cd "$factory/.." && pwd)" sel_script_rel="factory/scripts/tests/${0##*/}" # dépôt de la suite et chemin de ce script dans le dépôt
+sel_racine="$(cd "$factory/.." && pwd)" # dépôt de la suite
 if [ "$sel_mode" = touchees ]; then # <base> : jamais une option, un commit existant (CS-01) ; la suite ne lit ensuite que son SHA
   case "$sel_base" in -*) sel_usage "base invalide" ;; esac
   sel_base="$(git -C "$sel_racine" rev-parse -q --verify "$sel_base^{commit}" 2>/dev/null)" || sel_usage "base invalide"
 fi
-sel_titres=() sel_m=0 sel_liste="" sel_k=0 sel_partiel="" section_n=0
+# Contrôle de la liste de chargement (PRD 022, RG-08, RG-09), avant toute vérification, quel que soit le mode : chaque fichier de la liste a un nom permis
+# (ni run.sh ni un outil), n'est pas un lien, existe, est ordinaire et lisible, sans « return » en début de ligne (qui interromprait son chargement) ; chaque
+# *.sh de ce dossier est listé ou outil déclaré ; si run.sh déclare une liste (ou pour un fichier lancé seul), chaque fichier de la bibliothèque qu'il charge
+# n'est pas un lien, existe, est ordinaire et lisible. Les noms lus sont des données : jamais évalués, recopiés neutralisés.
+[ -f "$suite_orchestrateur" ] && [ -r "$suite_orchestrateur" ] || suite_arret "absent ou illisible" run.sh
+suite_declaration="$(LC_ALL=C awk '/^suite_fichiers=\($/ { print "D"; bloc = 1; next } bloc && /^\)/ { bloc = 0; next } bloc { if ($0 != "") print "F " $0; next }
+  /^suite_outils=\([a-z0-9. -]*\)( #.*)?$/ { o = $0; sub(/^suite_outils=\(/, "", o); sub(/\).*$/, "", o); n = split(o, t, " "); for (i = 1; i <= n; i++) print "O " t[i] }
+  /^[^#]*# chargement : lib\/[a-z0-9][a-z0-9-]*\.sh$/ { f = $0; sub(/.*# chargement : /, "", f); print "B " f }' "$suite_orchestrateur")"
+suite_fichiers=() suite_outils=() suite_bibliotheque=() suite_declaree="" suite_motif='^[a-z0-9][a-z0-9-]*\.sh$'
+while IFS= read -r suite_l; do
+  case "$suite_l" in D) suite_declaree=1 ;; "F "*) suite_fichiers+=("${suite_l#F }") ;; "O "*) suite_outils+=("${suite_l#O }") ;; "B "*) suite_bibliotheque+=("${suite_l#B }") ;; esac
+done <<<"$suite_declaration"
+for suite_f in ${suite_fichiers[@]+"${suite_fichiers[@]}"}; do
+  [[ $suite_f =~ $suite_motif ]] && [ "$suite_f" != run.sh ] || suite_arret "absent ou illisible" "$suite_f"
+  for suite_o in ${suite_outils[@]+"${suite_outils[@]}"}; do [ "$suite_f" != "$suite_o" ] || suite_arret "absent ou illisible" "$suite_f"; done
+  [ ! -L "$ici/$suite_f" ] || suite_arret "lien symbolique" "$suite_f"
+  [ -f "$ici/$suite_f" ] && [ -r "$ici/$suite_f" ] || suite_arret "absent ou illisible" "$suite_f"
+  ! LC_ALL=C grep -Eq '^return([[:space:];]|$)' "$ici/$suite_f" || suite_arret "chargement interrompu" "$suite_f"
+done
+for suite_f in "$ici"/*.sh; do
+  [ -e "$suite_f" ] || [ -L "$suite_f" ] || continue # aucun *.sh : le motif reste tel quel
+  suite_n="${suite_f##*/}" suite_vu=""; [ "$suite_n" != run.sh ] || continue
+  for suite_o in ${suite_fichiers[@]+"${suite_fichiers[@]}"} ${suite_outils[@]+"${suite_outils[@]}"}; do [ "$suite_n" != "$suite_o" ] || suite_vu=1; done
+  [ -n "$suite_vu" ] || suite_arret "non chargé" "$suite_n"
+done
+if [ -n "$suite_declaree" ] || [ -n "$suite_seul" ]; then
+  for suite_f in ${suite_bibliotheque[@]+"${suite_bibliotheque[@]}"}; do
+    [ ! -L "$ici/$suite_f" ] || suite_arret "lien symbolique" "$suite_f"
+    [ -f "$ici/$suite_f" ] && [ -r "$ici/$suite_f" ] || suite_arret "absent ou illisible" "$suite_f"
+  done
+fi
+sel_titres=() sel_m=0 sel_liste="" sel_k=0 sel_partiel="" section_n=0 sel_fin=0 sel_debut=0
+[ -z "$suite_seul" ] || sel_mode=fichier
 if [ "$sel_mode" = lister ]; then
-  sections_lire lister "$garde_script" || { echo "run.sh : index des sections illisible"; exit 1; }
+  sections_lire lister "$suite_orchestrateur" || { echo "run.sh : index des sections illisible"; exit 1; }
   exit 0
 fi
 if [ -n "$sel_mode" ]; then # index lu une fois (titres dans l'ordre du fichier), puis sélection ; la ligne « Sélection : … » précède toute vérification
-  sel_index="$(sections_lire index "$garde_script")" || { printf '%s\n' "${sel_index%%$'\n'*}"; echo "run.sh : index des sections illisible"; exit 1; }
+  sel_index="$(sections_lire index "$suite_orchestrateur")" || { printf '%s\n' "${sel_index%%$'\n'*}"; echo "run.sh : index des sections illisible"; exit 1; }
   sel_m="${sel_index%%$'\n'*}"; [ "$sel_m" -eq 0 ] || while IFS= read -r sel_t; do sel_titres+=("$sel_t"); done <<<"${sel_index#*$'\n'}"
   sel_partiel=1 sel_choix="" sel_i=1
-  if [ "$sel_mode" = section ]; then
+  if [ "$sel_mode" = fichier ]; then # lancement seul (RG-12) : les sections de ce fichier, numérotées comme dans la suite complète
+    sel_choix="$(sections_lire fichier "$suite_orchestrateur" "" "$suite_seul")"; [ -n "$sel_choix" ] || suite_arret "non chargé" "$suite_seul"
+    sel_debut="${sel_choix%% |*}" sel_liste="${sel_choix#*|}"
+  elif [ "$sel_mode" = section ]; then
     while [ "$sel_i" -le "$sel_m" ]; do
       for sel_t in "${sel_textes[@]}"; do case "${sel_titres[sel_i - 1]}" in *"$sel_t"*) sel_liste="$sel_liste $sel_i"; break ;; esac; done
       sel_i=$((sel_i + 1))
     done
-  else # fichiers modifiés : <base>..HEAD, index, arbre, non suivis non ignorés, sans détection de renommage (les deux chemins) ; lignes changées de ce script
+  else # fichiers modifiés : <base>..HEAD, index, arbre, non suivis non ignorés, sans détection de renommage (les deux chemins) ; lignes changées de run.sh
+    # et des fichiers de tests (« L <fichier> <ligne> ») ; un fichier de la bibliothèque modifié : partie commune (« C », PRD 022, RG-15)
+    sel_suite=(run.sh); for sel_f in $(suite_charges "$suite_orchestrateur"); do case "$sel_f" in lib/*) ;; *) sel_suite+=("$sel_f") ;; esac; done
     sel_noms="$racine_tmp/sel-noms" sel_entrees="$racine_tmp/sel-entrees" sel_lignes="$racine_tmp/sel-lignes"
     { git -C "$sel_racine" diff --no-renames --name-only -z "$sel_base" HEAD -- && git -C "$sel_racine" diff --no-renames --name-only -z --cached -- &&
       git -C "$sel_racine" diff --no-renames --name-only -z -- && git -C "$sel_racine" ls-files -z --others --exclude-standard; } > "$sel_noms" &&
-      git -C "$sel_racine" diff --text -U0 --no-renames --no-color --no-ext-diff "$sel_base" -- "$sel_script_rel" > "$sel_lignes" ||
+      git -C "$sel_racine" diff --text -U0 --no-renames --no-color --no-ext-diff "$sel_base" -- "${sel_suite[@]/#/factory/scripts/tests/}" > "$sel_lignes" ||
       { echo "run.sh : fichiers modifiés illisibles"; exit 1; }
-    while IFS= read -r -d '' sel_f; do [ "$sel_f" = "$sel_script_rel" ] || printf 'F %s\n' "$(sel_neutraliser "$sel_f")"; done < "$sel_noms" > "$sel_entrees"
-    LC_ALL=C awk '/^@@ / { n = split($3, p, ","); c = substr(p[1], 2) + 0; d = n > 1 ? p[2] + 0 : 1
-      if (d == 0) { print "L " c; print "L " c + 1 } else for (j = c; j < c + d; j++) print "L " j }' "$sel_lignes" >> "$sel_entrees"
-    sel_choix="$(sections_lire touchees "$garde_script" "$sel_entrees")"
+    while IFS= read -r -d '' sel_f; do
+      case "$sel_f" in
+        factory/scripts/tests/lib/*) echo C ;;
+        factory/scripts/tests/*) case " ${sel_suite[*]} " in *" ${sel_f#factory/scripts/tests/} "*) ;; *) printf 'F %s\n' "$(sel_neutraliser "$sel_f")" ;; esac ;;
+        *) printf 'F %s\n' "$(sel_neutraliser "$sel_f")" ;;
+      esac
+    done < "$sel_noms" > "$sel_entrees"
+    LC_ALL=C awk '/^diff --git / { f = $NF; sub(/.*\//, "", f); next } /^@@ / { n = split($3, p, ","); c = substr(p[1], 2) + 0; d = n > 1 ? p[2] + 0 : 1
+      if (d == 0) { print "L " f " " c; print "L " f " " (c + 1) } else for (j = c; j < c + d; j++) print "L " f " " j }' "$sel_lignes" >> "$sel_entrees"
+    sel_choix="$(sections_lire touchees "$suite_orchestrateur" "$sel_entrees")"
     case "$sel_choix" in
       "TOUT "*) sel_partiel=""; while [ "$sel_i" -le "$sel_m" ]; do sel_liste="$sel_liste $sel_i"; sel_i=$((sel_i + 1)); done
                 echo "Sélection : toute la suite (${sel_choix#TOUT })" ;;
@@ -329,6 +401,7 @@ if [ -n "$sel_mode" ]; then # index lu une fois (titres dans l'ordre du fichier)
     esac
   fi
   sel_k=0; for sel_i in $sel_liste; do sel_k=$((sel_k + 1)); done
+  sel_fin="$sel_m"; [ "$sel_mode" != fichier ] || { section_n="$sel_debut"; sel_fin=$((sel_debut + sel_k)); } # numéro de la dernière section attendue (lib/fin.sh)
   [ -z "$sel_partiel" ] || [ "$sel_choix" = SEL ] || echo "Sélection : $sel_k section(s) sur $sel_m ($(printf '%s' "${sel_liste# }" | sed 's/ /, /g'))"
 fi
 section() { # section <titre> [fichiers couverts...] : ouvre une section (RG-01) ; vrai si elle tourne, après avoir écrit son titre
@@ -340,3 +413,5 @@ section() { # section <titre> [fichiers couverts...] : ouvre une section (RG-01)
   fi
   echo "$1"
 }
+# Lancé seul, un fichier de tests charge ici les autres fichiers de la bibliothèque que run.sh charge (fonctions communes), les mêmes, dans l'ordre (RG-11)
+if [ -n "$suite_seul" ]; then for suite_b in $(suite_charges "$suite_orchestrateur"); do case "$suite_b" in lib/entete.sh|lib/fin.sh) ;; lib/*) . "$ici/$suite_b" ;; esac; done; fi

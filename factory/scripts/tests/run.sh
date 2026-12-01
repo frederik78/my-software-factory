@@ -6,7 +6,7 @@
 # Chaque cas travaille dans un dépôt jetable ; rien n'est écrit dans le dépôt courant. Compatible bash 3.2 (macOS).
 # Avec au moins un échec, la suite écrit juste avant sa ligne de résumé un récapitulatif : une ligne « - <nom> : <raison> » par échec, neutralisée, sans borne (PRD 012).
 # Garde-fou (PRD 014) : une fonction d'aide qui écrirait ou commiterait hors du dossier temporaire de la suite refuse, et une commande introuvable (code 127) hors condition arrête la suite ; dans les deux cas, une ligne « GARDE-FOU : … » et le code 2, sans ligne de résumé.
-. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/entete.sh" # chargement : lib/entete.sh
+[ "${suite_initialisee:-}" = "$$" ] || { suite_entete="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/entete.sh"; [ -f "$suite_entete" ] && [ -r "$suite_entete" ] || { echo "GARDE-FOU : fichier de tests absent ou illisible (lib/entete.sh) : arrêt de la suite" >&2; exit 2; }; . "$suite_entete"; } # chargement : lib/entete.sh
 
 # Vérifications de documentation sur ce dépôt (racine de la factory) : elles lisent le dépôt par lire_depot / chercher_depot.
 # (Le début de la ligne ci-dessus est un repère lu par r12_suite, PRD 012 : fin de l'en-tête recopié dans la suite factice ; unique, ne pas le changer.)
@@ -64,7 +64,7 @@ suite_a_plat() { # suite_a_plat <dossier des tests> : texte à plat de la suite 
     bloc == 1 { n++; noms[n] = $0; next }
     bloc == 2 && /# chargement : liste$/ { for (i = 1; i <= n; i++) inclure(d "/" noms[i]); bloc = 0; next }
     bloc == 2 { next }
-    /^suite_fichiers=\(/ { bloc = 1; next }
+    /^suite_fichiers=\($/ { bloc = 1; next }
     /^[^#]*# chargement : lib\/[a-z0-9][a-z0-9-]*\.sh$/ { f = $0; sub(/.*# chargement : /, "", f); inclure(d "/" f); next }
     { print }' "$1/run.sh"
 }
@@ -78,6 +78,36 @@ suite_plat="$racine_tmp/suite-a-plat.sh"; suite_a_plat "$ici" > "$suite_plat" # 
 # Exclusions de recherche : les fichiers de la suite (run.sh, bibliothèque, fichiers de tests), et eux seuls (RG-18)
 suite_exclus=(factory/scripts/tests/run.sh 'factory/scripts/tests/lib/*')
 for suite_n in $(suite_charges "$ici/run.sh"); do case "$suite_n" in lib/*) ;; *) suite_exclus+=("factory/scripts/tests/$suite_n") ;; esac; done
+# Suite factice à plusieurs fichiers (PRD 022, section 5) : factory/scripts/tests/run.sh fait du texte de l'orchestrateur réel (en-tête et repère de début,
+# chargement de lib/communs.sh, liste de chargement remplacée, repère et chargement de la fin), la bibliothèque réelle (lib/communs.sh remplacé par une
+# fonction factice, s22_commune), a.sh (section A) et b.sh (sections B et C). Dans les lignes des fichiers factices, « @section <titre> [fichiers] » et
+# « @fi » deviennent « if section …; then » et « fi ».
+s22_filtre() { sed -e 's/^@section \(.*\)$/if section \1; then/' -e 's/^@fi$/fi/'; } # s22_filtre : lignes des fichiers factices (filtre)
+s22_entete_ligne="$(grep -m 1 '# chargement : lib/entete.sh$' "$ici/run.sh")" # la ligne qui charge l'en-tête commun, la même dans run.sh et un fichier de tests
+s22_fin_ligne='suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)'
+s22_fichier() { # s22_fichier : un fichier de tests factice (lignes de ses sections sur l'entrée standard) : ligne de chargement de l'en-tête, sections, ligne de fin
+  printf '%s\n' '#!/usr/bin/env bash' '# Fichier de tests factice (PRD 022)' "$s22_entete_ligne"; s22_filtre; printf '%s\n' "$s22_fin_ligne"
+}
+s22_liste() { # s22_liste <run.sh> <noms> [sans-cas] : ce run.sh, sa liste de chargement remplacée par <noms> (séparés par des espaces) ; avec un troisième
+  # argument, sans ce qui sépare le repère de début de la liste (cas et fonctions de run.sh), remplacé par le chargement de lib/communs.sh
+  LC_ALL=C awk -v noms="$2" -v sans="${3:-}" '
+    sans && /^# Vérifications de documentation sur ce dépôt/ { print; print ". \"$ici/lib/communs.sh\" # chargement : lib/communs.sh"; saute = 1; next }
+    /^suite_fichiers=\($/ { saute = 0; liste = 1; print; n = split(noms, t, " "); for (i = 1; i <= n; i++) print t[i]; next }
+    liste && /^\)/ { liste = 0 }
+    saute || liste { next }
+    { print }' "$1"
+}
+s22_a() { printf '%s\n' '@section "A" docs/s22/a.md' 'verifier "a1" 0 "" true' 'verifier "a_commune" 0 "^commune$" s22_commune' '@fi'; }
+s22_b() {
+  printf '%s\n' '@section "B" docs/s22/b.md' 'verifier "b1" 0 "" true' 'verifier "b_commune" 0 "^commune$" s22_commune' '@fi' \
+    '@section "C" docs/s22/c.md' 'verifier "c1" 0 "" test -z "${S22_ECHEC_C:-}"' '@fi'
+}
+s22_ecrire() { # s22_ecrire <dossier> : y écrit la suite factice à plusieurs fichiers (factory/scripts/tests/)
+  garde_ecriture s22_ecrire "$1" || return $?
+  local t="$1/factory/scripts/tests"
+  mkdir -p "$t/lib" && cp "$ici"/lib/*.sh "$t/lib/" && printf '%s\n' '# Fonctions communes factices (PRD 022, section 5)' 's22_commune() { echo commune; }' > "$t/lib/communs.sh" &&
+    s22_liste "$ici/run.sh" "a.sh b.sh" sans-cas > "$t/run.sh" && s22_a | s22_fichier > "$t/a.sh" && s22_b | s22_fichier > "$t/b.sh" && chmod 755 "$t/run.sh" "$t/a.sh" "$t/b.sh"
+}
 
 # Fonctions et variables d'aide dont se servent au moins deux sections, directement ou par une autre fonction de ce bloc (RG-02 du PRD 013 : chaque section
 # tourne seule) ; une aide d'une seule section reste dans sa section. Texte repris sans changement de la section d'origine, sauf verdict_revue_cas (le
@@ -9988,6 +10018,39 @@ verifier_exact "cs03_controle_du_dossier_vise_retire_inventaire_en_echec_qui_nom
   "$(printf 'ne refuse pas (dossier visé) : %s\n' issue_id issue_b depot_sync o9_fixture w9_issue)" gf_sans_dossier_vise
 verifier_exact "cs03_garde_fou_de_rat_issue_remplace_par_la_ligne_du_catalogue_et_le_code_0_inventaire_en_echec_qui_la_nomme" 1 "ne refuse pas : rat_issue" gf_cs03 rat_issue \
   '/^[ \t]*garde_ecriture rat_issue \|\| return \$\?;?$/ { print "  echo \"GARDE-FOU : écriture refusée hors du dossier temporaire de la suite (rat_issue)\" >&2; return 0"; next } 1'
+# PRD 022 (issue 022-01), CA-07 et CS-03 : l'inventaire ci-dessus, sur le texte à plat d'une suite à plusieurs fichiers, recense les fonctions d'aide des
+# fichiers de tests. Suite factice (s22_ecrire) dont b.sh définit f_b, fonction d'aide d'écriture gardée, et déclare un cas ca99_ ; puis la même, garde-fou
+# de f_b retiré ; puis une copie de la suite réelle dont la liste de chargement nomme z.sh, qui définit f_z sans garde-fou.
+gf_s22="$(mktemp -d "$racine_tmp/gf-s22.XXXXXX")" && s22_ecrire "$gf_s22" || exit 1
+cat > "$racine_tmp/gf-s22-b.txt" <<'EOF_GF_S22'
+@section "B" autre/b.md
+f_b() {
+  garde_ecriture f_b || return $?
+  printf 'x\n' > backlog.md
+}
+verifier "ca99_vert" 0 "" true
+@fi
+EOF_GF_S22
+s22_fichier < "$racine_tmp/gf-s22-b.txt" > "$gf_s22/factory/scripts/tests/b.sh"
+suite_a_plat "$gf_s22/factory/scripts/tests" > "$racine_tmp/gf-s22-plat.sh"
+gf_noms_inventaire "$racine_tmp/gf-s22-plat.sh" > "$racine_tmp/gf-s22-noms.txt"
+verifier "ca07_inventaire_du_texte_a_plat_recense_f_b_definie_dans_b_sh" 0 "" grep -qx -- f_b "$racine_tmp/gf-s22-noms.txt"
+verifier_exact "ca07_f_b_recensee_refuse_depuis_un_depot_factice : inventaire du texte à plat de la suite factice sans échec" 0 "" gf_controle_inventaire "$racine_tmp/gf-s22-plat.sh"
+verifier "ca07_cas_ca99_trouve_dans_le_texte_a_plat_de_la_suite_factice" 0 "" grep -Eq '^[[:space:]]*(verifier|verdict_cas|tolere|inconnu) "ca99_' "$racine_tmp/gf-s22-plat.sh"
+sed 's/^  garde_ecriture f_b || return \$?$/  :/' "$racine_tmp/gf-s22-b.txt" | s22_fichier > "$gf_s22/factory/scripts/tests/b.sh"
+suite_a_plat "$gf_s22/factory/scripts/tests" > "$racine_tmp/gf-s22-plat-sans-garde.sh"
+verifier_exact "cs03_suite_factice_garde_fou_de_f_b_retire_dans_b_sh : inventaire en échec qui nomme f_b" 1 "ne refuse pas : f_b" gf_controle_inventaire "$racine_tmp/gf-s22-plat-sans-garde.sh"
+gf_reelle="$(mktemp -d "$racine_tmp/gf-reelle.XXXXXX")" && mkdir "$gf_reelle/lib" && cp "$ici"/lib/*.sh "$gf_reelle/lib/" && s22_liste "$ici/run.sh" z.sh > "$gf_reelle/run.sh" || exit 1
+s22_fichier > "$gf_reelle/z.sh" <<'EOF_GF_Z'
+@section "Z" autre/z.md
+f_z() {
+  printf 'x\n' > backlog.md
+}
+@fi
+EOF_GF_Z
+suite_a_plat "$gf_reelle" > "$racine_tmp/gf-reelle-plat.sh"
+verifier_exact "cs03_suite_reelle_garde_fou_absent_de_f_z_dans_un_fichier_de_tests : inventaire en échec qui nomme f_z" 1 "ne refuse pas : f_z" gf_controle_inventaire "$racine_tmp/gf-reelle-plat.sh"
+rm -rf "$gf_s22" "$gf_reelle"
 fi
 
 if section "run.sh : arrêt sur commande introuvable, pas de faux vert, messages neutralisés (PRD 014, issue 014-02)" \
@@ -10948,6 +11011,212 @@ s13_c="$(printf '%s\n' '@section "A" docs/s13/a@b' 'verifier "a1" 0 "" true' '@f
 s13_index_casse "$s13_c" 'if section "A" docs/s13/a@b' "fichier couvert illisible" --lister-sections; s13_index_casse "$s13_c" 'if section "A" docs/s13/a@b' "fichier couvert illisible" --section A
 rm -rf "$s13_d" "$s13_hostile" "$s13_reelle"
 fi
+
+if section "run.sh : fichiers de tests, bibliothèque et lancement seul (PRD 022, issue 022-01)" 'docs/s22/*' backlog.md docs/b.md \
+  factory/scripts/verify-clean.sh scripts/verify-clean.sh; then
+# Suite factice à plusieurs fichiers (s22_ecrire) dans un dépôt jetable ; lancée comme processus séparé, sans FACTORY_TESTS_EN_COURS hérité.
+s22_t="factory/scripts/${ici##*/}" # dossier des tests de la suite factice, relatif à son dépôt : le même que celui de cette suite
+cd "$racine_tmp" || exit 1
+s22_modele="$racine_tmp/s22-modele" # dépôt modèle : la suite factice et les fichiers couverts par A, B et C ; un commit
+mkdir -p "$s22_modele/docs/s22" && s22_ecrire "$s22_modele" &&
+  ( cd "$s22_modele" && for f in a b c; do printf 'v1\n' > "docs/s22/$f.md"; done &&
+    git init -q -b develop . && git add -A && git -c user.name=s -c user.email=s@s commit -qm base ) >/dev/null 2>&1 || exit 1
+s22_depot() { # s22_depot : copie du dépôt modèle dans un nouveau dossier ; affiche son chemin
+  garde_ecriture s22_depot || return $?
+  local d; d="$(mktemp -d "$racine_tmp/s22.XXXXXX")" && cp -R "$s22_modele/." "$d/" && printf '%s' "$d"
+}
+s22_lancer() { # s22_lancer <dossier> <fichier> [arguments...] : le fichier de tests <fichier> de la suite factice, lancé par bash depuis ce dossier ; sortie et code
+  local d="$1" f="$2"; shift 2
+  (cd "$d" && perl -e 'alarm 60; exec @ARGV' env -u FACTORY_TESTS_EN_COURS bash "factory/scripts/tests/$f" "$@")
+}
+s22_fin() { s22_lancer "$@" 2>&1 | tail -n 2; } # s22_fin <dossier> <fichier> [arguments...] : les deux dernières lignes de la sortie, code de la suite
+s22_echec_c() { S22_ECHEC_C=1 s22_fin "$@"; } # s22_echec_c <dossier> <fichier> [arguments...] : comme s22_fin, avec c1 en échec
+s22_d="$(s22_depot)"
+
+# CA-01 : sans option, les vérifications de A puis de B et C, une fonction de la bibliothèque visible dans a.sh et b.sh ; un échec dans C est récapitulé
+verifier_exact "ca01_suite_a_plusieurs_fichiers : A puis B et C, fonction commune vue par a.sh et b.sh, TESTS OK, code 0" 0 "A
+  ok   a1
+  ok   a_commune
+B
+  ok   b1
+  ok   b_commune
+C
+  ok   c1
+
+TESTS OK : 5 vérifications" s22_lancer "$s22_d" run.sh
+verifier_exact "ca01_echec_dans_c : le récapitulatif nomme c1, puis TESTS EN ECHEC : 1 sur 5, code 1" 1 "  - c1 : code 1 au lieu de 0 ; sortie : 
+TESTS EN ECHEC : 1 sur 5" s22_echec_c "$s22_d" run.sh
+
+# CA-02 : b.sh lancé seul (ligne « Sélection : », ses seules sections, résumé partiel), avec un argument (usage, code 64), puis chargé par run.sh (une seule
+# initialisation : un seul dossier factory-tests.* créé, relevé par un mktemp témoin placé en tête du PATH ; b1 compté une fois)
+verifier_exact "ca02_b_seul : Sélection : 2 section(s) sur 3 (2, 3), B et C seulement, TESTS PARTIELS OK, code 0" 0 "Sélection : 2 section(s) sur 3 (2, 3)
+B
+  ok   b1
+  ok   b_commune
+C
+  ok   c1
+
+TESTS PARTIELS OK : 3 vérifications, 2 section(s) sur 3" s22_lancer "$s22_d" b.sh
+verifier_exact "ca02_b_seul_echec : récapitulatif, puis TESTS PARTIELS EN ECHEC : 1 sur 3, 2 section(s) sur 3, code 1" 1 "  - c1 : code 1 au lieu de 0 ; sortie : 
+TESTS PARTIELS EN ECHEC : 1 sur 3, 2 section(s) sur 3" s22_echec_c "$s22_d" b.sh
+s22_direct() { local d="$1" f="$2"; shift 2; (cd "$d" && perl -e 'alarm 60; exec @ARGV' env -u FACTORY_TESTS_EN_COURS "factory/scripts/tests/$f" "$@"); } # s22_direct <dossier> <fichier> [arguments...] : le fichier exécuté directement
+s22_n=b.sh
+verifier_exact "ca02_b_avec_un_argument : ligne d'usage, code 64, aucune vérification" 64 "Usage : factory/scripts/tests/$s22_n (sans argument ; sélection fine : factory/scripts/tests/run.sh --section <texte>)" s22_direct "$s22_d" b.sh x
+s22_temoin() { # s22_temoin <dossier> : run.sh de la suite factice avec un mktemp témoin ; « <dossiers factory-tests.* créés>|<lignes « ok b1 »>|<dernière ligne> », code de la suite
+  local b c; b="$(mktemp -d "$racine_tmp/s22-mktemp.XXXXXX")" || return 1
+  printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/appels"\nexec %s "$@"\n' "$b" "$(command -v mktemp)" > "$b/mktemp" && chmod 755 "$b/mktemp" && : > "$b/appels" || return 1
+  PATH="$b:$PATH" s22_lancer "$1" run.sh > "$b/sortie" 2>&1; c=$?
+  printf '%s|%s|%s\n' "$(grep -c 'factory-tests\.' "$b/appels")" "$(grep -c '^  ok   b1$' "$b/sortie")" "$(tail -n 1 "$b/sortie")"; return "$c"
+}
+verifier_exact "ca02_run_sh_charge_b : un seul dossier factory-tests.* pour toute l'exécution, b1 compté une fois, code 0" 0 "1|1|TESTS OK : 5 vérifications" s22_temoin "$s22_d"
+s22_herite() { (cd "$1" && suite_initialisee=1 perl -e 'alarm 60; exec @ARGV' env -u FACTORY_TESTS_EN_COURS bash ./factory/scripts/tests/b.sh 2>&1 | tail -n 1); } # marque héritée
+verifier_exact "ca02_marque_heritee : une marque « déjà initialisé » héritée du processus parent n'empêche pas l'initialisation de b.sh lancé seul" 0 "TESTS PARTIELS OK : 3 vérifications, 2 section(s) sur 3" s22_herite "$s22_d"
+
+# CA-03 : --section B, --lister-sections, puis --touchees <base> après une modification des seules lignes de B dans b.sh, d'un fichier de la bibliothèque,
+# d'une ligne de a.sh avant sa première section (chacune commitée dans une copie du dépôt modèle)
+verifier_exact "ca03_section_b : seule B, 1 section(s) sur 3" 0 "Sélection : 1 section(s) sur 3 (2)
+B
+  ok   b1
+  ok   b_commune
+
+TESTS PARTIELS OK : 2 vérifications, 1 section(s) sur 3" s22_lancer "$s22_d" run.sh --section B
+verifier_exact "ca03_lister_sections : trois lignes numérotées 1 (A), 2 (B), 3 (C), rien lancé" 0 "1 | A | docs/s22/a.md
+2 | B | docs/s22/b.md
+3 | C | docs/s22/c.md" s22_lancer "$s22_d" run.sh --lister-sections
+s22_base="$(git -C "$s22_d" rev-parse HEAD)"
+s22_cas() { # s22_cas <commande> : copie du dépôt modèle où la commande (sh -c) a modifié la suite factice, puis commit ; affiche son chemin
+  garde_ecriture s22_cas || return $?
+  local d; d="$(s22_depot)" && (cd "$d" && sh -c "$1" && commit_tout) >/dev/null 2>&1 && printf '%s' "$d"
+}
+s22_touchees() { local d; d="$(s22_cas "$1")" || return 1; s22_lancer "$d" run.sh --touchees "$s22_base"; } # s22_touchees <commande> : --touchees <base> après la commande
+verifier_exact "ca03_touchees_lignes_de_b : seule B" 0 "Sélection : 1 section(s) sur 3 (2)
+B
+  ok   b1
+  ok   b_commune
+
+TESTS PARTIELS OK : 2 vérifications, 1 section(s) sur 3" s22_touchees 'perl -pi -e "s/^(verifier \"b1\".*)\$/\$1\n# ajout dans B/" ./factory/scripts/tests/b.sh'
+verifier_exact "ca03_touchees_bibliotheque : toute la suite (partie commune de run.sh modifiée) et le résumé complet" 0 "Sélection : toute la suite (partie commune de run.sh modifiée)
+A
+  ok   a1
+  ok   a_commune
+B
+  ok   b1
+  ok   b_commune
+C
+  ok   c1
+
+TESTS OK : 5 vérifications" s22_touchees 'printf "# ajout\n" >> factory/scripts/tests/lib/fin.sh'
+verifier_exact "ca03_touchees_avant_la_premiere_section_de_a : seule A" 0 "Sélection : 1 section(s) sur 3 (1)
+A
+  ok   a1
+  ok   a_commune
+
+TESTS PARTIELS OK : 2 vérifications, 1 section(s) sur 3" s22_touchees 'perl -pi -e "print qq(# ajout avant A\n) if \$. == 2" ./factory/scripts/tests/a.sh'
+
+# CA-04 : index des sections par fichier : B, dans b.sh, cite docs/b.md sans le déclarer ; numéro de la ligne dans b.sh (relevé par grep) ; puis la suite réelle
+s22_index="$(s22_cas 'perl -pi -e "s/^(verifier \"b1\".*)\$/\$1\nverifier \"b_doc\" 0 \"\" test -n docs\/b.md/" ./factory/scripts/tests/b.sh')"
+s22_k="$(grep -n 'b_doc' "$s22_index/factory/scripts/tests/b.sh" | cut -d: -f1)"
+verifier_exact "ca04_index_par_fichier : B cite docs/b.md sans le couvrir, ligne $s22_k de b.sh" 0 "Index des sections : B cite docs/b.md sans le couvrir (ligne $s22_k)" sections_lire citations "$s22_index/factory/scripts/tests/run.sh"
+verifier_exact "ca04_index_suite_reelle : aucun chemin cité sans être couvert, dans run.sh et les fichiers de sa liste de chargement" 0 "" sections_lire citations "$ici/run.sh"
+
+# CA-05 : commande introuvable à la ligne <k> de b.sh, au premier niveau entre les sections B et C (seule, puis première commande d'un pipeline), run.sh puis
+# b.sh lancé seul, bash puis /bin/bash : la vérification suivante (c1) n'est pas lancée, dernière ligne GARDE-FOU avec la ligne dans b.sh, code 2, aucune
+# ligne TESTS, TMPDIR jetable vide. Au premier niveau : dans une section (corps d'un if), bash 3.2 donne au piège ERR la ligne du « fi » (comme dans run.sh).
+s22_arret() { # s22_arret <dossier> <shell> <fichier> : « <dernière ligne>|<c1 lancée>|<ligne TESTS>|<reste dans TMPDIR> », code de la suite
+  local t s c; t="$(mktemp -d "$racine_tmp/s22-tmp.XXXXXX")" || return 1
+  s="$(cd "$1" && TMPDIR="$t" perl -e 'alarm 60; exec @ARGV' env -u FACTORY_TESTS_EN_COURS "$2" "factory/scripts/tests/$3" 2>&1)"; c=$?
+  printf '%s|%s|%s|%s\n' "${s##*$'\n'}" "$(printf '%s\n' "$s" | grep_entier '^  ok   c1$' && echo lancee)" "$(printf '%s\n' "$s" | grep_entier '^TESTS' && echo resume)" "$(ls -A "$t")"; return "$c"
+}
+for s22_forme in seule pipeline; do
+  s22_lignes="$racine_tmp/s22-lignes-ca05"; printf 's22_absente_x arg%s\n' "$([ "$s22_forme" = seule ] || echo ' | cat')" > "$s22_lignes"
+  s22_introuvable="$(s22_cas "awk -v f='$s22_lignes' '/^if section \"C\"/ { while ((getline l < f) > 0) print l } { print }' $s22_t/b.sh > b.tmp && cat b.tmp > $s22_t/b.sh && rm b.tmp")"
+  s22_k="$(grep -n '^s22_absente_x' "$s22_introuvable/factory/scripts/tests/b.sh" | cut -d: -f1)"
+  for s22_sh in bash /bin/bash; do for s22_f in run.sh b.sh; do
+    verifier_exact "ca05_commande_introuvable ($s22_forme, $s22_f, $s22_sh) : arrêt à la ligne $s22_k de b.sh, code 2, sans résumé, dossier temporaire supprimé" 2 \
+      "GARDE-FOU : commande introuvable (s22_absente_x, ligne $s22_k) : arrêt de la suite|||" s22_arret "$s22_introuvable" "$s22_sh" "$s22_f"
+  done; done
+  rm -rf "$s22_introuvable"
+done
+
+# CA-06 : liste qui nomme absent.sh, x.sh non listé, b.sh lien symbolique vers une copie (hors du dossier des tests), lib/fin.sh retiré, a.sh avec « return »
+# au premier niveau avant sa section : run.sh, run.sh --lister-sections et bash b.sh s'arrêtent avant toute vérification, ligne GARDE-FOU, code 2
+s22_garde() { # s22_garde <commande> <ligne attendue> <nom du cas> : les trois lancements sur la suite factice modifiée par la commande
+  local d; d="$(s22_cas "$1")" || { ko "$3 : suite factice" "non écrite"; return; }
+  verifier_exact "$3 (run.sh) : $2, code 2" 2 "$2" s22_lancer "$d" run.sh
+  verifier_exact "$3 (run.sh --lister-sections) : $2, code 2" 2 "$2" s22_lancer "$d" run.sh --lister-sections
+  verifier_exact "$3 (bash b.sh) : $2, code 2" 2 "$2" s22_lancer "$d" b.sh
+  rm -rf "$d"
+}
+s22_garde "perl -pi -e 's/^b\.sh\$/b.sh\nabsent.sh/' $s22_t/run.sh" "GARDE-FOU : fichier de tests absent ou illisible (absent.sh) : arrêt de la suite" "ca06_liste_nomme_absent"
+s22_garde "cp $s22_t/a.sh $s22_t/x.sh" "GARDE-FOU : fichier de tests non chargé (x.sh) : arrêt de la suite" "ca06_fichier_non_liste"
+s22_garde "mv $s22_t/b.sh b-copie && ln -s ../../../b-copie $s22_t/b.sh" "GARDE-FOU : fichier de tests lien symbolique (b.sh) : arrêt de la suite" "ca06_lien_symbolique"
+s22_garde "rm $s22_t/lib/fin.sh" "GARDE-FOU : fichier de tests absent ou illisible (lib/fin.sh) : arrêt de la suite" "ca06_bibliotheque_retiree"
+s22_garde "perl -pi -e 'print qq(return 0\n) if \$. == 4' $s22_t/a.sh" "GARDE-FOU : fichier de tests chargement interrompu (a.sh) : arrêt de la suite" "ca06_return_au_premier_niveau"
+s22_dans_section="$(s22_cas "perl -pi -e 's/^(verifier \"a1\".*)\$/  return 0\n\$1/' $s22_t/a.sh")" # return dans la section A (indenté) : vu au chargement par run.sh
+verifier_exact "ca06_return_dans_une_section (run.sh) : chargement interrompu, code 2, rien après" 2 "A
+GARDE-FOU : fichier de tests chargement interrompu (a.sh) : arrêt de la suite" s22_lancer "$s22_dans_section" run.sh
+# Un projet dont la commande de build est ce run.sh (liste qui nomme absent.sh) : verify-clean.sh finit en VERIFY ECHEC (code 2)
+s22_p="$(nouveau_projet)"; [ -n "$s22_p" ] && cd "$s22_p" || exit 1
+git init -q . && mkdir -p "$s22_t" && cp -R "$s22_d/$s22_t/." "$s22_t/" &&
+  perl -pi -e 's/^b\.sh$/b.sh\nabsent.sh/' factory/scripts/tests/run.sh && fin_projet "env -u FACTORY_TESTS_EN_COURS bash factory/scripts/tests/run.sh"
+s22_verify() { scripts/verify-clean.sh 2>&1 | tail -n 1; } # dernière ligne et code de verify-clean.sh (pipefail)
+verifier_exact "ca06_verify_clean : VERIFY ECHEC (code 2)" 2 "VERIFY ECHEC (code 2)" gf_dans "$s22_p" s22_verify
+cd "$racine_tmp" || exit 1; rm -rf "$s22_p" "$s22_dans_section"
+
+# CA-07 (suite réelle) : en-tête et fin du texte à plat de la suite réelle (entete_run et r12_suite) : la suite factice fabriquée donne TESTS OK pour un cas vert
+s22_r12() { printf '%s\n' 'verifier "vert" 0 "" true' | r12_suite "$suite_plat" 2>&1 | tail -n 1; } # dernière ligne de la suite factice
+verifier_exact "ca07_entete_run_et_r12_suite_sur_le_texte_a_plat : TESTS OK : 1 vérifications" 0 "TESTS OK : 1 vérifications" s22_r12
+verifier "ca07_entete_run : l'en-tête du texte à plat contient l'en-tête commun (set -uo pipefail, garde_ecriture, verifier)" 0 "" \
+  bash -c 'e="$(cat)"; for m in "set -uo pipefail" "garde_ecriture() {" "verifier() {"; do grep -qF -- "$m" <<<"$e" || exit 1; done' < <(entete_run)
+
+# CS-01 : b.sh lancé seul depuis un dépôt factice (hors du dossier temporaire) : sa section crée un dépôt, écrit par une fonction d'aide gardée et commite
+# par une enveloppe de git gardée, sous le dossier temporaire seulement ; puis chaque fichier de la bibliothèque exécuté directement : 64, sa ligne, rien créé
+s22_lignes="$racine_tmp/s22-lignes-cs01" # lignes ajoutées à B, après b1
+cat > "$s22_lignes" <<'EOF_S22'
+f_ecrit() { garde_ecriture f_ecrit || return $?; printf 'x\n' > backlog.md; }
+g_() { garde_git g_ "$@" || return $?; git -c user.name=t -c user.email=t@t "$@"; }
+mkdir r && cd r && g_ init -q . && f_ecrit && g_ add -A && g_ commit -qm x
+verifier "b_commit" 0 "" test -f backlog.md
+EOF_S22
+s22_ecrit="$(s22_cas "awk -v f='$s22_lignes' '{ print } /^verifier \"b1\"/ { while ((getline l < f) > 0) print l }' $s22_t/b.sh > b.tmp && cat b.tmp > $s22_t/b.sh && rm b.tmp")"
+s22_f="$(gf_factice)"; s22_avant="$(gf_etat "$s22_f")"
+s22_depuis_factice() { (cd "$s22_f" && perl -e 'alarm 60; exec @ARGV' env -u FACTORY_TESTS_EN_COURS bash "$s22_ecrit/factory/scripts/tests/b.sh" 2>&1 | grep -E '^(  ok   b_commit|TESTS)'); }
+verifier_exact "cs01_b_seul_depuis_un_depot_factice : écrit et commite sous son dossier temporaire, vert" 0 "  ok   b_commit
+TESTS PARTIELS OK : 4 vérifications, 2 section(s) sur 3" s22_depuis_factice
+verifier_exact "cs01_depot_factice_identique_avant_et_apres" 0 "$s22_avant" gf_etat "$s22_f"
+verifier_exact "cs01_aucun_commit_d_auteur_t_dans_le_depot_factice" 0 "" git -C "$s22_f" log --all --author='t <t@t>' --format=%H
+s22_vide="$(mktemp -d "$racine_tmp/s22-vide.XXXXXX")"
+s22_biblio() { (cd "$s22_vide" && TMPDIR="$s22_vide" bash "$1" 2>&1); local c=$?; [ -z "$(ls -A "$s22_vide")" ] || echo "créé : $(ls -A "$s22_vide")"; return "$c"; } # s22_biblio <fichier> : exécuté directement
+for s22_b in "$ici"/lib/*.sh; do
+  verifier_exact "cs01_bibliotheque_executee (lib/${s22_b##*/}) : code 64, sa ligne, rien créé" 64 "lib/${s22_b##*/} : bibliothèque de la suite, chargée par run.sh et les fichiers de tests" s22_biblio "$s22_b"
+done
+rm -rf "$s22_f" "$s22_ecrit" "$s22_vide"
+
+# CS-02 : noms hostiles non listés ($(touch marque).sh, ESC et saut de ligne) et b.sh lien vers un script qui crée marque : run.sh puis bash a.sh s'arrêtent,
+# ligne GARDE-FOU sans caractère de contrôle, aucune ligne TESTS, marque n'existe nulle part
+s22_hostile() { # s22_hostile <dossier> <fichier> : « <ligne GARDE-FOU ?>|<caractère de contrôle>|<ligne TESTS>|<marque> », code de la suite
+  local s c; s="$(s22_lancer "$1" "$2" 2>&1)"; c=$?
+  printf '%s|%s|%s|%s\n' "$(printf '%s\n' "$s" | grep_entier -E '^GARDE-FOU : fichier de tests (non chargé|lien symbolique) \(.*\) : arrêt de la suite$' && echo garde)" \
+    "$(printf '%s' "$s" | LC_ALL=C grep_entier '[[:cntrl:]]' && echo controle)" "$(printf '%s\n' "$s" | grep_entier '^TESTS' && echo resume)" "$(find "$1" -name marque)"; return "$c"
+}
+s22_noms='printf "x" > "\$(touch marque).sh"; printf "x" > "$(printf "x\033[31m\ny.sh")"'
+s22_h1="$(s22_cas "cd $s22_t && $s22_noms")"
+s22_h2="$(s22_cas "cd $s22_t && $s22_noms && printf 'touch marque\n' > ../../../cree-marque && rm b.sh && ln -s ../../../cree-marque b.sh")"
+for s22_h in "$s22_h1" "$s22_h2"; do for s22_f in run.sh a.sh; do
+  verifier_exact "cs02_noms_hostiles ($([ "$s22_h" = "$s22_h1" ] && echo non listés || echo et lien), $s22_f) : arrêt code 2, ligne neutralisée, aucune ligne TESTS, marque absente" 2 "garde|||" s22_hostile "$s22_h" "$s22_f"
+done; done
+s22_neutre() { s22_lancer "$s22_h1" run.sh 2>&1 | LC_ALL=C sort; } # la ligne d'arrêt pour les noms non listés (le premier dans l'ordre du dossier)
+verifier "cs02_nom_neutralise : saut de ligne remplacé, ESC retiré, \$(…) recopié sans être évalué" 2 '^GARDE-FOU : fichier de tests non chargé \((\$\(touch marque\)\.sh|x\[31m y\.sh)\) : arrêt de la suite$' s22_neutre
+rm -rf "$s22_h1" "$s22_h2"
+rm -rf "$s22_d"
+fi
+
+# Liste de chargement (PRD 022, RG-07) : les fichiers de tests, un nom par ligne entre « suite_fichiers=( » et « ) », chargés en entier dans cet ordre, celui
+# de la première section de chacun dans la version précédente. Tout autre *.sh de ce dossier est un outil déclaré par suite_outils, sinon la suite s'arrête (RG-08).
+suite_fichiers=(
+)
+suite_outils=(reprise-branches.sh) # outils du dossier des tests : ni fichiers de tests, ni chargés (RG-08)
+for suite_f in ${suite_fichiers[@]+"${suite_fichiers[@]}"}; do suite_fichier_fini=""; . "$ici/$suite_f"; [ "$suite_fichier_fini" = "$suite_f" ] || suite_arret "chargement interrompu" "$suite_f"; done # chargement : liste
 
 # Fin de la suite : récapitulatif des échecs (s'il y en a) juste avant la ligne de résumé, que lisent verify-clean.sh et fin-issue.sh (PRD 012).
 # (Le début de la ligne ci-dessus est un repère lu par r12_suite : d'ici à la fin, recopié dans la suite factice ; unique, ne pas le changer.)

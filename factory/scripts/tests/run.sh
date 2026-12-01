@@ -11227,6 +11227,251 @@ rm -rf "$s22_h1" "$s22_h2" "$s22_h3"
 rm -rf "$s22_d"
 fi
 
+if section "run.sh : un fichier de tests par script, bibliothèque commune, documentation et version (PRD 022, issue 022-02)" 'docs/s22/*' docs/issues/ \
+  docs/prd/p.md AGENTS.md factory/CHANGELOG.md factory/README.md factory/UPGRADE.md factory/VERSION factory/templates/AGENTS.md \
+  factory/scripts/criteres-sans-test.sh factory/scripts/fin-issue.sh factory/scripts/lib-config.sh factory/scripts/lib-issues.sh factory/scripts/statuts.table \
+  factory/scripts/verify-clean.sh factory/scripts/tests/reprise-branches.sh scripts/criteres-sans-test.sh scripts/fin-issue.sh scripts/verify-clean.sh; then
+# CA-08 : un projet dont la commande de build est la suite factice à plusieurs fichiers (s22_ecrire), puis b.sh seul ; CA-99 n'est couvert que par une
+# déclaration de b.sh. verify-clean.sh, fin-issue.sh et criteres-sans-test.sh, inchangés (RG-20), la lisent comme la suite d'un fichier.
+d22_p="$(nouveau_projet)"; [ -n "$d22_p" ] && cd "$d22_p" || exit 1
+git init -q . && s22_ecrire "$d22_p" && perl -pi -e 's/^(verifier "b1" .*)$/$1\nverifier "ca99_couvert_par_b_seulement" 0 "" true/' factory/scripts/tests/b.sh &&
+  printf 'DOSSIER_TESTS=factory/scripts/tests\n' > .factory.conf && issue_id "$d22_p" 099-01 "En cours" docs/prd/p.md "[CA-99]" "[]" || exit 1
+d22_verify() { scripts/verify-clean.sh 2>&1 | grep -E '^(Tests :|VERIFY)'; } # lignes « Tests : » et « VERIFY … » de verify-clean.sh
+d22_fin() { scripts/fin-issue.sh 099-01 2>&1 | tail -n 1; }                     # dernière ligne de fin-issue.sh
+fin_projet "env -u FACTORY_TESTS_EN_COURS bash factory/scripts/tests/run.sh"; d22_court="$(git rev-parse --short HEAD)"
+verifier_exact "ca08_suite_a_plusieurs_fichiers_verify_clean : Tests : TESTS OK : 6 vérifications, VERIFY OK" 0 "Tests : TESTS OK : 6 vérifications
+VERIFY OK" gf_dans "$d22_p" d22_verify
+verifier_exact "ca08_suite_a_plusieurs_fichiers_fin_issue : FIN-ISSUE OK" 0 "FIN-ISSUE OK 099-01 $d22_court : 6 tests, 0 échec, 0 ignoré" gf_dans "$d22_p" d22_fin
+verifier "ca08_ca99_couvert_par_b_sh_n_est_pas_sans_test" 0 "^OK " gf_dans "$d22_p" scripts/criteres-sans-test.sh 099-01
+fin_projet "env -u FACTORY_TESTS_EN_COURS bash factory/scripts/tests/b.sh"; d22_court="$(git rev-parse --short HEAD)"
+verifier_exact "ca08_b_sh_seul_verify_clean : Tests : inconnu (résumé partiel, jamais la suite complète)" 0 "Tests : inconnu
+VERIFY OK" gf_dans "$d22_p" d22_verify
+verifier "ca08_b_sh_seul_fin_issue : FIN-ISSUE ECHEC" 1 "^FIN-ISSUE ECHEC : " gf_dans "$d22_p" d22_fin
+cd "$racine_tmp" || exit 1; rm -rf "$d22_p"
+# Sur le dépôt livré : aucune issue Fait de docs/issues/ n'a de critère sans test (les déclarations sont lues dans tous les fichiers de tests)
+d22_fait_sans_test() { # une ligne par issue Fait dont criteres-sans-test.sh ne rend pas OK
+  local f id
+  for f in "$depot"/docs/issues/[0-9]*.md; do
+    grep -qx 'statut: Fait' "$f" || continue
+    id="$(sed -n 's/^id: //p' "$f" | head -n 1)"
+    (cd "$depot" && env -u DOSSIER_TESTS -u FACTORY_DOSSIER_TESTS scripts/criteres-sans-test.sh "$id" 2>&1 | grep_entier '^OK ') || echo "$id"
+  done
+  return 0
+}
+verifier_exact "ca08_depot_livre : aucun critère sans test pour les issues Fait" 0 "" d22_fait_sans_test
+
+# CA-09 : structure livrée (sur le disque, comme le texte à plat) ; modes lus dans HEAD
+d22_fichiers="suite.sh criteres-sans-test.sh etat-issues.sh dashboard.sh hook-agents-claude.sh fin-issue.sh worktree-issue.sh couverture-prd.sh verify-clean.sh sync.sh sync-claude.sh init-projet.sh doc-upgrade.sh doc-ci.sh doc-noms.sh config-factory.sh notifier.sh doc-agents.sh verdict-revue.sh doc-prompts.sh doc-deliver.sh doc-factory.sh statuts.sh doc-issues.sh doc-code-review.sh reprise-branches-cas.sh doc-constats.sh doc-roles.sh controle-fusion.sh"
+d22_compte() { grep -c -E -- "$1" "$2"; return 0; } # d22_compte <motif> <fichier> : nombre de lignes qui correspondent (0 compris)
+verifier_exact "ca09_run_sh_sans_section_ni_declaration_de_test" 0 "0" d22_compte '^(if section |[[:space:]]*(verifier|verifier_exact|verdict_cas|ok|ko) )' "$ici/run.sh"
+d22_liste() { suite_charges "$ici/run.sh" | grep -v '^lib/' | tr '\n' ' ' | sed 's/ $//'; } # la liste de chargement, sur une ligne
+verifier_exact "ca09_liste_de_chargement : chaque fichier de tests une fois, dans l'ordre de leur première section (RG-07)" 0 "$d22_fichiers" d22_liste
+d22_sh() { (cd "$ici" && ls -- *.sh | grep -vx -e run.sh -e reprise-branches.sh | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//'); } # *.sh du dossier, hors run.sh et outil
+verifier_exact "ca09_dossier_des_tests : les fichiers de la liste, run.sh et l'outil, rien d'autre" 0 "$(printf '%s\n' $d22_fichiers | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')" d22_sh
+d22_noms() { printf '%s\n' $d22_fichiers | grep -vE '^[a-z0-9][a-z0-9-]*\.sh$'; return 0; } # noms hors de la forme de RG-03
+verifier_exact "ca09_noms_des_fichiers_de_tests (RG-03)" 0 "" d22_noms
+d22_sections() { # « fichier|titre » de chaque section des fichiers de tests
+  local n; for n in $d22_fichiers; do sed -n 's/^if section "\([^"]*\)".*/\1/p' "$ici/$n" | sed "s/^/$n|/"; done
+}
+d22_table="$racine_tmp/d22-table" # tableau « fichier|titre » de l'issue 022-02 (RG-03)
+cat > "$d22_table" <<'EOF_D22'
+suite.sh|run.sh : un tube lu en entier (SIGPIPE ignoré)
+criteres-sans-test.sh|criteres-sans-test.sh
+criteres-sans-test.sh|criteres-sans-test.sh : seule une déclaration de test couvre un critère
+criteres-sans-test.sh|criteres-sans-test.sh : tests bash
+criteres-sans-test.sh|criteres-sans-test.sh : clé TESTS_BASH_FONCTIONS (liste des fonctions de test bash)
+criteres-sans-test.sh|criteres-sans-test.sh : clé DOSSIER_TESTS (dossier des tests)
+etat-issues.sh|etat-issues.sh
+dashboard.sh|dashboard.sh
+dashboard.sh|dashboard.sh : statut lu sur la branche de l'issue
+dashboard.sh|dashboard.sh : agents actifs (journal des hooks)
+dashboard.sh|dashboard.sh : signaux Git des worktrees
+dashboard.sh|dashboard.sh : encart « Autres travaux » (worktrees sans issue)
+hook-agents-claude.sh|hook-agents-claude.sh (journal des agents, propre à Claude Code)
+fin-issue.sh|fin-issue.sh
+worktree-issue.sh|worktree-issue.sh : structure bare
+couverture-prd.sh|couverture-prd.sh
+couverture-prd.sh|couverture-prd.sh : taille maximale d'une issue
+verify-clean.sh|verify-clean.sh : copie temporaire impossible
+suite.sh|run.sh : récapitulatif des échecs avant le résumé (PRD 012, issue 012-01)
+verify-clean.sh|verify-clean.sh
+sync.sh|sync.sh et init-projet.sh
+sync.sh|sync.sh (neutre) et sync-claude.sh (Claude Code)
+sync-claude.sh|sync-claude.sh : modèle et effort des agents
+sync-claude.sh|sync-claude.sh : hooks des agents actifs (.claude/settings.local.json)
+init-projet.sh|init-projet.sh --sans-claude
+init-projet.sh|init-projet.sh --stack
+worktree-issue.sh|worktree-issue.sh
+worktree-issue.sh|modèle de branches (develop)
+doc-upgrade.sh|Mise à jour d'un projet sans Claude Code
+doc-ci.sh|CI et vérification de ce dépôt (racine)
+suite.sh|Dépôt de la factory ou projet
+doc-noms.sh|noms de fichiers *.md en anglais
+config-factory.sh|config-factory.sh (configuration du projet : .factory.conf, .factory.local.conf, variables FACTORY_*)
+notifier.sh|notifier.sh (courriel par commande paramétrable)
+suite.sh|lecture du dépôt pour les vérifications de documentation (HEAD si dépôt git, sinon fichiers)
+doc-agents.sh|limite des itérations de revue (documentation)
+doc-agents.sh|règle du framework d'abord (documentation)
+doc-agents.sh|référence de code (documentation)
+doc-agents.sh|langue du code (documentation)
+doc-agents.sh|liste d'escalade (CA-16)
+verdict-revue.sh|verdict-revue.sh
+doc-prompts.sh|verdict exigé du reviewer et relance (documentation, CA-12 et CA-13)
+doc-deliver.sh|carte « pour l'humain » (documentation et courriel, CA-14, CA-15, CS-04)
+criteres-sans-test.sh|ce dépôt : dossier de tests bash
+doc-factory.sh|F-05 : documentation, version et cas réunis (CA-22 à CA-24)
+dashboard.sh|dashboard.sh et etat-issues.sh : rattachement d'une issue à sa branche par convention (PRD 003)
+dashboard.sh|dashboard.sh et etat-issues.sh : statut effectif, dépendance levée et prochaine issue prête (PRD 003, issue 003-02)
+dashboard.sh|dashboard.sh : signaux de worktree et sorties sûres pour une branche déduite (PRD 003, issue 003-03)
+dashboard.sh|dashboard.sh : avancement des besoins et alerte de divergence (PRD 003, issue 003-04)
+dashboard.sh|dashboard.sh et etat-issues.sh : coût en appels Git, non-régression, documentation et version (PRD 003, issue 003-05)
+statuts.sh|statuts.sh : table unique des statuts et lecture du backlog et des en-têtes (PRD 004, issue 004-01)
+statuts.sh|statuts.sh : preuves d'une issue, branche retenue, Abandonnée et dépendances (PRD 004, issue 004-02)
+statuts.sh|statuts.sh : cohérence des besoins avec leurs issues (PRD 004, issue 004-03)
+statuts.sh|statuts.sh : sûreté et coût (PRD 004, issue 004-04)
+dashboard.sh|dashboard.sh : section « Contrôle des statuts » (PRD 004, issue 004-05)
+statuts.sh|documentation : skill deliver, AGENTS.md, modèle, guide, en-tête de statuts.sh (PRD 004, issue 004-05)
+statuts.sh|retrait des anciennes listes de statuts (PRD 004, issue 004-06)
+verdict-revue.sh|fichier de revue consolidé : textes et lecture du verdict (PRD 005, issue 005-01)
+statuts.sh|statuts.sh : avis A16, fichier de revue mal formé (PRD 005, issue 005-02)
+doc-factory.sh|documentation, version et non-régression (PRD 005, issue 005-03)
+config-factory.sh|PRD 006 / issue 006-01 : MODE_REVUE, clés de modèle et d'effort des relecteurs, enveloppes (CA-01 à CA-04, CS-01, CS-02)
+doc-prompts.sh|relecteurs : prompts, brief commun, rapport d'un relecteur (PRD 006, CA-05 à CA-10, CS-03, CS-06)
+config-factory.sh|PRD 009 / issue 009-01 : NETTOYAGE_APRES_FUSION, BESOIN_FAIT_AUTO, DEMARRAGE_AUTO (CA-01 à CA-03, CS-01)
+config-factory.sh|PRD 009 / issue 009-01 : .factory.conf, modèle et défauts (CA-04, CS-03)
+doc-issues.sh|champ branche rempli à la création : modèle d'issue et README des issues (PRD 007, issue 007-01)
+doc-deliver.sh|skill deliver : revue parallèle (PRD 006, issue 006-03)
+doc-code-review.sh|skill code-review : revue parallèle (PRD 006, issue 006-05)
+statuts.sh|statuts.sh : avis A17, issue démarrée sans champ branche renseigné (PRD 007, issue 007-02)
+reprise-branches-cas.sh|reprise du champ branche des issues existantes, documentation et version (PRD 007, issue 007-03)
+doc-agents.sh|règles de l'orchestrateur sans clé (PRD 009, issue 009-02)
+worktree-issue.sh|règles à clé et protection des branches (PRD 009, issue 009-03)
+dashboard.sh|dashboard.sh --boucle : une génération par tour depuis le disque (PRD 008, issue 008-01)
+dashboard.sh|dashboard.sh --boucle : erreur de génération sans arrêt, signaux, page atomique (PRD 008, issue 008-02)
+doc-constats.sh|constats récurrents (PRD 010, issue 010-01) : le recueil, son modèle et ses contrôles
+statuts.sh|statuts.sh : colonne « Dépend de » et erreur E15 (PRD 011, issue 011-01)
+doc-deliver.sh|skill deliver : suivi et itérations (PRD 006, issue 006-04)
+doc-code-review.sh|skill code-review : fichier de revue de branche (PRD 006, issue 006-06)
+doc-roles.sh|roles.conf : outils, modèle et effort des rôles hors des prompts (PRD 006, issue 006-08)
+doc-constats.sh|constats récurrents (PRD 010, issue 010-02) : lecture par les briefs et la skill deliver
+doc-constats.sh|constats récurrents (PRD 010, issue 010-03) : écriture par la session, documentation, version et non-régression
+doc-prompts.sh|code-reviewer autonome (PRD 006, issue 006-09, CA-12, CA-51, CS-13)
+statuts.sh|statuts.sh : avis A18, besoin démarré avant ses dépendances (PRD 011, issue 011-02)
+dashboard.sh|dashboard.sh : dépendances entre besoins sur la carte, documentation, version et non-régression (PRD 011, issue 011-03)
+suite.sh|run.sh : garde-fou d'écriture des fonctions d'aide (PRD 014, issue 014-01)
+suite.sh|run.sh : arrêt sur commande introuvable, pas de faux vert, messages neutralisés (PRD 014, issue 014-02)
+controle-fusion.sh|controle-fusion.sh : fusion dans develop contrôlée avant et après, comparaison par clé, refus et sorties sûres (PRD 018, issue 018-01)
+controle-fusion.sh|controle-fusion.sh : portée, cas Git, hook pre-commit, contrôle impossible, aucune trace (PRD 018, issue 018-02)
+suite.sh|run.sh : sections, options et résumé partiel (PRD 013, issue 013-01)
+suite.sh|run.sh : fichiers de tests, bibliothèque et lancement seul (PRD 022, issue 022-01)
+suite.sh|run.sh : un fichier de tests par script, bibliothèque commune, documentation et version (PRD 022, issue 022-02)
+EOF_D22
+d22_hors_table() { d22_sections | LC_ALL=C sort > "$racine_tmp/d22-lu"; LC_ALL=C sort "$d22_table" | LC_ALL=C comm -23 - "$racine_tmp/d22-lu"; } # lignes du tableau absentes
+verifier_exact "ca09_chaque_section_dans_le_fichier_du_tableau_de_l_issue" 0 "" d22_hors_table
+d22_regle() { # une section dont le titre commence par « <script>.sh » est dans le fichier de ce script (run.sh : suite.sh)
+  d22_sections | awk -F'|' '{ t = $2; if (match(t, /^[a-z0-9][a-z0-9-]*\.sh/)) { s = substr(t, 1, RLENGTH); if (s == "run.sh") s = "suite.sh"; if (s != $1) print } }'
+}
+verifier_exact "ca09_titre_qui_nomme_un_script : section dans le fichier de ce script (RG-03)" 0 "" d22_regle
+verifier_exact "ca09_reprise_branches_sh_inchange" 0 "43e2a1c35d41e140e198b1c81ba79298bab0fb99" git hash-object "$ici/reprise-branches.sh"
+verifier_exact "ca09_reprise_branches_sh_declare_outil" 0 "1" d22_compte '^suite_outils=\(reprise-branches\.sh\) ' "$ici/run.sh"
+d22_recopies() { # lignes d'un fichier de tests identiques à une ligne de lib/entete.sh ou lib/fin.sh (hors lignes vides et mots seuls : fi, done, }, …)
+  local n; grep -hvE '^[[:space:]]*([a-z;}{)]*|#)?[[:space:]]*$' "$ici/lib/entete.sh" "$ici/lib/fin.sh" | LC_ALL=C sort -u > "$racine_tmp/d22-lib"
+  for n in $d22_fichiers; do grep -nxFf "$racine_tmp/d22-lib" "$ici/$n" | sed "s/^/$n:/"; done; return 0
+}
+verifier_exact "ca09_aucun_fichier_de_tests_ne_recopie_l_en_tete_ou_la_fin" 0 "" d22_recopies
+d22_modes() { # « mode chemin » de run.sh, des fichiers de tests et de la bibliothèque dans HEAD qui ne sont pas ceux de RG-06
+  git -C "$depot" ls-tree -r HEAD -- factory/scripts/tests | awk -v f=" $d22_fichiers " '{ p = $4; n = p; sub(/.*\//, "", n) }
+    p ~ /^factory\/scripts\/tests\/lib\/[^\/]*\.sh$/ { if ($1 != "100644") print $1, p; next }
+    p == "factory/scripts/tests/run.sh" || (p == "factory/scripts/tests/" n && index(f, " " n " ")) { if ($1 != "100755") print $1, p }'
+}
+if depot_git "$depot"; then
+  verifier_exact "ca09_modes_dans_HEAD : run.sh et fichiers de tests 100755, bibliothèque 100644" 0 "" d22_modes
+  d22_dans_head() { local n; for n in $d22_fichiers; do git -C "$depot" cat-file -e "HEAD:factory/scripts/tests/$n" 2>/dev/null || echo "$n"; done; return 0; }
+  verifier_exact "ca09_modes_dans_HEAD : chaque fichier de tests est dans HEAD" 0 "" d22_dans_head
+else ok "ca09_modes_non vérifiables hors dépôt git (copie sans historique)"; fi
+
+# CA-10 (RG-04) : les commits dont le message nomme 022-02 déplacent des lignes sans les changer. Pour chaque texte de ligne, les ajouts moins les retraits
+# dans run.sh, les fichiers de tests et la bibliothèque, sommés sur ces commits (avec répétitions), font zéro : chaque ligne retirée de run.sh est ajoutée
+# une fois à un fichier de tests ou à la bibliothèque. Seules exceptions, listées dans l'issue : par fichier de tests, ses deux premières lignes (#! et rôle)
+# et sa ligne de fin (RG-09, RG-11) ; les quatre premières lignes de lib/communs.sh (rôle et RG-13) ; les cas de cette section, ajoutés par le PRD. Un texte
+# présent dans le run.sh livré (repères, chargements, liste, en-tête, lignes vides…) n'est pas compté : run.sh garde ou reçoit ces lignes.
+d22_diffs() { # d22_diffs : diff (-U0) de chaque commit qui nomme 022-02, limité au dossier des tests
+  local c
+  for c in $(git -C "$depot" log --no-merges --fixed-strings --grep=022-02 --format=%H HEAD); do
+    git -C "$depot" show --format= --no-renames --no-color --no-ext-diff -U0 "$c" -- factory/scripts/tests
+  done
+}
+d22_bilan() { # d22_bilan <retirees|ecart> : nombre net de lignes retirées de run.sh, ou une ligne « + <texte> » / « - <texte> » par ligne non compensée
+  d22_diffs | LC_ALL=C awk -v mode="$1" -v t=factory/scripts/tests/ -v run="$ici/run.sh" '
+    BEGIN { while ((getline l < run) > 0) garde[l] = 1 }
+    /^diff --git / { entete = 1; f = ""; next }
+    entete && /^--- / { f = substr($0, 5); sub(/^a\//, "", f); next }
+    entete && /^\+\+\+ / { g = substr($0, 5); if (g != "/dev/null") { sub(/^b\//, "", g); f = g }; next }
+    /^@@/ { entete = 0; next }
+    entete || !/^[-+]/ { next }
+    f != t "run.sh" && (f !~ ("^" t "(lib/)?[a-z0-9][a-z0-9-]*[.]sh$") || f == t "reprise-branches.sh") { next }
+    { d = (substr($0, 1, 1) == "+") ? 1 : -1; n[substr($0, 2)] += d; if (f == t "run.sh") r -= d }
+    END {
+      if (mode == "retirees") { print r + 0; exit }
+      for (l in n) if (!(l in garde)) { for (i = 0; i < n[l]; i++) print "+ " l; for (i = 0; i > n[l]; i--) print "- " l }
+    }'
+}
+d22_exceptions() { # d22_exceptions : les lignes ajoutées listées dans l'issue, une par répétition
+  local n
+  for n in $d22_fichiers; do sed -n '1,2p;$p' "$ici/$n"; done
+  sed -n '1,4p' "$ici/lib/communs.sh"
+  awk '/^fi$/ { d = NR } /^if section "run\.sh : un fichier de tests par script, bibliothèque commune/ { debut = d + 1 } { l[NR] = $0 }
+    END { for (i = debut; i < NR; i++) print l[i] }' "$ici/suite.sh"
+}
+d22_reste() { # d22_reste : les lignes non compensées hors exceptions (vide attendu)
+  d22_exceptions > "$racine_tmp/d22-exceptions"
+  d22_bilan ecart | LC_ALL=C awk -v e="$racine_tmp/d22-exceptions" 'BEGIN { while ((getline l < e) > 0) x["+ " l]++ } (x[$0] > 0) { x[$0]--; next } { print }'
+}
+d22_au_moins_mille() { [ "$(d22_bilan retirees)" -ge 1000 ]; } # le découpage a bien déplacé les sections (plus de 1 000 lignes retirées de run.sh)
+if depot_git "$depot"; then
+  verifier "ca10_les_commits_de_022_02_retirent_les_sections_de_run_sh" 0 "" d22_au_moins_mille
+  verifier_exact "ca10_lignes_retirees_de_run_sh_egales_aux_lignes_ajoutees_aux_fichiers_de_tests_et_a_la_bibliotheque" 0 "" d22_reste
+else ok "ca10_non vérifiable hors dépôt git (copie sans historique)"; fi
+
+# CA-11 (RG-23) : documentation (en-tête de run.sh, factory/README.md, AGENTS.md et son modèle) et version 1.31.0, lues dans HEAD
+d22_run="$(lire_depot "$depot" factory/scripts/tests/run.sh | sed -n "1,/^$entete_repere/p")"
+for d22_m in "Un fichier de tests par script testé (PRD 022) : les cas de factory/scripts/<script>.sh sont dans factory/scripts/tests/<script>.sh" \
+  "Ajouter un cas : dans le fichier de tests de son script ; un nouveau fichier de tests s'ajoute à la liste de chargement (suite_fichiers, plus bas)." \
+  "Lancement seul : bash factory/scripts/tests/<fichier>.sh, sans argument ; il finit par le résumé partiel « TESTS PARTIELS … », jamais pris pour la suite complète." \
+  "Bibliothèque (lib/), jamais recopiée : entete.sh (en-tête commun), communs.sh (fonctions communes), fin.sh (récapitulatif et résumé)."; do
+  verifier "ca11_en_tete_de_run_sh : « $d22_m »" 0 "" contient "$d22_run" "$d22_m"
+done
+d22_readme="$(lire_depot "$depot" factory/README.md | grep -F -- '- **Modifier un script** :')"
+for d22_m in 'dans le fichier de tests du script, `factory/scripts/tests/<script>.sh`' 'un nouveau fichier de tests s'"'"'ajoute à la liste de chargement de `factory/scripts/tests/run.sh`' \
+  'se lance seul (`bash factory/scripts/tests/<script>.sh`, résumé partiel `TESTS PARTIELS …`)' 'bibliothèque commune dans `factory/scripts/tests/lib/`' \
+  'la suite doit rester verte avec bash 5 et avec `/bin/bash` (3.2 sur macOS)'; do
+  verifier "ca11_readme_modifier_un_script : « $d22_m »" 0 "" contient "$d22_readme" "$d22_m"
+done
+d22_agents_ligne='- `factory/scripts/tests/run.sh` : tests des scripts de la factory, un fichier de tests par script (`factory/scripts/tests/<script>.sh`, lancé seul : résumé partiel `TESTS PARTIELS …`), bibliothèque commune dans `factory/scripts/tests/lib/`'
+d22_ligne_agents() { lire_depot "$depot" "$1" | grep -cxF -- "$d22_agents_ligne"; } # d22_ligne_agents <chemin> : nombre de lignes égales à la ligne attendue
+for d22_f in AGENTS.md factory/templates/AGENTS.md; do
+  verifier_exact "ca11_ligne_de_commande_de_$d22_f" 0 "1" d22_ligne_agents "$d22_f"
+done
+d22_v="$(lire_depot "$depot" factory/VERSION | head -n1)"; d22_cl="$(lire_depot "$depot" factory/CHANGELOG.md)"; d22_up="$(lire_depot "$depot" factory/UPGRADE.md)"
+d22_entree="$(awk '/^## /{p = ($0 == "## 1.31.0")} p' <<<"$d22_cl")"
+d22_section="$(awk -v v="(1.31.0)" 'index($0, v) && /^## / { p = 1; print; next } /^## / { p = 0 } p' <<<"$d22_up")"
+verifier "ca11_version : factory/VERSION ($d22_v) est au moins 1.31.0" 0 "" plus_recente_ou_egale "$d22_v" "1.31.0"
+verifier "ca11_version : le CHANGELOG a une entrée 1.31.0, une seule fois" 0 "" test "$(grep -c -x '## 1.31.0' <<<"$d22_cl")" = 1
+verifier "ca11_version : l'entrée 1.31.0 du CHANGELOG est à sa place" 0 "" version_a_sa_place 1.31.0 "$d22_cl"
+for d22_m in 'un fichier de tests par script testé' '`factory/scripts/tests/lib/`' '`lib/communs.sh`' 'TESTS PARTIELS' 'mêmes vérifications, mêmes verdicts' \
+  '`reprise-branches.sh`' 'Migration : remplacer `factory/`' 'aucune migration de données'; do
+  verifier "ca11_changelog : entrée 1.31.0 : « $d22_m »" 0 "" contient "$d22_entree" "$d22_m"
+done
+for d22_m in 'remplacez `factory/`' 'aucune migration de données' 'un cas ajouté localement à `factory/scripts/tests/run.sh` se déplace dans le fichier de tests de son script'; do
+  verifier "ca11_upgrade : factory/UPGRADE.md, section 1.31.0 : « $d22_m »" 0 "" contient "$d22_section" "$d22_m"
+done
+verifier "ca11_upgrade : la section 1.31.0 de factory/UPGRADE.md est à sa place" 0 "" version_a_sa_place 1.31.0 "$d22_up"
+# CA-01 à CA-11 et CS-01 à CS-03 ont chacun un cas à leur identifiant : criteres-sans-test.sh rend OK pour 022-01 et 022-02
+for d22_i in 022-01 022-02; do
+  verifier "ca11_criteres_de_$d22_i : chacun a un cas à son identifiant" 0 "^OK " gf_dans "$depot" env -u DOSSIER_TESTS -u FACTORY_DOSSIER_TESTS scripts/criteres-sans-test.sh "$d22_i"
+done
+fi
+
 # Liste de chargement (PRD 022, RG-07) : les fichiers de tests, un nom par ligne entre « suite_fichiers=( » et « ) », chargés en entier dans cet ordre, celui
 # de la première section de chacun dans la version précédente. Tout autre *.sh de ce dossier est un outil déclaré par suite_outils, sinon la suite s'arrête (RG-08).
 suite_fichiers=(

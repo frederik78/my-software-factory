@@ -1271,8 +1271,9 @@ d22_regle() { # une section dont le titre commence par « <script>.sh » est dan
 verifier_exact "ca09_titre_qui_nomme_un_script : section dans le fichier de ce script (RG-03)" 0 "" d22_regle
 verifier_exact "ca09_reprise_branches_sh_inchange" 0 "43e2a1c35d41e140e198b1c81ba79298bab0fb99" git hash-object "$ici/reprise-branches.sh"
 verifier_exact "ca09_reprise_branches_sh_declare_outil" 0 "1" d22_compte '^suite_outils=\(reprise-branches\.sh\) ' "$ici/run.sh"
-d22_recopies() { # lignes d'un fichier de tests identiques à une ligne de lib/entete.sh ou lib/fin.sh (hors lignes vides et mots seuls : fi, done, }, …)
-  local n; grep -hvE '^[[:space:]]*([a-z;}{)]*|#)?[[:space:]]*$' "$ici/lib/entete.sh" "$ici/lib/fin.sh" | LC_ALL=C sort -u > "$racine_tmp/d22-lib"
+d22_recopies() { # lignes d'un fichier de tests identiques à une ligne de lib/entete.sh ou lib/fin.sh d'au moins 20 caractères hors blancs de bord (les lignes
+  # plus courtes, « fi », « return 0 », « local sortie code »…, sont des tournures communes, pas une recopie)
+  local n; awk '{ s = $0; gsub(/^[ \t]+|[ \t]+$/, "", s) } length(s) >= 20' "$ici/lib/entete.sh" "$ici/lib/fin.sh" | LC_ALL=C sort -u > "$racine_tmp/d22-lib"
   for n in $d22_fichiers; do grep -nxFf "$racine_tmp/d22-lib" "$ici/$n" | sed "s/^/$n:/"; done; return 0
 }
 verifier_exact "ca09_aucun_fichier_de_tests_ne_recopie_l_en_tete_ou_la_fin" 0 "" d22_recopies

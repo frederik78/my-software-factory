@@ -1517,7 +1517,7 @@ verifier "ca36_CA-38 à CA-41 sont déclarés par l'issue 004-06 (retrait des an
 verifier "ca36_environnement isolé : GIT_CONFIG_GLOBAL et GIT_CONFIG_SYSTEM valent /dev/null, HOME est un dossier jetable sous celui de la suite" 0 "" d5_isole
 d5_p="$(nouveau_projet)"; cd "$d5_p" && git init -q . || exit 1 # projet jetable courant des cas de 004-05 (avant, laissé par la section précédente ; RG-02 du PRD 013)
 verifier "ca36_dépôts jetables : le projet courant est sous le dossier jetable de la suite, sans remote ni dépôt réel" 0 "" d5_jetable
-verifier "ca36_sans réseau : les cas de l'issue 004-05 n'appellent ni curl, wget, ssh, nc, ni fetch, pull, push, clone ou ls-remote" 0 "" test "$(sed -n '/^if section "dashboard.sh : section « Contrôle des statuts »/,$p' "$suite_plat" | grep -v '^verifier "ca36_sans réseau' | grep -c -E -e '(^|[^a-z])(curl|wget|ssh|nc)([^a-z]|$)' -e 'git (fetch|pull|push|clone|ls-remote)')" = 0
+verifier "ca36_sans réseau : les cas de l'issue 004-05 n'appellent ni curl, wget, ssh, nc, ni fetch, pull, push, clone ou ls-remote" 0 "" test "$(suite_sections_precedentes "$suite_plat" "dashboard.sh : section « Contrôle des statuts » (PRD 004, issue 004-05)" | grep -v '^verifier "ca36_sans réseau' | grep -c -E -e '(^|[^a-z])(curl|wget|ssh|nc)([^a-z]|$)' -e 'git (fetch|pull|push|clone|ls-remote)')" = 0
 
 # ca37 : sans « Abandonnée » dans les données, la page (hors section de contrôle) et les sorties de etat-issues.sh sont celles d'avant le besoin ; fin-issue.sh est inchangé (ca33).
 [ -s "$racine_tmp/ca03.sorties" ] || ( st_sorties_ca03 ) > "$racine_tmp/ca03.sorties" 2>&1 # référence de ca03 (section 004-01), refaite si cette section n'a pas tourné (RG-02 du PRD 013)

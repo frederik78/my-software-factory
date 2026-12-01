@@ -549,3 +549,116 @@ cf_e06_f01_ligne='ERREUR E06 besoin F-01 : statut Spécifié sans PRD valide (co
 cf_suspens1='La fusion est en suspens : corrigez puis concluez par git commit, ou annulez par git merge --abort.'
 cf_suspens2="Passer outre (décision de l'utilisateur seulement) : git commit --no-verify, ou git merge --abort puis la même fusion avec --no-verify."
 
+# Lectures de la version précédente (PRD 022, RG-18) : avant le découpage, les sections étaient dans un seul run.sh, dans l'ordre ci-dessous. Une lecture entre
+# deux repères qui portait sur des sections devenues non contiguës lit leur concaténation dans cet ordre ; une section absente de la liste vient après, dans
+# l'ordre de chargement. Les lignes qui suivent ce commentaire, jusqu'à la fin du fichier, sont les seules de lib/communs.sh qui ne viennent pas de run.sh.
+suite_ordre_precedent() { # suite_ordre_precedent : les titres des sections, un par ligne, dans l'ordre de la version précédente
+  cat <<'EOF_ORDRE'
+run.sh : un tube lu en entier (SIGPIPE ignoré)
+criteres-sans-test.sh
+criteres-sans-test.sh : seule une déclaration de test couvre un critère
+criteres-sans-test.sh : tests bash
+criteres-sans-test.sh : clé TESTS_BASH_FONCTIONS (liste des fonctions de test bash)
+criteres-sans-test.sh : clé DOSSIER_TESTS (dossier des tests)
+etat-issues.sh
+dashboard.sh
+dashboard.sh : statut lu sur la branche de l'issue
+dashboard.sh : agents actifs (journal des hooks)
+dashboard.sh : signaux Git des worktrees
+dashboard.sh : encart « Autres travaux » (worktrees sans issue)
+hook-agents-claude.sh (journal des agents, propre à Claude Code)
+fin-issue.sh
+worktree-issue.sh : structure bare
+couverture-prd.sh
+couverture-prd.sh : taille maximale d'une issue
+verify-clean.sh : copie temporaire impossible
+run.sh : récapitulatif des échecs avant le résumé (PRD 012, issue 012-01)
+verify-clean.sh
+sync.sh et init-projet.sh
+sync.sh (neutre) et sync-claude.sh (Claude Code)
+sync-claude.sh : modèle et effort des agents
+sync-claude.sh : hooks des agents actifs (.claude/settings.local.json)
+init-projet.sh --sans-claude
+init-projet.sh --stack
+worktree-issue.sh
+modèle de branches (develop)
+Mise à jour d'un projet sans Claude Code
+CI et vérification de ce dépôt (racine)
+Dépôt de la factory ou projet
+noms de fichiers *.md en anglais
+config-factory.sh (configuration du projet : .factory.conf, .factory.local.conf, variables FACTORY_*)
+notifier.sh (courriel par commande paramétrable)
+lecture du dépôt pour les vérifications de documentation (HEAD si dépôt git, sinon fichiers)
+limite des itérations de revue (documentation)
+règle du framework d'abord (documentation)
+référence de code (documentation)
+langue du code (documentation)
+liste d'escalade (CA-16)
+verdict-revue.sh
+verdict exigé du reviewer et relance (documentation, CA-12 et CA-13)
+carte « pour l'humain » (documentation et courriel, CA-14, CA-15, CS-04)
+ce dépôt : dossier de tests bash
+F-05 : documentation, version et cas réunis (CA-22 à CA-24)
+dashboard.sh et etat-issues.sh : rattachement d'une issue à sa branche par convention (PRD 003)
+dashboard.sh et etat-issues.sh : statut effectif, dépendance levée et prochaine issue prête (PRD 003, issue 003-02)
+dashboard.sh : signaux de worktree et sorties sûres pour une branche déduite (PRD 003, issue 003-03)
+dashboard.sh : avancement des besoins et alerte de divergence (PRD 003, issue 003-04)
+dashboard.sh et etat-issues.sh : coût en appels Git, non-régression, documentation et version (PRD 003, issue 003-05)
+statuts.sh : table unique des statuts et lecture du backlog et des en-têtes (PRD 004, issue 004-01)
+statuts.sh : preuves d'une issue, branche retenue, Abandonnée et dépendances (PRD 004, issue 004-02)
+statuts.sh : cohérence des besoins avec leurs issues (PRD 004, issue 004-03)
+statuts.sh : sûreté et coût (PRD 004, issue 004-04)
+dashboard.sh : section « Contrôle des statuts » (PRD 004, issue 004-05)
+documentation : skill deliver, AGENTS.md, modèle, guide, en-tête de statuts.sh (PRD 004, issue 004-05)
+retrait des anciennes listes de statuts (PRD 004, issue 004-06)
+fichier de revue consolidé : textes et lecture du verdict (PRD 005, issue 005-01)
+statuts.sh : avis A16, fichier de revue mal formé (PRD 005, issue 005-02)
+documentation, version et non-régression (PRD 005, issue 005-03)
+PRD 006 / issue 006-01 : MODE_REVUE, clés de modèle et d'effort des relecteurs, enveloppes (CA-01 à CA-04, CS-01, CS-02)
+relecteurs : prompts, brief commun, rapport d'un relecteur (PRD 006, CA-05 à CA-10, CS-03, CS-06)
+PRD 009 / issue 009-01 : NETTOYAGE_APRES_FUSION, BESOIN_FAIT_AUTO, DEMARRAGE_AUTO (CA-01 à CA-03, CS-01)
+PRD 009 / issue 009-01 : .factory.conf, modèle et défauts (CA-04, CS-03)
+champ branche rempli à la création : modèle d'issue et README des issues (PRD 007, issue 007-01)
+skill deliver : revue parallèle (PRD 006, issue 006-03)
+skill code-review : revue parallèle (PRD 006, issue 006-05)
+statuts.sh : avis A17, issue démarrée sans champ branche renseigné (PRD 007, issue 007-02)
+reprise du champ branche des issues existantes, documentation et version (PRD 007, issue 007-03)
+règles de l'orchestrateur sans clé (PRD 009, issue 009-02)
+règles à clé et protection des branches (PRD 009, issue 009-03)
+dashboard.sh --boucle : une génération par tour depuis le disque (PRD 008, issue 008-01)
+dashboard.sh --boucle : erreur de génération sans arrêt, signaux, page atomique (PRD 008, issue 008-02)
+constats récurrents (PRD 010, issue 010-01) : le recueil, son modèle et ses contrôles
+statuts.sh : colonne « Dépend de » et erreur E15 (PRD 011, issue 011-01)
+skill deliver : suivi et itérations (PRD 006, issue 006-04)
+skill code-review : fichier de revue de branche (PRD 006, issue 006-06)
+roles.conf : outils, modèle et effort des rôles hors des prompts (PRD 006, issue 006-08)
+constats récurrents (PRD 010, issue 010-02) : lecture par les briefs et la skill deliver
+constats récurrents (PRD 010, issue 010-03) : écriture par la session, documentation, version et non-régression
+code-reviewer autonome (PRD 006, issue 006-09, CA-12, CA-51, CS-13)
+statuts.sh : avis A18, besoin démarré avant ses dépendances (PRD 011, issue 011-02)
+dashboard.sh : dépendances entre besoins sur la carte, documentation, version et non-régression (PRD 011, issue 011-03)
+run.sh : garde-fou d'écriture des fonctions d'aide (PRD 014, issue 014-01)
+run.sh : arrêt sur commande introuvable, pas de faux vert, messages neutralisés (PRD 014, issue 014-02)
+controle-fusion.sh : fusion dans develop contrôlée avant et après, comparaison par clé, refus et sorties sûres (PRD 018, issue 018-01)
+controle-fusion.sh : portée, cas Git, hook pre-commit, contrôle impossible, aucune trace (PRD 018, issue 018-02)
+run.sh : sections, options et résumé partiel (PRD 013, issue 013-01)
+run.sh : fichiers de tests, bibliothèque et lancement seul (PRD 022, issue 022-01)
+run.sh : un fichier de tests par script, bibliothèque commune, documentation et version (PRD 022, issue 022-02)
+EOF_ORDRE
+}
+suite_sections_precedentes() { # suite_sections_precedentes <texte à plat> <titre du premier> [<titre du dernier>] : ces sections et celles qui étaient entre
+  # elles (jusqu'à la dernière section sans troisième argument), chacune avec les commentaires qui la précèdent, dans l'ordre de la version précédente
+  LC_ALL=C awk -v premier="$2" -v dernier="${3:-}" -v ordre="$(suite_ordre_precedent)" '
+    BEGIN { n = split(ordre, o, "\n"); for (i = 1; i <= n; i++) rang[o[i]] = i }
+    { l[NR] = $0 }
+    /^fi$/ { dfi = NR }
+    /# chargement : lib\/entete\.sh$/ { dent = NR }
+    /^if section "/ { t = $0; sub(/^if section "/, "", t); sub(/".*$/, "", t); k++; titre[k] = t; debut[k] = (dfi > dent ? dfi : dent) + 1; prec[k] = dfi }
+    /^# Fin de la suite :/ && !fin { fin = dfi }
+    END {
+      for (i = 1; i <= k; i++) { r[i] = (titre[i] in rang) ? rang[titre[i]] : n + i; f[i] = i < k ? prec[i + 1] : fin }
+      for (i = 1; i <= k; i++) { if (titre[i] == premier) a = r[i]; if (titre[i] == dernier) b = r[i] }
+      if (!a) exit 1; if (dernier == "") b = n + k
+      for (v = a; v <= b; v++) for (i = 1; i <= k; i++) if (r[i] == v) for (j = debut[i]; j <= f[i]; j++) print l[j]
+    }' "$1"
+}

@@ -951,7 +951,7 @@ verifier "ca24_etat-issues.sh : tableau, --prochaine, --statut et codes de sorti
 verifier "ca24_la page est la même sous /bin/bash (3.2 sur macOS : pas de mapfile, tri de la colonne Fait compris)" 0 "" diff "$racine_tmp/nr-page-attendue.txt" "$racine_tmp/nr-page-bash32.txt"
 
 # ca25 : les cas de CA-01 à CA-24 et CS-01 à CS-06 de PRD 003 figurent dans cette suite (section ci-dessus), nom contenant l'identifiant ; dépôts jetables et environnement Git isolé.
-suite_prd003="$(lire_suite_depot "$depot" | awk '/^if section "dashboard.sh et etat-issues.sh : rattachement d.une issue/ { p = 1 } p')"
+suite_prd003="$(suite_sections_precedentes <(lire_suite_depot "$depot") "dashboard.sh et etat-issues.sh : rattachement d'une issue à sa branche par convention (PRD 003)")"
 for n in 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24; do
   verifier "ca25_le cas ca${n}_ de PRD 003 figure dans run.sh" 0 "" contient_motif "$suite_prd003" "^[^#]*[\"']ca${n}_"
 done
@@ -1812,7 +1812,7 @@ verifier "ca20_readme : factory/README.md ne cite 1.26.0 que pour la nouveauté 
 
 
 # ca21 : les cas du PRD 011 (CA-01 à CA-22, CS-01 à CS-04) sont dans la suite, nommés par leur identifiant ; dépôts jetables isolés ; criteres-sans-test.sh OK pour les trois issues
-dd_suite() { awk '/^if section "statuts.sh : colonne « Dépend de » et erreur E15/ { p = 1 } /^# PRD 006, issue 006-04/ { p = 0 } /^if section "statuts.sh : avis A18, besoin démarré/ { p = 1 } /^echo$/ { p = 0 } p' "$suite_plat"; }
+dd_suite() { suite_sections_precedentes "$suite_plat" "statuts.sh : colonne « Dépend de » et erreur E15 (PRD 011, issue 011-01)" "statuts.sh : colonne « Dépend de » et erreur E15 (PRD 011, issue 011-01)"; suite_sections_precedentes "$suite_plat" "statuts.sh : avis A18, besoin démarré avant ses dépendances (PRD 011, issue 011-02)"; }
 dd_manquants() { local id sec; sec="$(dd_suite)"; for id in ca01 ca02 ca03 ca04 ca05 ca06 ca07 ca08 ca09 ca10 ca11 ca12 ca13 ca14 ca15 ca16 ca17 ca18 ca19 ca20 ca21 ca22 cs01 cs02 cs03 cs04; do
   grep -Eq "^[[:space:]]*verifier \"${id}_" <<<"$sec" || echo "$id"; done; }
 verifier "ca21_suite : chaque critère CA-01 à CA-22 et CS-01 à CS-04 du PRD 011 a un cas nommé par son identifiant dans les sections du PRD 011" 0 "" test -z "$(dd_manquants)"

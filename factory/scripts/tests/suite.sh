@@ -414,7 +414,7 @@ gf_sans_dossier_vise() { # dans le sous-shell de verifier : garde_ecriture sans 
   eval "${g/for cible in . \"\$@\"/for cible in .}"; gf_controle_inventaire "$suite_plat"
 }
 verifier_exact "cs03_controle_du_dossier_vise_retire_inventaire_en_echec_qui_nomme_les_fonctions_a_dossier_vise" 1 \
-  "$(printf 'ne refuse pas (dossier visé) : %s\n' issue_id issue_b depot_sync o9_fixture w9_issue)" gf_sans_dossier_vise
+  "$(printf 'ne refuse pas (dossier visé) : %s\n' issue_id issue_b depot_sync w9_issue o9_fixture)" gf_sans_dossier_vise
 verifier_exact "cs03_garde_fou_de_rat_issue_remplace_par_la_ligne_du_catalogue_et_le_code_0_inventaire_en_echec_qui_la_nomme" 1 "ne refuse pas : rat_issue" gf_cs03 rat_issue \
   '/^[ \t]*garde_ecriture rat_issue \|\| return \$\?;?$/ { print "  echo \"GARDE-FOU : écriture refusée hors du dossier temporaire de la suite (rat_issue)\" >&2; return 0"; next } 1'
 # PRD 022 (issue 022-01), CA-07 et CS-03 : l'inventaire ci-dessus, sur le texte à plat d'une suite à plusieurs fichiers, recense les fonctions d'aide des
@@ -1131,8 +1131,8 @@ if section "run.sh : un fichier de tests par script, bibliothèque commune, docu
 # CA-08 : un projet dont la commande de build est la suite factice à plusieurs fichiers (s22_ecrire), puis b.sh seul ; CA-99 n'est couvert que par une
 # déclaration de b.sh. verify-clean.sh, fin-issue.sh et criteres-sans-test.sh, inchangés (RG-20), la lisent comme la suite d'un fichier.
 d22_p="$(nouveau_projet)"; [ -n "$d22_p" ] && cd "$d22_p" || exit 1
-git init -q . && s22_ecrire "$d22_p" && perl -pi -e 's/^(verifier "b1" .*)$/$1\nverifier "ca99_couvert_par_b_seulement" 0 "" true/' factory/scripts/tests/b.sh &&
-  printf 'DOSSIER_TESTS=factory/scripts/tests\n' > .factory.conf && issue_id "$d22_p" 099-01 "En cours" docs/prd/p.md "[CA-99]" "[]" || exit 1
+git init -q . && s22_ecrire "$d22_p" && perl -pi -e 's/^(verifier "b1" .*)$/$1\nverifier "ca99_couvert_par_b_seulement" 0 "" true/' factory/scripts/tests/b.sh && # hors-index : suite factice du projet jetable
+  printf 'DOSSIER_TESTS=factory/scripts/tests\n' > .factory.conf && issue_id "$d22_p" 099-01 "En cours" docs/prd/p.md "[CA-99]" "[]" || exit 1 # hors-index : suite factice du projet jetable
 d22_verify() { scripts/verify-clean.sh 2>&1 | grep -E '^(Tests :|VERIFY)'; } # lignes « Tests : » et « VERIFY … » de verify-clean.sh
 d22_fin() { scripts/fin-issue.sh 099-01 2>&1 | tail -n 1; }                     # dernière ligne de fin-issue.sh
 fin_projet "env -u FACTORY_TESTS_EN_COURS bash factory/scripts/tests/run.sh"; d22_court="$(git rev-parse --short HEAD)"
@@ -1140,7 +1140,7 @@ verifier_exact "ca08_suite_a_plusieurs_fichiers_verify_clean : Tests : TESTS OK 
 VERIFY OK" gf_dans "$d22_p" d22_verify
 verifier_exact "ca08_suite_a_plusieurs_fichiers_fin_issue : FIN-ISSUE OK" 0 "FIN-ISSUE OK 099-01 $d22_court : 6 tests, 0 échec, 0 ignoré" gf_dans "$d22_p" d22_fin
 verifier "ca08_ca99_couvert_par_b_sh_n_est_pas_sans_test" 0 "^OK " gf_dans "$d22_p" scripts/criteres-sans-test.sh 099-01
-fin_projet "env -u FACTORY_TESTS_EN_COURS bash factory/scripts/tests/b.sh"; d22_court="$(git rev-parse --short HEAD)"
+fin_projet "env -u FACTORY_TESTS_EN_COURS bash factory/scripts/tests/b.sh"; d22_court="$(git rev-parse --short HEAD)" # hors-index : suite factice du projet jetable
 verifier_exact "ca08_b_sh_seul_verify_clean : Tests : inconnu (résumé partiel, jamais la suite complète)" 0 "Tests : inconnu
 VERIFY OK" gf_dans "$d22_p" d22_verify
 verifier_exact "ca08_b_sh_seul_fin_issue : FIN-ISSUE ECHEC, résumé partiel illisible" 1 "FIN-ISSUE ECHEC : nombre de tests ignorés illisible dans le résumé (« inconnu »), aucun succès annoncé" gf_dans "$d22_p" d22_fin
@@ -1278,7 +1278,7 @@ d22_recopies() { # lignes d'un fichier de tests identiques à une ligne de lib/e
 }
 verifier_exact "ca09_aucun_fichier_de_tests_ne_recopie_l_en_tete_ou_la_fin" 0 "" d22_recopies
 d22_modes() { # « mode chemin » de run.sh, des fichiers de tests et de la bibliothèque dans HEAD qui ne sont pas ceux de RG-06
-  git -C "$depot" ls-tree -r HEAD -- factory/scripts/tests | awk -v f=" $d22_fichiers " '{ p = $4; n = p; sub(/.*\//, "", n) }
+  git -C "$depot" ls-tree -r HEAD -- factory/scripts/tests | awk -v f=" $d22_fichiers " '{ p = $4; n = p; sub(/.*\//, "", n) } # hors-index : dossier de la suite, lu dans HEAD
     p ~ /^factory\/scripts\/tests\/lib\/[^\/]*\.sh$/ { if ($1 != "100644") print $1, p; next }
     p == "factory/scripts/tests/run.sh" || (p == "factory/scripts/tests/" n && index(f, " " n " ")) { if ($1 != "100755") print $1, p }'
 }
@@ -1291,12 +1291,13 @@ else ok "ca09_modes_non vérifiables hors dépôt git (copie sans historique)"; 
 # CA-10 (RG-04) : les commits dont le message nomme 022-02 déplacent des lignes sans les changer. Pour chaque texte de ligne, les ajouts moins les retraits
 # dans run.sh, les fichiers de tests et la bibliothèque, sommés sur ces commits (avec répétitions), font zéro : chaque ligne retirée de run.sh est ajoutée
 # une fois à un fichier de tests ou à la bibliothèque. Seules exceptions, listées dans l'issue : par fichier de tests, ses deux premières lignes (#! et rôle)
-# et sa ligne de fin (RG-09, RG-11) ; les quatre premières lignes de lib/communs.sh (rôle et RG-13) ; les cas de cette section, ajoutés par le PRD. Un texte
+# et sa ligne de fin (RG-09, RG-11) ; les quatre premières lignes de lib/communs.sh (rôle et RG-13) et ses lectures de la version précédente (RG-18) ;
+# les lectures adaptées au texte à plat (RG-18, avant et après, ci-dessous) ; les cas de cette section, ajoutés par le PRD. Un texte
 # présent dans le run.sh livré (repères, chargements, liste, en-tête, lignes vides…) n'est pas compté : run.sh garde ou reçoit ces lignes.
 d22_diffs() { # d22_diffs : diff (-U0) de chaque commit qui nomme 022-02, limité au dossier des tests
   local c
   for c in $(git -C "$depot" log --no-merges --fixed-strings --grep=022-02 --format=%H HEAD); do
-    git -C "$depot" show --format= --no-renames --no-color --no-ext-diff -U0 "$c" -- factory/scripts/tests
+    git -C "$depot" show --format= --no-renames --no-color --no-ext-diff -U0 "$c" -- factory/scripts/tests # hors-index : dossier de la suite, lu dans HEAD
   done
 }
 d22_bilan() { # d22_bilan <retirees|ecart> : nombre net de lignes retirées de run.sh, ou une ligne « + <texte> » / « - <texte> » par ligne non compensée
@@ -1318,12 +1319,27 @@ d22_exceptions() { # d22_exceptions : les lignes ajoutées listées dans l'issue
   local n
   for n in $d22_fichiers; do sed -n '1,2p;$p' "$ici/$n"; done
   sed -n '1,4p' "$ici/lib/communs.sh"
+  sed -n '/^# Lectures de la version précédente (PRD 022, RG-18)/,$p' "$ici/lib/communs.sh"
   awk '/^fi$/ { d = NR } /^if section "run\.sh : un fichier de tests par script, bibliothèque commune/ { debut = d + 1 } { l[NR] = $0 }
     END { for (i = debut; i < NR; i++) print l[i] }' "$ici/suite.sh"
 }
+# Lectures adaptées au texte à plat (RG-18, listées dans l'issue) : « - <avant> » et « + <après> », sous la forme de d22_bilan
+d22_rg18="$racine_tmp/d22-rg18"
+cat > "$d22_rg18" <<'EOF_D22_RG18'
+- f7_suite() { sed -n '/^# PRD 005, issue 005-01/,/^if section "PRD 006 \/ issue 006-01/p' "$suite_plat"; }
++ f7_suite() { suite_sections_precedentes "$suite_plat" "fichier de revue consolidé : textes et lecture du verdict (PRD 005, issue 005-01)" "documentation, version et non-régression (PRD 005, issue 005-03)"; }
+- suite_prd003="$(lire_suite_depot "$depot" | awk '/^if section "dashboard.sh et etat-issues.sh : rattachement d.une issue/ { p = 1 } p')"
++ suite_prd003="$(suite_sections_precedentes <(lire_suite_depot "$depot") "dashboard.sh et etat-issues.sh : rattachement d'une issue à sa branche par convention (PRD 003)")"
+- dd_suite() { awk '/^if section "statuts.sh : colonne « Dépend de » et erreur E15/ { p = 1 } /^# PRD 006, issue 006-04/ { p = 0 } /^if section "statuts.sh : avis A18, besoin démarré/ { p = 1 } /^echo$/ { p = 0 } p' "$suite_plat"; }
++ dd_suite() { suite_sections_precedentes "$suite_plat" "statuts.sh : colonne « Dépend de » et erreur E15 (PRD 011, issue 011-01)" "statuts.sh : colonne « Dépend de » et erreur E15 (PRD 011, issue 011-01)"; suite_sections_precedentes "$suite_plat" "statuts.sh : avis A18, besoin démarré avant ses dépendances (PRD 011, issue 011-02)"; }
+- verifier "ca36_sans réseau : les cas de l'issue 004-05 n'appellent ni curl, wget, ssh, nc, ni fetch, pull, push, clone ou ls-remote" 0 "" test "$(sed -n '/^if section "dashboard.sh : section « Contrôle des statuts »/,$p' "$suite_plat" | grep -v '^verifier "ca36_sans réseau' | grep -c -E -e '(^|[^a-z])(curl|wget|ssh|nc)([^a-z]|$)' -e 'git (fetch|pull|push|clone|ls-remote)')" = 0
++ verifier "ca36_sans réseau : les cas de l'issue 004-05 n'appellent ni curl, wget, ssh, nc, ni fetch, pull, push, clone ou ls-remote" 0 "" test "$(suite_sections_precedentes "$suite_plat" "dashboard.sh : section « Contrôle des statuts » (PRD 004, issue 004-05)" | grep -v '^verifier "ca36_sans réseau' | grep -c -E -e '(^|[^a-z])(curl|wget|ssh|nc)([^a-z]|$)' -e 'git (fetch|pull|push|clone|ls-remote)')" = 0
+-   "$(printf 'ne refuse pas (dossier visé) : %s\n' issue_id issue_b depot_sync o9_fixture w9_issue)" gf_sans_dossier_vise
++   "$(printf 'ne refuse pas (dossier visé) : %s\n' issue_id issue_b depot_sync w9_issue o9_fixture)" gf_sans_dossier_vise
+EOF_D22_RG18
 d22_reste() { # d22_reste : les lignes non compensées hors exceptions (vide attendu)
-  d22_exceptions > "$racine_tmp/d22-exceptions"
-  d22_bilan ecart | LC_ALL=C awk -v e="$racine_tmp/d22-exceptions" 'BEGIN { while ((getline l < e) > 0) x["+ " l]++ } (x[$0] > 0) { x[$0]--; next } { print }'
+  d22_exceptions | sed 's/^/+ /' | cat - "$d22_rg18" > "$racine_tmp/d22-exceptions"
+  d22_bilan ecart | LC_ALL=C awk -v e="$racine_tmp/d22-exceptions" 'BEGIN { while ((getline l < e) > 0) x[l]++ } (x[$0] > 0) { x[$0]--; next } { print }'
 }
 d22_au_moins_mille() { [ "$(d22_bilan retirees)" -ge 1000 ]; } # le découpage a bien déplacé les sections (plus de 1 000 lignes retirées de run.sh)
 if depot_git "$depot"; then

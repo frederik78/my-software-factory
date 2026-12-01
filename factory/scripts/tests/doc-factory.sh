@@ -90,7 +90,7 @@ done
 verifier "ca20_factory/UPGRADE.md : la section 1.25.0 n'est précédée que de sections de versions plus récentes" 0 "" version_a_sa_place 1.25.0 "$(lire_depot "$depot" factory/UPGRADE.md)"
 verifier "ca20_factory/README.md mentionne la nouveauté (1.25.0)" 0 "" contient "$f7_rd" "(1.25.0)"
 # CA-21 : les cas de CA-01 à CA-19 et CS-01 à CS-06 figurent dans la suite, avec dépôts jetables et environnement isolé.
-f7_suite() { sed -n '/^# PRD 005, issue 005-01/,/^if section "PRD 006 \/ issue 006-01/p' "$suite_plat"; }
+f7_suite() { suite_sections_precedentes "$suite_plat" "fichier de revue consolidé : textes et lecture du verdict (PRD 005, issue 005-01)" "documentation, version et non-régression (PRD 005, issue 005-03)"; }
 f7_manquants() { local id sec; sec="$(f7_suite)"; for id in ca01 ca02 ca03 ca04 ca05 ca06 ca07 ca08 ca09 ca10 ca11 ca12 ca13 ca14 ca15 ca16 ca17 ca18 ca19 cs01 cs02 cs03 cs04 cs05 cs06; do
   grep -Eq "^[[:space:]]*(verifier|verdict_cas|st_cas) \"${id}_" <<<"$sec" || echo "$id"; done; } # (le texte est lu avant : pipefail et grep -q coupent le tube)
 verifier "ca21_chaque critère CA-01 à CA-19 et CS-01 à CS-06 de PRD 005 a un cas nommé par son identifiant dans la suite" 0 "" test -z "$(f7_manquants)"

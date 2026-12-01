@@ -6,7 +6,7 @@
 # Chaque cas travaille dans un dépôt jetable ; rien n'est écrit dans le dépôt courant. Compatible bash 3.2 (macOS).
 # Avec au moins un échec, la suite écrit juste avant sa ligne de résumé un récapitulatif : une ligne « - <nom> : <raison> » par échec, neutralisée, sans borne (PRD 012).
 # Garde-fou (PRD 014) : une fonction d'aide qui écrirait ou commiterait hors du dossier temporaire de la suite refuse, et une commande introuvable (code 127) hors condition arrête la suite ; dans les deux cas, une ligne « GARDE-FOU : … » et le code 2, sans ligne de résumé.
-[ "${suite_initialisee:-}" = "$$" ] || { suite_entete="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/entete.sh"; [ -f "$suite_entete" ] && [ -r "$suite_entete" ] || { echo "GARDE-FOU : fichier de tests absent ou illisible (lib/entete.sh) : arrêt de la suite" >&2; exit 2; }; . "$suite_entete"; } # chargement : lib/entete.sh
+[ "${suite_initialisee:-}" = "$$" ] || { suite_entete="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/entete.sh"; [ ! -L "$suite_entete" ] || { echo "GARDE-FOU : fichier de tests lien symbolique (lib/entete.sh) : arrêt de la suite" >&2; exit 2; }; [ -f "$suite_entete" ] && [ -r "$suite_entete" ] || { echo "GARDE-FOU : fichier de tests absent ou illisible (lib/entete.sh) : arrêt de la suite" >&2; exit 2; }; . "$suite_entete"; } # chargement : lib/entete.sh
 
 # Vérifications de documentation sur ce dépôt (racine de la factory) : elles lisent le dépôt par lire_depot / chercher_depot.
 # (Le début de la ligne ci-dessus est un repère lu par r12_suite, PRD 012 : fin de l'en-tête recopié dans la suite factice ; unique, ne pas le changer.)
@@ -11155,6 +11155,15 @@ s22_garde "perl -pi -e 'print qq(return 0\n) if \$. == 4' $s22_t/a.sh" "GARDE-FO
 s22_dans_section="$(s22_cas "perl -pi -e 's/^(verifier \"a1\".*)\$/  return 0\n\$1/' $s22_t/a.sh")" # return dans la section A (indenté) : vu au chargement par run.sh
 verifier_exact "ca06_return_dans_une_section (run.sh) : chargement interrompu, code 2, rien après" 2 "A
 GARDE-FOU : fichier de tests chargement interrompu (a.sh) : arrêt de la suite" s22_lancer "$s22_dans_section" run.sh
+# lib/entete.sh lien symbolique vers un script (hors du dossier des tests) qui crée marque : refusé avant d'être chargé, la cible n'est jamais exécutée (RG-08, A08)
+s22_entete_lien="$(s22_cas "printf 'touch marque\n' > cree-marque && rm $s22_t/lib/entete.sh && ln -s ../../../../cree-marque $s22_t/lib/entete.sh")"
+s22_sans_marque() { s22_lancer "$@"; local c=$?; [ -z "$(find "$1" -name marque)" ] || echo "marque créée"; return "$c"; } # s22_sans_marque <dossier> <fichier> [arguments...]
+for s22_f in run.sh "run.sh --lister-sections" b.sh; do
+  verifier_exact "ca06_lib_entete_lien ($s22_f) : lien symbolique, code 2, cible jamais exécutée (aucune marque)" 2 \
+    "GARDE-FOU : fichier de tests lien symbolique (lib/entete.sh) : arrêt de la suite" s22_sans_marque "$s22_entete_lien" $s22_f
+  rm -f "$s22_entete_lien/marque"
+done
+rm -rf "$s22_entete_lien"
 # Un projet dont la commande de build est ce run.sh (liste qui nomme absent.sh) : verify-clean.sh finit en VERIFY ECHEC (code 2)
 s22_p="$(nouveau_projet)"; [ -n "$s22_p" ] && cd "$s22_p" || exit 1
 git init -q . && mkdir -p "$s22_t" && cp -R "$s22_d/$s22_t/." "$s22_t/" &&

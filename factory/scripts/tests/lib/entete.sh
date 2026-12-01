@@ -170,7 +170,7 @@ grep_entier() { local t; t="$(cat; printf x)"; t="${t%x}"; [ -n "$t" ] && grep -
 # « ? » : un caractère), entre apostrophes s'il contient un motif.
 # Avant la première section et à partir de « # Fin de la suite : », la partie commune : aucune vérification. Sans option, toutes les sections tournent,
 # sortie inchangée. --section <texte> (répétable) : les sections dont le titre contient ce texte (comparé littéralement) ; --touchees <base> : les sections
-# touchées depuis <base> (fichiers modifiés et lignes de run.sh, RG-04) ; --lister-sections : une ligne « <n> | <titre> | <fichiers> » par section, rien lancé.
+# touchées depuis <base> (fichiers modifiés et lignes de run.sh et des fichiers de tests, RG-04 ; PRD 022, RG-15) ; --lister-sections : une ligne « <n> | <titre> | <fichiers> » par section, rien lancé.
 # Une exécution partielle écrit d'abord « Sélection : … », et en dernière ligne « TESTS PARTIELS … », que verify-clean.sh et fin-issue.sh ne reconnaissent pas.
 # Index des sections (RG-35, D-104) : les chemins du dépôt cités dans le texte d'une section (mots qui commencent par docs/, factory/ ou scripts/, et
 # AGENTS.md, CLAUDE.md, backlog.md) sont couverts par ses déclarations ; un cas de la suite le contrôle. Une ligne qui ne cite un chemin que comme texte
@@ -342,7 +342,7 @@ for suite_f in ${suite_fichiers[@]+"${suite_fichiers[@]}"}; do
   for suite_o in ${suite_outils[@]+"${suite_outils[@]}"}; do [ "$suite_f" != "$suite_o" ] || suite_arret "absent ou illisible" "$suite_f"; done
   [ ! -L "$ici/$suite_f" ] || suite_arret "lien symbolique" "$suite_f"
   [ -f "$ici/$suite_f" ] && [ -r "$ici/$suite_f" ] || suite_arret "absent ou illisible" "$suite_f"
-  ! LC_ALL=C grep -Eq '^return([[:space:];]|$)' "$ici/$suite_f" || suite_arret "chargement interrompu" "$suite_f"
+  ! LC_ALL=C grep -Eq '^return([[:space:];]|$)' "$ici/$suite_f" || suite_arret "chargement interrompu" "$suite_f" # limite : signale aussi un return en colonne 0 dans une fonction ou un document ici (faux arrêt, sens sûr)
 done
 for suite_f in "$ici"/*.sh; do
   [ -e "$suite_f" ] || [ -L "$suite_f" ] || continue # aucun *.sh : le motif reste tel quel

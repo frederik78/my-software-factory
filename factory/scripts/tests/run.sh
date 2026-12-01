@@ -2,7 +2,7 @@
 # Tests des scripts de la factory (sans dépendance : bash, git, rsync). À lancer depuis n'importe où :
 #     factory/scripts/tests/run.sh [--section <texte>]... | --touchees <base> | --lister-sections   (même forme que le message d'usage, code 64)
 # Sans option, la suite complète (sortie et code inchangés) ; avec une option, les seules sections choisies et un résumé « TESTS PARTIELS … » qui ne passe
-# jamais pour la suite complète (PRD 013, voir « Sections » plus bas). Pendant le développement : --touchees <base> ; la suite complète en fin d'issue.
+# jamais pour la suite complète (PRD 013, voir « Sections » dans lib/entete.sh). Pendant le développement : --touchees <base> ; la suite complète en fin d'issue.
 # Chaque cas travaille dans un dépôt jetable ; rien n'est écrit dans le dépôt courant. Compatible bash 3.2 (macOS).
 # Avec au moins un échec, la suite écrit juste avant sa ligne de résumé un récapitulatif : une ligne « - <nom> : <raison> » par échec, neutralisée, sans borne (PRD 012).
 # Garde-fou (PRD 014) : une fonction d'aide qui écrirait ou commiterait hors du dossier temporaire de la suite refuse, et une commande introuvable (code 127) hors condition arrête la suite ; dans les deux cas, une ligne « GARDE-FOU : … » et le code 2, sans ligne de résumé.

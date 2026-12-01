@@ -647,8 +647,9 @@ run.sh : un fichier de tests par script, bibliothèque commune, documentation et
 EOF_ORDRE
 }
 suite_sections_precedentes() { # suite_sections_precedentes <texte à plat> <titre du premier> [<titre du dernier>] : ces sections et celles qui étaient entre
-  # elles (jusqu'à la dernière section sans troisième argument), chacune avec les commentaires qui la précèdent, dans l'ordre de la version précédente
-  SUITE_ORDRE_PRECEDENT="$(suite_ordre_precedent)" LC_ALL=C awk -v premier="$2" -v dernier="${3:-}" ' # l'ordre par l'environnement (-v refuse un saut de ligne)
+  # elles (jusqu'à la dernière section sans troisième argument), chacune avec les commentaires qui la précèdent, dans l'ordre de la version précédente ;
+  # l'ordre passe par l'environnement (awk -v refuse un saut de ligne)
+  SUITE_ORDRE_PRECEDENT="$(suite_ordre_precedent)" LC_ALL=C awk -v premier="$2" -v dernier="${3:-}" '
     BEGIN { n = split(ENVIRON["SUITE_ORDRE_PRECEDENT"], o, "\n"); for (i = 1; i <= n; i++) rang[o[i]] = i }
     { l[NR] = $0 }
     /^fi$/ { dfi = NR }

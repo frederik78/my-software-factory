@@ -3,12 +3,12 @@ id: 022-01
 titre: Découpage de la suite : en-tête et fin communs, chargement de fichiers de tests, lancement seul
 prd: docs/prd/022-decoupage-suite-de-tests.md
 besoin: F-45
-statut: En revue
+statut: En cours
 depend_de: [013-01]
 criteres: [CA-01, CA-02, CA-03, CA-04, CA-05, CA-06, CA-07, CS-01, CS-02, CS-03]
 branche: feat/022-01-mecanisme-fichiers-de-tests
 commits: []
-revue:
+revue: docs/reviews/022-01.md
 ---
 
 ## Objectif
@@ -38,4 +38,11 @@ Un test par critère, RED constaté puis GREEN, sur la suite factice à plusieur
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-29 : D-135 : ne pas démarrer avant la clôture de 013-01.
 - 2026-11-29 : D-137 : Q-01 à Q-04 tranchées (options A) ; seules les lectures de `run.sh` passent au texte à plat, adaptations et cas ajoutés listés comme au PRD 014, RG-09 ; `reprise-branches.sh` inchangé.
-- 2026-11-29 : cas ajoutés à la suite par cette issue et lignes de lecture adaptées (RG-18), à lister ici.
+- 2026-12-01 : cas ajoutés : 58, tous verts : 53 dans la section « PRD 022 » de `run.sh` (ca01 à ca06, cs01, cs02) et 5 dans la section du PRD 014 (3 `ca07_`, 2 `cs03_`). Suite réelle avant / après en copie (`git archive`, en série) : 6b4c4af `TESTS OK : 3959 vérifications`, daa09f4 `TESTS OK : 4017 vérifications` ; listes « verdict nom » triées puis `diff` : 0 retrait, 58 ajouts (plus `cs09_…_accepte_<hash>`, qui ne diffère que par le hash du commit).
+- 2026-12-01 : lignes de lecture adaptées (RG-18), toutes dans 4b2e858, fichier `factory/scripts/tests/run.sh`, ligne avant → après. Avant : lecture de `"$ici/run.sh"` ou `lire_depot … run.sh` ; après : `$suite_plat` ou `lire_suite_depot` ; raison commune : texte à plat (RG-17, RG-18).
+  - `entete_run` 390→56 ; `suite_factice_ecrire` 424→114 (source par défaut) ;
+  - ca19 3171→2861 ; `suite` 3279→2969 ; `suite_prd003` 3848→3538 ; `entete_suite` (ca25) 3855→3545 ; ca36 5619→5309 ; `f7_suite` 6033→5723 ; `rp_suite` 7245→6935 ; `ce_sections` 9410→9100 ; `dd_suite` 9930→9620 ;
+  - gf (PRD 014) 10064, 10093, 10249, 10284, 10287, 10295, 10310 ; extrait de fin 10347→10037 ; ca11 10469→10159 ; `ar_cas` 10484→10174 ; s13 11213, 11215, 11216 ;
+  - exclusions de recherche (`factory/scripts/tests/run.sh` remplacé par `"${suite_exclus[@]}"`) : 2717→2407, 2729→2419, 2933→2623, 2939→2629.
+- 2026-12-01 : RED constaté par neutralisation du code en copie jetable, critère par critère ; CA-05 forme « seule » et `b.sh` seul : pas de RED possible (LINENO déjà relatif au fichier).
+- 2026-12-01 : décisions en attente de l'utilisateur : `<nom>` d'une bibliothèque exécutée = `lib/entete.sh` (avec `lib/`, recommandé) ; `run.sh` lancé par un autre nom (lien) traité comme un fichier de tests lancé seul (PRD muet).

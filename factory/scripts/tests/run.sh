@@ -56,14 +56,14 @@ entete_repere='# Vérifications de documentation sur ce dépôt' # début de la 
 entete_run() { sed -n "1,/^$entete_repere/p" "${1:-$suite_plat}" | sed '$d'; } # entete_run [source, défaut run.sh] : l'en-tête, recopié par les suites factices et les extraits
 # Texte à plat de la suite (PRD 022, RG-17) : run.sh où chaque chargement est remplacé par le contenu du fichier chargé, dans l'ordre (ligne finie par
 # « # chargement : lib/<nom>.sh », ou bloc de la liste de chargement, de « suite_fichiers=( » à la ligne finie par « # chargement : liste »). Il a la forme de
-# l'ancien run.sh (en-tête, repère de début, cas, repère de fin, fin) : les cas qui lisent le texte de la suite le lisent (RG-18).
+# l'ancien run.sh (en-tête, repère de début, cas, repère de fin, fin) : les cas qui lisent le texte de la suite le lisent (RG-18) ; les autres lignes, dont suite_outils, restent.
 suite_a_plat() { # suite_a_plat <dossier des tests> : texte à plat de la suite de ce dossier
   LC_ALL=C awk -v d="$1" '
     function inclure(f,   l) { while ((getline l < f) > 0) print l; close(f) }
     bloc == 1 && /^\)/ { bloc = 2; next }
     bloc == 1 { n++; noms[n] = $0; next }
     bloc == 2 && /# chargement : liste$/ { for (i = 1; i <= n; i++) inclure(d "/" noms[i]); bloc = 0; next }
-    bloc == 2 { next }
+    bloc == 2 { print; next }
     /^suite_fichiers=\($/ { bloc = 1; next }
     /^[^#]*# chargement : lib\/[a-z0-9][a-z0-9-]*\.sh$/ { f = $0; sub(/.*# chargement : /, "", f); inclure(d "/" f); next }
     { print }' "$1/run.sh"
@@ -11175,6 +11175,7 @@ cd "$racine_tmp" || exit 1; rm -rf "$s22_p" "$s22_dans_section"
 # CA-07 (suite réelle) : en-tête et fin du texte à plat de la suite réelle (entete_run et r12_suite) : la suite factice fabriquée donne TESTS OK pour un cas vert
 s22_r12() { printf '%s\n' 'verifier "vert" 0 "" true' | r12_suite "$suite_plat" 2>&1 | tail -n 1; } # dernière ligne de la suite factice
 verifier_exact "ca07_entete_run_et_r12_suite_sur_le_texte_a_plat : TESTS OK : 1 vérifications" 0 "TESTS OK : 1 vérifications" s22_r12
+verifier_exact "ca07_texte_a_plat_garde_suite_outils : seuls les chargements sont remplacés (RG-17), la déclaration des outils reste" 0 "1" grep -c "^suite_outils=(reprise-branches.sh) # outils du dossier des tests" "$suite_plat"
 verifier "ca07_entete_run : l'en-tête du texte à plat contient l'en-tête commun (set -uo pipefail, garde_ecriture, verifier)" 0 "" \
   bash -c 'e="$(cat)"; for m in "set -uo pipefail" "garde_ecriture() {" "verifier() {"; do grep -qF -- "$m" <<<"$e" || exit 1; done' < <(entete_run)
 

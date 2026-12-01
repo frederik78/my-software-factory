@@ -1324,23 +1324,26 @@ d22_exceptions() { # d22_exceptions : les lignes ajoutées listées dans l'issue
   awk '/^fi$/ { d = NR } /^if section "run\.sh : un fichier de tests par script, bibliothèque commune/ { debut = d + 1 } { l[NR] = $0 }
     END { for (i = debut; i < NR; i++) print l[i] }' "$ici/suite.sh"
 }
-# Lectures adaptées au texte à plat (RG-18, listées dans l'issue) : « - <avant> » et « + <après> », sous la forme de d22_bilan
+# Lectures adaptées au texte à plat (RG-18, listées dans l'issue, fichier : avant puis après) : « - » ou « + » et la somme cksum de la ligne (le texte n'est pas
+# recopié ici : une recopie compenserait la ligne et ferait passer les mots qu'elle contient pour des cas de cette section, par exemple pour ca36)
 d22_rg18="$racine_tmp/d22-rg18"
 cat > "$d22_rg18" <<'EOF_D22_RG18'
-- f7_suite() { sed -n '/^# PRD 005, issue 005-01/,/^if section "PRD 006 \/ issue 006-01/p' "$suite_plat"; }
-+ f7_suite() { suite_sections_precedentes "$suite_plat" "fichier de revue consolidé : textes et lecture du verdict (PRD 005, issue 005-01)" "documentation, version et non-régression (PRD 005, issue 005-03)"; }
-- suite_prd003="$(lire_suite_depot "$depot" | awk '/^if section "dashboard.sh et etat-issues.sh : rattachement d.une issue/ { p = 1 } p')"
-+ suite_prd003="$(suite_sections_precedentes <(lire_suite_depot "$depot") "dashboard.sh et etat-issues.sh : rattachement d'une issue à sa branche par convention (PRD 003)")"
-- dd_suite() { awk '/^if section "statuts.sh : colonne « Dépend de » et erreur E15/ { p = 1 } /^# PRD 006, issue 006-04/ { p = 0 } /^if section "statuts.sh : avis A18, besoin démarré/ { p = 1 } /^echo$/ { p = 0 } p' "$suite_plat"; }
-+ dd_suite() { suite_sections_precedentes "$suite_plat" "statuts.sh : colonne « Dépend de » et erreur E15 (PRD 011, issue 011-01)" "statuts.sh : colonne « Dépend de » et erreur E15 (PRD 011, issue 011-01)"; suite_sections_precedentes "$suite_plat" "statuts.sh : avis A18, besoin démarré avant ses dépendances (PRD 011, issue 011-02)"; }
-- verifier "ca36_sans réseau : les cas de l'issue 004-05 n'appellent ni curl, wget, ssh, nc, ni fetch, pull, push, clone ou ls-remote" 0 "" test "$(sed -n '/^if section "dashboard.sh : section « Contrôle des statuts »/,$p' "$suite_plat" | grep -v '^verifier "ca36_sans réseau' | grep -c -E -e '(^|[^a-z])(curl|wget|ssh|nc)([^a-z]|$)' -e 'git (fetch|pull|push|clone|ls-remote)')" = 0
-+ verifier "ca36_sans réseau : les cas de l'issue 004-05 n'appellent ni curl, wget, ssh, nc, ni fetch, pull, push, clone ou ls-remote" 0 "" test "$(suite_sections_precedentes "$suite_plat" "dashboard.sh : section « Contrôle des statuts » (PRD 004, issue 004-05)" | grep -v '^verifier "ca36_sans réseau' | grep -c -E -e '(^|[^a-z])(curl|wget|ssh|nc)([^a-z]|$)' -e 'git (fetch|pull|push|clone|ls-remote)')" = 0
--   "$(printf 'ne refuse pas (dossier visé) : %s\n' issue_id issue_b depot_sync o9_fixture w9_issue)" gf_sans_dossier_vise
-+   "$(printf 'ne refuse pas (dossier visé) : %s\n' issue_id issue_b depot_sync w9_issue o9_fixture)" gf_sans_dossier_vise
+- 596709887 doc-factory.sh f7_suite (sed entre deux repères)
++ 2523448463 doc-factory.sh f7_suite (suite_sections_precedentes)
+- 1036475796 dashboard.sh suite_prd003 (awk jusqu'à la fin)
++ 2220087368 dashboard.sh suite_prd003 (suite_sections_precedentes)
+- 3149414309 dashboard.sh dd_suite (awk entre repères)
++ 1843771297 dashboard.sh dd_suite (suite_sections_precedentes)
+- 1708066963 statuts.sh ca36 (sed jusqu'à la fin)
++ 1110309326 statuts.sh ca36 (suite_sections_precedentes)
+- 396032667 suite.sh cs03 dossier visé (ordre o9_fixture w9_issue)
++ 3016800747 suite.sh cs03 dossier visé (ordre de chargement : w9_issue o9_fixture)
 EOF_D22_RG18
 d22_reste() { # d22_reste : les lignes non compensées hors exceptions (vide attendu)
-  d22_exceptions | sed 's/^/+ /' | cat - "$d22_rg18" > "$racine_tmp/d22-exceptions"
-  d22_bilan ecart | LC_ALL=C awk -v e="$racine_tmp/d22-exceptions" 'BEGIN { while ((getline l < e) > 0) x[l]++ } (x[$0] > 0) { x[$0]--; next } { print }'
+  d22_exceptions | sed 's/^/+ /' > "$racine_tmp/d22-exceptions"
+  d22_bilan ecart | LC_ALL=C awk -v e="$racine_tmp/d22-exceptions" 'BEGIN { while ((getline l < e) > 0) x[l]++ } (x[$0] > 0) { x[$0]--; next } { print }' |
+    while IFS= read -r l; do printf '%s %s\t%s\n' "${l%% *}" "$(printf '%s\n' "${l#? }" | cksum | awk '{ print $1 }')" "$l"; done |
+    LC_ALL=C awk -F'\t' -v e="$d22_rg18" 'BEGIN { while ((getline l < e) > 0) { split(l, m, " "); x[m[1] " " m[2]]++ } } (x[$1] > 0) { x[$1]--; next } { print $2 }'
 }
 d22_au_moins_mille() { [ "$(d22_bilan retirees)" -ge 1000 ]; } # le découpage a bien déplacé les sections (plus de 1 000 lignes retirées de run.sh)
 if depot_git "$depot"; then

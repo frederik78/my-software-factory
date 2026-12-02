@@ -120,7 +120,7 @@ for o9f in AGENTS.md factory/templates/AGENTS.md; do
 done
 
 # CA-07 : règle 2 (worktrees centralisés) dans la skill ; creer place le dossier dans le conteneur bare ou en dossier frère ; aucun chemin propre à un poste dans factory/.
-o9_etape0="$(o9_section "$o9_deliver" '## 0. Préparer')"
+o9_etape0="$(o9_section "$o9_deliver" '## 0. Préparer')$(lire_fichier_depot "$depot" factory/skills/deliver/worktrees-hotfix.md)" # l'étape 0 : le noyau et l'annexe des worktrees (règle 2, correctif urgent)
 for o9m in 'un worktree par issue' 'dossiers frères' 'conteneur unique' 'structure bare' 'scripts/worktree-issue.sh initialiser' "sur demande explicite de l'utilisateur" 'jamais pendant une livraison' "chemin du conteneur" "propre à un poste"; do
   verifier "ca07_skill deliver, règle 2 : « $o9m »" 0 "" contient "$o9_etape0" "$o9m"
 done

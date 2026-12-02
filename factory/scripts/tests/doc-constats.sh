@@ -346,7 +346,7 @@ if section "constats récurrents (PRD 010, issue 010-03) : écriture par la sess
   factory/scripts/verdict-revue.sh factory/scripts/verify-clean.sh factory/skills/deliver/* factory/templates/AGENTS.md factory/templates/docs/ \
   factory/templates/docs/constats-recurrents.md scripts/criteres-sans-test.sh scripts/dashboard.sh scripts/etat-issues.sh scripts/fin-issue.sh \
   scripts/statuts.sh scripts/verdict-revue.sh; then
-ce_s5() { lb_section '5\. Terminer' '6\. '; }                                  # ce_s5 : l'étape 5 (définition de fini) de la skill deliver
+ce_s5() { lire_fichier_depot "$depot" factory/skills/deliver/recueil-constats.md; lb_section '5\. Terminer' '6\. '; }                                  # ce_s5 : l'étape 5 (définition de fini) de la skill deliver
 # Chaque texte est lu dans une variable avant grep -q : avec pipefail, un grep -q qui s'arrête tôt couperait le tube et inverserait le résultat.
 ce_a() { local t; t="$(ce_s5)"; grep -qF -- "$1" <<<"$t"; }                    # ce_a <texte exact> : l'étape 5 contient ce texte, mot pour mot
 ce_sans() { local t; t="$(ce_s5)"; [ -n "$t" ] && ! grep -Eiq -- "$1" <<<"$t"; } # ce_sans <motif grep -E> : l'étape existe et n'a aucune version inversée

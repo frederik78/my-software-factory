@@ -8,7 +8,7 @@ depend_de: []
 criteres: [CA-13, CA-14, CA-15, CA-16, CA-17, CS-07]
 branche: feat/013-03-skill-deliver-decoupe
 commits: []
-revue:
+revue: docs/reviews/013-03.md
 ---
 
 ## Objectif
@@ -36,4 +36,5 @@ Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-28 : indépendante, peut partir en même temps que 013-01 ; 013-04 et 013-05 en dépendent (elles modifient le noyau).
 - 2026-11-28 : vérifications existantes dont la source est adaptée, à lister ici (CA-14).
 - 2026-12-02 : CA-14, vérifications dont la source est adaptée (lire_depot rend noyau puis annexes pour SKILL.md ; plages de 3 bis, 3 ter, Sans sous-agents lues dans l'annexe ; golden ca12 relu sur noyau + revue-externe.md) : doc-deliver.sh, doc-agents.sh, doc-code-review.sh, doc-issues.sh, doc-prompts.sh, doc-constats.sh, verdict-revue.sh, worktree-issue.sh, statuts.sh ; déclarations de sections passées à `factory/skills/deliver/*`.
-- 2026-12-02 : CA-15 atteint : noyau 25 504 octets (59,0 % de 43 236) avec six annexes (option A choisie par l'utilisateur, écart à RG-15).
+- 2026-12-02 : CA-15 atteint : noyau 25 503 octets (59,0 % de 43 236) avec six annexes (option A choisie par l'utilisateur, écart à RG-15).
+- 2026-12-02 : lire « six annexes » partout où l'objectif, le périmètre de cette issue et RG-15 du PRD disent « trois annexes » (écart décidé, option A) ; les interdits de la règle 4 (--force, branch -D, clean) et le bloc hotfix n'ont pas de garde de test, comme avant le découpage : à traiter avec F-23.

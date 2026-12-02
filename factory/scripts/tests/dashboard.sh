@@ -10,7 +10,7 @@ if section "dashboard.sh" \
   factory/scripts/lib-constats.sh factory/scripts/lib-dependances.sh factory/scripts/lib-fusion.sh factory/scripts/lib-issues.sh \
   factory/scripts/lib-preuves.sh factory/scripts/lib-verdict.sh factory/scripts/statuts.sh factory/scripts/statuts.table scripts/config-factory.sh \
   scripts/dashboard.sh; then
-p="$(nouveau_projet)"; cd "$p" || exit 1
+p="$(nouveau_projet)"; cd "$p" || exit 1; sans_limites_wip
 cat > backlog.md <<'EOF'
 # Backlog
 ## Besoins fonctionnels
@@ -202,7 +202,7 @@ if section "dashboard.sh : statut lu sur la branche de l'issue" \
   factory/scripts/etat-issues.sh factory/scripts/lib-besoins.sh factory/scripts/lib-config.sh factory/scripts/lib-constats.sh \
   factory/scripts/lib-dependances.sh factory/scripts/lib-fusion.sh factory/scripts/lib-issues.sh factory/scripts/lib-preuves.sh \
   factory/scripts/lib-verdict.sh factory/scripts/statuts.sh factory/scripts/statuts.table scripts/dashboard.sh scripts/etat-issues.sh; then
-p="$(nouveau_projet)"; cd "$p" || exit 1
+p="$(nouveau_projet)"; cd "$p" || exit 1; sans_limites_wip
 git init -q -b develop .; printf 'dashboard.html\n' > .gitignore; rm -f docs/issues/[0-9]*.md
 H1='feat/$(touch${IFS}pwn1)<script>alert(1)</script>'
 H2='a b $(touch pwn2) <script>alert(2)</script>'
@@ -1875,13 +1875,14 @@ if section "dashboard.sh : colonnes limitées, signal de dépassement et clés d
   factory/scripts/statuts.table scripts/dashboard.sh scripts/statuts.sh; then
 cl_cles="WIP_LIMIT_ISSUES_IN_PROGRESS WIP_LIMIT_ISSUES_IN_REVIEW WIP_LIMIT_NEEDS_IN_PROGRESS"
 cl_projet() { # cl_projet <issues En cours> <issues En revue> <besoins En cours> [issues À faire] : projet jetable (on s'y place), limites par défaut
-  local k n
+  local k
+  garde_ecriture cl_projet || return $?
   p="$(nouveau_projet)"; cd "$p" || exit 1
   { printf '# Backlog\n## Besoins fonctionnels\n\n| ID | Besoin | Priorité | Statut | PRD | Décisions |\n|----|--------|----------|--------|-----|-----------|\n'
     k=0; while [ "$k" -lt "$3" ]; do k=$((k + 1)); printf '| F-%02d | B%d | P1 | En cours | | |\n' "$k" "$k"; done; } > backlog.md
-  k=0; while [ "$k" -lt "$1" ]; do k=$((k + 1)); issue_id "$p" "$(printf '016-1%02d' "$k")" "En cours" docs/prd/p.md "[CA-01]" "[]"; done
-  k=0; while [ "$k" -lt "$2" ]; do k=$((k + 1)); issue_id "$p" "$(printf '016-2%02d' "$k")" "En revue" docs/prd/p.md "[CA-01]" "[]"; done
-  k=0; while [ "$k" -lt "${4:-0}" ]; do k=$((k + 1)); issue_id "$p" "$(printf '016-3%02d' "$k")" "À faire" docs/prd/p.md "[CA-01]" "[]"; done
+  k=0; while [ "$k" -lt "$1" ]; do k=$((k + 1)); issue_id "$p" "$(printf '016-1%02d' "$k")" "En cours" PRD-016 "[CA-01]" "[]"; done
+  k=0; while [ "$k" -lt "$2" ]; do k=$((k + 1)); issue_id "$p" "$(printf '016-2%02d' "$k")" "En revue" PRD-016 "[CA-01]" "[]"; done
+  k=0; while [ "$k" -lt "${4:-0}" ]; do k=$((k + 1)); issue_id "$p" "$(printf '016-3%02d' "$k")" "À faire" PRD-016 "[CA-01]" "[]"; done
   rm -f dashboard.html
 }
 cl_titres() { grep '<h3' dashboard.html; }

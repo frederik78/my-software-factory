@@ -1240,6 +1240,7 @@ config-factory.sh|PRD 009 / issue 009-01 : NETTOYAGE_APRES_FUSION, BESOIN_FAIT_A
 config-factory.sh|PRD 009 / issue 009-01 : .factory.conf, modèle et défauts (CA-04, CS-03)
 doc-issues.sh|champ branche rempli à la création : modèle d'issue et README des issues (PRD 007, issue 007-01)
 doc-deliver.sh|skill deliver : revue parallèle (PRD 006, issue 006-03)
+doc-deliver.sh|skill deliver : noyau et annexes (PRD 013, issue 013-03)
 doc-code-review.sh|skill code-review : revue parallèle (PRD 006, issue 006-05)
 statuts.sh|statuts.sh : avis A17, issue démarrée sans champ branche renseigné (PRD 007, issue 007-02)
 reprise-branches-cas.sh|reprise du champ branche des issues existantes, documentation et version (PRD 007, issue 007-03)

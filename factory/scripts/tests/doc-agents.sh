@@ -20,7 +20,7 @@ fi
 
 if section "règle du framework d'abord (documentation)" \
   'docs/adr/*' 'factory/stacks/*' AGENTS.md factory/prompts/briefs/developer.md factory/prompts/briefs/reviewer.md factory/prompts/code-reviewer.md \
-  factory/prompts/developer.md factory/prompts/report-format.md factory/skills/deliver/SKILL.md factory/templates/AGENTS.md \
+  factory/prompts/developer.md factory/prompts/report-format.md factory/skills/deliver/* factory/templates/AGENTS.md \
   factory/templates/docs/adr/0000-template.md; then
 for f in factory/prompts/code-reviewer.md factory/prompts/report-format.md factory/prompts/briefs/developer.md factory/prompts/briefs/reviewer.md factory/skills/deliver/SKILL.md factory/stacks/java-maven/README.md; do
   lire_depot "$depot" "$f" | grep_entier -i "framework" && ok "$f parle du framework d'abord" || ko "$f : règle du framework absente"
@@ -33,7 +33,7 @@ fi
 
 if section "référence de code (documentation)" \
   'docs/adr/*' 'factory/stacks/*' AGENTS.md factory/prompts/briefs/developer.md factory/prompts/briefs/reviewer.md factory/prompts/code-reviewer.md \
-  factory/prompts/developer.md factory/prompts/report-format.md factory/skills/deliver/SKILL.md factory/templates/AGENTS.md \
+  factory/prompts/developer.md factory/prompts/report-format.md factory/skills/deliver/* factory/templates/AGENTS.md \
   factory/templates/docs/adr/0000-template.md; then
 guide_java=$(lire_depot "$depot" factory/stacks/java-maven/README.md)
 for motif in "Spring d'abord, JHipster comme modèle" "raw.githubusercontent.com/jhipster/.*/v[0-9]" "Pas de générateur, pas de clone" "Sans frontend" "| Angular |" "| React |" "| Vue |" "Session et CSRF" "jhipster-framework"; do
@@ -120,7 +120,7 @@ for o9f in AGENTS.md factory/templates/AGENTS.md; do
 done
 
 # CA-07 : règle 2 (worktrees centralisés) dans la skill ; creer place le dossier dans le conteneur bare ou en dossier frère ; aucun chemin propre à un poste dans factory/.
-o9_etape0="$(o9_section "$o9_deliver" '## 0. Préparer')"
+o9_etape0="$(o9_section "$o9_deliver" '## 0. Préparer')$(lire_fichier_depot "$depot" factory/skills/deliver/worktrees-hotfix.md)" # l'étape 0 : le noyau et l'annexe des worktrees (règle 2, correctif urgent)
 for o9m in 'un worktree par issue' 'dossiers frères' 'conteneur unique' 'structure bare' 'scripts/worktree-issue.sh initialiser' "sur demande explicite de l'utilisateur" 'jamais pendant une livraison' "chemin du conteneur" "propre à un poste"; do
   verifier "ca07_skill deliver, règle 2 : « $o9m »" 0 "" contient "$o9_etape0" "$o9m"
 done

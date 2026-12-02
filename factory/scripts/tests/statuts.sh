@@ -1432,7 +1432,7 @@ if section "documentation : skill deliver, AGENTS.md, modèle, guide, en-tête d
   factory/scripts/dashboard.sh factory/scripts/etat-issues.sh factory/scripts/fin-issue.sh factory/scripts/lib-besoins.sh factory/scripts/lib-config.sh \
   factory/scripts/lib-constats.sh factory/scripts/lib-dependances.sh factory/scripts/lib-fusion.sh factory/scripts/lib-issues.sh \
   factory/scripts/lib-preuves.sh factory/scripts/lib-verdict.sh factory/scripts/statuts.sh factory/scripts/statuts.table factory/scripts/verify-clean.sh \
-  factory/skills/deliver/SKILL.md factory/templates/AGENTS.md scripts/dashboard.sh scripts/lib- scripts/statuts.sh; then
+  factory/skills/deliver/* factory/templates/AGENTS.md scripts/dashboard.sh scripts/lib- scripts/statuts.sh; then
 d5_titre() { awk -v t="$2" 'index($0, t) == 1 { p = 1; print; next } /^## / { p = 0 } p' <<<"$1"; } # d5_titre <texte markdown> <début du titre « ## … »> : la section
 deliver_d5="$(lire_depot "$depot" factory/skills/deliver/SKILL.md)"
 controle_d5="$(d5_titre "$deliver_d5" "## Contrôle des statuts")"
@@ -1529,7 +1529,7 @@ if section "retrait des anciennes listes de statuts (PRD 004, issue 004-06)" \
   factory/scripts/dashboard.sh factory/scripts/etat-issues.sh factory/scripts/lib-besoins.sh factory/scripts/lib-config.sh \
   factory/scripts/lib-constats.sh factory/scripts/lib-dependances.sh factory/scripts/lib-fusion.sh factory/scripts/lib-issues.sh \
   factory/scripts/lib-preuves.sh factory/scripts/lib-verdict.sh factory/scripts/statuts.sh factory/scripts/statuts.table \
-  factory/scripts/tests/garde-statuts.awk factory/skills/deliver/SKILL.md factory/templates/AGENTS.md scripts/dashboard.sh scripts/etat-issues.sh \
+  factory/scripts/tests/garde-statuts.awk factory/skills/deliver/* factory/templates/AGENTS.md scripts/dashboard.sh scripts/etat-issues.sh \
   scripts/statuts.sh; then
 # Garde-fou de recherche d'absence (tests/garde-statuts.awk) : les noms de statut viennent de la table, jamais d'une liste écrite ici.
 r6_garde_docs() { # r6_garde_docs <copie> : trouvailles du garde-fou dans AGENTS.md, son modèle et la skill deliver

@@ -578,7 +578,7 @@ carte_release() { # section « Release en attente » (PRD 019, RG-10, RG-11) : l
   local sortie_cmd ligne n=0
   sortie_cmd="$("$dossier_scripts/release-en-attente.sh" 2>/dev/null </dev/null)" || return 0
   case "$sortie_cmd" in "RELEASE EN ATTENTE : "*) ;; *) return 0 ;; esac
-  printf '<section id="release-en-attente">\n<h2>Release en attente</h2>\n'
+  printf '\n<section id="release-en-attente">\n<h2>Release en attente</h2>\n'
   while IFS= read -r ligne; do
     n=$((n + 1))
     if [ "$n" -le 3 ]; then printf '<p>%s</p>\n' "$(echappe "$ligne")"; else printf '<pre><code>%s</code></pre>\n' "$(echappe "$ligne")"; fi # lignes 4 et 5 : les commandes
@@ -645,8 +645,7 @@ section ul { padding-left: 0; list-style: none; } section li { margin: 0; paddin
 <body>
 <main>
 <h1>Dashboard</h1>
-<p>Généré le $(date '+%Y-%m-%d à %H:%M:%S'), rafraîchi toutes les ${attente} s.</p>
-$(carte_release)
+<p>Généré le $(date '+%Y-%m-%d à %H:%M:%S'), rafraîchi toutes les ${attente} s.</p>$(carte_release)
 $(agents_actifs "$maintenant")
 $(encart_en_cours "$i")
 <section id="besoins">

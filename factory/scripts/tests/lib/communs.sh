@@ -12,8 +12,15 @@ depot_git() { # depot_git <racine> : vrai si <racine> est la racine d'un dépôt
   [ "$(cd "$haut" && pwd -P)" = "$(cd "$1" && pwd -P)" ] && git -C "$1" rev-parse -q --verify HEAD >/dev/null
 }
 est_depot_factory() { [ -f "$1/.factory-depot" ]; } # le marqueur est à la racine, hors de factory/ : un projet ne le reçoit jamais
-lire_depot() { # lire_depot <racine> <chemin relatif> : contenu du fichier (HEAD ou fichier, voir ci-dessus)
+lire_noyau_depot() { # lire_noyau_depot <racine> <chemin relatif> : contenu d'un seul fichier (HEAD ou fichier, voir ci-dessus)
   if depot_git "$1"; then git -C "$1" show "HEAD:$2" 2>/dev/null; else cat "$1/$2" 2>/dev/null; fi
+  return 0
+}
+# Skill deliver (PRD 013, issue 013-03) : le noyau et ses trois annexes, dans cet ordre, sont la source des vérifications de texte du skill.
+annexes_deliver="factory/skills/deliver/parallele.md factory/skills/deliver/revue-externe.md factory/skills/deliver/sans-sous-agents.md"
+lire_depot() { # lire_depot <racine> <chemin relatif> : contenu du fichier (HEAD ou fichier, voir ci-dessus) ; pour le noyau du skill deliver, noyau puis annexes
+  local a; lire_noyau_depot "$1" "$2"
+  if [ "$2" = factory/skills/deliver/SKILL.md ]; then for a in $annexes_deliver; do lire_noyau_depot "$1" "$a"; done; fi
   return 0
 }
 chercher_depot() { # chercher_depot <racine> [-i] <motif grep -E> [chemins exclus (motifs de chemin)...] : lignes « fichier:ligne:texte »
@@ -620,6 +627,7 @@ PRD 009 / issue 009-01 : NETTOYAGE_APRES_FUSION, BESOIN_FAIT_AUTO, DEMARRAGE_AUT
 PRD 009 / issue 009-01 : .factory.conf, modèle et défauts (CA-04, CS-03)
 champ branche rempli à la création : modèle d'issue et README des issues (PRD 007, issue 007-01)
 skill deliver : revue parallèle (PRD 006, issue 006-03)
+skill deliver : noyau et annexes (PRD 013, issue 013-03)
 skill code-review : revue parallèle (PRD 006, issue 006-05)
 statuts.sh : avis A17, issue démarrée sans champ branche renseigné (PRD 007, issue 007-02)
 reprise du champ branche des issues existantes, documentation et version (PRD 007, issue 007-03)

@@ -3,11 +3,11 @@ id: 013-02
 titre: Coût des livraisons : résultat gardé dans verify-clean.sh et fin-issue.sh
 prd: docs/prd/013-cout-des-livraisons.md
 besoin: F-27
-statut: En revue
+statut: Fait
 depend_de: [013-01]
 criteres: [CA-08, CA-09, CA-10, CA-11, CA-12, CS-03, CS-04, CS-05, CS-06]
 branche: feat/013-02-resultat-garde
-commits: []
+commits: [2277d10, 7582fc9, a317b5d, 4dd9d2b, 2b6e9db, b3e0b7e]
 revue: docs/reviews/013-02.md
 ---
 
@@ -37,3 +37,4 @@ Un test par critère, RED constaté puis GREEN, dans un projet jetable dont la c
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-28 : D-89 : F-32 (garde-fou d'écriture des tests) se livre avant les issues 013 ; ne pas démarrer cette issue avant sa clôture.
 - 2026-11-28 : dépend de 013-01 (le résumé partiel doit exister avant la réutilisation) ; risque résiduel accepté par Q-01 (option A) : pas de clé secrète, filet D-86 (RG-13) livré dans le skill par 013-06.
+- 2026-12-02 : FIN-ISSUE OK 013-02 4ceb09a : 4135 tests, 0 échec, 0 ignoré ; revue APPROUVÉE (itération 2). Acceptés par l'utilisateur : résultats gardés jamais purgés (nettoyage éventuel en 013-06) ; message « Résultat non gardé : ligne Tests trop longue » (stderr) à inscrire au PRD 013.

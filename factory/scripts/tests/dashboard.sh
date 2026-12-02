@@ -2026,7 +2026,11 @@ fi
 # PRD 016 / issue 016-04 : âge des cartes, carte trop vieille, historique borné lu en un seul appel Git, données hostiles.
 # Dépôts jetables ; « maintenant » est fixé par un `date` de substitution (ag_now), les dates de commit s'en déduisent : les âges sont exacts.
 if section "dashboard.sh : âge des cartes, carte trop vieille et historique borné (PRD 016, issue 016-04)" \
-  factory/scripts/dashboard.sh factory/scripts/lib-config.sh scripts/dashboard.sh; then
+  backlog.md docs/issues/ docs/issues/016-951-x.md docs/issues/016-952-x.md docs/issues/016-953-x.md docs/issues/016-954-x.md \
+  docs/issues/016-961-x.md docs/issues/016-962-x.md docs/issues/016-963-x.md docs/issues/016-964-x.md docs/issues/016-965-x.md docs/issues/900-01-x.md \
+  factory/assets/pico.classless.min.css factory/scripts/dashboard.sh factory/scripts/etat-issues.sh factory/scripts/lib-besoins.sh factory/scripts/lib-config.sh \
+  factory/scripts/lib-constats.sh factory/scripts/lib-dependances.sh factory/scripts/lib-fusion.sh factory/scripts/lib-issues.sh factory/scripts/lib-preuves.sh \
+  factory/scripts/lib-verdict.sh factory/scripts/statuts.sh factory/scripts/statuts.table scripts/dashboard.sh scripts/etat-issues.sh scripts/statuts.sh; then
 ag_cles="MAX_AGE_ISSUES_IN_PROGRESS MAX_AGE_ISSUES_IN_REVIEW MAX_AGE_NEEDS_SPECIFIED HISTORY_DAYS HISTORY_COMMITS"
 ag_bornes() { case "$1" in HISTORY_DAYS) echo "1 et 3650" ;; HISTORY_COMMITS) echo "1 et 100000" ;; *) echo "0 et 999" ;; esac; } # bornes d'une clé (RG-01)
 ag_lancer() { # ag_lancer <clé> <valeur> [--boucle 1] : dashboard avec la clé en variable d'environnement ; ag_code, ag.out, ag.err

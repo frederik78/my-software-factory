@@ -17,6 +17,10 @@ Lis la clé au moment où la règle s'applique, jamais au démarrage pour toutes
 - `develop` rouge (`scripts/verify-clean.sh` échoue) à cause d'un correctif non encore fusionné : empile l'issue sur la branche de ce correctif (`scripts/worktree-issue.sh creer <issue> --base <branche>`, base de revue = pointe de cette branche) ; cause incertaine : tu ne démarres pas l'issue et tu le dis à l'utilisateur.
 - Un refus de `creer` (code 64, champ `branche:` invalide) : l'issue n'est pas démarrée, le refus est remonté à l'utilisateur.
 - Avec `non` ou code 64 : tu ne démarres rien ; tu indiques seulement l'étape suivante conseillée (étape 6).
+- Limite de travail en cours (clé `WIP_LIMIT_ISSUES_IN_PROGRESS`) : tant qu'elle est atteinte, `scripts/etat-issues.sh --prochaine` ne désigne aucune issue et le dit sur sa sortie d'erreur (code 1) ; tu ne démarres alors aucune issue de ta propre initiative, quelle que soit `DEMARRAGE_AUTO`. Avec `non`, tu dis que la limite est atteinte au lieu de proposer un démarrage.
+- Seule une demande explicite de l'utilisateur, qui nomme l'issue après avoir été informé de la limite atteinte (compte et limite), fait démarrer une issue au-delà de la limite : tu rappelles le compte et la limite avant d'agir et tu ne reprends jamais cette demande pour une autre issue.
+- Code 64 de `scripts/etat-issues.sh --prochaine` ou de `scripts/statuts.sh` (clé de limite refusée) : tu ne démarres rien de ta propre initiative ; tu nommes la clé à corriger et le fichier où la régler, sans recopier la valeur.
+- La limite des besoins `En cours` et celle des issues `En revue` restent des signaux : elles n'empêchent aucun démarrage.
 - Démarrer une issue ne pousse ni ne fusionne rien.
 
 ## Issues en parallèle (facultatif, non éprouvé en situation réelle)

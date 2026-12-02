@@ -3,7 +3,7 @@ id: 016-03
 titre: Pas de démarrage à la limite : --prochaine, prochaine issue prête et règle 5
 prd: docs/prd/016-kanban-pilotage.md
 besoin: F-33
-statut: En revue
+statut: En cours
 depend_de: [016-01]
 criteres: [CA-11, CA-12, CA-13, CA-14]
 branche: feat/016-03-demarrage-a-la-limite

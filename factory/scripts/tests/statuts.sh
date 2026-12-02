@@ -2528,6 +2528,7 @@ verifier "ca05_garde_fou : le garde-fou de PRD 004 (CA-38) ne trouve aucune list
 # ca06 : aucun appel Git de plus. Dépôts de 3, 12 puis 50 issues En cours à branche déclarée, avec (limite 1) et sans (limite 999) dépassement.
 # Les nombres attendus (9, 36, 150) sont ceux de statuts.sh avant ce besoin (1.27.0), relevés avec le même git de comptage sur ce même dépôt.
 wp_appels() { # wp_appels <n> <limite des issues En cours> : nombre d'appels Git d'un statuts.sh, et nombre de lignes A19
+  garde_git wp_appels || return $?
   wp_bs; wp_besoins 1 "En cours" | dp_backlog; wp_dossier "$1" "En cours" F-01 feat/b "" 70; gd_ add -A; gd_ commit -q -m issues
   pr_shim_git; PATH="$racine_tmp/shim:$PATH" env "FACTORY_WIP_LIMIT_ISSUES_IN_PROGRESS=$2" scripts/statuts.sh > "$racine_tmp/st.out" 2> "$racine_tmp/st.err"
   printf '%s/%s' "$(wc -l < "$racine_tmp/git.args" | tr -d ' ')" "$(grep -c '^AVIS A19 ' "$racine_tmp/st.out")"

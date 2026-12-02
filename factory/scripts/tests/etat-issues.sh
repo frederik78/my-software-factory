@@ -18,7 +18,7 @@ issue_id "$p" 001-03 "Fait" docs/prd/001-m.md "[CA-03]" "[001-02]"
 verifier "plus aucune issue prête = code 1" 1 "" scripts/etat-issues.sh --prochaine
 fi
 if section "etat-issues.sh : pas de démarrage à la limite de travail en cours (PRD 016, issue 016-03)" \
-  docs/issues/016-001-x.md factory/scripts/etat-issues.sh factory/scripts/lib-config.sh factory/scripts/lib-issues.sh factory/scripts/statuts.table scripts/etat-issues.sh; then
+  docs/issues/016-001-x.md docs/issues/016-002-x.md docs/issues/absent.md docs/issues/x.md factory/scripts/etat-issues.sh factory/scripts/lib-config.sh factory/scripts/lib-issues.sh factory/scripts/statuts.table scripts/etat-issues.sh; then
 pl_refus="limite de travail en cours atteinte : %s issues En cours pour une limite de %s"
 pl_projet() { # pl_projet <issues En cours locales> [issues Fait de remplissage] [branche déclarée des En cours locales] : dépôt git jetable ; 016-001 prête (À faire), 016-002 À faire sur sa seule branche (En cours sur feat/b), puis les En cours locales
   local k n="${2:-0}"

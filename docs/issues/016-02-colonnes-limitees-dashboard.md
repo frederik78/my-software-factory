@@ -3,7 +3,7 @@ id: 016-02
 titre: Colonnes limitées au dashboard : compte, limite, signal de dépassement
 prd: docs/prd/016-kanban-pilotage.md
 besoin: F-33
-statut: En revue
+statut: En cours
 depend_de: [016-01]
 criteres: [CA-07, CA-08, CA-09, CA-10]
 branche: feat/016-02-colonnes-limitees-dashboard

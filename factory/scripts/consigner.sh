@@ -28,6 +28,8 @@ cd "$racine" || exit 1
 . "$dossier_scripts/lib-issues.sh"
 # shellcheck source=lib-constats.sh
 . "$dossier_scripts/lib-constats.sh"
+# shellcheck source=lib-verdict.sh
+. "$dossier_scripts/lib-verdict.sh" # lecture du verdict d'un rapport : les règles de verdict-revue.sh, jamais récrites ici
 
 usage() { echo "Usage : $0 demarrer <issue> <branche> | en-revue <issue> | revue <issue> <n> unique <rapport> | revue <issue> <n> parallele <conformité> <qualité> <sécurité> | cloturer <issue> <sortie de fin-issue>" >&2; exit 64; }
 echec() { printf 'CONSIGNATION ECHEC : %s\n' "$1"; exit 1; }
@@ -52,6 +54,10 @@ case "$etape" in
     case "$branche" in ''|-*|/*|*[!A-Za-z0-9._/-]*|*..*) usage ;; esac
     { [ "${#branche}" -le 200 ] && git check-ref-format "refs/heads/$branche"; } || usage ;;
   en-revue) [ "${#pos[@]}" -eq 1 ] || usage ;;
+  revue) [ "${#pos[@]}" -ge 4 ] || usage; n="${pos[1]}"; mode="${pos[2]}"
+    case "$n" in ''|0*|*[!0-9]*) usage ;; esac
+    [ "${#n}" -le 3 ] || usage
+    case "$mode" in unique) [ "${#pos[@]}" -eq 4 ] || usage ;; parallele) [ "${#pos[@]}" -eq 6 ] || usage ;; *) usage ;; esac ;;
 esac
 
 # --- Table des statuts : les noms d'arrivée viennent de l'ordre du cycle, jamais d'un texte écrit ici ------------------------------------------
@@ -95,10 +101,15 @@ besoin="${ent_besoins[$idx]}"
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/consigner.XXXXXX")" || echec "dossier temporaire impossible"
 trap 'rm -rf "$tmp"' EXIT
 
+# statut_requis <rang> : refuse si le statut courant de l'issue n'est pas le statut de ce rang du cycle.
+statut_requis() {
+  [ "$statut_courant" = "${statuts_issues[$1]}" ] || { constat_neutraliser "$statut_courant"; echec "statut de l'issue « $neutre » au lieu de « ${statuts_issues[$1]} »"; }
+}
+
 # transition_issue <rang de départ> <rang d'arrivée> : refuse si le statut courant n'est pas celui du rang de départ ou si la table n'autorise pas la transition ; met le statut d'arrivée dans $arrivee.
 transition_issue() {
   local de="${statuts_issues[$1]}" vers="${statuts_issues[$2]}"
-  [ "$statut_courant" = "$de" ] || { constat_neutraliser "$statut_courant"; echec "statut de l'issue « $neutre » au lieu de « $de »"; }
+  statut_requis "$1"
   transition_legale "$de" "$vers" || echec "transition « $de » vers « $vers » absente de statuts.table"
   arrivee="$vers"
 }
@@ -121,19 +132,58 @@ entete_ecrire() {
   ' "$src" > "$sortie" || echec "champ absent ou en-tête illisible dans le fichier d'issue"
 }
 
+# --- Revue : fichier de revue, verdict, règle 6 --------------------------------------------------------------------------------------------------
+fichier_revue="docs/reviews/$id.md"
+revue_existait=0; revue_ecrite=0; issue_modifiee=0
+
+# verdict_rapport <fichier> : met dans $verdict_rapport le verdict de la première ligne du rapport (APPROUVÉ ou CHANGEMENTS DEMANDÉS) ; code 1 pour INCONNU (fichier refusé, trop gros, illisible, première ligne invalide).
+# La première ligne seule est lue (copie d'une ligne dans un fichier temporaire, lue par lib-verdict.sh) : une ligne « VERDICT: » citée plus bas dans le rapport est recopiée préfixée de « > » (CS-08), elle ne rend pas le verdict ambigu.
+verdict_rapport() {
+  verdict_rapport=""
+  fichier_motif_refus "$1"
+  [ -z "$motif_refus" ] || return 1
+  head -n 1 "$1" > "$tmp/premiere-ligne" 2>/dev/null || return 1
+  verdict_lire "$tmp/premiere-ligne" || return 1
+  verdict_rapport="$verdict"
+}
+
+etape_revue() {
+  local rapport="${pos[3]}" role=code-reviewer date_jour
+  titre="$(issue_champ "$fichier_issue" titre)"; constat_neutraliser "$titre"; titre="$neutre"
+  verdict_rapport "$rapport" || { printf 'CONSIGNATION INCONNU : %s\n' "$role"; exit 1; }
+  verdict_global="$verdict_rapport"
+  date_jour="$(date +%Y-%m-%d)"; commit_relu="$(git rev-parse HEAD)"
+  tail -n +2 "$rapport" | awk 'debut || NF { debut = 1; print }' > "$tmp/corps" # sans la ligne VERDICT: ni les lignes vides de tête
+  {
+    printf 'VERDICT: %s\n\n# Revue %s : %s\n\n## Suivi des constats\n' "$verdict_global" "$id" "$titre"
+    printf '| # | Gravité | Constat | Statut | Itération |\n|---|---|---|---|---|\n'
+    printf "\n## Itération %s (%s)\nVerdict de l'itération : %s\nCommit relu : %s\n\n" "$n" "$date_jour" "$verdict_global" "$commit_relu"
+    cat "$tmp/corps"
+  } > "$tmp/revue.neuve"
+  revue_ecrite=1
+  fichiers_etape=("$fichier_revue")
+  message="docs: revue $id itération $n"; sortie_statut="$statut_courant"
+}
+
 # --- Étapes ----------------------------------------------------------------------------------------------------------------------------------
 fichiers_etape=("$fichier_issue")
 case "$etape" in
-  demarrer) transition_issue 0 1; entete_ecrire "$fichier_issue" "$tmp/issue.neuve" "statut=$arrivee" "branche=$branche"
+  demarrer) transition_issue 0 1; entete_ecrire "$fichier_issue" "$tmp/issue.neuve" "statut=$arrivee" "branche=$branche"; issue_modifiee=1
     message="docs: issue $id $(printf '%s' "$arrivee" | tr 'A-Z' 'a-z')"; sortie_statut="$arrivee" ;;
-  en-revue) transition_issue 1 2; entete_ecrire "$fichier_issue" "$tmp/issue.neuve" "statut=$arrivee"
+  en-revue) transition_issue 1 2; entete_ecrire "$fichier_issue" "$tmp/issue.neuve" "statut=$arrivee"; issue_modifiee=1
     message="docs: issue $id $(printf '%s' "$arrivee" | tr 'A-Z' 'a-z')"; sortie_statut="$arrivee" ;;
+  revue) statut_requis 2; etape_revue ;;
   *) usage ;;
 esac
 
 # --- Écriture, contrôle des statuts, commit --------------------------------------------------------------------------------------------------
-cp -p "$fichier_issue" "$tmp/issue.sauvee"
-restaurer() { cat "$tmp/issue.sauvee" > "$fichier_issue"; }
+[ "$issue_modifiee" -eq 0 ] || cp -p "$fichier_issue" "$tmp/issue.sauvee"
+if [ "$revue_ecrite" -eq 1 ] && [ -e "$fichier_revue" ]; then revue_existait=1; cp -p "$fichier_revue" "$tmp/revue.sauvee"; fi
+# restaurer : fichiers remis à l'identique octet pour octet (le fichier de revue créé par l'étape est retiré).
+restaurer() {
+  [ "$issue_modifiee" -eq 0 ] || cat "$tmp/issue.sauvee" > "$fichier_issue"
+  [ "$revue_ecrite" -eq 0 ] || { if [ "$revue_existait" -eq 1 ]; then cat "$tmp/revue.sauvee" > "$fichier_revue"; else rm -f "$fichier_revue"; fi; }
+}
 
 # statuts_refus : met dans $statuts_lignes les erreurs de statuts.sh qui visent l'issue ou son besoin (une ligne chacune, déjà neutralisées par statuts.sh) ; code 0 s'il y en a.
 statuts_refus() {
@@ -151,7 +201,8 @@ statuts_refus() {
   [ -n "$statuts_lignes" ]
 }
 
-cat "$tmp/issue.neuve" > "$fichier_issue"
+[ "$issue_modifiee" -eq 0 ] || cat "$tmp/issue.neuve" > "$fichier_issue"
+[ "$revue_ecrite" -eq 0 ] || cat "$tmp/revue.neuve" > "$fichier_revue"
 if statuts_refus; then
   restaurer
   while IFS= read -r ligne; do printf 'CONSIGNATION ECHEC : %s\n' "$ligne"; done <<< "$statuts_lignes"

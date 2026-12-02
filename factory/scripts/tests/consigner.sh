@@ -24,6 +24,12 @@ cn_commits() { git rev-list --count develop..HEAD; }
 cn_dernier() { git log -1 --name-only --format=%s; } # message puis fichiers du dernier commit
 cn_etat() { { cat docs/issues/*.md; cat docs/reviews/*.md 2>/dev/null; git rev-list --count HEAD; git status --porcelain; } | cksum; } # octets des fichiers, nombre de commits, arbre
 cn_erreurs_statuts() { scripts/statuts.sh | grep -c '^ERREUR' ; true; }
+cn_rapport() { # cn_rapport <nom> : écrit le rapport (entrée standard) dans $racine_tmp/rapports/<nom> ; chemin sur la sortie standard
+  garde_ecriture cn_rapport || return $?
+  mkdir -p "$racine_tmp/rapports"; cat > "$racine_tmp/rapports/$1"; printf '%s' "$racine_tmp/rapports/$1"
+}
+cn_avis_a16() { scripts/statuts.sh | grep -c 'AVIS A16'; true; }
+cn_date() { date +%Y-%m-%d; }
 
 # CA-18 : demarrer puis en-revue, un commit chacun qui ne contient que le fichier d'issue
 cn_depot
@@ -74,5 +80,35 @@ verifier_exact "cs09_dépôt avec un distant : le commit ne contient que le fich
 
 docs/issues/001-01-x.md" cn_dernier
 verifier_exact "cs09_dépôt avec un distant : aucune opération distante (le programme du distant n'a pas tourné)" 0 "absente" sh -c 'if [ -e "$0/marque-distant" ]; then echo présente; else echo absente; fi' "$racine_tmp"
+
+# CA-19 : rapport unique APPROUVÉ sans constat : fichier de revue complet, l'issue reste En revue, un commit
+cn_depot "En revue"
+cn_r1="$(printf 'VERDICT: APPROUVÉ\n\n## En clair\nTout va bien.\n\n## Constats\naucun\n' | cn_rapport r1)"
+cn_sha="$(git rev-parse HEAD)"
+verifier_exact "ca19_revue 1 unique APPROUVÉ : dernière ligne CONSIGNE, statut inchangé" 0 "CONSIGNE 001-01 revue : En revue (SHA)" cn_derniere revue 001-01 1 unique "$cn_r1"
+verifier_exact "ca19_le fichier de revue a le format attendu (ligne de tête, tableau, itération, commit relu, rapport sans sa ligne VERDICT)" 0 "VERDICT: APPROUVÉ
+
+# Revue 001-01 : T001-01
+
+## Suivi des constats
+| # | Gravité | Constat | Statut | Itération |
+|---|---|---|---|---|
+
+## Itération 1 ($(cn_date))
+Verdict de l'itération : APPROUVÉ
+Commit relu : $cn_sha
+
+## En clair
+Tout va bien.
+
+## Constats
+aucun" cat docs/reviews/001-01.md
+verifier_exact "ca19_un seul commit, qui ne contient que le fichier de revue" 0 "1
+docs: revue 001-01 itération 1
+
+docs/reviews/001-01.md" sh -c 'echo $(git rev-list --count develop..HEAD); git log -1 --name-only --format=%s'
+verifier_exact "ca19_l'issue reste En revue" 0 "statut: En revue" sh -c 'grep "^statut:" docs/issues/001-01-x.md'
+verifier_exact "ca19_scripts/verdict-revue.sh lit APPROUVÉ" 0 "APPROUVÉ" scripts/verdict-revue.sh docs/reviews/001-01.md
+verifier_exact "ca19_statuts.sh ne rend pas l'avis A16" 0 "0" cn_avis_a16
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

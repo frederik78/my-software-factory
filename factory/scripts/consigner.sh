@@ -38,9 +38,11 @@ echec() { printf 'CONSIGNATION ECHEC : %s\n' "$1"; exit 1; }
 [ $# -ge 1 ] || usage
 etape="$1"; shift
 case "$etape" in demarrer|en-revue|revue|cloturer) ;; *) usage ;; esac
-pos=()
+pos=(); suivi=(); fusion=()
 while [ $# -gt 0 ]; do
   case "$1" in
+    --suivi|--fusion) { [ "$etape" = revue ] && [ $# -ge 2 ]; } || usage
+      if [ "$1" = --suivi ]; then suivi+=("$2"); else fusion+=("$2"); fi; shift 2 ;;
     -) pos+=("$1"); shift ;;
     -*) usage ;;
     *) pos+=("$1"); shift ;;
@@ -59,6 +61,14 @@ case "$etape" in
     [ "${#n}" -le 3 ] || usage
     case "$mode" in unique) [ "${#pos[@]}" -eq 4 ] || usage ;; parallele) [ "${#pos[@]}" -eq 6 ] || usage ;; *) usage ;; esac ;;
 esac
+
+# --suivi <num>=corrigé | <num>=refusé:<raison> ; la raison est neutralisée plus loin (vide après neutralisation : usage).
+for v in ${suivi[@]+"${suivi[@]}"}; do
+  num="${v%%=*}"
+  case "$num" in ''|*[!0-9]*) usage ;; esac
+  { [ "${#v}" -le 600 ] && [ "${#num}" -le 6 ]; } || usage
+  case "${v#*=}" in corrigé|refusé:?*) ;; *) usage ;; esac
+done
 
 # --- Table des statuts : les noms d'arrivée viennent de l'ordre du cycle, jamais d'un texte écrit ici ------------------------------------------
 table_exiger
@@ -228,6 +238,40 @@ constats_ajouter() {
     dans && match($0, /^(BLOQUANT|IMPORTANT|MINEUR)/) { if (substr($0, RLENGTH + 1, 1) !~ /[A-Za-z]/) print }' "$1")
 }
 
+# suivi_appliquer : applique les options --suivi (statut et itération n sur la ligne nommée) ; un numéro absent du tableau ou une raison vide après neutralisation est une erreur d'usage (code 64).
+suivi_appliquer() {
+  local v num val k trouve
+  for v in ${suivi[@]+"${suivi[@]}"}; do
+    num="${v%%=*}"; val="${v#*=}"; trouve=-1
+    for k in "${!t_num[@]}"; do [ "${t_num[$k]}" = "$num" ] && { trouve="$k"; break; }; done
+    [ "$trouve" -ge 0 ] || { echo "Usage : --suivi $num : ce numéro n'est pas au tableau de suivi" >&2; exit 64; }
+    case "$val" in
+      refusé:*) CONSTAT_VALEUR_MAX="$RESUME_MAX"; constat_neutraliser "${val#refusé:}"; neutre="${neutre#"${neutre%%[![:space:]]*}"}"; neutre="${neutre%"${neutre##*[![:space:]]}"}"
+        [ -n "$neutre" ] || { echo "Usage : --suivi $num : raison vide" >&2; exit 64; }
+        val="refusé (${neutre//|/\\|})" ;;
+    esac
+    t_stat[$trouve]="$val"; t_iter[$trouve]="$n"
+  done
+}
+
+# constat_bi_ouvert : vrai si une ligne BLOQUANT ou IMPORTANT du tableau est ouverte ; met son rang dans $bi (la première, dans l'ordre du tableau).
+constat_bi_ouvert() {
+  local k
+  for k in "${!t_num[@]}"; do
+    case "${t_grav[$k]}" in BLOQUANT|IMPORTANT) case "${t_stat[$k]}" in ouvert*) bi="$k"; return 0 ;; esac ;; esac
+  done
+  return 1
+}
+
+# constat_bi_nouveau <rang du rapport> : vrai si ce rapport a ajouté une ligne BLOQUANT ou IMPORTANT (même fermée par --suivi) ; met son rang dans $bi.
+constat_bi_nouveau() {
+  local k
+  for k in "${!t_num[@]}"; do
+    case "${t_grav[$k]}" in BLOQUANT|IMPORTANT) case "${t_new[$k]}" in *" $1 "*) bi="$k"; return 0 ;; esac ;; esac
+  done
+  return 1
+}
+
 # assainir <fichier> : le texte sans caractère de contrôle (ASCII hors saut de ligne, tabulation remplacée par une espace, C1 U+0080 à U+009F, contrôles bidirectionnels), comme constat_neutraliser (lib-constats.sh).
 assainir() {
   tr -d '\000-\010\013-\037\177' < "$1" | tr '\011' ' ' | awk '{ gsub(/\302[\200-\237]|\342\200[\216\217\252-\256]|\342\201[\246-\251]/, ""); print }'
@@ -280,6 +324,11 @@ etape_revue() {
   date_jour="$(date +%Y-%m-%d)"; commit_relu="$(git rev-parse HEAD)"
   assainir "$rapport" > "$tmp/assaini"
   constats_ajouter "$tmp/assaini" "" 0
+  suivi_appliquer
+  note=""
+  if [ "$verdict_global" = "APPROUVÉ" ] && { constat_bi_ouvert || constat_bi_nouveau 0; }; then # règle 6 (RG-21) : jamais l'inverse, un CHANGEMENTS DEMANDÉS n'est jamais relevé
+    verdict_global="CHANGEMENTS DEMANDÉS"; note="Note de la session : verdict abaissé (constat ${t_num[$bi]}, ${t_grav[$bi]})"
+  fi
   corps_rapport < "$tmp/assaini" > "$tmp/corps"
   {
     if [ "$n" -eq 1 ]; then
@@ -294,8 +343,9 @@ etape_revue() {
       while [ "$derniere_ligne" -ge "$t_ligne_fin" ] && [ -z "${rv_lignes[$derniere_ligne]}" ]; do derniere_ligne=$((derniere_ligne - 1)); done
       for ((k = t_ligne_fin; k <= derniere_ligne; k++)); do printf '%s\n' "${rv_lignes[$k]}"; done
     fi
-    printf "\n## Itération %s (%s)\nVerdict de l'itération : %s\nCommit relu : %s\n\n" "$n" "$date_jour" "$verdict_global" "$commit_relu"
-    cat "$tmp/corps"
+    printf "\n## Itération %s (%s)\nVerdict de l'itération : %s\nCommit relu : %s\n" "$n" "$date_jour" "$verdict_global" "$commit_relu"
+    [ -z "$note" ] || printf '%s\n' "$note"
+    printf '\n'; cat "$tmp/corps"
   } > "$tmp/revue.neuve"
   [ "$(wc -c < "$tmp/revue.neuve")" -le "$FICHIER_OCTETS_MAX" ] || echec "fichier de revue de plus de 1 Mio"
   revue_ecrite=1

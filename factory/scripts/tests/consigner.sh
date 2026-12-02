@@ -173,5 +173,52 @@ cn_depot "En revue"; cn_avant="$(cn_etat)"
 verifier_exact "ca20_revue 2 sans fichier de revue : refus, rien écrit" 1 "CONSIGNATION ECHEC : fichier de revue absent" cn_cmd revue 001-01 2 unique "$cn_r1"
 cn_depot "En revue"; cn_avant="$(cn_etat)"
 verifier_exact "ca20_limite par la clé MAX_ITERATIONS_REVUE : revue 2 sur 2 sans passage En cours" 0 "CONSIGNE 001-01 revue : CHANGEMENTS DEMANDÉS, limite atteinte (En revue)" sh -c 'scripts/consigner.sh revue 001-01 1 unique "$0" >/dev/null; FACTORY_MAX_ITERATIONS_REVUE=2 scripts/consigner.sh revue 001-01 2 unique "$1" | tail -n 1' "$cn_r1" "$cn_r2"
+
+# CA-21 : règle 6, un APPROUVÉ avec un BLOQUANT ou IMPORTANT (dans le rapport ou ouvert au tableau) est consigné CHANGEMENTS DEMANDÉS ; jamais l'inverse
+cn_depot "En revue"
+cn_a1="$(printf 'VERDICT: APPROUVÉ\n\n## Constats\nIMPORTANT : un défaut\n' | cn_rapport a1)"
+verifier_exact "ca21_APPROUVÉ avec un IMPORTANT dans ## Constats : abaissé, l'issue passe En cours" 0 "CONSIGNE 001-01 revue : En cours (SHA)" cn_derniere revue 001-01 1 unique "$cn_a1"
+verifier_exact "ca21_ligne de tête, verdict de l'itération et note de la session (constat 1, IMPORTANT)" 0 "VERDICT: CHANGEMENTS DEMANDÉS
+Verdict de l'itération : CHANGEMENTS DEMANDÉS
+Note de la session : verdict abaissé (constat 1, IMPORTANT)" sh -c 'head -n 1 docs/reviews/001-01.md; grep -E "^(Verdict de l.itération|Note de la session)" docs/reviews/001-01.md'
+verifier_exact "ca21_statuts.sh : aucune erreur ni A16 après l'abaissement" 0 "0 0" sh -c 'echo $(scripts/statuts.sh | grep -c "^ERREUR") $(scripts/statuts.sh | grep -c "AVIS A16")'
+cn_depot "En revue"
+cn_b1="$(printf 'VERDICT: CHANGEMENTS DEMANDÉS\n\n## Constats\nBLOQUANT : ouvert\n' | cn_rapport b1)"
+cn_b2="$(printf 'VERDICT: APPROUVÉ\n\n## Constats\naucun\n' | cn_rapport b2)"
+cn_cmd revue 001-01 1 unique "$cn_b1" >/dev/null; cn_cmd en-revue 001-01 >/dev/null
+verifier_exact "ca21_rapport APPROUVÉ sans constat alors qu'un BLOQUANT reste ouvert : abaissé" 0 "CONSIGNE 001-01 revue : En cours (SHA)" cn_derniere revue 001-01 2 unique "$cn_b2"
+verifier_exact "ca21_note de la session pour le constat 1 BLOQUANT, dans la section de l'itération 2 seulement" 0 "VERDICT: CHANGEMENTS DEMANDÉS
+1
+1" sh -c 'head -n 1 docs/reviews/001-01.md; grep -c "^Note de la session : verdict abaissé (constat 1, BLOQUANT)$" docs/reviews/001-01.md; sed -n "/^## Itération 2/,\$p" docs/reviews/001-01.md | grep -c "^Note de la session : verdict abaissé (constat 1, BLOQUANT)$"'
+cn_cmd en-revue 001-01 >/dev/null
+cn_b3="$(printf 'VERDICT: APPROUVÉ\n' | cn_rapport b3)"
+verifier_exact "ca21_à la revue 3 sur 3, l'abaissement dit limite atteinte et l'issue reste En revue" 0 "CONSIGNE 001-01 revue : CHANGEMENTS DEMANDÉS, limite atteinte (En revue)" cn_cmd revue 001-01 3 unique "$cn_b3"
+cn_depot "En revue"
+cn_c1="$(printf 'VERDICT: CHANGEMENTS DEMANDÉS\n\n## Constats\nMINEUR : seulement un mineur\n' | cn_rapport c1)"
+verifier_exact "ca21_CHANGEMENTS DEMANDÉS n'est jamais relevé, même sans BLOQUANT ni IMPORTANT" 0 "CONSIGNE 001-01 revue : En cours (SHA)" cn_derniere revue 001-01 1 unique "$cn_c1"
+cn_depot "En revue"
+cn_c2="$(printf 'VERDICT: APPROUVÉ\n\n## Constats\nMINEUR : un mineur\n' | cn_rapport c2)"
+verifier_exact "ca21_APPROUVÉ avec un MINEUR seulement : reste APPROUVÉ, l'issue reste En revue, aucune note" 0 "CONSIGNE 001-01 revue : En revue (SHA)
+0" sh -c 'scripts/consigner.sh revue 001-01 1 unique "$0" | tail -n 1 | sed -E "s/\([0-9a-f]+\)$/(SHA)/"; grep -c "^Note de la session" docs/reviews/001-01.md; true' "$cn_c2"
+
+# CA-23 : --suivi pose le statut et l'itération sur les lignes nommées, les autres restent ouvertes
+cn_depot "En revue"
+cn_d1="$(printf 'VERDICT: CHANGEMENTS DEMANDÉS\n\n## Constats\nMINEUR : a\nMINEUR : b\nMINEUR : c\n' | cn_rapport d1)"
+cn_cmd revue 001-01 1 unique "$cn_d1" >/dev/null; cn_cmd en-revue 001-01 >/dev/null
+cn_d2="$(printf 'VERDICT: APPROUVÉ\n' | cn_rapport d2)"
+verifier_exact "ca23_--suivi 1=corrigé et 2=refusé:hors périmètre : dernière ligne" 0 "CONSIGNE 001-01 revue : En revue (SHA)" cn_derniere revue 001-01 2 unique "$cn_d2" --suivi 1=corrigé --suivi "2=refusé:hors périmètre"
+verifier_exact "ca23_les lignes 1 et 2 portent leur statut et l'itération 2, la troisième reste ouverte" 0 "| 1 | MINEUR | a | corrigé | 2 |
+| 2 | MINEUR | b | refusé (hors périmètre) | 2 |
+| 3 | MINEUR | c | ouvert | - |" sh -c 'grep "^| [0-9]" docs/reviews/001-01.md'
+cn_depot "En revue"; cn_cmd revue 001-01 1 unique "$cn_d1" >/dev/null; cn_cmd en-revue 001-01 >/dev/null; cn_avant="$(cn_etat)"
+verifier "ca23_numéro inexistant : code 64, rien écrit" 64 "^Usage|--suivi" cn_cmd revue 001-01 2 unique "$cn_d2" --suivi 9=corrigé
+verifier "ca23_forme invalide : code 64" 64 "^Usage|--suivi" cn_cmd revue 001-01 2 unique "$cn_d2" --suivi 1=fait
+verifier "ca23_raison vide : code 64" 64 "^Usage|--suivi" cn_cmd revue 001-01 2 unique "$cn_d2" --suivi 1=refusé:
+verifier_exact "ca23_refus : fichiers, commits et arbre identiques" 0 "$cn_avant" cn_etat
+cn_e2="$(printf 'VERDICT: APPROUVÉ\n' | cn_rapport e2)"
+verifier_exact "ca23_une raison avec barre, retour à la ligne et ESC est neutralisée sur une ligne (barre échappée)" 0 "| 1 | MINEUR | a | refusé (a \\| b c) | 2 |" sh -c 'scripts/consigner.sh revue 001-01 2 unique "$0" --suivi "1=refusé:a | b
+c$(printf "\033")" >/dev/null; grep "^| 1 " docs/reviews/001-01.md' "$cn_e2"
+cn_depot "En revue"; cn_cmd revue 001-01 1 unique "$cn_d1" >/dev/null; cn_cmd en-revue 001-01 >/dev/null
+verifier_exact "ca23_APPROUVÉ après avoir corrigé les constats : règle 6 lue après les mises à jour (aucun BLOQUANT ni IMPORTANT ouvert)" 0 "CONSIGNE 001-01 revue : En revue (SHA)" cn_derniere revue 001-01 2 unique "$cn_d2" --suivi 1=corrigé
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

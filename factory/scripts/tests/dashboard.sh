@@ -2023,4 +2023,43 @@ verifier_exact "ca12_limite_0 : limite 0 et 5 issues En cours : l'issue prête, 
 pd_carte() { pd_mention 2 2 > /dev/null; grep -c 'class="carte prochaine' "$racine_tmp/pd.html" || true; }
 verifier_exact "ca12_aucune_carte_marquee : à la limite, aucune carte n'est marquée prochaine" 0 "0" pd_carte
 fi
+# PRD 016 / issue 016-04 : âge des cartes, carte trop vieille, historique borné lu en un seul appel Git, données hostiles.
+# Dépôts jetables ; « maintenant » est fixé par un `date` de substitution (ag_now), les dates de commit s'en déduisent : les âges sont exacts.
+if section "dashboard.sh : âge des cartes, carte trop vieille et historique borné (PRD 016, issue 016-04)" \
+  factory/scripts/dashboard.sh factory/scripts/lib-config.sh scripts/dashboard.sh; then
+ag_cles="MAX_AGE_ISSUES_IN_PROGRESS MAX_AGE_ISSUES_IN_REVIEW MAX_AGE_NEEDS_SPECIFIED HISTORY_DAYS HISTORY_COMMITS"
+ag_bornes() { case "$1" in HISTORY_DAYS) echo "1 et 3650" ;; HISTORY_COMMITS) echo "1 et 100000" ;; *) echo "0 et 999" ;; esac; } # bornes d'une clé (RG-01)
+ag_lancer() { # ag_lancer <clé> <valeur> [--boucle 1] : dashboard avec la clé en variable d'environnement ; ag_code, ag.out, ag.err
+  local cle="$1" valeur="$2"; shift 2
+  rm -f "$racine_tmp/ag.html" marque
+  env "FACTORY_$cle=$valeur" perl -e 'alarm 20; exec @ARGV' scripts/dashboard.sh --sortie "$racine_tmp/ag.html" "$@" > "$racine_tmp/ag.out" 2> "$racine_tmp/ag.err"; ag_code=$?
+}
+ag_refuse() { # ag_refuse <clé> <valeur> [--boucle 1] : code 64, la ligne de RG-02 avec les bornes de la clé, rien sur la sortie standard, aucune page, aucun fichier « marque »
+  local cle="$1" b
+  ag_lancer "$@"; b="$(ag_bornes "$cle")"
+  [ "$ag_code" -eq 64 ] || { echo "code $ag_code au lieu de 64"; return 1; }
+  [ ! -s "$racine_tmp/ag.out" ] || { echo "sortie standard : $(head -c 200 "$racine_tmp/ag.out")"; return 1; }
+  [ "$(cat "$racine_tmp/ag.err")" = "$cle invalide : entier entre ${b% et *} et ${b#* et } attendu (voir .factory.conf, .factory.local.conf, FACTORY_$cle)." ] || { echo "message : $(head -c 300 "$racine_tmp/ag.err")"; return 1; }
+  [ ! -e "$racine_tmp/ag.html" ] && [ ! -e marque ] || { echo "page ou marque écrite"; return 1; }
+}
+ag_accepte() { # ag_accepte <clé> <valeur> : code 0, aucune erreur, une page
+  ag_lancer "$@"
+  [ "$ag_code" -eq 0 ] && [ ! -s "$racine_tmp/ag.err" ] && [ -s "$racine_tmp/ag.html" ] || { echo "code $ag_code, erreur : $(head -c 200 "$racine_tmp/ag.err")"; return 1; }
+}
+rat_depot
+for cle in $ag_cles; do
+  for v in $([ "$cle" = HISTORY_DAYS ] && echo "1 3650" || { [ "$cle" = HISTORY_COMMITS ] && echo "1 100000" || echo "0 999"; }); do
+    verifier "ca15_${cle}_${v}_acceptée_borne_incluse_code_0_une_page" 0 "" ag_accepte "$cle" "$v"
+  done
+  for v in '' -1 03 3.5 1e3 0x10 '３' trois '$(touch marque)'; do
+    verifier "ca15_${cle}_« ${v} »_refusée_code_64_ligne_de_RG-02_aucune_page" 0 "" ag_refuse "$cle" "$v"
+  done
+  case "$cle" in
+    MAX_AGE_*) verifier "ca15_${cle}_1000_refusée_hors_bornes_code_64_ligne_de_RG-02_aucune_page" 0 "" ag_refuse "$cle" 1000 ;;
+    HISTORY_DAYS) for v in 0 3651; do verifier "ca15_${cle}_${v}_refusée_hors_bornes_code_64_ligne_de_RG-02_aucune_page" 0 "" ag_refuse "$cle" "$v"; done ;;
+    HISTORY_COMMITS) for v in 0 100001; do verifier "ca15_${cle}_${v}_refusée_hors_bornes_code_64_ligne_de_RG-02_aucune_page" 0 "" ag_refuse "$cle" "$v"; done ;;
+  esac
+  verifier "ca15_${cle}_« trois »_refusée_au_démarrage_de_--boucle_64_aucune_page" 0 "" ag_refuse "$cle" trois --boucle 1
+done
+fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

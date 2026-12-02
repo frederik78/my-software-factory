@@ -90,6 +90,7 @@ minutes() { # minutes <clé> <défaut> : valeur de la clé, entier entre 1 et 99
 silence_minutes="$(minutes AGENTS_SILENCE_MINUTES "$AGENTS_SILENCE_MINUTES_DEFAUT")" || exit 64
 retrait_minutes="$(minutes AGENTS_RETRAIT_MINUTES "$AGENTS_RETRAIT_MINUTES_DEFAUT")" || exit 64
 limites_lire # limites de travail en cours (lib-config.sh) : une clé refusée arrête le script (code 64, aucune page écrite), à chaque génération comme au démarrage de --boucle
+ages_lire # seuils d'âge et bornes de l'historique (lib-config.sh, PRD 016, RG-01) : même règle de refus, avant tout appel à Git
 [ -n "$theme" ] || theme="$(config_valeur DASHBOARD_THEME "$DASHBOARD_THEME_DEFAUT")" || exit 64
 case "$theme" in
   clair) html_theme=' data-theme="light"'; color_scheme="light" ;;

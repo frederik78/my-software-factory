@@ -170,3 +170,25 @@ limites_lire() {
   config_entier WIP_LIMIT_ISSUES_IN_REVIEW 0 999 || exit 64; limite_issues_en_revue="$CONFIG_ENTIER"
   config_entier WIP_LIMIT_NEEDS_IN_PROGRESS 0 999 || exit 64; limite_besoins_en_cours="$CONFIG_ENTIER"
 }
+
+# Seuils d'âge des cartes et historique lu (PRD 016, RG-01, RG-02, RG-19, RG-20), lus par dashboard.sh seul (statuts.sh et etat-issues.sh ne les lisent pas, RG-03).
+# colonne_seuil <issue|besoin> <statut> : met dans $seuil le seuil d'âge, en jours, de cette colonne (issues En cours, issues En revue, besoins Spécifié) ; code 1 si la colonne n'a pas
+# de seuil (les besoins En cours et En revue n'en ont pas, Q-02). Comme colonne_limite, une clé désigne la colonne par le nom de statut qu'elle porte.
+colonne_seuil() {
+  case "$1 $2" in
+    "issue En cours") seuil="$age_max_issues_en_cours" ;;
+    "issue En revue") seuil="$age_max_issues_en_revue" ;;
+    "besoin Spécifié") seuil="$age_max_besoins_specifie" ;;
+    *) return 1 ;;
+  esac
+}
+
+# ages_lire : les trois seuils d'âge (0 à 999, 0 = sans seuil) et les deux bornes de l'historique (HISTORY_DAYS 1 à 3650, HISTORY_COMMITS 1 à 100000), validés avant toute lecture
+# de Git : une valeur refusée arrête la commande (code 64, RG-02) ; les bornes ne sont transmises à Git qu'après cette validation.
+ages_lire() {
+  config_entier MAX_AGE_ISSUES_IN_PROGRESS 0 999 || exit 64; age_max_issues_en_cours="$CONFIG_ENTIER"
+  config_entier MAX_AGE_ISSUES_IN_REVIEW 0 999 || exit 64; age_max_issues_en_revue="$CONFIG_ENTIER"
+  config_entier MAX_AGE_NEEDS_SPECIFIED 0 999 || exit 64; age_max_besoins_specifie="$CONFIG_ENTIER"
+  config_entier HISTORY_DAYS 1 3650 || exit 64; historique_jours="$CONFIG_ENTIER"
+  config_entier HISTORY_COMMITS 1 100000 || exit 64; historique_commits="$CONFIG_ENTIER"
+}

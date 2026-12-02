@@ -37,6 +37,8 @@ cd "$racine" || exit 1
 . "$(dirname "$0")/lib-fusion.sh"
 # shellcheck source=lib-besoins.sh
 . "$(dirname "$0")/lib-besoins.sh"
+# shellcheck source=lib-config.sh
+. "$(dirname "$0")/lib-config.sh" # limites de travail en cours (PRD 016, RG-01 à RG-03)
 
 usage() { echo "Usage : $0 [--table]" >&2; exit 64; }
 
@@ -184,17 +186,58 @@ controle_dependances() {
   done < <(printf '%s\n' "${flux[@]}" | dependances_resoudre)
 }
 
+# colonne_limite <issue|besoin> <statut> : met dans $limite la limite de travail en cours de cette colonne (RG-04) ; code 1 si la colonne n'est pas limitée. Une clé désigne
+# la colonne par le nom de statut qu'elle porte (RG-01) : appelée avec les noms de la table, une colonne renommée ou retirée n'a plus de limite (aucun effet, aucune erreur).
+colonne_limite() {
+  case "$1 $2" in
+    "issue En cours") limite="$limite_issues_en_cours" ;;
+    "issue En revue") limite="$limite_issues_en_revue" ;;
+    "besoin En cours") limite="$limite_besoins_en_cours" ;;
+    *) return 1 ;;
+  esac
+}
+
+# controle_colonnes : avis A19 (RG-05 à RG-07), un par colonne limitée en dépassement, dans l'ordre de la table (issues avant besoins). Le compte réutilise les statuts
+# effectifs déjà calculés (aucun appel Git de plus, RG-08) : une issue ou un besoin en erreur (E10, E11, E14, E03, E04, E05) n'est pas contrôlé et ne compte pas.
+controle_colonnes() {
+  local entite i j compte limite rang=0 nom pluriel
+  for entite in issue besoin; do
+    case "$entite" in issue) pluriel=issues ;; *) pluriel=besoins ;; esac
+    for i in "${!table_nom[@]}"; do
+      [ "${table_entite[$i]}" = "$entite" ] || continue
+      nom="${table_nom[$i]}"
+      colonne_limite "$entite" "$nom" || continue
+      rang=$((rang + 1))
+      [ "$limite" -gt 0 ] || continue
+      compte=0
+      if [ "$entite" = issue ]; then
+        for j in "${!iss_fichiers[@]}"; do [ "${iss_etats[$j]}" = controlee ] && [ "${iss_effectifs[$j]}" = "$nom" ] && compte=$((compte + 1)); done
+      else
+        for j in "${!bes_ids[@]}"; do [ "${bes_etats[$j]}" = controlee ] && [ "${bes_statuts[$j]}" = "$nom" ] && compte=$((compte + 1)); done
+      fi
+      [ "$compte" -le "$limite" ] || constat_ajouter AVIS A19 3 "$rang" "colonne $pluriel $nom" "$compte $pluriel pour une limite de $limite"
+    done
+  done
+}
+
 # controle : backlog.md absent ou illisible = la seule erreur est E01 ; sinon les besoins puis les issues.
 controle() {
   if [ ! -f backlog.md ] || [ ! -r backlog.md ]; then
     constat_ajouter ERREUR E01 0 0 backlog "backlog.md absent ou illisible"
   else
-    controle_besoins; controle_issues; besoins_coherence
+    controle_besoins; controle_issues; besoins_coherence; controle_colonnes
   fi
   constats_rendre
 }
 
-if [ $# -eq 0 ]; then table_exiger; controle
+# limites_lire : les trois limites de travail en cours (RG-01), validées avant toute lecture ; une valeur refusée arrête la commande (code 64, RG-02).
+limites_lire() {
+  config_entier WIP_LIMIT_ISSUES_IN_PROGRESS 0 999 || exit 64; limite_issues_en_cours="$CONFIG_ENTIER"
+  config_entier WIP_LIMIT_ISSUES_IN_REVIEW 0 999 || exit 64; limite_issues_en_revue="$CONFIG_ENTIER"
+  config_entier WIP_LIMIT_NEEDS_IN_PROGRESS 0 999 || exit 64; limite_besoins_en_cours="$CONFIG_ENTIER"
+}
+
+if [ $# -eq 0 ]; then limites_lire; table_exiger; controle
 elif [ $# -eq 1 ] && [ "$1" = "--table" ]; then table_exiger; afficher_table
 else usage
 fi

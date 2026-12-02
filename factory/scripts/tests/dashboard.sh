@@ -2153,5 +2153,47 @@ ag_ca19_sans_commit() {
   ag_attendu 016-915 "âge inconnu" && ag_attendu F-99 "âge inconnu"
 }
 verifier "ca19_depot_sans_commit : « âge inconnu » sur toutes les cartes, code 0" 0 "" ag_ca19_sans_commit
+# ca18 : carte trop vieille = âge strictement au-dessus du seuil de sa colonne (issues En cours 2 j, En revue 1 j, besoins Spécifié 14 j) ; jamais pour les autres colonnes
+ag_ca18_depot() { # dépôt de la fixture de CA-18 : un commit par carte, à son âge
+  rat_depot
+  ag_besoins N; ag_issue 016-925 "À faire"; ag_commit $((60 * 86400)) "issue À faire de 60 j"
+  ag_besoins N "F-92|En cours|"; ag_commit $((30 * 86400)) "besoin En cours de 30 j"
+  ag_besoins N "F-92|En cours|" "F-91|Spécifié|"; ag_commit $((15 * 86400)) "besoin Spécifié de 15 j"
+  ag_besoins N "F-92|En cours|" "F-91|Spécifié|" "F-93|En revue|"; ag_commit $((10 * 86400)) "besoin En revue de 10 j"
+  ag_issue 016-922 "En cours"; ag_commit $((3 * 86400)) "issue En cours de 3 j"
+  ag_issue 016-924 "En revue"; ag_commit $((86400 + 3600)) "issue En revue de 1 j et 1 h"
+  ag_issue 016-923 "En revue"; ag_issue 016-921 "En cours"; ag_commit 86400 "issue En revue de 1 j exactement, issue En cours de 1 j"
+}
+ag_vieille() { # ag_vieille <id> : le texte du signal de la carte (balise « marqueur-vieille »), vide sans signal
+  carte_de "$1" "$racine_tmp/ag.html" | grep -o '<span class="marqueur marqueur-vieille">[^<]*</span>' | sed 's/<[^>]*>//g'
+}
+ag_signaux() { # ag_signaux <id=texte attendu (vide : aucun signal)>... : chaque carte porte exactement ce signal
+  local c a
+  for c in "$@"; do
+    a="$(ag_vieille "${c%%=*}")"
+    [ "$a" = "${c#*=}" ] || { echo "carte ${c%%=*} : signal « $a » au lieu de « ${c#*=} »"; return 1; }
+  done
+}
+ag_ca18() { # ag_ca18 : seuils par défaut
+  ag_ca18_depot; ag_page
+  ag_signaux "016-921=" "016-922=trop vieille (seuil 2 j)" "016-923=" "016-924=trop vieille (seuil 1 j)" "016-925=" "F-91=trop vieille (seuil 14 j)" "F-92=" "F-93=" || return 1
+  ag_attendu F-92 "âge : 30 j" && ag_attendu F-93 "âge : 10 j" && ag_attendu 016-923 "âge : 1 j" && ag_attendu 016-925 "âge : 60 j" || return 1
+  [ "$(grep -c 'marqueur-vieille">' "$racine_tmp/ag.html")" = 3 ] || { echo "nombre de signaux : $(grep -c 'marqueur-vieille">' "$racine_tmp/ag.html")"; return 1; }
+  grep -Fx '.marqueur-vieille { background: var(--limite-depassee-fond); color: var(--limite-depassee-texte); }' "$racine_tmp/ag.html" > /dev/null || { echo "règle de style absente"; return 1; }
+}
+verifier "ca18_seuils_par_defaut : seules l'issue En cours de 3 j, l'issue En revue de 1 j et 1 h et le besoin Spécifié de 15 j sont trop vieilles ; 1 j exactement et les colonnes sans seuil n'ont aucun signal" 0 "" ag_ca18
+ag_ca18_zero() { # ag_ca18_zero <clé> <id signalé par défaut> : la clé à 0 supprime le signal de sa colonne, et d'elle seule
+  ag_ca18_depot; PATH="$racine_tmp/ag-date:$PATH" AG_NOW="$ag_now" env "FACTORY_$1=0" scripts/dashboard.sh --sortie "$racine_tmp/ag.html" > /dev/null 2>&1 || return 1
+  [ -z "$(ag_vieille "$2")" ] || { echo "$2 signalée avec le seuil à 0"; return 1; }
+  [ "$(grep -c 'marqueur-vieille">' "$racine_tmp/ag.html")" = 2 ] || { echo "nombre de signaux : $(grep -c 'marqueur-vieille">' "$racine_tmp/ag.html")"; return 1; }
+}
+verifier "ca18_seuil_0_issues_en_cours : MAX_AGE_ISSUES_IN_PROGRESS=0 : aucun signal dans la colonne, les deux autres signaux restent" 0 "" ag_ca18_zero MAX_AGE_ISSUES_IN_PROGRESS 016-922
+verifier "ca18_seuil_0_issues_en_revue : MAX_AGE_ISSUES_IN_REVIEW=0 : aucun signal dans la colonne, les deux autres signaux restent" 0 "" ag_ca18_zero MAX_AGE_ISSUES_IN_REVIEW 016-924
+verifier "ca18_seuil_0_besoins_specifie : MAX_AGE_NEEDS_SPECIFIED=0 : aucun signal dans la colonne, les deux autres signaux restent" 0 "" ag_ca18_zero MAX_AGE_NEEDS_SPECIFIED F-91
+ag_ca18_seuil_regle() { # le seuil réglé s'applique : 3 j pour les issues En cours = pas de signal à 3 j exactement ; affiché dans le texte
+  ag_ca18_depot; PATH="$racine_tmp/ag-date:$PATH" AG_NOW="$ag_now" FACTORY_MAX_AGE_ISSUES_IN_PROGRESS=3 FACTORY_MAX_AGE_NEEDS_SPECIFIED=9 scripts/dashboard.sh --sortie "$racine_tmp/ag.html" > /dev/null 2>&1 || return 1
+  ag_signaux "016-922=" "F-91=trop vieille (seuil 9 j)" "016-924=trop vieille (seuil 1 j)"
+}
+verifier "ca18_seuil_regle : seuil des issues En cours à 3 (3 j exactement : pas de signal), seuil des besoins à 9 (texte « seuil 9 j »)" 0 "" ag_ca18_seuil_regle
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

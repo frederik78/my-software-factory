@@ -595,13 +595,15 @@ palettes() {
 
 carte_release() { # section « Release en attente » (PRD 019, RG-10, RG-11) : le rappel de scripts/release-en-attente.sh (seul lecteur de la version et des tags : D-139), échappé ; rien sinon
   # Un seul sous-processus : au plus 4 appels Git, aucun réseau, aucune écriture ; clé vide, version taguée ou calcul impossible : aucune sortie (la page reste celle d'avant).
-  local sortie_cmd ligne n=0
+  local sortie_cmd ligne
   sortie_cmd="$("$dossier_scripts/release-en-attente.sh" 2>/dev/null </dev/null)" || return 0
   case "$sortie_cmd" in "RELEASE EN ATTENTE : "*) ;; *) return 0 ;; esac
   printf '\n<section id="release-en-attente">\n<h2>Release en attente</h2>\n'
   while IFS= read -r ligne; do
-    n=$((n + 1))
-    if [ "$n" -le 3 ]; then printf '<p>%s</p>\n' "$(echappe "$ligne")"; else printf '<pre><code>%s</code></pre>\n' "$(echappe "$ligne")"; fi # lignes 4 et 5 : les commandes
+    case "$ligne" in # les commandes du rappel sont les lignes en retrait, quel que soit leur nombre ou leur rang
+      "  "*) printf '<pre><code>%s</code></pre>\n' "$(echappe "$ligne")" ;;
+      *) printf '<p>%s</p>\n' "$(echappe "$ligne")" ;;
+    esac
   done <<< "$sortie_cmd"
   printf '</section>\n'
 }

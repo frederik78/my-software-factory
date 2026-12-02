@@ -3,7 +3,7 @@ id: 016-01
 titre: Limites de travail en cours : clés de configuration, compte des colonnes et avis A19
 prd: docs/prd/016-kanban-pilotage.md
 besoin: F-33
-statut: À faire
+statut: En cours
 depend_de: []
 criteres: [CA-01, CA-02, CA-03, CA-04, CA-05, CA-06, CS-01]
 branche: feat/016-01-limites-avis-a19

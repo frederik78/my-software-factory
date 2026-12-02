@@ -9,7 +9,7 @@ criteres: [CA-01, CA-02, CA-03, CA-04, CA-05, CA-06, CA-07, CA-08, CS-02, CS-04,
 criteres_justification: la configuration, le calcul et la validation des entrées se testent sur les mêmes dépôts jetables (PRD 019, section 9)
 branche: feat/019-01-commande-release-en-attente
 commits: [5040fed, 7a82296, 597eb90]
-revue:
+revue: docs/reviews/019-01.md
 ---
 
 ## Objectif

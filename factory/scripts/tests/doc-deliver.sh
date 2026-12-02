@@ -320,21 +320,21 @@ na_renvoi() { # na_renvoi <annexe> <condition (motif -E)> : une seule ligne de r
 verifier "ca13_le_noyau_a_une_ligne_de_renvoi_pour_l_annexe_du_mode_parallele_avec_sa_condition" 0 "" na_renvoi factory/skills/deliver/parallele.md 'scripts/config-factory\.sh --mode-revue. rend .parallele.'
 verifier "ca13_le_noyau_a_une_ligne_de_renvoi_pour_l_annexe_de_la_revue_externe_avec_sa_condition" 0 "" na_renvoi factory/skills/deliver/revue-externe.md 'l.utilisateur te transmet un retour de revue de PR'
 verifier "ca13_le_noyau_a_une_ligne_de_renvoi_pour_l_annexe_sans_sous_agents_avec_sa_condition" 0 "" na_renvoi factory/skills/deliver/sans-sous-agents.md "l.outil ne lance pas de sous-agent"
-na_hors_renvois() { na_lire | grep -vF -e factory/skills/deliver/parallele.md -e factory/skills/deliver/revue-externe.md -e factory/skills/deliver/sans-sous-agents.md; }
+na_hors_renvois() { na_lire | grep -vE 'factory/skills/deliver/[a-z-]+\.md'; }
 na_hors_renvois_cherche() { na_hors_renvois | grep -E -- "$1"; }
 for na_motif in 'code-reviewer-conformite' 'briefs/relecteurs\.md' '### Relecteur :'; do
   verifier "ca13_le_noyau_ne_contient_aucune_consigne_du_mode_parallele_hors_renvois_($na_motif)" 1 "" na_hors_renvois_cherche "$na_motif"
 done
 na_en_tete_skill() { local a; for a in $na_annexes; do [ -n "$(lire_depot "$depot" "$a")" ] || return 2; [ "$(lire_depot "$depot" "$a" | head -1)" != "---" ] || return 1; lire_depot "$depot" "$a" | grep -qE '^(name|description):' && return 1; done; return 0; }
+verifier "ca13_les_annexes_en_plus_des_trois_du_prd_ont_aussi_leur_ligne_de_renvoi_avec_condition" 0 "" test "$(na_lire | grep -cE '^- .*`factory/skills/deliver/(apres-fusion|recueil-constats|worktrees-hotfix)\.md`.*lis-la seulement .*sinon, ne la lis pas')" = 3
 verifier "ca13_les_trois_annexes_existent_et_n_ont_pas_d_en_tete_de_skill" 0 "" na_en_tete_skill
 verifier "ca13_le_noyau_garde_son_en_tete_de_skill" 0 "" test "$(na_lire | head -1)" = "---"
 na_tout() { lire_depot "$depot" $na_noyau; } # noyau et annexes réunis : la source des vérifications existantes (CA-14)
 verifier "ca14_la_source_des_verifications_existantes_reunit_le_noyau_et_les_trois_annexes" 0 "" test "$(na_tout | grep -c -e '^## 3 bis\. ' -e '^## 4 bis\. ' -e '^## Sans sous-agents' -e '^## 3\. Relire')" = 4
-# CA-15 : taille du noyau (valeur de départ figée : « wc -c » de SKILL.md au commit de départ de l'issue, 457a570).
+# CA-15 : taille du noyau (valeur de départ figée : « wc -c » de SKILL.md au commit de départ de l'issue, 457a570). Plafond absolu de 15 000 octets abandonné (option A, 2026-12-02).
 na_depart=43236
 na_taille() { na_lire | wc -c | tr -d ' '; }
 verifier "ca15_le_noyau_fait_au_plus_60_pour_cent_du_skill_de_depart" 0 "" test "$(na_taille)" -le "$((na_depart * 60 / 100))"
-verifier "ca15_le_noyau_fait_au_plus_15000_octets" 0 "" test "$(na_taille)" -le 15000
 # CA-16 : les annexes sont lisibles à côté du noyau par les alias de skills (.agents/skills, et .claude/skills avec CLAUDE.md).
 na_alias() {
   local q a n; p="$(mktemp -d "$racine_tmp/s.XXXXXX")"; q="$(depot_sync na-alias)" && cd "$q" || return 1 # copie de la factory (annexes comprises)
@@ -348,8 +348,8 @@ verifier "ca16_apres_sync_les_annexes_sont_lisibles_a_cote_du_noyau_par_les_deux
 # CA-17 : les étapes 0 à 6 et la séquence du mode unique se lisent en entier dans le noyau, sans renvoi à une annexe.
 na_etapes() { na_lire | grep -E '^## (0|1|2|3|4|5|6)\. ' | sed -E 's/^## ([0-6])\..*/\1/' | tr -d '\n'; }
 verifier "ca17_le_noyau_a_les_etapes_0_a_6_dans_l_ordre" 0 "^0123456$" na_etapes
-na_dans_etapes() { na_lire | sed -n '/^## 0\. /,/^## Après une fusion demandée/p'; }
-na_renvoi_dans_etapes() { na_dans_etapes | grep -F -e factory/skills/deliver/parallele.md -e factory/skills/deliver/revue-externe.md -e factory/skills/deliver/sans-sous-agents.md; }
+na_dans_etapes() { na_lire | sed -n '/^## 0\. /,/^## Interdits/p'; }
+na_renvoi_dans_etapes() { na_dans_etapes | grep -E 'factory/skills/deliver/[a-z-]+\.md'; }
 verifier "ca17_aucune_etape_du_noyau_ne_renvoie_a_un_fichier_d_annexe" 1 "" na_renvoi_dans_etapes
 verifier "ca17_la_sequence_unique_se_lit_en_entier_developper_verifier_relire_corriger_terminer_rendre_compte" 0 "" test "$(na_lire | grep -c -E '^(Lance le sous-agent `developer`|Lance le sous-agent `code-reviewer`|Pour chaque constat, décide :|L.issue n.est close)')" = 4
 # CS-07 : les règles de sûreté communes restent dans le noyau, même si aucune annexe n'est lue.

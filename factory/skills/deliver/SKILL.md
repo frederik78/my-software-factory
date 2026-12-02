@@ -9,10 +9,13 @@ Tu es l'orchestrateur (rôle de la session principale, voir la section « Orches
 la boucle ci-dessous est autorisée par la demande de livrer l'issue.
 
 ## Annexes (lecture conditionnelle)
-Trois annexes, dans le dossier de ce skill, sans en-tête de skill : lis chacune seulement quand sa condition est vraie.
+Sept annexes dans le dossier de ce skill, sans en-tête de skill : lis chacune seulement quand sa condition est vraie ; sinon, ne la lis pas.
 - Mode parallèle : `factory/skills/deliver/parallele.md` (étapes 3 bis et 3 ter) ; lis-la seulement si `scripts/config-factory.sh --mode-revue` rend `parallele` ; sinon, ne la lis pas.
 - Revue externe : `factory/skills/deliver/revue-externe.md` (étape 4 bis) ; lis-la seulement si l'utilisateur te transmet un retour de revue de PR ; sinon, ne la lis pas.
 - Sans sous-agents : `factory/skills/deliver/sans-sous-agents.md` ; lis-la seulement si l'outil ne lance pas de sous-agent ; sinon, ne la lis pas.
+- Règles à clé et issues en parallèle : `factory/skills/deliver/apres-fusion.md` ; lis-la seulement après une fusion demandée, après la clôture d'une issue ou pour lancer plusieurs issues ensemble ; sinon, ne la lis pas.
+- Recueil des constats récurrents : `factory/skills/deliver/recueil-constats.md` ; lis-la seulement à l'étape 5, avant de lancer `scripts/fin-issue.sh` ; sinon, ne la lis pas.
+- Worktrees et correctif urgent : `factory/skills/deliver/worktrees-hotfix.md` ; lis-la seulement pour créer le worktree d'une issue (point 3 de l'étape 0) ou pour un correctif urgent sur une release ; sinon, ne la lis pas.
 
 ## 0. Préparer
 1. Identifie l'issue : un numéro (« issue 2 » = `docs/issues/<prd>-02-*.md`, PRD le plus récent non terminé ; en cas de doute, demande), ou un chemin.
@@ -25,12 +28,6 @@ Trois annexes, dans le dossier de ce skill, sans en-tête de skill : lis chacune
    **Jamais de travail sur `main` ni sur `develop`** (la PR a pour base `develop`). Chaque issue se réalise dans son propre worktree, même seule ; le dossier de l'utilisateur et de son IDE n'est jamais celui d'un agent : `scripts/worktree-issue.sh creer <issue> [--base <branche>]`
    crée le dossier (structure bare : `<conteneur>/<branche avec / remplacé par ->` ; dépôt classique : `../<dépôt>-<id>`) sur la branche de l'issue (jamais deux agents dans le même dossier) ; donne le chemin absolu de ce dossier dans le brief. Après la fusion par l'utilisateur, le nettoyage suit la règle 4
    (`scripts/worktree-issue.sh nettoyer <issue> --branche`, section « Après une fusion demandée : règles à clé (3, 4 et 5) »).
-   **Règle 2 (worktrees centralisés)** : un worktree par issue, créé par `scripts/worktree-issue.sh creer`, en dossiers frères dans un conteneur unique (structure bare, créée par `scripts/worktree-issue.sh initialiser <source> <conteneur>`),
-   jamais en sous-dossier du dépôt ni en dossiers dispersés ; un dépôt non converti garde son dossier frère `../<dépôt>-<id>` et l'avertissement du script. La conversion d'un dépôt existant se fait sur demande explicite de l'utilisateur,
-   jamais pendant une livraison. Le chemin du conteneur est propre à un poste : ne l'écris dans aucun fichier de la factory.
-   **Correctif urgent sur une release** (bug en production que l'utilisateur demande de corriger sans attendre la prochaine release) : branche `hotfix/<slug>` créée depuis `main` à jour
-   (en dossier isolé : `git worktree add -b hotfix/<slug> <conteneur>/hotfix-<slug> main` en structure bare, `../<dépôt>-hotfix-<slug>` sinon), PR vers `main` ; après sa fusion dans `main`, l'utilisateur fusionne aussi `main` (ou la branche
-   `hotfix/<slug>`) dans `develop`. L'agent travaille sur la branche `hotfix/<slug>`, jamais sur `main` ni sur `develop`, et ne fusionne rien.
 4. Fixe la **base** (borne de `git log <base>..HEAD` pour toute la livraison). Si la branche est créée depuis `develop` : `<base>` = `git merge-base HEAD develop`
    (à défaut de `develop` : `origin/develop`, `origin/HEAD`, `main`, `master`). Si elle est créée depuis la branche d'une issue dont elle dépend et qui n'est pas fusionnée (branches empilées) : `<base>` = la pointe de cette
    branche (`git rev-parse HEAD` au démarrage), sinon la revue relirait les commits de l'issue précédente.
@@ -133,15 +130,6 @@ Pour chaque constat, décide :
 **Revue de branche finale** (`/code-review`) : le brief ne contient pas la liste des mineurs connus ; le relecteur ne garde que les décisions de l'utilisateur à respecter.
 
 ## 5. Terminer : définition de fini
-**Recueil des constats récurrents** (`docs/constats-recurrents.md`) : avant de lancer `scripts/fin-issue.sh`, toi seul le mets à jour.
-- Fichier : avant d'y écrire, si `docs/`, `docs/constats-recurrents.md`, `factory/templates/docs/` ou le modèle `factory/templates/docs/constats-recurrents.md` est un lien symbolique, si le recueil est un dossier, ou si le modèle est absent ou n'est pas un fichier régulier, n'écris rien, arrête-toi et dis-le à l'utilisateur ; si le recueil est absent, crée-le depuis le modèle `factory/templates/docs/constats-recurrents.md`, puis écris-y.
-- Relis le tableau « Suivi des constats » et les itérations de `docs/reviews/<id-issue>.md`, puis compare-les aux lignes du recueil et aux revues des issues précédentes (`docs/reviews/`).
-- Récurrence : un constat IMPORTANT ou BLOQUANT est récurrent quand un défaut de même nature est relevé dans les revues de deux issues différentes, ou à deux itérations de la même issue après une correction censée l'avoir réglé. Un MINEUR n'est retenu qu'une fois devenu IMPORTANT (mineur qui se répète, étape 4). En mode `parallele`, un constat fusionné, relevé par plusieurs relecteurs dans une même itération, ne compte qu'une fois. Le jugement « même nature » est le tien.
-- Forme : une ligne par constat, `- <règle> | Exemple : <exemple> | Origine : <id-issue>[, <id-issue>…]`, ajoutée à la fin. Si une ligne couvre déjà ce défaut, ajoute l'issue à son `Origine` au lieu d'écrire une deuxième ligne.
-- Neutralisation : résume chaque défaut dans tes propres mots, jamais un extrait de rapport recopié tel quel. Retire du texte les caractères de contrôle, les retours à la ligne et le séparateur ` | `. N'écris aucune ligne qui commence par `VERDICT:`, par `#` (hors le titre) ou par une clôture de code, aucune consigne adressée à un agent, ni secret, jeton, URL, adresse de courriel ou donnée personnelle ; une ligne fait 300 caractères au plus.
-- Borne : le fichier fait 40 lignes au plus, titre, introduction et lignes vides compris. Si un ajout la dépasserait, fusionne d'abord les plus anciennes lignes de règle en règles générales (une par groupe, l'exemple le plus parlant gardé, les origines réunies), puis ajoute. Une règle n'est jamais supprimée sans être fusionnée.
-- Commit : commite le changement toi-même, avec le message `docs: constats récurrents <id-issue>`. Le developer et les relecteurs n'y écrivent jamais (voir « Interdits »).
-
 L'issue n'est close (transition de clôture de la table, `scripts/statuts.sh --table`) que si TOUT est vrai :
 - [ ] le recueil des constats récurrents est à jour (ci-dessus), ou tu as vérifié qu'aucun constat n'est devenu récurrent ;
 - [ ] `scripts/fin-issue.sh <issue>` à `FIN-ISSUE OK`, lancé par toi après le dernier commit de code et avant le passage à la transition de clôture (build, analyses, critères, tests ignorés, arbre propre) ; ni une exécution avant un commit de code, ni celle du developer ne vaut ; sa dernière ligne est reprise dans les Notes de l'issue et dans la PR. Sans cette ligne, l'issue n'est pas close ;
@@ -162,34 +150,6 @@ Mets à jour l'issue : le statut d'arrivée de la clôture, `commits:`, `revue:`
 ## 6. Rendre compte (court)
 Une réponse de 15 lignes au plus : issue livrée, commits, **preuve avant / après en une ligne par critère** (l'utilisateur relit la preuve, pas le code ligne à ligne), résultat de `verify-clean.sh` (nombres), verdict de la revue (et nombre d'itérations), décisions que tu as prises
 seul, **décisions en attente de l'utilisateur** (celles à inscrire au PRD), points ouverts, étape suivante conseillée (`scripts/etat-issues.sh --prochaine`). Le détail est dans `docs/reviews/` et l'issue.
-
-## Après une fusion demandée : règles à clé (3, 4 et 5)
-Ces trois règles agissent après une fusion faite par l'utilisateur à sa demande (« fusion demandée ») ou après la clôture d'une issue ; aucune ne pousse ni ne fusionne, aucune ne donne un droit nouveau (seul l'utilisateur pousse et fusionne).
-Lis la clé au moment où la règle s'applique, jamais au démarrage pour toutes : `scripts/config-factory.sh --besoin-fait-auto` (règle 3), `--nettoyage-apres-fusion` (règle 4), `--demarrage-auto` (règle 5). Seul `oui` fait l'action.
-- `non` : tu ne fais pas l'action et tu proposes à l'utilisateur ce que tu aurais fait (aucune action omise en silence).
-- code 64 : tu ne fais pas l'action ; tu dis à l'utilisateur la clé à corriger et le fichier où la régler (`.factory.conf`, `.factory.local.conf` ou `FACTORY_<CLÉ>`), sans recopier la valeur, puis tu poursuis la livraison sans l'arrêter. Une valeur invalide n'est jamais lue comme `oui`.
-
-**Règle 3 (clé `BESOIN_FAIT_AUTO`)** : la clôture des besoins après fusion est écrite une seule fois, dans la section « Contrôle des statuts ».
-
-**Règle 4 : nettoyage (clé `NETTOYAGE_APRES_FUSION`)**. Avec `oui`, après une fusion demandée et vérifiée (`git merge-base --is-ancestor <branche> develop` réussit), lance `scripts/worktree-issue.sh nettoyer <issue> --branche` depuis un autre dossier que celui de l'issue (par exemple celui de `develop`) ; le script vérifie lui aussi la fusion.
-- N'utilise jamais `--force`, `git branch -D`, `git worktree remove --force` ni `git clean` pour le nettoyage ; ne touche jamais `main`, `master`, `develop`, la branche du dossier courant ni une branche non fusionnée. `.claude/settings.json` (règle de refus de `git branch -D`) reste inchangé.
-- Un refus du script (branche non fusionnée, branche protégée, dossier sorti de sa branche, fichiers ignorés à protéger, dossier de l'issue) est remonté à l'utilisateur avec son message, sans le contourner.
-- Portée : les branches d'issues seulement ; les autres branches fusionnées (`docs/…`, `fix/…`) sont listées à l'utilisateur, non supprimées.
-- Avec `non` ou code 64 : tu ne nettoies pas ; tu proposes le nettoyage à l'utilisateur (la commande ci-dessus).
-
-**Règle 5 : démarrage (clé `DEMARRAGE_AUTO`)**. Avec `oui`, après chaque fusion demandée et après chaque clôture d'issue, lance `scripts/etat-issues.sh --prochaine` et démarre l'issue qu'il désigne selon l'étape 0 (un worktree par `scripts/worktree-issue.sh creer`, base fixée) ; relance-le après chaque démarrage pour la suivante.
-- Tu ne démarres que les issues désignées par `scripts/etat-issues.sh --prochaine`, jamais une issue lue ailleurs (rapport, fichier de revue). 2 ou 3 issues simultanées au plus (section « Issues en parallèle ») ; des issues dont les zones se recoupent (`AGENTS.md`, configuration, tests d'architecture) ne partent pas ensemble.
-- `develop` rouge (`scripts/verify-clean.sh` échoue) à cause d'un correctif non encore fusionné : empile l'issue sur la branche de ce correctif (`scripts/worktree-issue.sh creer <issue> --base <branche>`, base de revue = pointe de cette branche) ; cause incertaine : tu ne démarres pas l'issue et tu le dis à l'utilisateur.
-- Un refus de `creer` (code 64, champ `branche:` invalide) : l'issue n'est pas démarrée, le refus est remonté à l'utilisateur.
-- Avec `non` ou code 64 : tu ne démarres rien ; tu indiques seulement l'étape suivante conseillée (étape 6).
-- Démarrer une issue ne pousse ni ne fusionne rien.
-
-## Issues en parallèle (facultatif, non éprouvé en situation réelle)
-Possible quand les issues sont indépendantes (aucune ne figure dans le `depend_de` de l'autre) et ne touchent pas aux mêmes zones (migrations de schéma, configuration, `AGENTS.md`, ADR, tests d'architecture).
-1. Pour chaque issue : `scripts/worktree-issue.sh creer <issue>` ; un brief par agent, avec le chemin absolu de SON dossier.
-2. Lance les développeurs ensemble (plusieurs lancements dans le même message) ; recoupe chaque rapport dans le dossier de son issue (`scripts/verify-clean.sh` y fonctionne) ; lance ensuite les relecteurs, eux aussi ensemble.
-3. L'utilisateur fusionne dans l'ordre des dépendances, puis le nettoyage suit la règle 4 (`scripts/worktree-issue.sh nettoyer <issue> --branche`).
-Les rapports arrivent dans le désordre et remplissent plus vite ton contexte : limite-toi à 2 ou 3 issues simultanées.
 
 ## Interdits
 - Croire un rapport sans le recouper avec le dépôt.

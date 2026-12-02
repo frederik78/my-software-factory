@@ -529,7 +529,7 @@ AVIS A07 issue 004-71 : En revue sans fichier de revue ()
 AVIS A07 issue 004-72 : En revue sans fichier de revue (docs/reviews/absent.md)
 AVIS A07 issue 004-75 : En revue sans fichier de revue (docs/reviews/x/../y.md)
 AVIS A07 issue 004-76 : En revue sans fichier de revue (docs/reviews/004-76.md)
-STATUTS : 0 erreur(s), 4 avis
+STATUTS : 0 erreur(s), 5 avis
 TXT
 
 
@@ -1910,7 +1910,7 @@ a17_issue 007-70 "Bof" "branche:"
 a17_issue 007-71 "En cours" "branche:"
 a17_issue "007-7&2" "En cours" "branche:"
 a17_run
-verifier "ca12_a17 : erreurs d'abord, puis pour une même issue A08 avant A17 ; récapitulatif « 1 erreur(s), 4 avis » ; code 1 (l'erreur, non l'avis)" 0 "" test "$(grep -a -e '^ERREUR' -e '^AVIS A08 issue 007-71 ' -e '^AVIS A17 issue 007-71 ' "$racine_tmp/st.out" | cut -c1-24 | paste -sd'|' -)|$(tail -1 "$racine_tmp/st.out")|$a17_code" = "ERREUR E10 issue 007-70 |AVIS A08 issue 007-71 : |AVIS A17 issue 007-71 : |STATUTS : 1 erreur(s), 4 avis|1"
+verifier "ca12_a17 : erreurs d'abord, puis pour une même issue A08 avant A17 ; récapitulatif « 1 erreur(s), 4 avis » ; code 1 (l'erreur, non l'avis)" 0 "" test "$(grep -a -e '^ERREUR' -e '^AVIS A08 issue 007-71 ' -e '^AVIS A17 issue 007-71 ' "$racine_tmp/st.out" | cut -c1-24 | paste -sd'|' -)|$(tail -1 "$racine_tmp/st.out")|$a17_code" = "ERREUR E10 issue 007-70 |AVIS A08 issue 007-71 : |AVIS A17 issue 007-71 : |STATUTS : 1 erreur(s), 5 avis|1"
 scripts/dashboard.sh --sortie "$racine_tmp/a17.html" > /dev/null 2>&1
 verifier "ca12_a17 : la section « Contrôle des statuts » du dashboard contient le texte exact de l'avis, échappé en HTML (007-7&amp;2)" 0 "" grep -a -F -q 'AVIS A17 issue 007-7&amp;2 : En cours sans champ branche renseigné' "$racine_tmp/a17.html"
 
@@ -1979,7 +1979,7 @@ verifier "ca13_a17 : dépôt de ca16_branche, champ renseigné : aucun A17, sort
 AVIS A08 issue 004-72 : En revue sans branche retenue
 AVIS A08 issue 004-74 : En cours sans branche retenue
 AVIS A08 issue 004-76 : En cours sans branche retenue
-STATUTS : 0 erreur(s), 4 avis"
+STATUTS : 0 erreur(s), 5 avis"
 st_depot; printf '| F-01 | B | P1 | À faire | | |\n' | st_backlog; st_issue 004-91 " Relue"; st_table_inserer issue "En revue" Relue
 printf -- '---\nid: 004-91\ntitre: T\nbesoin: F-01\nstatut: Relue\nbranche: feat/absente\ndepend_de: []\n---\n' > docs/issues/004-91-x.md
 verifier "ca13_a17 : dépôt de ca38_statuts, champ renseigné : aucun A17, sortie identique à celle d'avant l'avis" 0 "" a13_egal "ERREUR E07 besoin F-01 : statut À faire en retard : l'issue 004-91 est démarrée
@@ -2416,5 +2416,72 @@ for cle in $wp_cles; do
 done
 verifier "cs01_etat-issues.sh_--prochaine_env_« 3 retour chariot »_refusée_64" 0 "" wp_refuse env WIP_LIMIT_ISSUES_IN_PROGRESS "$(wp_ntr)" scripts/etat-issues.sh --prochaine
 verifier "cs01_dashboard.sh : lecture des clés par le dashboard hors de cette issue (016-02 : CA-09, 016-04 : CA-15)" 0 "" true
+# --- avis A19 : compte des colonnes limitées (RG-04 à RG-08) ---
+wp_issue() { # wp_issue <id> <besoin> <statut> [branche] [revue] : docs/issues/<id>-x.md (revue : « oui » = revue approuvée liée)
+  garde_ecriture wp_issue || return $?
+  printf -- '---\nid: %s\ntitre: T%s\nbesoin: %s\nprd: docs/prd/p.md\nstatut: %s\ndepend_de: []\ncriteres: [CA-01]\nbranche: %s\ncommits: []\nrevue:%s\n---\n\n## Notes\n' \
+    "$1" "$1" "$2" "$3" "${4:-}" "${5:+ docs/reviews/revue.md}" > "docs/issues/$1-x.md"
+}
+wp_dossier() { # wp_dossier <n> <statut> <besoin> [branche] [revue] : n issues de ce statut (016-<statut>-01…), rattachées au besoin
+  local k; for k in $(seq 1 "$1"); do wp_issue "$(printf '016-%s%02d' "$6" "$k")" "$3" "$2" "${4:-}" "${5:-}"; done
+}
+wp_cas() { # wp_cas <code> : statuts.sh doit rendre exactement la sortie de dp_attendu (voir dp_cas)
+  dp_cas "$1"
+}
+wp_besoins() { # wp_besoins <n> <statut> [premier numéro] : n lignes de besoins (F-01…) à ce statut, PRD présent, sur l'entrée standard de dp_backlog
+  local k; for k in $(seq "${3:-1}" $(( ${3:-1} + $1 - 1 ))); do printf '| F-%02d | B | P1 | %s | `docs/prd/p.md` | - | |\n' "$k" "$2"; done
+}
+# ca03 : quatre issues En cours (dont une seulement sur sa branche retenue), quatre En revue et quatre besoins En cours, limites à 3
+bs_depot
+wp_besoins 4 "En cours" | dp_backlog
+for k in 1 2 3; do wp_issue "016-7$k" "F-0$k" "En cours" feat/b; done
+wp_issue 016-74 F-04 "À faire" feat/016-74-x
+for k in 1 2 3 4; do wp_issue "016-8$k" "F-0$k" "En revue" feat/b oui; done
+gd_ add -A; gd_ commit -q -m issues
+git branch feat/016-74-x; git worktree add -q "$racine_tmp/wp-wt" feat/016-74-x
+( cd "$racine_tmp/wp-wt" && wp_issue 016-74 F-04 "En cours" feat/016-74-x && gd_ add -A && gd_ commit -q -m "en cours" )
+git worktree remove --force "$racine_tmp/wp-wt"
+cat > "$racine_tmp/dp.attendu" <<'TXT'
+AVIS A19 colonne issues En cours : 4 issues pour une limite de 3
+AVIS A19 colonne issues En revue : 4 issues pour une limite de 3
+AVIS A19 colonne besoins En cours : 4 besoins pour une limite de 3
+STATUTS : 0 erreur(s), 3 avis
+TXT
+verifier "ca03_trois_dépassements : trois lignes A19 dans l'ordre issues En cours, issues En revue, besoins En cours, récapitulatif qui les compte, code 0" 0 "" wp_cas 0
+# les autres avis passent avant A19 ; une erreur passe avant les avis ; le code reste celui des erreurs
+printf -- '---\nid: 016-75\ntitre: T\nbesoin: F-01\nprd: docs/prd/p.md\nstatut: En cours\ndepend_de: []\ncriteres: [CA-01]\nbranche:\n---\n' > docs/issues/016-75-x.md
+cat > "$racine_tmp/dp.attendu" <<'TXT'
+AVIS A08 issue 016-75 : En cours sans branche retenue
+AVIS A17 issue 016-75 : En cours sans champ branche renseigné
+AVIS A19 colonne issues En cours : 5 issues pour une limite de 3
+AVIS A19 colonne issues En revue : 4 issues pour une limite de 3
+AVIS A19 colonne besoins En cours : 4 besoins pour une limite de 3
+STATUTS : 0 erreur(s), 5 avis
+TXT
+verifier "ca03_ordre : les avis A08 et A17 (autres avis) viennent avant les A19, le compte de la colonne tient compte de l'issue ajoutée (5)" 0 "" wp_cas 0
+printf -- '---\nid: 016-76\ntitre: T\nbesoin: F-01\nstatut: Bof\ndepend_de: []\nbranche:\n---\n' > docs/issues/016-76-x.md
+cat > "$racine_tmp/dp.attendu" <<'TXT'
+ERREUR E10 issue 016-76 : statut inconnu « Bof » (attendus : À faire, En cours, En revue, Fait, Abandonnée)
+AVIS A08 issue 016-75 : En cours sans branche retenue
+AVIS A17 issue 016-75 : En cours sans champ branche renseigné
+AVIS A19 colonne issues En cours : 5 issues pour une limite de 3
+AVIS A19 colonne issues En revue : 4 issues pour une limite de 3
+AVIS A19 colonne besoins En cours : 4 besoins pour une limite de 3
+STATUTS : 1 erreur(s), 5 avis
+TXT
+verifier "ca03_avec_une_erreur : l'erreur E10 d'abord, les A19 en dernier, code 1 (celui de l'erreur, A19 ne le change pas)" 0 "" wp_cas 1
+rm -f docs/issues/016-76-x.md docs/issues/016-75-x.md
+printf 'WIP_LIMIT_ISSUES_IN_PROGRESS=4\nWIP_LIMIT_ISSUES_IN_REVIEW=4\nWIP_LIMIT_NEEDS_IN_PROGRESS=4\n' > .factory.conf
+echo "STATUTS : 0 erreur(s), 0 avis" > "$racine_tmp/dp.attendu"
+verifier "ca03_limites_à_4 : quatre cartes pour une limite de 4 : aucun avis (le compte égal à la limite n'est pas un dépassement)" 0 "" wp_cas 0
+printf 'WIP_LIMIT_ISSUES_IN_PROGRESS=2\n' > .factory.conf
+cat > "$racine_tmp/dp.attendu" <<'TXT'
+AVIS A19 colonne issues En cours : 4 issues pour une limite de 2
+AVIS A19 colonne issues En revue : 4 issues pour une limite de 3
+AVIS A19 colonne besoins En cours : 4 besoins pour une limite de 3
+STATUTS : 0 erreur(s), 3 avis
+TXT
+verifier "ca03_limite_propre_à_chaque_colonne : issues En cours à 2 : la limite du texte est celle de la colonne" 0 "" wp_cas 0
+rm -f .factory.conf
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

@@ -12,7 +12,7 @@
 # Si une clé apparaît plusieurs fois, la dernière gagne.
 # Compatible bash 3.2 (macOS).
 
-CONFIG_CLES="AGENT_MODELE AGENT_EFFORT AGENT_MODELE_CONFORMITE AGENT_EFFORT_CONFORMITE AGENT_MODELE_QUALITE AGENT_EFFORT_QUALITE AGENT_MODELE_SECURITE AGENT_EFFORT_SECURITE MODE_REVUE MAX_ITERATIONS_REVUE MAX_CRITERES_ISSUE NETTOYAGE_APRES_FUSION BESOIN_FAIT_AUTO DEMARRAGE_AUTO NOTIFICATION_COMMANDE NOTIFICATION_DESTINATAIRE NOTIFICATION_EXPEDITEUR FIN_ISSUE_ARGUMENTS FIN_ISSUE_IGNORES_AUTORISES AGENTS_SILENCE_MINUTES AGENTS_RETRAIT_MINUTES DASHBOARD_THEME TESTS_BASH_FONCTIONS DOSSIER_TESTS"
+CONFIG_CLES="AGENT_MODELE AGENT_EFFORT AGENT_MODELE_CONFORMITE AGENT_EFFORT_CONFORMITE AGENT_MODELE_QUALITE AGENT_EFFORT_QUALITE AGENT_MODELE_SECURITE AGENT_EFFORT_SECURITE MODE_REVUE MAX_ITERATIONS_REVUE MAX_CRITERES_ISSUE NETTOYAGE_APRES_FUSION BESOIN_FAIT_AUTO DEMARRAGE_AUTO NOTIFICATION_COMMANDE NOTIFICATION_DESTINATAIRE NOTIFICATION_EXPEDITEUR FIN_ISSUE_ARGUMENTS FIN_ISSUE_IGNORES_AUTORISES AGENTS_SILENCE_MINUTES AGENTS_RETRAIT_MINUTES DASHBOARD_THEME WIP_LIMIT_ISSUES_IN_PROGRESS WIP_LIMIT_ISSUES_IN_REVIEW WIP_LIMIT_NEEDS_IN_PROGRESS MAX_AGE_ISSUES_IN_PROGRESS MAX_AGE_ISSUES_IN_REVIEW MAX_AGE_NEEDS_SPECIFIED HISTORY_DAYS HISTORY_COMMITS TESTS_BASH_FONCTIONS DOSSIER_TESTS REUSE_SUITE_RESULT"
 
 AGENT_MODELE_DEFAUT=sonnet
 AGENT_EFFORT_DEFAUT=medium
@@ -23,7 +23,17 @@ DEMARRAGE_AUTO_DEFAUT=non
 AGENTS_SILENCE_MINUTES_DEFAUT=5   # bandeau « Agents actifs » de dashboard.sh
 AGENTS_RETRAIT_MINUTES_DEFAUT=60
 DASHBOARD_THEME_DEFAUT=clair      # thème de dashboard.sh : clair, sombre ou auto
+# Limites de travail en cours, seuils d'âge (jours) et historique lu (PRD 016, RG-01) : entiers décimaux, voir config_entier.
+WIP_LIMIT_ISSUES_IN_PROGRESS_DEFAUT=3   # 0 = sans limite
+WIP_LIMIT_ISSUES_IN_REVIEW_DEFAUT=3
+WIP_LIMIT_NEEDS_IN_PROGRESS_DEFAUT=3
+MAX_AGE_ISSUES_IN_PROGRESS_DEFAUT=2     # 0 = sans seuil
+MAX_AGE_ISSUES_IN_REVIEW_DEFAUT=1
+MAX_AGE_NEEDS_SPECIFIED_DEFAUT=14
+HISTORY_DAYS_DEFAUT=90                  # 1 à 3650
+HISTORY_COMMITS_DEFAUT=1000             # 1 à 100000
 TESTS_BASH_FONCTIONS_DEFAUT="verifier verdict_cas"   # fonctions dont un appel déclare un test dans les .sh (criteres-sans-test.sh)
+REUSE_SUITE_RESULT_DEFAUT=yes     # résultat gardé de verify-clean.sh (PRD 013) : yes ou no ; une autre valeur vaut no, avec un avertissement
 DOSSIER_TESTS_DEFAUT=             # dossier des tests (criteres-sans-test.sh) ; vide = détection automatique (src/test, tests, test)
 
 # config_fichier_valeur <fichier> <clé> : affiche la valeur de la clé dans le fichier ; code 1 si le fichier ou la clé est absent.
@@ -87,6 +97,24 @@ config_oui_non() {
     oui|non) printf '%s\n' "$CONFIG_VALEUR" ;;
     *) echo "$1 invalide : oui ou non attendu (voir .factory.conf, .factory.local.conf, FACTORY_$1)." >&2; return 64 ;;
   esac
+}
+
+# config_entier <clé> <min> <max> : met dans CONFIG_ENTIER la valeur de la clé (défaut : <clé>_DEFAUT), un entier décimal entre <min> et <max> ; sinon écrit sur la sortie
+# d'erreur « <clé> invalide : entier entre <min> et <max> attendu (voir .factory.conf, .factory.local.conf, FACTORY_<clé>). » et rend 64 (échec fermé : jamais lue comme 0
+# ni comme le défaut). La valeur est une donnée non fiable : jamais évaluée ni recopiée dans le message, vérifiée comme texte AVANT tout calcul (chiffres ASCII seuls,
+# sans zéro initial sauf « 0 », longueur au plus celle de <max> : aucun dépassement arithmétique). Vide, signe, espace, saut de ligne, retour chariot, chiffre non ASCII refusés.
+config_entier() {
+  local LC_ALL=C cle="$1" min="$2" max="$3" defaut="${1}_DEFAUT" valeur
+  CONFIG_ENTIER=""
+  config_valeur_exacte "$cle" "${!defaut}" || return 64
+  valeur="$CONFIG_VALEUR"
+  case "$valeur" in
+    ''|*[!0-9]*) ;;
+    0?*) ;;
+    *) if [ "${#valeur}" -le "${#max}" ] && [ "$valeur" -ge "$min" ] && [ "$valeur" -le "$max" ]; then CONFIG_ENTIER="$valeur"; return 0; fi ;;
+  esac
+  echo "$cle invalide : entier entre $min et $max attendu (voir .factory.conf, .factory.local.conf, FACTORY_$cle)." >&2
+  return 64
 }
 
 # config_tests_bash_fonctions : affiche les noms de fonctions de test bash (TESTS_BASH_FONCTIONS), un par ligne, validés.

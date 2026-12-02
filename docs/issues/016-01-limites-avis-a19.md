@@ -3,12 +3,12 @@ id: 016-01
 titre: Limites de travail en cours : clés de configuration, compte des colonnes et avis A19
 prd: docs/prd/016-kanban-pilotage.md
 besoin: F-33
-statut: À faire
+statut: Fait
 depend_de: []
 criteres: [CA-01, CA-02, CA-03, CA-04, CA-05, CA-06, CS-01]
 branche: feat/016-01-limites-avis-a19
-commits: []
-revue:
+commits: [d41a6c4, b8c647c, a9bf1bf, b021f15, bbb4df8, e8bb331, 22f6903, 2f38ab8, 06bf51e]
+revue: docs/reviews/016-01.md
 ---
 
 ## Objectif
@@ -35,7 +35,7 @@ Chaque critère doit être couvert par au moins un test dont le nom contient son
 - **CA-04** Given un compte égal à la limite, une limite à 0 avec 10 éléments, une colonne non limitée (issues `À faire`, besoins `Spécifié`) avec 10 éléments, Then aucun A19 ; Given une issue en E10, E11 ou E14 et un besoin en E03, E04 ou E05 au statut d'une colonne limitée, et des `Abandonnée`, Then ils ne sont pas comptés.
 - **CA-05** Given une copie jetable de la table où le statut issue `En revue` est renommé, Then `WIP_LIMIT_ISSUES_IN_REVIEW` est sans effet (aucun A19 de ce chef, aucune erreur) et le garde-fou des listes de statuts du PRD 004 (CA-38, CA-39) reste vert.
 - **CA-06** Given des dépôts jetables de 3, 12 puis 50 issues avec et sans dépassement, When on compte les appels Git de `statuts.sh`, Then ils sont identiques à ceux d'avant ce besoin ; Given un dépôt de fixtures riche, Then `backlog.md`, `docs/`, les refs, l'index, l'arbre de travail et la liste des worktrees sont identiques avant et après, sans `index.lock`.
-- **CS-01** Given chacune des six clés de limite et de seuil à `$(touch marque)`, `` `touch marque` ``, `3;touch marque`, `999999999999999999999`, `-0`, `+3`, ` 3 4`, `3` suivi d'un retour chariot, dans `.factory.conf`, `.factory.local.conf` et `FACTORY_<CLÉ>`, When on lance `statuts.sh`, `etat-issues.sh --prochaine` et le dashboard, Then code 64, ligne exacte de RG-02 sans la valeur ni caractère de contrôle, aucune page, le fichier `marque` n'existe pas, et aucun dépassement arithmétique ne fait accepter la valeur.
+- **CS-01** Given chacune des six clés de limite et de seuil à `$(touch marque)`, `` `touch marque` ``, `3;touch marque`, `999999999999999999999`, `-0`, `+3`, ` 3 4`, `3` suivi d'un retour chariot, dans `FACTORY_<CLÉ>` (dans `.factory.conf` et `.factory.local.conf`, un retour chariot final est toléré : la ligne `K=3` en fin de ligne CRLF vaut `3`, D-141), dans `.factory.conf`, `.factory.local.conf` et `FACTORY_<CLÉ>` pour les autres valeurs, When on lance `statuts.sh`, `etat-issues.sh --prochaine` et le dashboard, Then code 64, ligne exacte de RG-02 sans la valeur ni caractère de contrôle, aucune page, le fichier `marque` n'existe pas, et aucun dépassement arithmétique ne fait accepter la valeur.
 
 ## Preuve attendue
 Un test par critère, RED constaté puis GREEN, dans des dépôts jetables isolés.
@@ -48,3 +48,4 @@ Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-28 : livrée après les issues P1 (014, 015-01, 013).
 - 2026-11-28 : à faire répercuter par la session dans le PRD 004 : A19 entre au catalogue RG-23, et l'objet `colonne` dans la forme RG-20. A19 est à revérifier libre avant la livraison.
 - 2026-11-28 : CA-01 et CS-01 lancent aussi le dashboard. S'il ne lit pas encore les clés à ce stade, le test le dit, et le dashboard est couvert pleinement par 016-02 (CA-09) et 016-04 (CA-15).
+- 2026-12-02 : FIN-ISSUE OK 016-01 06bf51e : 4337 tests, 0 échec, 0 ignoré ; revue APPROUVÉE (itération 1) ; CS-01 amendé par D-141 (retour chariot final toléré dans les fichiers).

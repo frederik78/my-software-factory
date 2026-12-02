@@ -8,7 +8,7 @@ depend_de: [019-01]
 criteres: [CA-09, CA-10, CA-11, CS-01, CS-03]
 branche: feat/019-02-carte-release-dashboard
 commits: []
-revue:
+revue: docs/reviews/019-02.md
 ---
 
 ## Objectif

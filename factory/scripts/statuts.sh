@@ -37,6 +37,8 @@ cd "$racine" || exit 1
 . "$(dirname "$0")/lib-fusion.sh"
 # shellcheck source=lib-besoins.sh
 . "$(dirname "$0")/lib-besoins.sh"
+# shellcheck source=lib-config.sh
+. "$(dirname "$0")/lib-config.sh" # limites de travail en cours (PRD 016, RG-01 à RG-03)
 
 usage() { echo "Usage : $0 [--table]" >&2; exit 64; }
 
@@ -194,7 +196,14 @@ controle() {
   constats_rendre
 }
 
-if [ $# -eq 0 ]; then table_exiger; controle
+# limites_lire : les trois limites de travail en cours (RG-01), validées avant toute lecture ; une valeur refusée arrête la commande (code 64, RG-02).
+limites_lire() {
+  config_entier WIP_LIMIT_ISSUES_IN_PROGRESS 0 999 || exit 64; limite_issues_en_cours="$CONFIG_ENTIER"
+  config_entier WIP_LIMIT_ISSUES_IN_REVIEW 0 999 || exit 64; limite_issues_en_revue="$CONFIG_ENTIER"
+  config_entier WIP_LIMIT_NEEDS_IN_PROGRESS 0 999 || exit 64; limite_besoins_en_cours="$CONFIG_ENTIER"
+}
+
+if [ $# -eq 0 ]; then limites_lire; table_exiger; controle
 elif [ $# -eq 1 ] && [ "$1" = "--table" ]; then table_exiger; afficher_table
 else usage
 fi

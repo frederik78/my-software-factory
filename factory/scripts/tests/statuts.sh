@@ -2341,4 +2341,80 @@ a18_volume chaine_seule 5000 0; a18_meilleur; a18_t2=$a18_min; a18_c2=$a18_codes
 echo "  mesure cs04 (011-02) : chaîne de 1 250 puis 5 000 besoins (meilleure de trois) : $a18_t1 puis $a18_t2 centièmes de seconde, seuil $((19 * a18_t1 / 4))"
 verifier "cs04_lineaire : 5 000 besoins en au plus 4,75 fois le temps de 1 250 ($a18_t1 puis $a18_t2 centièmes, codes $a18_c1 $a18_c2)" 0 "" test "$a18_c1|$a18_c2|$([ $((4 * a18_t2)) -le $((19 * a18_t1)) ] && echo lineaire)" = "000|000|lineaire"
 fi
+if section "statuts.sh : limites de travail en cours, validation des clés et avis A19 (PRD 016, issue 016-01)" \
+  backlog.md docs/issues/016- docs/prd/p.md factory/assets/pico.classless.min.css factory/scripts/dashboard.sh factory/scripts/etat-issues.sh \
+  factory/scripts/lib-besoins.sh factory/scripts/lib-config.sh factory/scripts/lib-constats.sh factory/scripts/lib-dependances.sh \
+  factory/scripts/lib-fusion.sh factory/scripts/lib-issues.sh factory/scripts/lib-preuves.sh factory/scripts/lib-verdict.sh factory/scripts/statuts.sh \
+  factory/scripts/statuts.table scripts/dashboard.sh scripts/etat-issues.sh scripts/statuts.sh; then
+wp_cles="WIP_LIMIT_ISSUES_IN_PROGRESS WIP_LIMIT_ISSUES_IN_REVIEW WIP_LIMIT_NEEDS_IN_PROGRESS"
+wp_refus_attendu() { printf '%s invalide : entier entre 0 et 999 attendu (voir .factory.conf, .factory.local.conf, FACTORY_%s).\n' "$1" "$1"; } # la ligne de RG-02, d'après le PRD
+wp_depot() { # wp_depot : dépôt jetable propre (un besoin À faire, une issue À faire) ; statuts.sh : « STATUTS : 0 erreur(s), 0 avis »
+  bs_depot; { a18_ligne F-01 "À faire" '-'; } | dp_backlog; bs_issue 016-71 "À faire" F-01 "" none
+  rm -f .factory.conf .factory.local.conf marque
+}
+wp_lancer() { # wp_lancer <env|conf|local> <clé> <valeur> <commande...> : pose la valeur à cet endroit, lance la commande ; wp_code, wp.out, wp.err
+  local source="$1" cle="$2" valeur="$3"; shift 3
+  rm -f .factory.conf .factory.local.conf
+  case "$source" in
+    conf) printf '%s=%s\n' "$cle" "$valeur" > .factory.conf ;;
+    local) printf '%s=%s\n' "$cle" "$valeur" > .factory.local.conf ;;
+  esac
+  if [ "$source" = env ]; then env "FACTORY_$cle=$valeur" "$@" > "$racine_tmp/wp.out" 2> "$racine_tmp/wp.err"; else "$@" > "$racine_tmp/wp.out" 2> "$racine_tmp/wp.err"; fi
+  wp_code=$?; rm -f .factory.conf .factory.local.conf
+}
+wp_refuse() { # wp_refuse <source> <clé> <valeur> <commande...> : code 64, la ligne exacte de RG-02 sur la sortie d'erreur, rien sur la sortie standard, aucun fichier « marque »
+  local cle="$2"
+  wp_lancer "$@"
+  [ "$wp_code" -eq 64 ] || { echo "code $wp_code au lieu de 64"; return 1; }
+  [ ! -s "$racine_tmp/wp.out" ] || { echo "sortie standard non vide : $(head -c 200 "$racine_tmp/wp.out")"; return 1; }
+  [ "$(cat "$racine_tmp/wp.err")" = "$(wp_refus_attendu "$cle")" ] || { echo "message différent : $(head -c 300 "$racine_tmp/wp.err")"; return 1; }
+  [ ! -e marque ] || { echo "fichier marque créé"; return 1; }
+}
+wp_accepte() { # wp_accepte <source> <clé> <valeur> <commande...> : code 0 (ou 1 pour --prochaine sans issue prête, voir wp_attendu), rien sur la sortie d'erreur
+  wp_lancer "$@"
+  [ "$wp_code" -eq "${wp_attendu:-0}" ] && [ ! -s "$racine_tmp/wp.err" ] || { echo "code $wp_code, erreur : $(head -c 200 "$racine_tmp/wp.err")"; return 1; }
+}
+wp_depot
+for cle in $wp_cles; do
+  for v in 0 999; do
+    verifier "ca02_${cle}_${v}_acceptée_par_statuts.sh_code_0_sortie_exacte" 0 "" wp_accepte conf "$cle" "$v" scripts/statuts.sh
+    verifier "ca02_${cle}_${v}_acceptée_par_etat-issues.sh_--prochaine" 0 "" wp_accepte conf "$cle" "$v" scripts/etat-issues.sh --prochaine
+  done
+  for v in '' -1 03 1000 3.5 1e3 0x10 '３' trois; do
+    verifier "ca02_${cle}_« ${v} »_refusée_par_statuts.sh_code_64_ligne_exacte_sans_la_valeur" 0 "" wp_refuse conf "$cle" "$v" scripts/statuts.sh
+    if [ "$cle" = WIP_LIMIT_ISSUES_IN_PROGRESS ]; then
+      verifier "ca02_${cle}_« ${v} »_refusée_par_etat-issues.sh_--prochaine_code_64" 0 "" wp_refuse conf "$cle" "$v" scripts/etat-issues.sh --prochaine
+    else
+      verifier "ca02_${cle}_« ${v} »_non_lue_par_etat-issues.sh_--prochaine_(RG-03)" 0 "" wp_accepte conf "$cle" "$v" scripts/etat-issues.sh --prochaine
+    fi
+    verifier "ca02_${cle}_« ${v} »_non_lue_par_statuts.sh_--table_code_0" 0 "" wp_accepte conf "$cle" "$v" scripts/statuts.sh --table
+    verifier "ca02_${cle}_« ${v} »_non_lue_par_etat-issues.sh_sans_option_code_0" 0 "" wp_accepte conf "$cle" "$v" scripts/etat-issues.sh
+  done
+done
+scripts/statuts.sh --table > "$racine_tmp/wp.table.ref"; scripts/etat-issues.sh > "$racine_tmp/wp.etat.ref"
+wp_lancer conf WIP_LIMIT_ISSUES_IN_PROGRESS trois scripts/statuts.sh --table
+verifier "ca02_--table_avec_une_valeur_refusée : même sortie qu'avec le défaut" 0 "" cmp "$racine_tmp/wp.out" "$racine_tmp/wp.table.ref"
+wp_lancer conf WIP_LIMIT_ISSUES_IN_PROGRESS trois scripts/etat-issues.sh
+verifier "ca02_etat-issues.sh_sans_option_avec_une_valeur_refusée : même sortie qu'avec le défaut" 0 "" cmp "$racine_tmp/wp.out" "$racine_tmp/wp.etat.ref"
+wp_lancer conf WIP_LIMIT_ISSUES_IN_PROGRESS 3 scripts/etat-issues.sh --prochaine
+verifier_exact "ca02_--prochaine_avec_la_limite_valide : l'issue prête est désignée (comportement d'avant)" 0 "016-71" cat "$racine_tmp/wp.out"
+
+# cs01 : valeurs hostiles pour les trois clés de limite, dans .factory.conf, .factory.local.conf et FACTORY_<CLÉ> : 64, rien exécuté, rien recopié
+wp_ntr() { printf '3\r'; }
+for cle in $wp_cles; do
+  for source in conf local env; do
+    for v in '$(touch marque)' '`touch marque`' '3;touch marque' 999999999999999999999 -0 +3 ' 3 4'; do
+      if [ "$cle" = WIP_LIMIT_ISSUES_IN_PROGRESS ]; then cmds="statuts.sh etat-issues.sh"; else cmds="statuts.sh"; fi
+      for c in $cmds; do
+        if [ "$c" = statuts.sh ]; then a=""; else a="--prochaine"; fi
+        verifier "cs01_${cle}_${source}_« ${v} »_refusée_par_${c}_64_rien_exécuté" 0 "" wp_refuse "$source" "$cle" "$v" scripts/$c $a
+      done
+    done
+  done
+  verifier "cs01_${cle}_env_« 3 retour chariot »_refusée_par_statuts.sh_64" 0 "" wp_refuse env "$cle" "$(wp_ntr)" scripts/statuts.sh
+  verifier "cs01_${cle}_env_« 3 saut de ligne »_refusée_par_statuts.sh_64" 0 "" wp_refuse env "$cle" $'3\n' scripts/statuts.sh
+done
+verifier "cs01_etat-issues.sh_--prochaine_env_« 3 retour chariot »_refusée_64" 0 "" wp_refuse env WIP_LIMIT_ISSUES_IN_PROGRESS "$(wp_ntr)" scripts/etat-issues.sh --prochaine
+verifier "cs01_dashboard.sh : lecture des clés par le dashboard hors de cette issue (016-02 : CA-09, 016-04 : CA-15)" 0 "" true
+fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

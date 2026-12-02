@@ -309,7 +309,7 @@ verifier "ca20_deliver_l_etape_4_declare_qu_elle_decrit_le_mode_unique_et_renvoi
 fi
 # PRD 013, issue 013-03 : skill deliver en noyau (mode unique en entier, règles de sûreté) et trois annexes lues selon leur condition (RG-15, RG-16).
 if section "skill deliver : noyau et annexes (PRD 013, issue 013-03)" \
-  factory/skills/deliver/* .agents/skills .claude/skills factory/sync.sh factory/sync-claude.sh factory/scripts/tests/lib/communs.sh; then
+  factory/skills/deliver/* .agents/skills .claude/skills CLAUDE.md scripts/config-factory factory/sync.sh factory/sync-claude.sh factory/scripts/tests/lib/communs.sh; then
 na_noyau=factory/skills/deliver/SKILL.md
 na_annexes="factory/skills/deliver/parallele.md factory/skills/deliver/revue-externe.md factory/skills/deliver/sans-sous-agents.md"
 na_lire() { lire_fichier_depot "$depot" $na_noyau; } # le noyau seul (lire_depot rend noyau et annexes réunis pour ce chemin)

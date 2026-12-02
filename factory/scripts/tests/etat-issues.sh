@@ -54,5 +54,50 @@ pl_appels() { # pl_appels <issues En cours locales à branche déclarée> <limit
 # Les nombres attendus sont ceux de --prochaine avant ce besoin (1.27.0), relevés avec le même git de comptage sur ces mêmes dépôts : 1 (la lecture des branches) ; avec la limite, un seul appel de plus.
 pl_n="$(for t in 1 10 48; do printf '%s %s %s | ' "$(pl_appels "$t" 0)" "$(pl_appels "$t" $((t + 1)))" "$(pl_appels "$t" $((t + 2)))"; done)"
 verifier "ca14_cout : 3, 12 et 50 issues, limite 0, atteinte, non atteinte : appels Git ($pl_n), un de plus au plus avec une limite, le même pour toutes les tailles, aucun de plus avec la limite 0" 0 "" test "$pl_n" = "1 2 2 | 1 2 2 | 1 2 2 | "
+# issue_statuts_sur_branches (lecture groupée des statuts sur les branches) et repli issue par issue pour un nom de branche refusé (fusion_nom_sur)
+pl_branche() { # pl_branche <branche> <fichier d'issue> <contenu printf> : crée la branche avec ce fichier (contenu exact), sans changer le dossier courant
+  garde_git pl_branche || return $?
+  git branch "$1" >/dev/null || return 1
+  git worktree add -q "$racine_tmp/wt-br" "$1" >/dev/null 2>&1 || return 1
+  printf -- "$3" > "$racine_tmp/wt-br/$2"
+  gd_ -C "$racine_tmp/wt-br" add -A; gd_ -C "$racine_tmp/wt-br" commit -qm "br"
+  git worktree remove --force "$racine_tmp/wt-br"
+}
+pl_fonction() { # pl_fonction <paires refs/heads/<nom> <fichier>...> : issue_statuts_sur_branches dans le dépôt courant (flux sur la sortie standard)
+  ( . factory/scripts/lib-issues.sh; issue_statuts_sur_branches "$@" )
+}
+pl_lecture() { # dépôt jetable à cinq branches (saine, sans en-tête, trop gros, autre fichier) puis lecture groupée : une ligne par paire, dans l'ordre
+  local f=docs/issues/016-002-x.md
+  rat_depot; issue_b 016-002 "À faire" ""; gd_ add -A; gd_ commit -qm i
+  pl_branche feat/ok "$f" '---\nid: 016-002\nstatut: "En cours"\n---\n' || return 1
+  pl_branche feat/sans "$f" 'rien\nstatut: En cours\n' || return 1
+  pl_branche feat/gros "$f" "---\nstatut: En cours\n---\n$(head -c 70000 /dev/zero | tr '\0' x)\n" || return 1
+  pl_fonction refs/heads/feat/ok "$f" refs/heads/feat/absente "$f" refs/heads/feat/ok docs/issues/absent.md refs/heads/feat/gros "$f" refs/heads/feat/sans "$f" refs/heads/feat/ok "$f"
+}
+verifier_exact "ca14_lecture_groupée : statut lu (guillemets retirés), branche absente, fichier absent, fichier trop gros et sans en-tête = ligne vide, l'ordre est gardé" 0 "$(printf 'En cours\n\n\n\n\nEn cours')" pl_lecture
+pl_flux_coupe() { # un git dont « cat-file --batch » coupe le flux au milieu d'un objet : aucune ligne pour la paire, aucun blocage
+  local reel; reel="$(command -v git)"; rat_depot; mkdir -p "$racine_tmp/coupe"
+  printf '#!/bin/bash\nif [ "$1 $2" = "cat-file --batch" ]; then cat > /dev/null; printf "abc123 blob 100\\n---\\nstatut: En cours\\n"; exit 0; fi\nexec "%s" "$@"\n' "$reel" > "$racine_tmp/coupe/git"; chmod +x "$racine_tmp/coupe/git"
+  PATH="$racine_tmp/coupe:$PATH" pl_fonction refs/heads/feat/ok docs/issues/x.md
+}
+verifier_exact "ca14_flux_coupé : le flux coupé en cours d'objet ne donne aucune ligne (échec sûr)" 0 "" pl_flux_coupe
+pl_nom_refuse() { # pl_nom_refuse <nom de branche déclaré> : 016-002 À faire déclare ce nom ; feat/b (En cours) existe ; limite 1, aucune autre En cours : l'issue n'est pas En cours, 016-001 est désignée, rien créé
+  garde_git pl_nom_refuse || return $?
+  rat_depot; issue_b 016-001 "À faire" ""; issue_b 016-002 "À faire" "$1"; gd_ add -A; gd_ commit -qm i
+  pl_branche feat/b docs/issues/016-002-x.md '---\nid: 016-002\nstatut: En cours\n---\n' || return 1
+  pl_lancer 1; pl_attendu 0 016-001 "" || return 1
+  [ -z "$(find "$p" -name marque 2>/dev/null)" ] || { echo "fichier marque créé"; return 1; }
+}
+for pl_h in '-x' '$(touch marque)' "$(printf 'feat/b\rx')" "$(head -c 5000 /dev/zero | tr '\0' a)" 'a:b' 'feat/b~0' 'feat/b^0' 'feat/b@{0}' 'feat/b:docs'; do
+  verifier "ca14_nom_hostile « $(printf '%.30s' "$pl_h" | tr '\r' '?') » : refusé, lu une à une, l'issue reste À faire, aucun fichier marque" 0 "" pl_nom_refuse "$pl_h"
+done
+pl_repli() { # pl_repli <limite> : 016-002 déclare feat/é (nom refusé par fusion_nom_sur, branche valide En cours) : le repli la compte
+  garde_git pl_repli || return $?
+  rat_depot; issue_b 016-001 "À faire" ""; issue_b 016-002 "À faire" "feat/é"; gd_ add -A; gd_ commit -qm i
+  pl_branche "feat/é" docs/issues/016-002-x.md '---\nid: 016-002\nstatut: En cours\n---\n' || return 1
+  pl_lancer "$1"
+}
+pl_repli_cas() { pl_repli 1 && pl_attendu 1 "" "$(printf "$pl_refus" 1 1)"; }
+verifier "ca14_repli : un nom refusé mais valide pour Git (feat/é, En cours sur sa branche) est compté par la lecture une à une : limite 1 atteinte, code 1" 0 "" pl_repli_cas
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

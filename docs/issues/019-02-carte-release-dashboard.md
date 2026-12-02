@@ -3,7 +3,7 @@ id: 019-02
 titre: Carte « Release en attente » du dashboard, sans réseau et en lecture seule
 prd: docs/prd/019-rappel-de-release.md
 besoin: F-39
-statut: En revue
+statut: En cours
 depend_de: [019-01]
 criteres: [CA-09, CA-10, CA-11, CS-01, CS-03]
 branche: feat/019-02-carte-release-dashboard

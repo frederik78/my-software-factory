@@ -135,5 +135,43 @@ cn_gros="$({ printf 'VERDICT: APPROUVÉ\n'; head -c 1048557 /dev/zero | tr '\0' 
 verifier_exact "cs08_le rapport de 1 Mio exactement a bien cette taille" 0 "1048576" sh -c 'wc -c < "$0" | tr -d " "' "$cn_gros"
 verifier_exact "cs08_rapport de 1 Mio exactement : lu, mais refusé car le fichier de revue dépasserait 1 Mio" 1 "CONSIGNATION ECHEC : fichier de revue de plus de 1 Mio" cn_cmd revue 001-01 1 unique "$cn_gros"
 verifier_exact "cs08_rapport de 1 Mio exactement refusé : rien écrit ni commité" 0 "$cn_avant" cn_etat
+
+# CA-20 : CHANGEMENTS DEMANDÉS avec un BLOQUANT et un MINEUR, itération 2 sur 3 puis 3 sur 3
+cn_depot "En revue"
+cn_r1="$(printf 'VERDICT: APPROUVÉ\n\n## Constats\naucun\n' | cn_rapport it1)"
+cn_cmd revue 001-01 1 unique "$cn_r1" >/dev/null
+cn_r2="$(printf 'VERDICT: CHANGEMENTS DEMANDÉS\n\n## En clair\nDeux défauts.\n\n## Constats\nBLOQUANT : `a.sh:1` le test manque | avec barre\nMINEUR : nom peu clair\n\n## Documents devenus faux\nMINEUR : hors de la section\n' | cn_rapport it2)"
+cn_sha2="$(git rev-parse HEAD)"
+verifier_exact "ca20_revue 2 sur 3 CHANGEMENTS DEMANDÉS : l'issue passe En cours, dernière ligne" 0 "CONSIGNE 001-01 revue : En cours (SHA)" cn_derniere revue 001-01 2 unique "$cn_r2"
+verifier_exact "ca20_un seul commit : le fichier de revue et l'issue (statut) ensemble" 0 "docs: revue 001-01 itération 2
+
+docs/issues/001-01-x.md
+docs/reviews/001-01.md" cn_dernier
+verifier_exact "ca20_ligne de tête mise à jour, deux lignes ouvert au tableau (barre échappée), seules les lignes de la section Constats comptent" 0 "VERDICT: CHANGEMENTS DEMANDÉS
+| 1 | BLOQUANT | \`a.sh:1\` le test manque \\| avec barre | ouvert | - |
+| 2 | MINEUR | nom peu clair | ouvert | - |" sh -c 'head -n 1 docs/reviews/001-01.md; grep "^| [0-9]" docs/reviews/001-01.md'
+verifier_exact "ca20_le fichier de revue garde l'itération 1 et ajoute la section de l'itération 2 avec le commit relu" 0 "## Itération 1 ($(cn_date))
+## Itération 2 ($(cn_date))
+Verdict de l'itération : CHANGEMENTS DEMANDÉS
+Commit relu : $cn_sha2" sh -c 'grep -E "^(## Itération|Verdict de l.itération|Commit relu)" docs/reviews/001-01.md | sed -n "1p;4,6p"'
+verifier_exact "ca20_statuts.sh sans erreur ni avis A16 après l'itération 2" 0 "0 0" sh -c 'echo $(scripts/statuts.sh | grep -c "^ERREUR") $(scripts/statuts.sh | grep -c "AVIS A16")'
+cn_cmd en-revue 001-01 >/dev/null
+cn_r3="$(printf 'VERDICT: CHANGEMENTS DEMANDÉS\n\n## Constats\nBLOQUANT : encore\nMINEUR : autre\n' | cn_rapport it3)"
+verifier_exact "ca20_revue 3 sur 3 CHANGEMENTS DEMANDÉS : limite atteinte, l'issue reste En revue" 0 "CONSIGNE 001-01 revue : CHANGEMENTS DEMANDÉS, limite atteinte (En revue)" cn_cmd revue 001-01 3 unique "$cn_r3"
+verifier_exact "ca20_limite atteinte : le commit ne contient que le fichier de revue, statut inchangé, lignes 3 et 4 ajoutées" 0 "docs: revue 001-01 itération 3
+
+docs/reviews/001-01.md
+statut: En revue
+4" sh -c 'git log -1 --name-only --format=%s; grep "^statut:" docs/issues/001-01-x.md; grep -c "^| [0-9]" docs/reviews/001-01.md'
+cn_etat_ca20="$(cn_etat)"
+verifier_exact "ca20_numéro d'itération déjà pris : refus, rien écrit" 1 "CONSIGNATION ECHEC : itération attendue : 4" cn_cmd revue 001-01 3 unique "$cn_r3"
+verifier_exact "ca20_numéro d'itération trop grand : refus, rien écrit" 1 "CONSIGNATION ECHEC : itération attendue : 4" cn_cmd revue 001-01 6 unique "$cn_r3"
+verifier_exact "ca20_refus : fichiers, commits et arbre identiques" 0 "$cn_etat_ca20" cn_etat
+cn_depot "En revue"; cn_cmd revue 001-01 1 unique "$cn_r1" >/dev/null; cn_avant="$(cn_etat)"
+verifier_exact "ca20_revue 1 alors que le fichier de revue existe : refus" 1 "CONSIGNATION ECHEC : fichier de revue déjà présent" cn_cmd revue 001-01 1 unique "$cn_r1"
+cn_depot "En revue"; cn_avant="$(cn_etat)"
+verifier_exact "ca20_revue 2 sans fichier de revue : refus, rien écrit" 1 "CONSIGNATION ECHEC : fichier de revue absent" cn_cmd revue 001-01 2 unique "$cn_r1"
+cn_depot "En revue"; cn_avant="$(cn_etat)"
+verifier_exact "ca20_limite par la clé MAX_ITERATIONS_REVUE : revue 2 sur 2 sans passage En cours" 0 "CONSIGNE 001-01 revue : CHANGEMENTS DEMANDÉS, limite atteinte (En revue)" sh -c 'scripts/consigner.sh revue 001-01 1 unique "$0" >/dev/null; FACTORY_MAX_ITERATIONS_REVUE=2 scripts/consigner.sh revue 001-01 2 unique "$1" | tail -n 1' "$cn_r1" "$cn_r2"
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

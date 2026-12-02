@@ -132,19 +132,100 @@ entete_ecrire() {
   ' "$src" > "$sortie" || echec "champ absent ou en-tête illisible dans le fichier d'issue"
 }
 
-# --- Revue : fichier de revue, verdict, règle 6 --------------------------------------------------------------------------------------------------
+# --- Revue : fichier de revue, tableau de suivi, verdict ----------------------------------------------------------------------------------------
 fichier_revue="docs/reviews/$id.md"
 revue_existait=0; revue_ecrite=0; issue_modifiee=0
+CONSTATS_PAR_RAPPORT_MAX=200 # au-delà, le rapport est refusé (borne du tableau)
+RESUME_MAX=200               # caractères d'un résumé de constat (RG-20)
 
-# verdict_rapport <fichier> : met dans $verdict_rapport le verdict de la première ligne du rapport (APPROUVÉ ou CHANGEMENTS DEMANDÉS) ; code 1 pour INCONNU (fichier refusé, trop gros, illisible, première ligne invalide).
-# La première ligne seule est lue (copie d'une ligne dans un fichier temporaire, lue par lib-verdict.sh) : une ligne « VERDICT: » citée plus bas dans le rapport est recopiée préfixée de « > » (CS-08), elle ne rend pas le verdict ambigu.
-verdict_rapport() {
-  verdict_rapport=""
-  fichier_motif_refus "$1"
-  [ -z "$motif_refus" ] || return 1
-  head -n 1 "$1" > "$tmp/premiere-ligne" 2>/dev/null || return 1
-  verdict_lire "$tmp/premiere-ligne" || return 1
-  verdict_rapport="$verdict"
+# Tableau « Suivi des constats » : tableaux parallèles, une case par ligne ; t_new = rapports (rangs) qui ont ajouté ou fusionné la ligne dans cette étape.
+t_num=(); t_grav=(); t_txt=(); t_rel=(); t_stat=(); t_iter=(); t_new=()
+t_colonnes=0          # 5 (mode unique) ou 6 (mode parallele : colonne « Relecteurs ») ; t_ligne_entete, t_ligne_fin : bornes du tableau dans rv_lignes
+rv_lignes=()          # lignes du fichier de revue existant
+cel=()
+
+# cellules <ligne de tableau> : met dans cel les cellules, sans espaces de bord ; « \| » reste écrit « \| » (barre littérale).
+cellules() {
+  local l="$1" k c
+  l="${l//\\|/$'\001'}"
+  l="${l#"${l%%[![:space:]]*}"}"; l="${l%"${l##*[![:space:]]}"}"
+  l="${l#|}"; l="${l%|}"
+  IFS='|' read -r -a cel <<< "$l|x"
+  cel=("${cel[@]:0:${#cel[@]}-1}")
+  for k in "${!cel[@]}"; do
+    c="${cel[$k]//$'\001'/\\|}"
+    c="${c#"${c%%[![:space:]]*}"}"; cel[$k]="${c%"${c##*[![:space:]]}"}"
+  done
+}
+
+# revue_lire : lit le fichier de revue existant dans rv_lignes et son tableau dans t_* ; code 1 si le tableau est absent ou illisible.
+revue_lire() {
+  local l i=-1 k n
+  rv_lignes=(); t_num=(); t_grav=(); t_txt=(); t_rel=(); t_stat=(); t_iter=(); t_new=()
+  while IFS= read -r l || [ -n "$l" ]; do rv_lignes+=("$l"); done < "$fichier_revue"
+  n="${#rv_lignes[@]}"
+  for k in "${!rv_lignes[@]}"; do [ "${rv_lignes[$k]}" = "## Suivi des constats" ] && { i="$k"; break; }; done
+  [ "$i" -ge 0 ] || return 1
+  i=$((i + 1))
+  while [ "$i" -lt "$n" ]; do
+    case "${rv_lignes[$i]}" in "|"*) break ;; "## "*) return 1 ;; esac
+    i=$((i + 1))
+  done
+  [ "$i" -lt "$n" ] || return 1
+  t_ligne_entete="$i"
+  cellules "${rv_lignes[$i]}"; t_colonnes="${#cel[@]}"
+  case "$t_colonnes" in 5) ;; 6) [ "${cel[3]}" = "Relecteurs" ] || return 1 ;; *) return 1 ;; esac
+  i=$((i + 1))
+  case "${rv_lignes[$i]:-}" in "|"*) ;; *) return 1 ;; esac
+  i=$((i + 1))
+  while [ "$i" -lt "$n" ]; do
+    case "${rv_lignes[$i]}" in "|"*) ;; *) break ;; esac
+    cellules "${rv_lignes[$i]}"
+    [ "${#cel[@]}" -eq "$t_colonnes" ] || return 1
+    t_num+=("${cel[0]}"); t_grav+=("${cel[1]}"); t_txt+=("${cel[2]}")
+    if [ "$t_colonnes" -eq 5 ]; then t_rel+=(""); t_stat+=("${cel[3]}"); t_iter+=("${cel[4]}"); else t_rel+=("${cel[3]}"); t_stat+=("${cel[4]}"); t_iter+=("${cel[5]}"); fi
+    t_new+=("")
+    i=$((i + 1))
+  done
+  t_ligne_fin="$i"
+}
+
+# revue_derniere_iteration : met dans $rv_derniere le plus grand n des lignes « ## Itération <n> (… » du fichier existant (0 s'il n'y en a pas).
+revue_derniere_iteration() {
+  local l k
+  rv_derniere=0
+  for l in "${rv_lignes[@]}"; do
+    case "$l" in
+      "## Itération "[0-9]*" ("*) k="${l#"## Itération "}"; k="${k%% (*}"; case "$k" in *[!0-9]*) ;; *) [ "$k" -le "$rv_derniere" ] || rv_derniere="$k" ;; esac ;;
+    esac
+  done
+}
+
+# table_ajouter <gravité> <résumé déjà neutralisé et échappé> <relecteur> <rang du rapport> : ajoute une ligne « ouvert », numérotée à la suite du plus grand numéro entier du tableau.
+table_ajouter() {
+  local k max=0
+  for k in "${t_num[@]+"${t_num[@]}"}"; do case "$k" in ''|*[!0-9]*) ;; *) [ "$k" -le "$max" ] || max="$k" ;; esac; done
+  t_num+=("$((max + 1))"); t_grav+=("$1"); t_txt+=("$2"); t_rel+=("$3"); t_stat+=("ouvert"); t_iter+=("-"); t_new+=(" $4 ")
+}
+
+# table_ligne <rang> : la ligne de tableau (sur la sortie standard).
+table_ligne() {
+  if [ "$t_colonnes" -eq 5 ]; then printf '| %s | %s | %s | %s | %s |\n' "${t_num[$1]}" "${t_grav[$1]}" "${t_txt[$1]}" "${t_stat[$1]}" "${t_iter[$1]}"
+  else printf '| %s | %s | %s | %s | %s | %s |\n' "${t_num[$1]}" "${t_grav[$1]}" "${t_txt[$1]}" "${t_rel[$1]}" "${t_stat[$1]}" "${t_iter[$1]}"; fi
+}
+
+# constats_ajouter <rapport assaini> <relecteur> <rang> : une ligne du tableau par constat (BLOQUANT, IMPORTANT ou MINEUR en tête de ligne dans « ## Constats »), résumé neutralisé, tronqué, « | » échappé.
+constats_ajouter() {
+  local ligne grav reste n=0
+  while IFS= read -r ligne; do
+    n=$((n + 1)); [ "$n" -le "$CONSTATS_PAR_RAPPORT_MAX" ] || echec "plus de $CONSTATS_PAR_RAPPORT_MAX constats dans un rapport"
+    grav="${ligne%%[!A-Z]*}"; reste="${ligne#"$grav"}"; reste="${reste#"${reste%%[![:space:]:.-]*}"}"
+    CONSTAT_VALEUR_MAX="$RESUME_MAX"; constat_neutraliser "$reste"
+    table_ajouter "$grav" "${neutre//|/\\|}" "$2" "$3"
+  done < <(awk '
+    /^##[ \t]+Constats[ \t]*$/ { dans = 1; next }
+    /^##[ \t]/ { dans = 0 }
+    dans && match($0, /^(BLOQUANT|IMPORTANT|MINEUR)/) { if (substr($0, RLENGTH + 1, 1) !~ /[A-Za-z]/) print }' "$1")
 }
 
 # assainir <fichier> : le texte sans caractère de contrôle (ASCII hors saut de ligne, tabulation remplacée par une espace, C1 U+0080 à U+009F, contrôles bidirectionnels), comme constat_neutraliser (lib-constats.sh).
@@ -162,23 +243,68 @@ corps_rapport() {
     debut || NF { debut = 1; print }'
 }
 
+# verdict_rapport <fichier> : met dans $verdict_rapport le verdict de la première ligne du rapport (APPROUVÉ ou CHANGEMENTS DEMANDÉS) ; code 1 pour INCONNU (fichier refusé, trop gros, illisible, première ligne invalide).
+# La première ligne seule est lue (copie d'une ligne dans un fichier temporaire, lue par lib-verdict.sh) : une ligne « VERDICT: » citée plus bas dans le rapport est recopiée préfixée de « > » (CS-08), elle ne rend pas le verdict ambigu.
+verdict_rapport() {
+  verdict_rapport=""
+  fichier_motif_refus "$1"
+  [ -z "$motif_refus" ] || return 1
+  head -n 1 "$1" > "$tmp/premiere-ligne" 2>/dev/null || return 1
+  verdict_lire "$tmp/premiere-ligne" || return 1
+  verdict_rapport="$verdict"
+}
+
+# iteration_max : met dans $max_iterations la valeur de MAX_ITERATIONS_REVUE (config-factory.sh, jamais relue ici).
+iteration_max() {
+  max_iterations="$("$dossier_scripts/config-factory.sh" --max-iterations 2>/dev/null)" || echec "MAX_ITERATIONS_REVUE invalide"
+  case "$max_iterations" in ''|*[!0-9]*) echec "MAX_ITERATIONS_REVUE invalide" ;; esac
+}
+
 etape_revue() {
-  local rapport="${pos[3]}" role=code-reviewer date_jour
+  local rapport="${pos[3]}" role=code-reviewer date_jour k derniere_ligne
   titre="$(issue_champ "$fichier_issue" titre)"; constat_neutraliser "$titre"; titre="$neutre"
   verdict_rapport "$rapport" || { printf 'CONSIGNATION INCONNU : %s\n' "$role"; exit 1; }
   verdict_global="$verdict_rapport"
+  iteration_max
+  t_colonnes=5
+  if [ "$n" -eq 1 ]; then
+    [ ! -e "$fichier_revue" ] || echec "fichier de revue déjà présent"
+  else
+    [ -f "$fichier_revue" ] && [ ! -L "$fichier_revue" ] || echec "fichier de revue absent"
+    fichier_motif_refus "$fichier_revue"; [ -z "$motif_refus" ] || echec "fichier de revue illisible ($motif_refus)"
+    verdict_lire "$fichier_revue" 1 || echec "fichier de revue existant illisible (ligne VERDICT:)"
+    revue_lire || echec "tableau de suivi du fichier de revue illisible"
+    revue_derniere_iteration
+    [ "$n" -eq $((rv_derniere + 1)) ] || echec "itération attendue : $((rv_derniere + 1))"
+  fi
   date_jour="$(date +%Y-%m-%d)"; commit_relu="$(git rev-parse HEAD)"
-  assainir "$rapport" | corps_rapport > "$tmp/corps"
+  assainir "$rapport" > "$tmp/assaini"
+  constats_ajouter "$tmp/assaini" "" 0
+  corps_rapport < "$tmp/assaini" > "$tmp/corps"
   {
-    printf 'VERDICT: %s\n\n# Revue %s : %s\n\n## Suivi des constats\n' "$verdict_global" "$id" "$titre"
-    printf '| # | Gravité | Constat | Statut | Itération |\n|---|---|---|---|---|\n'
+    if [ "$n" -eq 1 ]; then
+      printf 'VERDICT: %s\n\n# Revue %s : %s\n\n## Suivi des constats\n' "$verdict_global" "$id" "$titre"
+      printf '| # | Gravité | Constat | Statut | Itération |\n|---|---|---|---|---|\n'
+      for k in "${!t_num[@]}"; do table_ligne "$k"; done
+    else
+      printf 'VERDICT: %s\n' "$verdict_global"
+      for ((k = 1; k < t_ligne_entete + 2; k++)); do printf '%s\n' "${rv_lignes[$k]}"; done
+      for k in "${!t_num[@]}"; do table_ligne "$k"; done
+      derniere_ligne=$((${#rv_lignes[@]} - 1))
+      while [ "$derniere_ligne" -ge "$t_ligne_fin" ] && [ -z "${rv_lignes[$derniere_ligne]}" ]; do derniere_ligne=$((derniere_ligne - 1)); done
+      for ((k = t_ligne_fin; k <= derniere_ligne; k++)); do printf '%s\n' "${rv_lignes[$k]}"; done
+    fi
     printf "\n## Itération %s (%s)\nVerdict de l'itération : %s\nCommit relu : %s\n\n" "$n" "$date_jour" "$verdict_global" "$commit_relu"
     cat "$tmp/corps"
   } > "$tmp/revue.neuve"
   [ "$(wc -c < "$tmp/revue.neuve")" -le "$FICHIER_OCTETS_MAX" ] || echec "fichier de revue de plus de 1 Mio"
   revue_ecrite=1
   fichiers_etape=("$fichier_revue")
-  message="docs: revue $id itération $n"; sortie_statut="$statut_courant"
+  message="docs: revue $id itération $n"; sortie_statut="$statut_courant"; sortie_limite=0
+  if [ "$verdict_global" = "CHANGEMENTS DEMANDÉS" ]; then
+    if [ "$n" -ge "$max_iterations" ]; then sortie_limite=1
+    else transition_issue 2 1; entete_ecrire "$fichier_issue" "$tmp/issue.neuve" "statut=$arrivee"; issue_modifiee=1; fichiers_etape=("$fichier_issue" "$fichier_revue"); sortie_statut="$arrivee"; fi
+  fi
 }
 
 # --- Étapes ----------------------------------------------------------------------------------------------------------------------------------
@@ -226,4 +352,5 @@ if statuts_refus; then
 fi
 { git --literal-pathspecs add -- "${fichiers_etape[@]}" && git --literal-pathspecs commit -q -m "$message" -- "${fichiers_etape[@]}"; } \
   || { restaurer; git --literal-pathspecs reset -q -- "${fichiers_etape[@]}"; echec "commit impossible"; }
-printf 'CONSIGNE %s %s : %s (%s)\n' "$id" "$etape" "$sortie_statut" "$(git rev-parse --short HEAD)"
+if [ "${sortie_limite:-0}" -eq 1 ]; then printf 'CONSIGNE %s %s : CHANGEMENTS DEMANDÉS, limite atteinte (%s)\n' "$id" "$etape" "$sortie_statut"
+else printf 'CONSIGNE %s %s : %s (%s)\n' "$id" "$etape" "$sortie_statut" "$(git rev-parse --short HEAD)"; fi

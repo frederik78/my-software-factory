@@ -33,8 +33,8 @@ docs: issue 001-01 en cours
 
 docs/issues/001-01-x.md" sh -c 'echo $(git rev-list --count develop..HEAD); git log -1 --name-only --format=%s'
 verifier_exact "ca18_demarrer : seules les lignes statut et branche changent" 0 "-statut: À faire
--branche: 
 +statut: En cours
+-branche: 
 +branche: feat/001-01-x" sh -c 'git diff -U0 HEAD~1 HEAD -- docs/issues/001-01-x.md | grep "^[-+][a-z]"'
 verifier_exact "ca18_demarrer : arbre propre" 0 "" git status --porcelain
 verifier_exact "ca18_en-revue : dernière ligne CONSIGNE" 0 "CONSIGNE 001-01 en-revue : En revue (SHA)" cn_derniere en-revue 001-01

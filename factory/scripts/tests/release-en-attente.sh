@@ -3,7 +3,7 @@
 [ "${suite_initialisee:-}" = "$$" ] || { suite_entete="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/entete.sh"; [ ! -L "$suite_entete" ] || { echo "GARDE-FOU : fichier de tests lien symbolique (lib/entete.sh) : arrêt de la suite" >&2; exit 2; }; [ -f "$suite_entete" ] && [ -r "$suite_entete" ] || { echo "GARDE-FOU : fichier de tests absent ou illisible (lib/entete.sh) : arrêt de la suite" >&2; exit 2; }; . "$suite_entete"; } # chargement : lib/entete.sh
 
 if section "release-en-attente.sh (rappel de la release à faire quand develop change de version)" \
-  factory/scripts/release-en-attente.sh factory/scripts/lib-config.sh factory/scripts/config-factory.sh factory/templates/.factory.conf .factory.conf scripts/release-en-attente.sh factory/VERSION docs/issues/ scripts/config-factory.sh scripts/dashboard.sh factory/ABSENT factory/LIEN factory/LIEN_DEDANS; then
+  factory/scripts/release-en-attente.sh factory/scripts/lib-config.sh factory/scripts/config-factory.sh factory/templates/.factory.conf .factory.conf scripts/release-en-attente.sh factory/VERSION docs/issues/ scripts/config-factory.sh scripts/dashboard.sh factory/scripts/dashboard.sh factory/ABSENT factory/LIEN factory/LIEN_DEDANS; then
 
 # rel_* : dépôts jetables (branche develop, fichier de version factory/VERSION, clé VERSION_FILE réglée par .factory.conf) ; on s'y place.
 rel_depot() { # rel_depot <version initiale> : un commit qui porte factory/VERSION
@@ -151,5 +151,100 @@ verifier_exact "cs04_d/VERSION (même fichier, forme canonique) : accepté" 0 "R
 verifier_exact "cs04_lien symbolique vers un fichier valide DANS le dépôt (1.29.0) : refusé, jamais suivi" 1 "$hors" cle_de 'factory/LIEN_DEDANS'
 verifier_exact "cs04_valeur avec saut de ligne refusée" 1 "$hors" env "FACTORY_VERSION_FILE=factory/VERSION"$'\n'"x" scripts/release-en-attente.sh
 verifier_exact "cs04_valeur avec caractère de contrôle refusée" 1 "$hors" env "FACTORY_VERSION_FILE=factory/"$'\t'"VERSION" scripts/release-en-attente.sh
+
+# --- Carte « Release en attente » du dashboard (issue 019-02 : CA-09, CA-10, CA-11, CS-01, CS-03) ---
+carte_page() { scripts/dashboard.sh --sortie "$racine_tmp/carte.html" >/dev/null 2>&1; } # code 0 attendu ; page dans $racine_tmp/carte.html
+carte_nb() { grep -c '<section id="release-en-attente">' "$racine_tmp/carte.html" || true; }
+carte_texte() { # texte de la section (balises retirées, titre h2 exclu)
+  awk '/<section id="release-en-attente">/ { s = 1; next } s && /<\/section>/ { exit } s && /<h2>/ { next } s' "$racine_tmp/carte.html" | sed -e 's/<[^>]*>//g' -e "s/&#39;/'/g" -e 's/&quot;/"/g' -e 's/&lt;/</g' -e 's/&gt;/>/g' -e 's/&amp;/\&/g'
+}
+carte_apres_genere() { grep -A1 '^<p>Généré le ' "$racine_tmp/carte.html" | sed -n 2p; }
+page_sans_date() { grep -v '^<p>Généré le ' "$racine_tmp/carte.html"; }
+# Double de git : journalise la sous-commande de chaque appel (fichier $GIT_JOURNAL), refuse les sous-commandes réseau (code 97), sinon exécute le vrai git.
+double_git() { # double_git : crée le double dans $racine_tmp/dbl ; PATH à préfixer par ce dossier
+  garde_ecriture double_git || return $?
+  mkdir -p "$racine_tmp/dbl"; real_git="$(command -v git)"
+  cat > "$racine_tmp/dbl/git" <<STUB
+#!/bin/bash
+sub=""; skip=0
+for a in "\$@"; do
+  if [ "\$skip" = 1 ]; then skip=0; continue; fi
+  case "\$a" in -C|-c) skip=1 ;; -*) ;; *) sub="\$a"; break ;; esac
+done
+printf '%s\n' "\$sub" >> "\$GIT_JOURNAL"
+case "\$sub" in fetch|ls-remote|push|remote|pull|clone) echo "double git : sous-commande réseau refusée (\$sub)" >&2; exit 97 ;; esac
+exec "$real_git" "\$@"
+STUB
+  chmod +x "$racine_tmp/dbl/git"
+}
+double_git
+avec_double() { GIT_JOURNAL="$racine_tmp/journal" PATH="$racine_tmp/dbl:$PATH" "$@"; }
+appels() { : > "$racine_tmp/journal"; avec_double scripts/dashboard.sh --sortie "$racine_tmp/carte.html" >/dev/null 2>&1; wc -l < "$racine_tmp/journal" | tr -d ' '; }
+cle_vide() { printf 'VERSION_FILE=\n' > .factory.conf; }
+cle_reglee() { printf 'VERSION_FILE=factory/VERSION\n' > .factory.conf; }
+
+# CA-09 : une seule section, juste après « Généré le », texte égal à la sortie de la commande
+rel_depot 1.0.0; rel_tag v1.9.0; rel_commits 1; rel_tag v1.20.1; rel_version 1.29.0; rel_commits 2
+verifier "ca09_situation CA-01 : la page est générée, code 0" 0 "" carte_page
+verifier_exact "ca09_une seule section « Release en attente »" 0 "1" carte_nb
+verifier_exact "ca09_la section suit juste la ligne « Généré le »" 0 '<section id="release-en-attente">' carte_apres_genere
+verifier_exact "ca09_texte de la section (balises retirées) égal à la sortie de la commande" 0 "$rappel_ca01" carte_texte
+verifier "ca09_les commandes sont en code" 0 "" grep -q '<code>  git tag v1.29.0</code>' "$racine_tmp/carte.html"
+rel_tag v1.29.0
+verifier "ca09_situation CA-02 (taguée) : code 0" 0 "" carte_page
+verifier_exact "ca09_situation CA-02 : aucune section" 0 "0" carte_nb
+page_sans_date > "$racine_tmp/ref_taguee.txt"
+cle_vide; carte_page; page_sans_date > "$racine_tmp/ref_vide.txt"
+verifier "ca09_situation CA-02 : autres sections identiques à celles d'une page sans le calcul" 0 "" cmp -s "$racine_tmp/ref_taguee.txt" "$racine_tmp/ref_vide.txt"
+verifier_exact "ca09_clé vide : aucune section" 0 "0" carte_nb
+gd_ branch -q -m develop autre; cle_vide; carte_page; page_sans_date > "$racine_tmp/ref_vide.txt"; cle_reglee
+verifier "ca09_situation CA-07 (develop absente) : code 0" 0 "" carte_page
+verifier_exact "ca09_situation CA-07 : aucune section" 0 "0" carte_nb
+verifier "ca09_situation CA-07 : autres sections identiques à celles d'une page sans le calcul" 0 "" sh -c 'grep -v "^<p>Généré le " "$1" | cmp -s - "$2"' _ "$racine_tmp/carte.html" "$racine_tmp/ref_vide.txt"
+
+# CA-10 : au plus 4 appels Git ajoutés, avec 2 tags comme avec 200 tags et 500 commits ; aucun avec la clé vide
+rel_depot 1.0.0; rel_tag v1.9.0; rel_tag v1.20.1; rel_version 1.29.0; rel_commits 2
+cle_vide; vide_2="$(appels)"; sort "$racine_tmp/journal" > "$racine_tmp/j_vide_2"; cle_reglee; regle_2="$(appels)"; sort "$racine_tmp/journal" > "$racine_tmp/j_regle_2"
+ajoutes_2() { local c; for c in for-each-ref ls-tree cat-file rev-list; do printf '%s=%s ' "$c" $(( $(grep -cx "$c" "$racine_tmp/j_regle_2" || true) - $(grep -cx "$c" "$racine_tmp/j_vide_2" || true) )); done; }
+delta_2() { echo $((regle_2 - vide_2)); }
+verifier "ca10_2 tags : le calcul ajoute au plus 4 appels Git (journal du double)" 0 "^[1-4]$" delta_2
+rel_depot 1.0.0; rel_commits 499; for i in $(seq 1 200); do gd_ update-ref "refs/tags/v2.$i.0" HEAD; done; rel_version 1.29.0
+cle_vide; vide_200="$(appels)"; sort "$racine_tmp/journal" > "$racine_tmp/j_vide_200"; cle_reglee; regle_200="$(appels)"; sort "$racine_tmp/journal" > "$racine_tmp/j_regle_200"
+ajoutes_200() { local c; for c in for-each-ref ls-tree cat-file rev-list; do printf '%s=%s ' "$c" $(( $(grep -cx "$c" "$racine_tmp/j_regle_200" || true) - $(grep -cx "$c" "$racine_tmp/j_vide_200" || true) )); done; }
+delta_200() { echo $((regle_200 - vide_200)); }
+verifier "ca10_200 tags et 500 commits : le calcul ajoute au plus 4 appels Git" 0 "^[1-4]$" delta_200
+verifier_exact "ca10_mêmes appels ajoutés avec 200 tags qu'avec 2 (journal du double)" 0 "$(ajoutes_2)" ajoutes_200
+verifier_exact "ca10_clé vide : aucun appel ajouté (autant d'appels avec 2 tags qu'avec 200)" 0 "$vide_2" echo "$vide_200"
+cle_vide; appels >/dev/null
+verifier_exact "ca10_clé vide : aucun appel de lecture du calcul (ls-tree, cat-file, rev-list)" 0 "0" sh -c 'grep -cE "^(ls-tree|cat-file|rev-list)$" "$1" || true' _ "$racine_tmp/journal"
+
+# CA-11 : aucun appel réseau (distant injoignable), résultat sans attente, release dite en attente
+rel_depot 1.29.0; gd_ remote add origin ssh://injoignable.invalid/depot.git
+cle_reglee
+reseau_commande() { : > "$racine_tmp/journal"; avec_double perl -e 'alarm 20; exec @ARGV' scripts/release-en-attente.sh | sed -n 1p; }
+verifier_exact "ca11_commande avec distant injoignable : release en attente, sans attente réseau" 0 "RELEASE EN ATTENTE : develop est en version 1.29.0, sans tag local v1.29.0" reseau_commande
+reseau_page() { : > "$racine_tmp/journal"; avec_double perl -e 'alarm 20; exec @ARGV' scripts/dashboard.sh --sortie "$racine_tmp/carte.html" >/dev/null && carte_nb; }
+verifier_exact "ca11_page avec distant injoignable : une section, sans attente réseau" 0 "1" reseau_page
+verifier_exact "ca11_aucune sous-commande réseau dans le journal du double" 0 "0" sh -c 'grep -cE "^(fetch|ls-remote|push|remote|pull|clone)$" "$1" || true' _ "$racine_tmp/journal"
+
+# CS-01 : noms de tags hostiles ignorés, jamais exécutés ni écrits dans la page
+rel_depot 1.29.0; rel_tag v1.5.0; rel_commits 1
+for t in 'v1.0.0<script>' 'v1.0.0;touch_x' 'v9.9.9$(touch_pwned)'; do gd_ update-ref "refs/tags/$t" HEAD; done
+cs01_direct() { garde_ecriture cs01_direct || return $?; cp .git/refs/tags/v1.5.0 '.git/refs/tags/v9.9.9$(touch pwned)'; cp .git/refs/tags/v1.5.0 '.git/refs/tags/v1.0.0;touch x'; } # noms avec espace : créés directement dans refs/tags
+cs01_direct
+verifier "cs01_(les tags hostiles existent)" 0 "" sh -c 'test -e ".git/refs/tags/v1.0.0<script>" && test -e ".git/refs/tags/v1.0.0;touch x"'
+verifier_exact "cs01_commande : le dernier tag est le tag valide v1.5.0" 0 "Dernier tag local : v1.5.0 (1 commit(s) sur develop depuis)" sh -c 'scripts/release-en-attente.sh | sed -n 2p'
+verifier "cs01_page générée, code 0" 0 "" carte_page
+verifier_exact "cs01_la section porte le tag valide" 0 "Dernier tag local : v1.5.0 (1 commit(s) sur develop depuis)" sh -c 'sed -n 2p' < <(carte_texte)
+verifier "cs01_aucun fichier x ni pwned créé" 0 "" sh -c 'test ! -e x && test ! -e pwned'
+verifier "cs01_la page ne contient aucune balise venue d'un nom de tag" 0 "" sh -c '! grep -qE "<script|touch x|touch pwned" "$1"' _ "$racine_tmp/carte.html"
+
+# CS-03 : lecture seule (références, tags, HEAD, état de l'arbre identiques avant et après)
+etat_depot() { git for-each-ref; git tag; git rev-parse HEAD; git symbolic-ref HEAD; git status --porcelain; }
+lecture_seule() { avant="$(etat_depot)"; rel_cmd >/dev/null; carte_page; apres="$(etat_depot)"; [ "$avant" = "$apres" ] && echo identique; }
+rel_depot 1.0.0; rel_tag v1.20.1; rel_commits 3; rel_version 1.29.0; printf 'sale\n' > non_suivi.txt
+verifier_exact "cs03_situation CA-01 : références, tags, HEAD et état de l'arbre identiques" 0 "identique" lecture_seule
+rel_tag v1.29.0
+verifier_exact "cs03_situation CA-02 : références, tags, HEAD et état de l'arbre identiques" 0 "identique" lecture_seule
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

@@ -3,11 +3,11 @@ id: 019-02
 titre: Carte « Release en attente » du dashboard, sans réseau et en lecture seule
 prd: docs/prd/019-rappel-de-release.md
 besoin: F-39
-statut: En revue
+statut: Fait
 depend_de: [019-01]
 criteres: [CA-09, CA-10, CA-11, CS-01, CS-03]
 branche: feat/019-02-carte-release-dashboard
-commits: []
+commits: [60fd96e, a0cdcc4, b2fcb2f, 970838f, 31d4d92]
 revue: docs/reviews/019-02.md
 ---
 
@@ -32,3 +32,4 @@ Un test par critère, RED avant (page sans section) puis GREEN ; extrait HTML de
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - Zone `scripts/dashboard.sh` : ne part pas en même temps qu'une autre issue qui touche le dashboard (PRD 016, 017).
+- 2026-12-02 : FIN-ISSUE OK 019-02 7a5cb17 : 4567 tests, 0 échec, 0 ignoré (2e passage : le premier a échoué sur le garde-fou ca36 de statuts.sh, qui lisait les motifs réseau du texte des tests de la carte) ; revue APPROUVÉE (itération 2) ; CA-09 amendé (D-143).

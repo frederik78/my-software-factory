@@ -2342,7 +2342,7 @@ echo "  mesure cs04 (011-02) : chaîne de 1 250 puis 5 000 besoins (meilleure de
 verifier "cs04_lineaire : 5 000 besoins en au plus 4,75 fois le temps de 1 250 ($a18_t1 puis $a18_t2 centièmes, codes $a18_c1 $a18_c2)" 0 "" test "$a18_c1|$a18_c2|$([ $((4 * a18_t2)) -le $((19 * a18_t1)) ] && echo lineaire)" = "000|000|lineaire"
 fi
 if section "statuts.sh : limites de travail en cours, validation des clés et avis A19 (PRD 016, issue 016-01)" \
-  backlog.md docs/issues/016- docs/issues/016-75-x.md docs/issues/016-76-x.md docs/reviews/revue.md docs/prd/p.md factory/assets/pico.classless.min.css factory/scripts/dashboard.sh factory/scripts/etat-issues.sh \
+  backlog.md docs/issues/016- docs/issues/016-75-x.md docs/issues/016-76-x.md docs/issues/016-91-x.md docs/issues/016-92-x.md docs/issues/016-93-x.md docs/issues/016-94-x.md docs/issues/016-95-x.md docs/issues/016-96-x.md docs/prd/issue-cible.md docs/reviews/revue.md docs/prd/p.md factory/assets/pico.classless.min.css factory/scripts/dashboard.sh factory/scripts/etat-issues.sh \
   factory/scripts/lib-besoins.sh factory/scripts/lib-config.sh factory/scripts/lib-constats.sh factory/scripts/lib-dependances.sh \
   factory/scripts/lib-fusion.sh factory/scripts/lib-issues.sh factory/scripts/lib-preuves.sh factory/scripts/lib-verdict.sh factory/scripts/statuts.sh \
   factory/scripts/statuts.table scripts/dashboard.sh scripts/etat-issues.sh scripts/statuts.sh; then

@@ -220,5 +220,57 @@ verifier_exact "ca23_une raison avec barre, retour à la ligne et ESC est neutra
 c$(printf "\033")" >/dev/null; grep "^| 1 " docs/reviews/001-01.md' "$cn_e2"
 cn_depot "En revue"; cn_cmd revue 001-01 1 unique "$cn_d1" >/dev/null; cn_cmd en-revue 001-01 >/dev/null
 verifier_exact "ca23_APPROUVÉ après avoir corrigé les constats : règle 6 lue après les mises à jour (aucun BLOQUANT ni IMPORTANT ouvert)" 0 "CONSIGNE 001-01 revue : En revue (SHA)" cn_derniere revue 001-01 2 unique "$cn_d2" --suivi 1=corrigé
+
+# CA-22 : revue parallèle (trois rapports, « - » pour un relecteur non relancé), colonne « Relecteurs », --fusion décidée par la session seule
+cn_p_conf="$(printf 'VERDICT: CHANGEMENTS DEMANDÉS\n\n## Constats\nIMPORTANT : défaut de la validation\nMINEUR : un nom\n' | cn_rapport pconf)"
+cn_p_qual="$(printf 'VERDICT: APPROUVÉ\n\n## Constats\naucun\n' | cn_rapport pqual)"
+cn_p_sec="$(printf 'VERDICT: CHANGEMENTS DEMANDÉS\n\n## Constats\nBLOQUANT : défaut de validation (semblable)\n' | cn_rapport psec)"
+cn_p_ok="$(printf 'VERDICT: APPROUVÉ\n' | cn_rapport pok)"
+cn_p_ouvert="$(printf 'VERDICT: CHANGEMENTS DEMANDÉS\n\n## Constats\nBLOQUANT : bloquant tenu\n' | cn_rapport pouvert)"
+cn_p_nul="$(printf 'Pas de verdict\n' | cn_rapport pnul)"
+cn_depot "En revue"
+verifier_exact "ca22_it1 parallèle avec --fusion 1+3 : dernière ligne, l'issue passe En cours" 0 "CONSIGNE 001-01 revue : En cours (SHA)" cn_derniere revue 001-01 1 parallele "$cn_p_conf" "$cn_p_qual" "$cn_p_sec" --fusion 1+3
+verifier_exact "ca22_colonne Relecteurs ; le doublon 1+3 est fusionné à la gravité la plus haute, relecteurs réunis ; l'autre ligne garde son relecteur" 0 "| # | Gravité | Constat | Relecteurs | Statut | Itération |
+| 1 | BLOQUANT | défaut de la validation | conformité, sécurité | ouvert | - |
+| 2 | MINEUR | un nom | conformité | ouvert | - |" sh -c 'grep "^| " docs/reviews/001-01.md'
+verifier_exact "ca22_une section par rapport, verdict du relecteur écrit par le script, verdict global calculé" 0 "VERDICT: CHANGEMENTS DEMANDÉS
+Verdict de l'itération : CHANGEMENTS DEMANDÉS
+### Relecteur : conformité et tests
+Verdict du relecteur : CHANGEMENTS DEMANDÉS
+### Relecteur : qualité
+Verdict du relecteur : APPROUVÉ
+### Relecteur : sécurité
+Verdict du relecteur : CHANGEMENTS DEMANDÉS" sh -c 'grep -E "^(VERDICT|Verdict|### )" docs/reviews/001-01.md'
+verifier_exact "ca22_statuts.sh : aucune erreur ni A16" 0 "0 0" sh -c 'echo $(scripts/statuts.sh | grep -c "^ERREUR") $(scripts/statuts.sh | grep -c "AVIS A16")'
+cn_cmd en-revue 001-01 >/dev/null
+verifier_exact "ca22_it2 avec « - » pour la qualité et les constats clos : APPROUVÉ global, l'issue reste En revue" 0 "CONSIGNE 001-01 revue : En revue (SHA)" cn_derniere revue 001-01 2 parallele "$cn_p_ok" - "$cn_p_ok" --suivi 1=corrigé --suivi 2=corrigé
+verifier_exact "ca22_it2 : pas de section pour le relecteur non relancé, VERDICT global APPROUVÉ" 0 "VERDICT: APPROUVÉ
+1
+2" sh -c 'head -n 1 docs/reviews/001-01.md; grep -c "^### Relecteur : qualité" docs/reviews/001-01.md; grep -c "^### Relecteur : sécurité" docs/reviews/001-01.md'
+cn_depot "En revue"; cn_cmd revue 001-01 1 parallele "$cn_p_conf" "$cn_p_qual" "$cn_p_sec" --fusion 1+3 >/dev/null; cn_cmd en-revue 001-01 >/dev/null
+verifier_exact "ca22_« - » pour la sécurité dont le dernier verdict retenu est CHANGEMENTS DEMANDÉS : global CHANGEMENTS DEMANDÉS même si les autres approuvent" 0 "CONSIGNE 001-01 revue : En cours (SHA)" cn_derniere revue 001-01 2 parallele "$cn_p_ok" "$cn_p_ok" - --suivi 1=corrigé --suivi 2=corrigé
+cn_depot "En revue"
+verifier_exact "ca22_sans --fusion, deux constats semblables restent deux lignes" 0 "3" sh -c 'scripts/consigner.sh revue 001-01 1 parallele "$0" "$1" "$2" >/dev/null; grep -c "^| [0-9]" docs/reviews/001-01.md' "$cn_p_conf" "$cn_p_qual" "$cn_p_sec"
+cn_depot "En revue"
+cn_p_bi="$(printf 'VERDICT: APPROUVÉ\n\n## Constats\nIMPORTANT : oubli\n' | cn_rapport pbi)"
+verifier_exact "ca22_un relecteur APPROUVÉ avec un IMPORTANT est abaissé (note dans sa section), le global est CHANGEMENTS DEMANDÉS" 0 "CONSIGNE 001-01 revue : En cours (SHA)" cn_derniere revue 001-01 1 parallele "$cn_p_bi" "$cn_p_ok" "$cn_p_ok"
+verifier_exact "ca22_la ligne du relecteur garde la valeur du script, la note est dans sa section" 0 "Verdict du relecteur : APPROUVÉ
+Note de la session : verdict abaissé (constat 1, IMPORTANT)" sh -c 'grep -A3 "^### Relecteur : conformité" docs/reviews/001-01.md | grep -E "^(Verdict du relecteur|Note de la session)"'
+cn_cmd en-revue 001-01 >/dev/null
+verifier_exact "ca22_« - » pour le relecteur abaissé : son dernier verdict retenu reste CHANGEMENTS DEMANDÉS" 0 "CONSIGNE 001-01 revue : En cours (SHA)" cn_derniere revue 001-01 2 parallele - "$cn_p_ok" "$cn_p_ok" --suivi 1=corrigé
+cn_depot "En revue"; cn_cmd revue 001-01 1 parallele "$cn_p_ouvert" "$cn_p_ok" "$cn_p_ok" >/dev/null; cn_cmd en-revue 001-01 >/dev/null
+verifier_exact "ca22_trois verdicts retenus APPROUVÉ mais un BLOQUANT ouvert au tableau : global abaissé avec la note de la session dans la section de l'itération" 0 "CONSIGNE 001-01 revue : En cours (SHA)
+Note de la session : verdict abaissé (constat 1, BLOQUANT)" sh -c 'scripts/consigner.sh revue 001-01 2 parallele "$0" "$0" "$0" | tail -n 1 | sed -E "s/\([0-9a-f]+\)$/(SHA)/"; sed -n "/^## Itération 2/,\$p" docs/reviews/001-01.md | grep "^Note de la session"' "$cn_p_ok"
+cn_depot "En revue"; cn_avant="$(cn_etat)"
+verifier_exact "ca22_« - » à la première itération : aucun verdict retenu, refus, rien écrit" 1 "CONSIGNATION ECHEC : aucun verdict retenu pour le relecteur conformité et tests" cn_cmd revue 001-01 1 parallele - "$cn_p_ok" "$cn_p_ok"
+verifier_exact "ca22_rapport illisible du deuxième relecteur : INCONNU nomme son rôle, rien écrit" 1 "CONSIGNATION INCONNU : code-reviewer-qualite" cn_cmd revue 001-01 1 parallele "$cn_p_ok" "$cn_p_nul" "$cn_p_ok"
+verifier_exact "ca22_refus : fichiers, commits et arbre identiques" 0 "$cn_avant" cn_etat
+verifier "ca22_--fusion avec un numéro absent du tableau : code 64" 64 "^Usage" cn_cmd revue 001-01 1 parallele "$cn_p_conf" "$cn_p_qual" "$cn_p_sec" --fusion 1+9
+verifier "ca22_--fusion d'une ligne avec elle-même : code 64" 64 "^Usage" cn_cmd revue 001-01 1 parallele "$cn_p_conf" "$cn_p_qual" "$cn_p_sec" --fusion 1+1
+verifier "ca22_--fusion en mode unique : code 64" 64 "^Usage" cn_cmd revue 001-01 1 unique "$cn_p_conf" --fusion 1+2
+verifier_exact "ca22_refus d'usage : rien écrit" 0 "$cn_avant" cn_etat
+cn_depot "En revue"; cn_cmd revue 001-01 1 unique "$cn_p_ok" >/dev/null; cn_cmd en-revue 001-01 >/dev/null; cn_avant="$(cn_etat)"
+verifier_exact "ca22_revue parallèle sur un fichier de revue du mode unique : refus, rien écrit" 1 "CONSIGNATION ECHEC : fichier de revue d'un autre mode (colonne Relecteurs)" cn_cmd revue 001-01 2 parallele "$cn_p_ok" "$cn_p_ok" "$cn_p_ok"
+verifier_exact "ca22_refus : fichiers, commits et arbre identiques (mode)" 0 "$cn_avant" cn_etat
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

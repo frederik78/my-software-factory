@@ -70,6 +70,15 @@ for v in ${suivi[@]+"${suivi[@]}"}; do
   case "${v#*=}" in corrigé|refusé:?*) ;; *) usage ;; esac
 done
 
+# --fusion <num>+<num> : deux numéros distincts, en mode parallele seulement.
+for v in ${fusion[@]+"${fusion[@]}"}; do
+  [ "${#v}" -le 13 ] || usage
+  case "$v" in *[!0-9+]*|+*|*+|*+*+*) usage ;; esac
+  case "$v" in *+*) ;; *) usage ;; esac
+  [ "${v%%+*}" != "${v#*+}" ] || usage
+  [ "${pos[2]:-}" = parallele ] || usage
+done
+
 # --- Table des statuts : les noms d'arrivée viennent de l'ordre du cycle, jamais d'un texte écrit ici ------------------------------------------
 table_exiger
 [ "${#statuts_issues[@]}" -ge 4 ] || echec "table des statuts incompatible (le cycle d'une issue a moins de quatre statuts)"
@@ -304,13 +313,72 @@ iteration_max() {
   case "$max_iterations" in ''|*[!0-9]*) echec "MAX_ITERATIONS_REVUE invalide" ;; esac
 }
 
+# retenu_relecteur <titre de section> : met dans $retenu le dernier verdict retenu du relecteur (valeur de sa ligne « Verdict du relecteur » dans sa dernière section, CHANGEMENTS DEMANDÉS si une
+# note d'abaissement de la session suit dans cette section) ; code 1 s'il n'a aucune section lisible. Les lignes du fichier qui imitent ces marqueurs ont été préfixées de « > » à l'écriture.
+retenu_relecteur() {
+  local k trouve=-1 n_lignes="${#rv_lignes[@]}"
+  for k in "${!rv_lignes[@]}"; do [ "${rv_lignes[$k]}" = "### Relecteur : $1" ] && trouve="$k"; done
+  [ "$trouve" -ge 0 ] || return 1
+  case "${rv_lignes[$((trouve + 1))]:-}" in
+    "Verdict du relecteur : APPROUVÉ") retenu="APPROUVÉ" ;;
+    "Verdict du relecteur : CHANGEMENTS DEMANDÉS") retenu="CHANGEMENTS DEMANDÉS" ;;
+    *) return 1 ;;
+  esac
+  for ((k = trouve + 2; k < n_lignes; k++)); do
+    case "${rv_lignes[$k]}" in
+      "## "*|"### "*) break ;;
+      "Note de la session : verdict abaissé ("*) retenu="CHANGEMENTS DEMANDÉS" ;;
+    esac
+  done
+}
+
+# gravite_rang <gravité> : 3 BLOQUANT, 2 IMPORTANT, 1 MINEUR, 0 sinon (dans $rang_gravite).
+gravite_rang() { case "$1" in BLOQUANT) rang_gravite=3 ;; IMPORTANT) rang_gravite=2 ;; MINEUR) rang_gravite=1 ;; *) rang_gravite=0 ;; esac; }
+
+# fusion_appliquer : fusionne les lignes nommées par --fusion <a>+<b> (décidées par la session) : la ligne de rang le plus bas reste, à la gravité la plus haute, relecteurs réunis, ouverte si l'une des deux l'est ;
+# l'autre disparaît. Un numéro absent du tableau, ou déjà fusionné, est une erreur d'usage (code 64).
+fusion_appliquer() {
+  local f a b ia ib k garde retire ga gb r item reste nouveau=()
+  for f in ${fusion[@]+"${fusion[@]}"}; do
+    a="${f%%+*}"; b="${f#*+}"; ia=-1; ib=-1
+    for k in "${!t_num[@]}"; do [ "${t_num[$k]}" = "$a" ] && ia="$k"; [ "${t_num[$k]}" = "$b" ] && ib="$k"; done
+    { [ "$ia" -ge 0 ] && [ "$ib" -ge 0 ]; } || { echo "Usage : --fusion $a+$b : numéro absent du tableau de suivi" >&2; exit 64; }
+    if [ "$ia" -lt "$ib" ]; then garde="$ia"; retire="$ib"; else garde="$ib"; retire="$ia"; fi
+    gravite_rang "${t_grav[$garde]}"; ga="$rang_gravite"; gravite_rang "${t_grav[$retire]}"; gb="$rang_gravite"
+    [ "$gb" -le "$ga" ] || t_grav[$garde]="${t_grav[$retire]}"
+    reste="${t_rel[$retire]}"
+    while [ -n "$reste" ]; do
+      item="${reste%%, *}"; case "$reste" in *", "*) reste="${reste#*, }" ;; *) reste="" ;; esac
+      case ", ${t_rel[$garde]}, " in *", $item, "*) ;; *) t_rel[$garde]="${t_rel[$garde]:+${t_rel[$garde]}, }$item" ;; esac
+    done
+    case "${t_stat[$retire]}" in ouvert*) t_stat[$garde]="ouvert"; t_iter[$garde]="-" ;; esac
+    t_new[$garde]="${t_new[$garde]}${t_new[$retire]}"
+    t_num[$retire]=""; r=0 # la ligne retirée est reconnue à son numéro vide, puis les tableaux sont reconstruits
+    local n_num=() n_grav=() n_txt=() n_rel=() n_stat=() n_iter=() n_new=()
+    for k in "${!t_num[@]}"; do
+      [ -n "${t_num[$k]}" ] || continue
+      n_num+=("${t_num[$k]}"); n_grav+=("${t_grav[$k]}"); n_txt+=("${t_txt[$k]}"); n_rel+=("${t_rel[$k]}"); n_stat+=("${t_stat[$k]}"); n_iter+=("${t_iter[$k]}"); n_new+=("${t_new[$k]}")
+    done
+    t_num=("${n_num[@]}"); t_grav=("${n_grav[@]}"); t_txt=("${n_txt[@]}"); t_rel=("${n_rel[@]}"); t_stat=("${n_stat[@]}"); t_iter=("${n_iter[@]}"); t_new=("${n_new[@]}")
+  done
+}
+
 etape_revue() {
-  local rapport="${pos[3]}" role=code-reviewer date_jour k derniere_ligne
+  local nb_rapports date_jour k s rapport derniere_ligne corps_vide
+  local agents=(code-reviewer-conformite code-reviewer-qualite code-reviewer-securite)
+  local titres=("conformité et tests" "qualité" "sécurité") courts=(conformité qualité sécurité)
+  local v_script=() v_retenu=() v_note=() donne=()
   titre="$(issue_champ "$fichier_issue" titre)"; constat_neutraliser "$titre"; titre="$neutre"
-  verdict_rapport "$rapport" || { printf 'CONSIGNATION INCONNU : %s\n' "$role"; exit 1; }
-  verdict_global="$verdict_rapport"
+  if [ "$mode" = unique ]; then nb_rapports=1; agents=(code-reviewer); titres=(""); courts=(""); colonnes=5; else nb_rapports=3; colonnes=6; fi
+  # Verdicts des rapports donnés (un rapport illisible ou trop gros : INCONNU, rien n'est écrit) ; « - » = relecteur non relancé.
+  for ((s = 0; s < nb_rapports; s++)); do
+    rapport="${pos[$((3 + s))]}"; v_script+=(""); v_retenu+=(""); v_note+=(""); donne+=(0)
+    [ "$rapport" != "-" ] || continue
+    verdict_rapport "$rapport" || { printf 'CONSIGNATION INCONNU : %s\n' "${agents[$s]}"; exit 1; }
+    v_script[$s]="$verdict_rapport"; v_retenu[$s]="$verdict_rapport"; donne[$s]=1
+  done
   iteration_max
-  t_colonnes=5
+  t_colonnes="$colonnes"
   if [ "$n" -eq 1 ]; then
     [ ! -e "$fichier_revue" ] || echec "fichier de revue déjà présent"
   else
@@ -318,22 +386,38 @@ etape_revue() {
     fichier_motif_refus "$fichier_revue"; [ -z "$motif_refus" ] || echec "fichier de revue illisible ($motif_refus)"
     verdict_lire "$fichier_revue" 1 || echec "fichier de revue existant illisible (ligne VERDICT:)"
     revue_lire || echec "tableau de suivi du fichier de revue illisible"
+    [ "$t_colonnes" -eq "$colonnes" ] || echec "fichier de revue d'un autre mode (colonne Relecteurs)"
     revue_derniere_iteration
     [ "$n" -eq $((rv_derniere + 1)) ] || echec "itération attendue : $((rv_derniere + 1))"
   fi
+  for ((s = 0; s < nb_rapports; s++)); do
+    [ "${donne[$s]}" -eq 0 ] || continue
+    { [ "$n" -gt 1 ] && retenu_relecteur "${titres[$s]}"; } || echec "aucun verdict retenu pour le relecteur ${titres[$s]}"
+    v_retenu[$s]="$retenu"
+  done
   date_jour="$(date +%Y-%m-%d)"; commit_relu="$(git rev-parse HEAD)"
-  assainir "$rapport" > "$tmp/assaini"
-  constats_ajouter "$tmp/assaini" "" 0
+  for ((s = 0; s < nb_rapports; s++)); do
+    [ "${donne[$s]}" -eq 1 ] || continue
+    assainir "${pos[$((3 + s))]}" > "$tmp/assaini$s"
+    constats_ajouter "$tmp/assaini$s" "${courts[$s]}" "$s"
+  done
   suivi_appliquer
-  note=""
-  if [ "$verdict_global" = "APPROUVÉ" ] && { constat_bi_ouvert || constat_bi_nouveau 0; }; then # règle 6 (RG-21) : jamais l'inverse, un CHANGEMENTS DEMANDÉS n'est jamais relevé
-    verdict_global="CHANGEMENTS DEMANDÉS"; note="Note de la session : verdict abaissé (constat ${t_num[$bi]}, ${t_grav[$bi]})"
-  fi
-  corps_rapport < "$tmp/assaini" > "$tmp/corps"
+  fusion_appliquer
+  # Règle 6 (RG-21) : un APPROUVÉ est abaissé quand le rapport porte un BLOQUANT ou IMPORTANT (même clos par --suivi) ; jamais l'inverse, un CHANGEMENTS DEMANDÉS n'est jamais relevé.
+  note=""; verdict_global="APPROUVÉ"
+  for ((s = 0; s < nb_rapports; s++)); do
+    if [ "${donne[$s]}" -eq 1 ] && [ "${v_retenu[$s]}" = "APPROUVÉ" ] && constat_bi_nouveau "$s"; then
+      v_retenu[$s]="CHANGEMENTS DEMANDÉS"; v_note[$s]="Note de la session : verdict abaissé (constat ${t_num[$bi]}, ${t_grav[$bi]})"
+    fi
+    [ "${v_retenu[$s]}" = "APPROUVÉ" ] || verdict_global="CHANGEMENTS DEMANDÉS"
+  done
+  if [ "$verdict_global" = "APPROUVÉ" ] && constat_bi_ouvert; then verdict_global="CHANGEMENTS DEMANDÉS"; note="Note de la session : verdict abaissé (constat ${t_num[$bi]}, ${t_grav[$bi]})"; fi
+  if [ "$mode" = unique ] && [ -z "$note" ] && [ -n "${v_note[0]}" ]; then note="${v_note[0]}"; fi
   {
     if [ "$n" -eq 1 ]; then
       printf 'VERDICT: %s\n\n# Revue %s : %s\n\n## Suivi des constats\n' "$verdict_global" "$id" "$titre"
-      printf '| # | Gravité | Constat | Statut | Itération |\n|---|---|---|---|---|\n'
+      if [ "$colonnes" -eq 5 ]; then printf '| # | Gravité | Constat | Statut | Itération |\n|---|---|---|---|---|\n'
+      else printf '| # | Gravité | Constat | Relecteurs | Statut | Itération |\n|---|---|---|---|---|---|\n'; fi
       for k in "${!t_num[@]}"; do table_ligne "$k"; done
     else
       printf 'VERDICT: %s\n' "$verdict_global"
@@ -345,7 +429,15 @@ etape_revue() {
     fi
     printf "\n## Itération %s (%s)\nVerdict de l'itération : %s\nCommit relu : %s\n" "$n" "$date_jour" "$verdict_global" "$commit_relu"
     [ -z "$note" ] || printf '%s\n' "$note"
-    printf '\n'; cat "$tmp/corps"
+    for ((s = 0; s < nb_rapports; s++)); do
+      [ "${donne[$s]}" -eq 1 ] || continue
+      corps_rapport < "$tmp/assaini$s" > "$tmp/corps"
+      if [ "$mode" = parallele ]; then
+        printf '\n### Relecteur : %s\nVerdict du relecteur : %s\n' "${titres[$s]}" "${v_script[$s]}"
+        [ -z "${v_note[$s]}" ] || printf '%s\n' "${v_note[$s]}"
+      fi
+      if [ -s "$tmp/corps" ]; then printf '\n'; cat "$tmp/corps"; fi
+    done
   } > "$tmp/revue.neuve"
   [ "$(wc -c < "$tmp/revue.neuve")" -le "$FICHIER_OCTETS_MAX" ] || echec "fichier de revue de plus de 1 Mio"
   revue_ecrite=1

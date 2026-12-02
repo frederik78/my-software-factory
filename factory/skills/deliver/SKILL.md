@@ -9,7 +9,7 @@ Tu es l'orchestrateur (rôle de la session principale, voir la section « Orches
 la boucle ci-dessous est autorisée par la demande de livrer l'issue.
 
 ## Annexes (lecture conditionnelle)
-Sept annexes dans le dossier de ce skill, sans en-tête de skill : lis chacune seulement quand sa condition est vraie ; sinon, ne la lis pas.
+Six annexes dans le dossier de ce skill, sans en-tête de skill : lis chacune seulement quand sa condition est vraie ; sinon, ne la lis pas.
 - Mode parallèle : `factory/skills/deliver/parallele.md` (étapes 3 bis et 3 ter) ; lis-la seulement si `scripts/config-factory.sh --mode-revue` rend `parallele` ; sinon, ne la lis pas.
 - Revue externe : `factory/skills/deliver/revue-externe.md` (étape 4 bis) ; lis-la seulement si l'utilisateur te transmet un retour de revue de PR ; sinon, ne la lis pas.
 - Sans sous-agents : `factory/skills/deliver/sans-sous-agents.md` ; lis-la seulement si l'outil ne lance pas de sous-agent ; sinon, ne la lis pas.

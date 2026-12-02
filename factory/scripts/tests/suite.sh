@@ -1134,6 +1134,7 @@ d22_t="factory/scripts/${ici##*/}" # dossier des tests, relatif à la racine d'u
 d22_p="$(nouveau_projet)"; [ -n "$d22_p" ] && cd "$d22_p" || exit 1
 git init -q . && s22_ecrire "$d22_p" && perl -pi -e 's/^(verifier "b1" .*)$/$1\nverifier "ca99_couvert_par_b_seulement" 0 "" true/' "$d22_t/b.sh" &&
   printf 'DOSSIER_TESTS=%s\n' "$d22_t" > .factory.conf && issue_id "$d22_p" 099-01 "En cours" docs/prd/p.md "[CA-99]" "[]" || exit 1
+FACTORY_REUSE_SUITE_RESULT=no; export FACTORY_REUSE_SUITE_RESULT # verify-clean.sh puis fin-issue.sh sur le même commit : chacun lance le build (013-02)
 d22_verify() { scripts/verify-clean.sh 2>&1 | grep -E '^(Tests :|VERIFY)'; } # lignes « Tests : » et « VERIFY … » de verify-clean.sh
 d22_fin() { scripts/fin-issue.sh 099-01 2>&1 | tail -n 1; }                     # dernière ligne de fin-issue.sh
 fin_projet "env -u FACTORY_TESTS_EN_COURS bash $d22_t/run.sh"; d22_court="$(git rev-parse --short HEAD)"
@@ -1239,6 +1240,7 @@ config-factory.sh|PRD 009 / issue 009-01 : NETTOYAGE_APRES_FUSION, BESOIN_FAIT_A
 config-factory.sh|PRD 009 / issue 009-01 : .factory.conf, modèle et défauts (CA-04, CS-03)
 doc-issues.sh|champ branche rempli à la création : modèle d'issue et README des issues (PRD 007, issue 007-01)
 doc-deliver.sh|skill deliver : revue parallèle (PRD 006, issue 006-03)
+doc-deliver.sh|skill deliver : noyau et annexes (PRD 013, issue 013-03)
 doc-code-review.sh|skill code-review : revue parallèle (PRD 006, issue 006-05)
 statuts.sh|statuts.sh : avis A17, issue démarrée sans champ branche renseigné (PRD 007, issue 007-02)
 reprise-branches-cas.sh|reprise du champ branche des issues existantes, documentation et version (PRD 007, issue 007-03)
@@ -1388,5 +1390,6 @@ verifier "ca11_upgrade : la section 1.31.0 de factory/UPGRADE.md est à sa place
 for d22_i in 022-01 022-02; do
   verifier "ca11_criteres_de_$d22_i : chacun a un cas à son identifiant" 0 "^OK " gf_dans "$depot" env -u DOSSIER_TESTS -u FACTORY_DOSSIER_TESTS scripts/criteres-sans-test.sh "$d22_i"
 done
+unset FACTORY_REUSE_SUITE_RESULT
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

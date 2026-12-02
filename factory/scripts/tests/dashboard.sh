@@ -1869,7 +1869,7 @@ fi
 # PRD 016 / issue 016-02 : colonnes limitées au dashboard (compte, limite, signal de dépassement), clé refusée, ligne A19 du contrôle.
 # Projets jetables sans git (statut effectif = statut de l'en-tête), limites par défaut (3) sauf mention.
 if section "dashboard.sh : colonnes limitées, signal de dépassement et clés de limite (PRD 016, issue 016-02)" \
-  backlog.md docs/issues docs/issues/ factory/assets/pico.classless.min.css factory/scripts/dashboard.sh factory/scripts/etat-issues.sh \
+  backlog.md docs/issues docs/issues/ docs/issues/016-999-x.md factory/assets/pico.classless.min.css factory/scripts/dashboard.sh factory/scripts/etat-issues.sh \
   factory/scripts/lib-besoins.sh factory/scripts/lib-config.sh factory/scripts/lib-constats.sh factory/scripts/lib-dependances.sh \
   factory/scripts/lib-fusion.sh factory/scripts/lib-issues.sh factory/scripts/lib-preuves.sh factory/scripts/lib-verdict.sh factory/scripts/statuts.sh \
   factory/scripts/statuts.table scripts/dashboard.sh scripts/statuts.sh; then

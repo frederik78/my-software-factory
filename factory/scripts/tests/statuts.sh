@@ -529,7 +529,7 @@ AVIS A07 issue 004-71 : En revue sans fichier de revue ()
 AVIS A07 issue 004-72 : En revue sans fichier de revue (docs/reviews/absent.md)
 AVIS A07 issue 004-75 : En revue sans fichier de revue (docs/reviews/x/../y.md)
 AVIS A07 issue 004-76 : En revue sans fichier de revue (docs/reviews/004-76.md)
-STATUTS : 0 erreur(s), 5 avis
+STATUTS : 0 erreur(s), 4 avis
 TXT
 
 
@@ -1910,7 +1910,7 @@ a17_issue 007-70 "Bof" "branche:"
 a17_issue 007-71 "En cours" "branche:"
 a17_issue "007-7&2" "En cours" "branche:"
 a17_run
-verifier "ca12_a17 : erreurs d'abord, puis pour une même issue A08 avant A17 ; récapitulatif « 1 erreur(s), 4 avis » ; code 1 (l'erreur, non l'avis)" 0 "" test "$(grep -a -e '^ERREUR' -e '^AVIS A08 issue 007-71 ' -e '^AVIS A17 issue 007-71 ' "$racine_tmp/st.out" | cut -c1-24 | paste -sd'|' -)|$(tail -1 "$racine_tmp/st.out")|$a17_code" = "ERREUR E10 issue 007-70 |AVIS A08 issue 007-71 : |AVIS A17 issue 007-71 : |STATUTS : 1 erreur(s), 5 avis|1"
+verifier "ca12_a17 : erreurs d'abord, puis pour une même issue A08 avant A17 ; récapitulatif « 1 erreur(s), 4 avis » ; code 1 (l'erreur, non l'avis)" 0 "" test "$(grep -a -e '^ERREUR' -e '^AVIS A08 issue 007-71 ' -e '^AVIS A17 issue 007-71 ' "$racine_tmp/st.out" | cut -c1-24 | paste -sd'|' -)|$(tail -1 "$racine_tmp/st.out")|$a17_code" = "ERREUR E10 issue 007-70 |AVIS A08 issue 007-71 : |AVIS A17 issue 007-71 : |STATUTS : 1 erreur(s), 4 avis|1"
 scripts/dashboard.sh --sortie "$racine_tmp/a17.html" > /dev/null 2>&1
 verifier "ca12_a17 : la section « Contrôle des statuts » du dashboard contient le texte exact de l'avis, échappé en HTML (007-7&amp;2)" 0 "" grep -a -F -q 'AVIS A17 issue 007-7&amp;2 : En cours sans champ branche renseigné' "$racine_tmp/a17.html"
 
@@ -1979,7 +1979,7 @@ verifier "ca13_a17 : dépôt de ca16_branche, champ renseigné : aucun A17, sort
 AVIS A08 issue 004-72 : En revue sans branche retenue
 AVIS A08 issue 004-74 : En cours sans branche retenue
 AVIS A08 issue 004-76 : En cours sans branche retenue
-STATUTS : 0 erreur(s), 5 avis"
+STATUTS : 0 erreur(s), 4 avis"
 st_depot; printf '| F-01 | B | P1 | À faire | | |\n' | st_backlog; st_issue 004-91 " Relue"; st_table_inserer issue "En revue" Relue
 printf -- '---\nid: 004-91\ntitre: T\nbesoin: F-01\nstatut: Relue\nbranche: feat/absente\ndepend_de: []\n---\n' > docs/issues/004-91-x.md
 verifier "ca13_a17 : dépôt de ca38_statuts, champ renseigné : aucun A17, sortie identique à celle d'avant l'avis" 0 "" a13_egal "ERREUR E07 besoin F-01 : statut À faire en retard : l'issue 004-91 est démarrée
@@ -2348,8 +2348,9 @@ if section "statuts.sh : limites de travail en cours, validation des clés et av
   factory/scripts/statuts.table scripts/dashboard.sh scripts/etat-issues.sh scripts/statuts.sh; then
 wp_cles="WIP_LIMIT_ISSUES_IN_PROGRESS WIP_LIMIT_ISSUES_IN_REVIEW WIP_LIMIT_NEEDS_IN_PROGRESS"
 wp_refus_attendu() { printf '%s invalide : entier entre 0 et 999 attendu (voir .factory.conf, .factory.local.conf, FACTORY_%s).\n' "$1" "$1"; } # la ligne de RG-02, d'après le PRD
+wp_bs() { bs_depot; rm -f .factory.conf; } # dépôt de bs_depot aux limites par défaut (st_depot les met à 0 pour les sections anciennes)
 wp_depot() { # wp_depot : dépôt jetable propre (un besoin À faire, une issue À faire) ; statuts.sh : « STATUTS : 0 erreur(s), 0 avis »
-  bs_depot; { a18_ligne F-01 "À faire" '-'; } | dp_backlog; bs_issue 016-71 "À faire" F-01 "" none
+  wp_bs; { a18_ligne F-01 "À faire" '-'; } | dp_backlog; bs_issue 016-71 "À faire" F-01 "" none
   rm -f .factory.conf .factory.local.conf marque
 }
 wp_lancer() { # wp_lancer <env|conf|local> <clé> <valeur> <commande...> : pose la valeur à cet endroit, lance la commande ; wp_code, wp.out, wp.err
@@ -2432,7 +2433,7 @@ wp_besoins() { # wp_besoins <n> <statut> [premier numéro] : n lignes de besoins
   local k; for k in $(seq "${3:-1}" $(( ${3:-1} + $1 - 1 ))); do printf '| F-%02d | B | P1 | %s | `docs/prd/p.md` | - | |\n' "$k" "$2"; done
 }
 # ca03 : quatre issues En cours (dont une seulement sur sa branche retenue), quatre En revue et quatre besoins En cours, limites à 3
-bs_depot
+wp_bs
 wp_besoins 4 "En cours" | dp_backlog
 for k in 1 2 3; do wp_issue "016-7$k" "F-0$k" "En cours" feat/b; done
 wp_issue 016-74 F-04 "À faire" feat/016-74-x
@@ -2486,7 +2487,7 @@ rm -f .factory.conf
 # ca04 : ce qui ne donne pas d'avis
 wp_nb_a19() { scripts/statuts.sh 2>/dev/null | grep -c '^AVIS A19 '; } # nombre de lignes A19 (0 est un résultat, d'où le « || true »)
 wp_sans_a19() { [ "$(wp_nb_a19)" = 0 ]; }
-bs_depot
+wp_bs
 wp_besoins 3 "En cours" | dp_backlog
 wp_dossier 3 "En cours" F-01 feat/b "" 70; wp_dossier 3 "En revue" F-01 feat/b oui 80
 verifier "ca04_compte_égal_à_la_limite : 3 issues En cours, 3 En revue, 3 besoins En cours pour des limites à 3 : aucun A19" 0 "" wp_sans_a19
@@ -2501,12 +2502,12 @@ printf 'WIP_LIMIT_ISSUES_IN_PROGRESS=9\nWIP_LIMIT_ISSUES_IN_REVIEW=10\nWIP_LIMIT
 verifier_exact "ca04_limite_9 : 10 issues En cours pour une limite de 9 : un seul A19, le compte et la limite du texte" 0 "AVIS A19 colonne issues En cours : 10 issues pour une limite de 9" sh -c 'scripts/statuts.sh | grep "^AVIS A19 "'
 rm -f .factory.conf
 # colonnes non limitées : 10 issues À faire, 10 besoins Spécifié, 10 issues Fait, 10 Abandonnée (issues et besoins)
-bs_depot
+wp_bs
 { wp_besoins 10 "Spécifié"; wp_besoins 10 "Fait" 11; wp_besoins 10 "À faire" 21; for k in $(seq 31 40); do printf '| F-%02d | B | P1 | Abandonnée | | - | Abandonné : x |\n' "$k"; done; } | dp_backlog
 wp_dossier 10 "À faire" F-01 "" "" 70; wp_dossier 10 "Abandonnée" F-01 "" "" 90
 verifier "ca04_colonnes_non_limitées : 10 issues À faire, 10 issues Abandonnée, 10 besoins Spécifié, À faire, Fait et Abandonnée : aucun A19 (jamais de clé pour elles)" 0 "" wp_sans_a19
 # cartes en erreur : ne comptent pas (issues E11, E14 ; besoins E03, E04)
-bs_depot
+wp_bs
 { wp_besoins 3 "En cours"; printf '| F-04 | B | P1 | En cours | `docs/prd/p.md` |\n'; printf '| F-05 | B | P1 | En cours | `docs/prd/p.md` | - | |\n| F-05 | B | P1 | En cours | `docs/prd/p.md` | - | |\n'; } | dp_backlog
 wp_dossier 3 "En cours" F-01 feat/b "" 70; wp_dossier 3 "En revue" F-01 feat/b oui 80
 wp_issue 016-91 F-01 "En cours" feat/b; cp docs/issues/016-91-x.md docs/issues/016-92-x.md  # deux fichiers, même identifiant : E11, aucun des deux ne compte
@@ -2516,7 +2517,7 @@ verifier "ca04_cartes_en_erreur : issues en double (E11) ou lien symbolique (E14
 verifier "ca04_cartes_en_erreur : le dépôt contient bien les erreurs E03, E04, E11 et E14 (le cas est réel)" 0 "" test "$(scripts/statuts.sh | grep -c -e '^ERREUR E03 ' -e '^ERREUR E04 ' -e '^ERREUR E11 ' -e '^ERREUR E14 ')" -ge 4
 
 # ca05 : un statut renommé dans la table : la clé est sans effet, sans erreur ; le garde-fou des listes de statuts reste vert
-bs_depot
+wp_bs
 awk -F'|' 'BEGIN { OFS = "|" } { e = $2; gsub(/ /, "", e) } e == "issue" { for (k = 3; k <= NF; k++) if ($k == " En revue ") $k = " Relue " } { print }' factory/scripts/statuts.table > "$racine_tmp/table.neuve" && cp "$racine_tmp/table.neuve" factory/scripts/statuts.table
 wp_besoins 1 "En cours" | dp_backlog
 wp_dossier 1 "En cours" F-01 feat/b "" 70; wp_dossier 4 "Relue" F-01 feat/b oui 80
@@ -2527,7 +2528,7 @@ verifier "ca05_garde_fou : le garde-fou de PRD 004 (CA-38) ne trouve aucune list
 # ca06 : aucun appel Git de plus. Dépôts de 3, 12 puis 50 issues En cours à branche déclarée, avec (limite 1) et sans (limite 999) dépassement.
 # Les nombres attendus (9, 36, 150) sont ceux de statuts.sh avant ce besoin (1.27.0), relevés avec le même git de comptage sur ce même dépôt.
 wp_appels() { # wp_appels <n> <limite des issues En cours> : nombre d'appels Git d'un statuts.sh, et nombre de lignes A19
-  bs_depot; wp_besoins 1 "En cours" | dp_backlog; wp_dossier "$1" "En cours" F-01 feat/b "" 70; gd_ add -A; gd_ commit -q -m issues
+  wp_bs; wp_besoins 1 "En cours" | dp_backlog; wp_dossier "$1" "En cours" F-01 feat/b "" 70; gd_ add -A; gd_ commit -q -m issues
   pr_shim_git; PATH="$racine_tmp/shim:$PATH" env "FACTORY_WIP_LIMIT_ISSUES_IN_PROGRESS=$2" scripts/statuts.sh > "$racine_tmp/st.out" 2> "$racine_tmp/st.err"
   printf '%s/%s' "$(wc -l < "$racine_tmp/git.args" | tr -d ' ')" "$(grep -c '^AVIS A19 ' "$racine_tmp/st.out")"
 }

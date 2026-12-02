@@ -64,10 +64,12 @@ pl_branche() { # pl_branche <branche> <fichier d'issue> <contenu printf> : crée
   git worktree remove --force "$racine_tmp/wt-br"
 }
 pl_fonction() { # pl_fonction <paires refs/heads/<nom> <fichier>...> : issue_statuts_sur_branches dans le dépôt courant (flux sur la sortie standard)
+  garde_git pl_fonction || return $?
   ( . factory/scripts/lib-issues.sh; issue_statuts_sur_branches "$@" )
 }
 pl_lecture() { # dépôt jetable à cinq branches (saine, sans en-tête, trop gros, autre fichier) puis lecture groupée : une ligne par paire, dans l'ordre
   local f=docs/issues/016-002-x.md
+  garde_git pl_lecture || return $?
   rat_depot; issue_b 016-002 "À faire" ""; gd_ add -A; gd_ commit -qm i
   pl_branche feat/ok "$f" '---\nid: 016-002\nstatut: "En cours"\n---\n' || return 1
   pl_branche feat/sans "$f" 'rien\nstatut: En cours\n' || return 1
@@ -76,7 +78,9 @@ pl_lecture() { # dépôt jetable à cinq branches (saine, sans en-tête, trop gr
 }
 verifier_exact "ca14_lecture_groupée : statut lu (guillemets retirés), branche absente, fichier absent, fichier trop gros et sans en-tête = ligne vide, l'ordre est gardé" 0 "$(printf 'En cours\n\n\n\n\nEn cours')" pl_lecture
 pl_flux_coupe() { # un git dont « cat-file --batch » coupe le flux au milieu d'un objet : aucune ligne pour la paire, aucun blocage
-  local reel; reel="$(command -v git)"; rat_depot; mkdir -p "$racine_tmp/coupe"
+  local reel; reel="$(command -v git)"
+  garde_git pl_flux_coupe || return $?
+  rat_depot; mkdir -p "$racine_tmp/coupe"
   printf '#!/bin/bash\nif [ "$1 $2" = "cat-file --batch" ]; then cat > /dev/null; printf "abc123 blob 100\\n---\\nstatut: En cours\\n"; exit 0; fi\nexec "%s" "$@"\n' "$reel" > "$racine_tmp/coupe/git"; chmod +x "$racine_tmp/coupe/git"
   PATH="$racine_tmp/coupe:$PATH" pl_fonction refs/heads/feat/ok docs/issues/x.md
 }

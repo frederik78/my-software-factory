@@ -3,12 +3,12 @@ id: 016-01
 titre: Limites de travail en cours : clés de configuration, compte des colonnes et avis A19
 prd: docs/prd/016-kanban-pilotage.md
 besoin: F-33
-statut: En revue
+statut: Fait
 depend_de: []
 criteres: [CA-01, CA-02, CA-03, CA-04, CA-05, CA-06, CS-01]
 branche: feat/016-01-limites-avis-a19
-commits: [d41a6c4, b8c647c, a9bf1bf, b021f15, bbb4df8, e8bb331]
-revue:
+commits: [d41a6c4, b8c647c, a9bf1bf, b021f15, bbb4df8, e8bb331, 22f6903, 2f38ab8, 06bf51e]
+revue: docs/reviews/016-01.md
 ---
 
 ## Objectif
@@ -48,3 +48,4 @@ Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-28 : livrée après les issues P1 (014, 015-01, 013).
 - 2026-11-28 : à faire répercuter par la session dans le PRD 004 : A19 entre au catalogue RG-23, et l'objet `colonne` dans la forme RG-20. A19 est à revérifier libre avant la livraison.
 - 2026-11-28 : CA-01 et CS-01 lancent aussi le dashboard. S'il ne lit pas encore les clés à ce stade, le test le dit, et le dashboard est couvert pleinement par 016-02 (CA-09) et 016-04 (CA-15).
+- 2026-12-02 : FIN-ISSUE OK 016-01 06bf51e : 4337 tests, 0 échec, 0 ignoré ; revue APPROUVÉE (itération 1) ; CS-01 amendé par D-141 (retour chariot final toléré dans les fichiers).

@@ -1934,7 +1934,7 @@ verifier "ca08_auto : classe de signal et texte, couleur distincte dans les pale
 cl_refus() { # cl_refus <clé> <valeur> [--boucle 1]
   local cle="$1" valeur="$2"; shift 2
   cl_projet 1 0 0 || return 1
-  FACTORY_$cle="$valeur" perl -e 'alarm 20; exec @ARGV' scripts/dashboard.sh "$@" > "$racine_tmp/cl.out" 2> "$racine_tmp/cl.err"; local code=$?
+  env "FACTORY_$cle=$valeur" perl -e 'alarm 20; exec @ARGV' scripts/dashboard.sh "$@" > "$racine_tmp/cl.out" 2> "$racine_tmp/cl.err"; local code=$?
   [ "$code" -eq 64 ] || { echo "code $code au lieu de 64"; return 1; }
   [ ! -s "$racine_tmp/cl.out" ] || { echo "sortie standard : $(head -c 200 "$racine_tmp/cl.out")"; return 1; }
   [ "$(cat "$racine_tmp/cl.err")" = "$cle invalide : entier entre 0 et 999 attendu (voir .factory.conf, .factory.local.conf, FACTORY_$cle)." ] || { echo "message : $(head -c 300 "$racine_tmp/cl.err")"; return 1; }

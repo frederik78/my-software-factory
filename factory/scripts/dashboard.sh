@@ -9,7 +9,7 @@
 # Le statut d'une issue est le plus avancé de celui du dossier courant et de celui du même fichier sur sa branche retenue, avec le dernier commit de la branche sur la carte.
 # Le fichier lu sur la branche est borné en taille, jamais un lien symbolique suivi. Les signaux Git des worktrees suivent la même branche retenue.
 # Une dépendance est levée dès que son statut effectif est `Fait`, même sur une branche non fusionnée : l'issue suivante porte alors « empilée sur <branche> » (et non « bloquée »).
-# La prochaine issue prête suit la même règle que etat-issues.sh --prochaine, calculée sans relancer ce script (les branches locales sont lues une seule fois par génération).
+# La prochaine issue prête suit la même règle que etat-issues.sh --prochaine, calculée sans relancer ce script (les branches locales sont lues une seule fois par génération). À la limite de travail en cours des issues (WIP_LIMIT_ISSUES_IN_PROGRESS), aucune n’est prête : « aucune : limite de travail en cours atteinte (<compte>/<limite>) » (PRD 016, RG-13).
 # Avancement des besoins : la carte d'un besoin affiche le compte de ses issues par statut effectif (« 5/6 Fait · 1 En cours ») et « à vérifier : <motif> » si le statut du backlog diverge ;
 # backlog.md et les fichiers d'issue ne sont jamais modifiés, la seule écriture est le fichier de sortie.
 # La page ne reste à jour que si --boucle <secondes> tourne (sinon une seule génération) : lancez-le et laissez-le tourner.
@@ -322,13 +322,22 @@ etat_dependances() {
 }
 # prochaine_issue <lignes de issues_dossier> : identifiant de la première issue (ordre des fichiers) dont le statut effectif est « À faire » et dont aucune dépendance n'est bloquante (RG-14).
 # Même règle que etat-issues.sh --prochaine (CA-14 les compare), calculée ici sur les statuts déjà lus : lancer ce script relirait les branches locales (RG-21 : une seule lecture par génération).
-# Règle dupliquée dans etat-issues.sh (--prochaine) : modifier les deux ensemble ; garde : ca14.
+# Règle dupliquée dans etat-issues.sh (--prochaine) : modifier les deux ensemble ; gardes : ca14, ca12 (limite atteinte : prochaine_limitee).
 prochaine_issue() {
   local id statut deps
   while IFS="$sep" read -r id _ statut deps _; do
     [ "$statut" = "À faire" ] || continue
     [ "$(etat_dependances "$statut" "$deps")" = bloquee ] || { printf '%s' "$id"; return; }
   done <<< "$1"
+}
+# prochaine_limitee : si la limite des issues En cours n'est pas 0 et que leur nombre (statut effectif, celui des cartes de la colonne) l'atteint, aucune issue n'est prête :
+# vide $prochaine et met dans $prochaine_limite la mention « aucune : limite de travail en cours atteinte (<compte>/<limite>) » (RG-13, même règle que etat-issues.sh --prochaine, RG-12).
+prochaine_limitee() {
+  local compte=0 s
+  [ "$limite_issues_en_cours" -gt 0 ] || return 0
+  for s in ${statuts_effectifs[@]+"${statuts_effectifs[@]}"}; do [ "$s" != "En cours" ] || compte=$((compte + 1)); done
+  [ "$compte" -ge "$limite_issues_en_cours" ] || return 0
+  prochaine=""; prochaine_limite="aucune : limite de travail en cours atteinte ($compte/$limite_issues_en_cours)"
 }
 carte_issue() { # carte_issue <ligne de issues_dossier>
   local id titre statut deps besoin commit objectif mention retenue signal dependances marques="" etats=""
@@ -602,7 +611,8 @@ generer() { # page complète sur la sortie standard
     [ -n "$id" ] || continue
     ids_issues+=("$id"); statuts_effectifs+=("$statut_effectif"); statuts_lus+=("$statut_local"); branches_retenues+=("$retenue"); besoins_issues+=("$besoin_issue")
   done <<< "$i"
-  prochaine="$(prochaine_issue "$i")"
+  prochaine="$(prochaine_issue "$i")"; prochaine_limite=""
+  prochaine_limitee # limite des issues En cours atteinte : aucune issue prête (RG-13)
   cat <<HTML
 <!DOCTYPE html>
 <html lang="fr"$html_theme>
@@ -662,7 +672,7 @@ $(kanban besoin "$b" "$RANG_STATUT_BESOIN" 8 carte_besoin "${statuts_besoins[@]}
 </section>
 <section id="issues">
 <h2>Issues</h2>
-<p>$(if [ -n "$prochaine" ]; then printf 'Prochaine issue prête : <strong>%s</strong>' "$(echappe "$prochaine")"; else printf 'Aucune issue prête.'; fi)</p>
+<p>$(if [ -n "$prochaine" ]; then printf 'Prochaine issue prête : <strong>%s</strong>' "$(echappe "$prochaine")"; elif [ -n "$prochaine_limite" ]; then printf 'Prochaine issue prête : <strong>%s</strong>' "$prochaine_limite"; else printf 'Aucune issue prête.'; fi)</p>
 $(kanban issue "$i" "$RANG_STATUT_ISSUE" 10 carte_issue "${statuts_issues[@]}")
 </section>
 $(encart_autres_travaux "$i")

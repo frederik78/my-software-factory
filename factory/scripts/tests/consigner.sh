@@ -6,7 +6,7 @@ if section "consigner.sh (consignation des étapes d'une issue : statut, fichier
   factory/scripts/consigner.sh scripts/consigner.sh factory/scripts/statuts.sh scripts/statuts.sh factory/scripts/statuts.table factory/scripts/lib-issues.sh \
   factory/scripts/lib-constats.sh factory/scripts/lib-verdict.sh factory/scripts/lib-preuves.sh factory/scripts/lib-dependances.sh factory/scripts/lib-fusion.sh \
   factory/scripts/lib-besoins.sh factory/scripts/lib-config.sh factory/scripts/config-factory.sh scripts/config-factory.sh docs/issues/ docs/reviews/ docs/prd/ \
-  docs/constats-recurrents.md backlog.md; then
+  docs/constats-recurrents.md backlog.md factory/scripts/verdict-revue.sh scripts/verdict-revue.sh docs/prd docs/prd/p.md docs/reviews docs/reviews/001-01.md docs/issues/001-01-x.md; then
 # cn_* : dépôts jetables (branche develop, besoin F-01, issues 001-01 et 001-02) ; on s'y place, sur la branche feat/001-01-x de l'issue 001-01.
 cn_depot() { # cn_depot [statut de 001-01] [revue] [notes] : projet de travail ; deuxième issue 001-02 pour que le besoin ne soit jamais « en retard »
   garde_git cn_depot || return $?
@@ -310,7 +310,7 @@ cn_depot "En revue"; cn_cmd revue 001-01 1 unique "$cn_c1" >/dev/null; cn_cmd en
 verifier_exact "ca24_dernier verdict CHANGEMENTS DEMANDÉS : refus, rien écrit" 1 "CONSIGNATION ECHEC : revue non approuvée" cn_cmd cloturer 001-01 "$cn_fin_ok"
 verifier_exact "ca24_refus (revue non approuvée) : fichiers, commits et arbre identiques" 0 "$cn_avant" cn_etat
 cn_depot "En revue"; cn_cmd revue 001-01 1 unique "$cn_b1" >/dev/null; cn_cmd en-revue 001-01 >/dev/null
-sed -i.bak '1s/.*/VERDICT: APPROUVÉ/' docs/reviews/001-01.md; rm docs/reviews/001-01.md.bak; gd_ commit -qam "revue modifiée à la main"; cn_avant="$(cn_etat)"
+{ echo 'VERDICT: APPROUVÉ'; tail -n +2 docs/reviews/001-01.md; } > "$racine_tmp/revue.modifiee"; cat "$racine_tmp/revue.modifiee" > docs/reviews/001-01.md; gd_ commit -qam "revue modifiée à la main"; cn_avant="$(cn_etat)"
 verifier_exact "ca24_BLOQUANT ouvert au tableau malgré la ligne de tête APPROUVÉ : refus, rien écrit" 1 "CONSIGNATION ECHEC : constat BLOQUANT ou IMPORTANT ouvert au tableau de suivi" cn_cmd cloturer 001-01 "$cn_fin_ok"
 verifier_exact "ca24_refus (constat ouvert) : fichiers, commits et arbre identiques" 0 "$cn_avant" cn_etat
 cn_depot "En revue"; cn_avant="$(cn_etat)"

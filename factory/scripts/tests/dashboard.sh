@@ -2070,6 +2070,13 @@ ag_commit() { # ag_commit <secondes avant maintenant> [message] : valide tout, a
   local d="$((ag_now - $1)) +0000"
   gd_ add -A; GIT_AUTHOR_DATE="$d" GIT_COMMITTER_DATE="$d" gd_ commit -qm "${2:-c}" --allow-empty
 }
+ag_commit_brut() { # ag_commit_brut <date « epoch fuseau » ou texte> <message> : valide tout par un objet commit forgé (la date n'est pas contrôlée par git)
+  garde_git ag_commit_brut || return $?
+  local tree parent sha
+  gd_ add -A; tree="$(git write-tree)"; parent="$(git rev-parse -q --verify HEAD || true)"
+  sha="$(printf 'tree %s\n%sauthor t <t@t> %s\ncommitter t <t@t> %s\n\n%s\n' "$tree" "${parent:+parent $parent$'\n'}" "$1" "$1" "$2" | git hash-object -t commit -w --stdin --literally)" || return 1
+  gd_ update-ref refs/heads/develop "$sha"
+}
 ag_issue() { # ag_issue <id> <statut> [texte de la ligne commits] : docs/issues/<id>-x.md
   garde_ecriture ag_issue || return $?
   printf -- '---\nid: %s\ntitre: T%s\nbesoin: F-99\nstatut: %s\nbranche:\ndepend_de: []\ncommits: %s\n---\n\n## Objectif\nO.\n' "$1" "$1" "$2" "${3:-[]}" > "docs/issues/$1-x.md"
@@ -2195,5 +2202,176 @@ ag_ca18_seuil_regle() { # le seuil réglé s'applique : 3 j pour les issues En c
   ag_signaux "016-922=" "F-91=trop vieille (seuil 9 j)" "016-924=trop vieille (seuil 1 j)"
 }
 verifier "ca18_seuil_regle : seuil des issues En cours à 3 (3 j exactement : pas de signal), seuil des besoins à 9 (texte « seuil 9 j »)" 0 "" ag_ca18_seuil_regle
+# ca20 : un seul appel Git pour l'âge, quelles que soient les tailles ; historique borné en jours et en commits, bornes réglables
+ag_git_compteur() { mkdir -p "$racine_tmp/ag-git"; printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s"\nexec "%s" "$@"\n' "$racine_tmp/ag-git.log" "$(command -v git)" > "$racine_tmp/ag-git/git"; chmod +x "$racine_tmp/ag-git/git"; }
+ag_commits() { # ag_commits <n> <âge en secondes du premier> <pas en secondes> : n commits (fast-import) qui modifient docs/issues/900-01-x.md, du plus ancien au plus récent ; le dépôt a déjà un commit
+  garde_git ag_commits || return $?
+  local k=0
+  {
+    while [ "$k" -lt "$1" ]; do
+      k=$((k + 1))
+      printf 'commit refs/heads/develop\ncommitter t <t@t> %s +0000\ndata 1\nc\n' "$((ag_now - $2 + (k - 1) * $3))"
+      [ "$k" -gt 1 ] || printf 'from refs/heads/develop^0\n'
+      printf 'M 100644 inline docs/issues/900-01-x.md\ndata %s\n%s\n' "$((38 + ${#k}))" "$(printf -- '---\nid: 900-01\nstatut: Fait\n---\nrang %s' "$k")"
+    done
+  } | git fast-import --quiet && git read-tree --reset -u HEAD
+}
+ag_ca20() { # ag_ca20 <issues> <besoins> <branches retenues> <commits> : écrit « appels de l'historique|appels au total|arguments de l'appel de l'historique » d'une génération
+  local n="$1" m="$2" b="$3" k=0 id lignes=()
+  rat_depot
+  while [ "$k" -lt "$m" ]; do k=$((k + 1)); lignes+=("F-$k|En cours|"); done
+  ag_besoins N ${lignes[@]+"${lignes[@]}"}
+  k=0; while [ "$k" -lt "$n" ]; do k=$((k + 1)); ag_issue "$(printf '017-%02d' "$k")" "En cours"; done
+  ag_commit $((3 * 86400)) "issues et besoins"
+  k=0; while [ "$k" -lt "$b" ]; do k=$((k + 1)); gd_ branch "feat/$(printf '017-%02d' "$k")-x"; done
+  [ "$4" -le 1 ] || ag_commits "$4" 86400 1
+  ag_git_compteur; : > "$racine_tmp/ag-git.log"
+  PATH="$racine_tmp/ag-git:$racine_tmp/ag-date:$PATH" AG_NOW="$ag_now" scripts/dashboard.sh --sortie "$racine_tmp/ag.html" > /dev/null 2>&1 || return 1
+  printf '%s|%s|%s' "$(grep -c -e '--unified=100000' "$racine_tmp/ag-git.log")" "$(wc -l < "$racine_tmp/ag-git.log" | tr -d ' ')" "$(grep -e '--unified=100000' "$racine_tmp/ag-git.log" | head -1 | sed 's/--since=[0-9]*/--since=N/')"
+}
+ag_ca20_taille() { # ag_ca20_taille <issues> <besoins> <branches> <commits> : un seul appel de lecture de l'historique, avec HEAD puis les branches retenues, bornes par défaut
+  local r refs; r="$(ag_ca20 "$@")" || return 1
+  [ "${r%%|*}" = 1 ] || { echo "appels de l'historique : $r"; return 1; }
+  refs="$(printf '%s' "$r" | tr ' ' '\n' | grep -c '^refs/heads/feat/017-')"
+  [ "$refs" = "$3" ] || { echo "branches retenues passées à git : $refs au lieu de $3"; return 1; }
+  case "$r" in *' --max-count=1000 --end-of-options HEAD '*|*' --max-count=1000 --end-of-options HEAD -- backlog.md docs/issues/') ;; *) echo "arguments : $r"; return 1 ;; esac
+  printf '  mesure ca20 : %s issues, %s besoins, %s branches retenues, %s commits : %s appels git au total, dont 1 pour l'"'"'historique\n' "$1" "$2" "$3" "$4" "$(printf '%s' "$r" | cut -d'|' -f2)" >&2
+}
+verifier "ca20_3_issues_20_besoins_0_branche_50_commits : exactement un appel git pour l'historique, HEAD seul, --max-count=1000" 0 "" ag_ca20_taille 3 20 0 50
+verifier "ca20_12_issues_20_besoins_3_branches_50_commits : exactement un appel git pour l'historique, HEAD puis les 3 branches retenues" 0 "" ag_ca20_taille 12 20 3 50
+verifier "ca20_50_issues_200_besoins_10_branches_2000_commits : exactement un appel git pour l'historique, HEAD puis les 10 branches retenues" 0 "" ag_ca20_taille 50 200 10 2000
+ag_ca20_jours() { # un changement de 100 jours n'est pas lu aux bornes par défaut (90 j), l'est avec HISTORY_DAYS=120 ; avec HISTORY_DAYS=7 un changement de 10 jours ne l'est plus
+  rat_depot
+  ag_besoins N "F-99|En cours|"; ag_issue 017-91 "À faire"; ag_issue 017-92 "À faire"; ag_commit $((101 * 86400)) "créations"
+  ag_issue 017-91 "En cours"; ag_commit $((100 * 86400)) "017-91 passée En cours il y a 100 j"
+  ag_issue 017-92 "En cours"; ag_commit $((10 * 86400)) "017-92 passée En cours il y a 10 j"
+  ag_page; ag_attendu 017-91 "âge inconnu" && ag_attendu 017-92 "âge : 10 j" || return 1
+  [ -z "$(ag_vieille 017-91)" ] || { echo "carte sans âge signalée trop vieille"; return 1; }
+  FACTORY_HISTORY_DAYS=120 ag_page; ag_attendu 017-91 "âge : 100 j" || return 1
+  FACTORY_HISTORY_DAYS=100 ag_page; ag_attendu 017-91 "âge : 100 j" || { echo "limite incluse : 100 jours"; return 1; }
+  FACTORY_HISTORY_DAYS=99 ag_page; ag_attendu 017-91 "âge inconnu" || { echo "limite + 1 : 99 jours"; return 1; }
+  FACTORY_HISTORY_DAYS=7 ag_page; ag_attendu 017-92 "âge inconnu"
+}
+verifier "ca20_jours : 100 jours = inconnu et sans signal aux bornes par défaut, lisible avec HISTORY_DAYS=120 et 100, inconnu avec 99 ; 10 jours = inconnu avec HISTORY_DAYS=7" 0 "" ag_ca20_jours
+ag_ca20_commits() { # un changement au-delà du 1 000e commit récent n'est pas lu aux bornes par défaut, l'est avec HISTORY_COMMITS=5000 ; borne exacte : 1101 lit, 1100 non
+  rat_depot
+  ag_besoins N "F-99|En cours|"; ag_issue 017-93 "À faire"; ag_commit $((60 * 86400)) "création"
+  ag_issue 017-93 "En cours"; ag_commit $((50 * 86400)) "017-93 passée En cours il y a 50 j"
+  ag_commits 1100 $((40 * 86400)) 1000
+  ag_page; ag_attendu 017-93 "âge inconnu" || return 1
+  [ -z "$(ag_vieille 017-93)" ] || { echo "carte sans âge signalée trop vieille"; return 1; }
+  FACTORY_HISTORY_COMMITS=5000 ag_page; ag_attendu 017-93 "âge : 50 j" || return 1
+  FACTORY_HISTORY_COMMITS=1101 ag_page; ag_attendu 017-93 "âge : 50 j" || { echo "limite incluse : 1101 commits"; return 1; }
+  FACTORY_HISTORY_COMMITS=1100 ag_page; ag_attendu 017-93 "âge inconnu" || { echo "limite + 1 : 1100 commits"; return 1; }
+}
+verifier "ca20_commits : changement au-delà du 1000e commit récent = inconnu et sans signal ; lisible avec HISTORY_COMMITS=5000 et 1101, inconnu avec 1100" 0 "" ag_ca20_commits
+# cs02 : identifiants, statuts d'une version ancienne et nom de branche hostiles : rien n'entre brut dans la page, aucune classe ni couleur ne vient d'une valeur lue
+ag_cs02() {
+  local img='<img src=x onerror=alert(1)>' scr='"><script>alert(1)</script>' amp="&amp;'" cls='x" class="signal' h br b="$racine_tmp/ag.html" classes
+  rat_depot
+  ag_besoins N "$img|À faire|" "$scr|À faire|" "$amp|À faire|" "$cls|À faire|" "F-98|$scr|"
+  ag_issue "$img" "À faire"; ag_issue "$scr" "À faire"; ag_issue "$amp" "À faire"; ag_issue "$cls" "À faire"; ag_issue 016-955 "$scr"
+  mv "docs/issues/$img-x.md" docs/issues/016-951-x.md; mv "docs/issues/$scr-x.md" docs/issues/016-952-x.md; mv "docs/issues/$amp-x.md" docs/issues/016-953-x.md; mv "docs/issues/$cls-x.md" docs/issues/016-954-x.md
+  ag_commit $((9 * 86400)) "versions anciennes (statuts hostiles)"
+  ag_besoins N "$img|En cours|" "$scr|Spécifié|" "$amp|En revue|" "$cls|En cours|" "F-98|En cours|"
+  ag_issue "$img" "En cours"; ag_issue "$scr" "En revue"; ag_issue "$amp" "En cours"; ag_issue "$cls" "En cours"; ag_issue 016-955 "En cours"
+  mv "docs/issues/$img-x.md" docs/issues/016-951-x.md; mv "docs/issues/$scr-x.md" docs/issues/016-952-x.md; mv "docs/issues/$amp-x.md" docs/issues/016-953-x.md; mv "docs/issues/$cls-x.md" docs/issues/016-954-x.md
+  ag_commit $((5 * 86400)) "statuts valides"
+  br="feat/016-955-a\"<b>&'c"; gd_ check-ref-format --branch "$br" > /dev/null 2>&1 || br="feat/016-955-a<b>&'c"
+  gd_ branch "$br"
+  ag_page || true
+  [ "$ag_code" -eq 0 ] || { echo "code $ag_code : $(head -c 200 "$racine_tmp/ag.err")"; return 1; }
+  [ "$(d5_brut "$b")" = 0 ] || { d5_corps "$b" | grep -i -e '<img' -e '<script' | head -3; return 1; }
+  [ "$(d5_corps "$b" | grep -c -F "x\" class=\"signal")" = 0 ] || { echo "attribut forgé brut"; return 1; }
+  for h in '&lt;img src=x onerror=alert(1)&gt;' '&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;' '&amp;amp;&#39;' 'x&quot; class=&quot;signal' 'feat/016-955-a'; do
+    d5_corps "$b" | grep -F -- "$h" > /dev/null || { echo "forme échappée absente : $h"; return 1; }
+  done
+  [ "$(d5_corps "$b" | grep -c 'style=')" = 0 ] || { echo "attribut style dans la page"; return 1; }
+  classes="$(d5_corps "$b" | grep -o 'class="[^"]*"' | sed 's/^class="//; s/"$//' | sort -u | grep -v -E '^(carte( prochaine| bloquee)*|colonne|kanban|detail( desc| age| signal)?|titre|marqueur marqueur-(prochaine|bloquee|empilee|vieille)|statut-[a-z]+( limite-depassee)?|limite|vide|etiquette statut-[a-z]+|signal|constat-(erreur|avis)|agent-actif|agent-sans-nouvelles)$' || true)"
+  [ -z "$classes" ] || { echo "classes hors de la liste fixe : $classes"; return 1; }
+  [ "$(d5_corps "$b" | grep -o '<[a-zA-Z][a-zA-Z0-9]*' | sort -u | tr '\n' ' ')" = "<body <div <h1 <h2 <h3 <li <main <p <section <span <strong <ul " ] || { echo "balises : $(d5_corps "$b" | grep -o '<[a-zA-Z][a-zA-Z0-9]*' | sort -u | tr '\n' ' ')"; return 1; }
+}
+verifier "cs02_valeurs_hostiles : identifiants, statuts d'anciennes versions et nom de branche : aucune balise ni attribut brut, cinq caractères échappés, classes d'une liste fixe, aucun attribut style" 0 "" ag_cs02
+# cs03 : pilote de diff externe, textconv, versions illisibles, dates extrêmes : rien n'est exécuté, la génération réussit
+ag_cs03() {
+  local lourd
+  rat_depot
+  git config diff.hostile.command 'touch marque; true'; git config diff.hostile.textconv 'touch marque; cat'
+  printf 'backlog.md diff=hostile\ndocs/issues/* diff=hostile\n' > .gitattributes
+  ag_besoins N "F-99|En cours|"; ag_issue 016-961 "À faire"; ag_issue 016-962 "À faire"; ag_issue 016-963 "À faire"; ag_issue 016-964 "À faire"; ag_issue 016-965 "À faire"
+  ag_commit_brut "notadate +0000" "créations, à la date illisible"
+  printf -- '---\nid: 016-961\ntitre: T\nstatut: $(touch marque)\ncommits: []\n---\n' > docs/issues/016-961-x.md
+  ag_commit $((8 * 86400)) "i016-961$(printf '\037')1$(printf '\037')Fait"
+  printf -- '---\nid: 016-963\ntitre: T\nstatut: En cours\n\0NUL\n---\n' > docs/issues/016-963-x.md
+  printf -- '---\nid: 016-964\ntitre: T\nstatut: En cours\ncommits: []\n' > docs/issues/016-964-x.md
+  lourd="$(head -c 1048576 /dev/zero | tr '\0' 'x')"; printf -- '---\nid: 016-965\ntitre: %s\nstatut: En cours\n---\n' "$lourd" > docs/issues/016-965-x.md
+  ag_commit $((7 * 86400)) "versions illisibles et ligne de 1 Mio"
+  printf -- '---\nid: 016-961\ntitre: T\nstatut: En revue\ncommits: []\n---\n' > docs/issues/016-961-x.md
+  ag_commit_brut "999999999999 +0000" "date au-delà de l'an 9999" # pose En revue sur 016-961 : changement ignoré
+  printf -- '---\nid: 016-962\ntitre: T\nstatut: En cours\n---\n' > docs/issues/016-962-x.md
+  ag_commit_brut "4102444800 +0000" "date de l'an 2100" # git refuse cette date en ligne de commande : l'objet est forgé à la main
+  ag_page || true
+  [ "$ag_code" -eq 0 ] || { echo "code $ag_code : $(head -c 200 "$racine_tmp/ag.err")"; return 1; }
+  [ ! -e marque ] || { echo "fichier marque créé : un programme configuré a été exécuté"; return 1; }
+  ag_attendu 016-962 "âge : < 1 j" || return 1
+  ag_attendu 016-963 "âge inconnu" && ag_attendu 016-964 "âge inconnu" || return 1
+  ag_attendu 016-961 "âge : < 1 j (statut non commité)" || return 1 # ni le message imitant une ligne, ni la date au-delà de l'an 9999 ne donnent un changement vers En revue
+}
+verifier "cs03_pilote_de_diff_textconv_versions_illisibles_dates : marque absent, code 0, version à NUL ou à en-tête non fermé sans changement, an 2100 = « âge : < 1 j », date illisible ignorée, message imitant une ligne sans effet" 0 "" ag_cs03
+# cs05 : bornes de l'historique hostiles, dans les trois sources : refusées avant tout appel à Git, rien exécuté, rien recopié ; statuts.sh et etat-issues.sh --prochaine ne lisent pas ces clés
+ag_cs05() { # ag_cs05 <clé> <conf|local|env> <valeur> [--boucle 1] : code 64, la ligne de RG-02 exacte, aucune page, aucun « marque », git de comptage jamais appelé
+  local cle="$1" source="$2" valeur="$3" b; shift 3
+  b="$(ag_bornes "$cle")"
+  rm -f .factory.conf .factory.local.conf marque "$racine_tmp/ag.html"; : > "$racine_tmp/ag-git.log"
+  case "$source" in conf) printf '%s=%s\n' "$cle" "$valeur" > .factory.conf ;; local) printf '%s=%s\n' "$cle" "$valeur" > .factory.local.conf ;; esac
+  if [ "$source" = env ]; then env "FACTORY_$cle=$valeur" PATH="$racine_tmp/ag-git:$PATH" perl -e 'alarm 20; exec @ARGV' scripts/dashboard.sh --sortie "$racine_tmp/ag.html" "$@" > "$racine_tmp/ag.out" 2> "$racine_tmp/ag.err"
+  else PATH="$racine_tmp/ag-git:$PATH" perl -e 'alarm 20; exec @ARGV' scripts/dashboard.sh --sortie "$racine_tmp/ag.html" "$@" > "$racine_tmp/ag.out" 2> "$racine_tmp/ag.err"; fi
+  ag_code=$?; rm -f .factory.conf .factory.local.conf
+  [ "$ag_code" -eq 64 ] || { echo "code $ag_code au lieu de 64"; return 1; }
+  [ ! -s "$racine_tmp/ag.out" ] || { echo "sortie standard : $(head -c 200 "$racine_tmp/ag.out")"; return 1; }
+  [ "$(cat "$racine_tmp/ag.err")" = "$cle invalide : entier entre ${b% et *} et ${b#* et } attendu (voir .factory.conf, .factory.local.conf, FACTORY_$cle)." ] || { echo "message : $(head -c 300 "$racine_tmp/ag.err")"; return 1; }
+  [ ! -e "$racine_tmp/ag.html" ] && [ ! -e marque ] || { echo "page ou marque écrite"; return 1; }
+  [ ! -s "$racine_tmp/ag-git.log" ] || { echo "git appelé : $(head -c 200 "$racine_tmp/ag-git.log")"; return 1; }
+}
+ag_git_compteur
+rat_depot
+for cle in HISTORY_DAYS HISTORY_COMMITS; do
+  for v in '$(touch marque)' '`touch marque`' '90;touch marque' --all -1 +90 1e9 0x5A 090 '９０' 99999999999999999999 100001 3651 ' 90 1' ''; do
+    [ "$cle $v" != "HISTORY_COMMITS 3651" ] || continue # 3651 est une valeur valide de HISTORY_COMMITS (1 à 100000)
+    for source in conf local env; do
+      verifier "cs05_${cle}_${source}_« ${v} »_refusée_64_ligne_de_RG-02_rien_exécuté_git_jamais_appelé" 0 "" ag_cs05 "$cle" "$source" "$v"
+    done
+    verifier "cs05_${cle}_« ${v} »_refusée_au_démarrage_de_--boucle_64_aucune_page" 0 "" ag_cs05 "$cle" env "$v" --boucle 1
+  done
+  verifier "cs05_${cle}_env_« 90 retour chariot »_refusée_64_git_jamais_appelé" 0 "" ag_cs05 "$cle" env "$(printf '90\r')"
+  verifier "cs05_${cle}_env_« 90 saut de ligne »_refusée_64_git_jamais_appelé" 0 "" ag_cs05 "$cle" env $'90\n'
+done
+verifier "cs05_HISTORY_COMMITS_3651_valide_hors_bornes_de_HISTORY_DAYS_seulement : 3651 est accepté pour HISTORY_COMMITS" 0 "" ag_accepte HISTORY_COMMITS 3651
+ag_cs05_arguments() { # les bornes valides sont les seuls arguments tirés de la configuration passés à git, sous la forme --since=<entier> et --max-count=<entier>
+  local attendu='^--no-pager --no-optional-locks -c core.quotePath=false -c diff.suppressBlankEmpty=false -c log.showSignature=false log -p --no-merges --no-color --no-ext-diff --no-textconv --no-renames --relative --unified=100000 --src-prefix=a/ --dst-prefix=b/ --format=%x01%ct --since=[0-9]+ --max-count=100000 --end-of-options HEAD -- backlog.md docs/issues/$' appel
+  ag_besoins N "F-99|En cours|"; ag_issue 017-71 "En cours"; ag_commit 86400 "c"
+  : > "$racine_tmp/ag-git.log"
+  PATH="$racine_tmp/ag-git:$racine_tmp/ag-date:$PATH" AG_NOW="$ag_now" FACTORY_HISTORY_DAYS=3650 FACTORY_HISTORY_COMMITS=100000 scripts/dashboard.sh --sortie "$racine_tmp/ag.html" > /dev/null 2>&1 || return 1
+  appel="$(grep -e '--unified=100000' "$racine_tmp/ag-git.log")"
+  [ "$(printf '%s\n' "$appel" | grep -c -E "$attendu")" = 1 ] && [ "$(printf '%s\n' "$appel" | grep -c .)" = 1 ] || { echo "appel : $appel"; return 1; }
+  [ "$(printf '%s' "$appel" | sed -E 's/.*--since=([0-9]+).*/\1/')" = "$((ag_now - 3650 * 86400))" ] || { echo "date de début : $appel"; return 1; }
+}
+verifier "cs05_arguments_de_git : avec les bornes maximales, git reçoit exactement les options fixes, --since=<maintenant moins 3650 jours> et --max-count=100000, HEAD, puis les chemins" 0 "" ag_cs05_arguments
+ag_cs05_autres_scripts() { # statuts.sh et etat-issues.sh --prochaine ne lisent pas ces clés : sortie et code identiques avec des valeurs hostiles
+  local k avant apres
+  rat_depot
+  ag_besoins N "F-99|En cours|"; ag_issue 017-72 "À faire"; ag_commit 86400 "c"
+  avant="$(scripts/statuts.sh 2>&1; echo "code $?"; scripts/etat-issues.sh --prochaine 2>&1; echo "code $?")"
+  for k in HISTORY_DAYS HISTORY_COMMITS; do
+    printf '%s=$(touch marque)\n' "$k" > .factory.conf
+    apres="$(scripts/statuts.sh 2>&1; echo "code $?"; scripts/etat-issues.sh --prochaine 2>&1; echo "code $?")"
+    [ "$avant" = "$apres" ] || { printf '%s\n--\n%s\n' "$avant" "$apres"; return 1; }
+    apres="$(FACTORY_HISTORY_DAYS='90;touch marque' FACTORY_HISTORY_COMMITS=-1 scripts/statuts.sh 2>&1; echo "code $?"; FACTORY_HISTORY_DAYS='90;touch marque' FACTORY_HISTORY_COMMITS=-1 scripts/etat-issues.sh --prochaine 2>&1; echo "code $?")"
+    [ "$avant" = "$apres" ] || { printf '%s\n--\n%s\n' "$avant" "$apres"; return 1; }
+  done
+  [ ! -e marque ] || { echo "marque créé"; return 1; }
+  case "$avant" in *"STATUTS : "*"017-72"*) ;; *) echo "sorties de référence : $avant"; return 1 ;; esac # le cas est réel : un contrôle écrit son récapitulatif, --prochaine désigne l'issue prête
+}
+verifier "cs05_autres_scripts : statuts.sh et etat-issues.sh --prochaine ne lisent pas HISTORY_DAYS ni HISTORY_COMMITS : sortie et code identiques avec des valeurs hostiles" 0 "" ag_cs05_autres_scripts
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

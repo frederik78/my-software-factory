@@ -9,6 +9,7 @@
 # Code de sortie : 0 ; 1 si le calcul est impossible ; 64 si un argument est fourni.
 # Les valeurs lues (clé, fichier de version, noms de tags) sont des données non fiables : validées par un motif strict, jamais évaluées ni sourcées.
 set -uo pipefail
+export LC_ALL=C # classes de caractères en octets (chiffres, contrôles) ; les longueurs de chemin sont des octets
 
 racine="$(cd "$(dirname "$0")/.." && pwd)"
 dossier_scripts="$(cd "$(dirname "$0")" && pwd)"
@@ -24,12 +25,12 @@ config_valeur_exacte VERSION_FILE "$VERSION_FILE_DEFAUT"
 fichier="$CONFIG_VALEUR"
 if [ -z "$fichier" ]; then echo "RELEASE : aucun fichier de version configuré"; exit 0; fi
 
-# Chemin du fichier de version (RG-14) : relatif, sans « .. », 255 caractères au plus, sans caractère de contrôle ; refusé avant tout appel à Git.
+# Chemin du fichier de version (RG-14) : relatif, sans « .. », 255 octets au plus, sans caractère de contrôle ; refusé avant tout appel à Git.
 case "$fichier" in /*|*..*) impossible "fichier de version hors du dépôt" ;; esac
 [ "${#fichier}" -le 255 ] || impossible "fichier de version hors du dépôt"
-[ -z "$(printf '%s' "$fichier" | LC_ALL=C tr -d '[:print:]')" ] || impossible "fichier de version hors du dépôt"
+case "$fichier" in *[[:cntrl:]]*) impossible "fichier de version hors du dépôt" ;; esac
 
-# Une seule lecture des références : la branche develop et les tags locaux (noms séparés par NUL : un nom hostile ne peut pas se couper en deux lignes ;
+# Une seule lecture des références : la branche develop et les tags locaux (noms séparés par NUL : un nom hostile ne peut pas se couper en deux lignes).
 # for-each-ref ajoute un saut de ligne après chaque enregistrement : retiré en tête (une fois) de chacun.
 refs=()
 while IFS= read -r -d '' ref; do refs+=("${ref#$'\n'}"); done < <(git for-each-ref --format='%(refname)%00' refs/heads/develop refs/tags 2>/dev/null)
@@ -53,7 +54,7 @@ esac
 
 # Version (RG-01) : 64 octets lus au plus ; <a>.<b>.<c>, chaque nombre de 1 à 9 chiffres, suivie au plus d'une fin de ligne.
 nombre='[0-9]{1,9}'
-brut="$(git cat-file blob "$objet" 2>/dev/null | head -c 65; printf x)"; brut="${brut%x}"
+brut="$(git cat-file blob "$objet" 2>/dev/null | head -c 65 | tr '\000' '?'; printf x)"; brut="${brut%x}"
 version="${brut%$'\n'}"
 if ! [[ $version =~ ^($nombre)\.($nombre)\.($nombre)$ ]] || [ "${#brut}" -gt 30 ]; then impossible "version illisible dans develop"; fi
 

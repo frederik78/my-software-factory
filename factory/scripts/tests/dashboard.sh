@@ -10,7 +10,7 @@ if section "dashboard.sh" \
   factory/scripts/lib-constats.sh factory/scripts/lib-dependances.sh factory/scripts/lib-fusion.sh factory/scripts/lib-issues.sh \
   factory/scripts/lib-preuves.sh factory/scripts/lib-verdict.sh factory/scripts/statuts.sh factory/scripts/statuts.table scripts/config-factory.sh \
   scripts/dashboard.sh; then
-p="$(nouveau_projet)"; cd "$p" || exit 1
+p="$(nouveau_projet)"; cd "$p" || exit 1; printf 'WIP_LIMIT_ISSUES_IN_PROGRESS=0\nWIP_LIMIT_ISSUES_IN_REVIEW=0\nWIP_LIMIT_NEEDS_IN_PROGRESS=0\n' > .factory.conf # sans limite : titres d'avant PRD 016
 cat > backlog.md <<'EOF'
 # Backlog
 ## Besoins fonctionnels
@@ -126,7 +126,7 @@ printf -- '---\nid: 009-04\ntitre: Hors cycle\nbesoin: F-09\nstatut: Spécifié\
 scripts/dashboard.sh >/dev/null
 carte 009-01 | grep_entier '<span class="detail">F-09</span>' && ! grep -q 'zzz-prd' dashboard.html && ok "issues : besoin lu dans le champ besoin (pas prd)" || ko "besoin des issues" "$(grep -n 'F-09\|zzz' dashboard.html | head -3)"
 [ "$(carte F-05)" = '<div class="carte"><strong>F-05</strong> <span class="titre">a | b</span><span class="detail">P2</span><span class="detail">PRD : docs/prd/005-m.md</span></div>' ] && ok "\\| dans une cellule du backlog ne décale pas les champs" || ko "\\| dans une cellule" "$(carte F-05)"
-[ "$(colonnes besoins)" = "À faire (0)|En clarification (0)|Spécifié (0)|En cours (0)|En revue (1)|Fait (0)|(autre) (1)|" ] && grep -q '<h3 class="statut-inconnu">(autre) (1)</h3>' dashboard.html && awk '/<h3[^>]*>\(autre\) \(1\)</ { getline; print; exit }' dashboard.html | grep_entier '<strong>F-06</strong>' && ok "besoin à statut inconnu : colonne (autre) en dernier" || ko "colonne (autre) des besoins" "$(colonnes besoins)"
+[ "$(colonnes besoins)" = "À faire (0)|En clarification (0)|Spécifié (0)|En cours (0/3)|En revue (1)|Fait (0)|(autre) (1)|" ] && grep -q '<h3 class="statut-inconnu">(autre) (1)</h3>' dashboard.html && awk '/<h3[^>]*>\(autre\) \(1\)</ { getline; print; exit }' dashboard.html | grep_entier '<strong>F-06</strong>' && ok "besoin à statut inconnu : colonne (autre) en dernier" || ko "colonne (autre) des besoins" "$(colonnes besoins)"
 # fix_dashboard_colonnes_ : la description d'une carte est la colonne « Décisions », pas « Dépend de » (backlog à 8 colonnes) ; ancien format à 7 colonnes lisible
 cat > backlog.md <<'EOF'
 ## Besoins fonctionnels
@@ -171,7 +171,7 @@ carte F-13 | grep_entier '<span class="detail desc">note 13</span>' && carte F-1
 printf '## Besoins fonctionnels\n\n| ID | Besoin | Priorité | Statut | PRD | Dépend de | Décisions |\n|--|--|--|--|--|--|--|\n| F-15 | Premier bloc | P2 | À faire | | | dec 15 |\n\n| ID | Besoin | Priorité | Statut | PRD | Notes |\n|--|--|--|--|--|--|\n| F-16 | Second bloc | P2 | À faire | | note 16 |\n' > backlog.md
 scripts/dashboard.sh >/dev/null
 carte F-15 | grep_entier '<span class="detail desc">dec 15</span>' && carte F-16 | grep_entier '<span class="detail desc">note 16</span>' && ok "fix_dashboard_colonnes_deux_en_tetes : le repli du second bloc ne reprend pas la colonne du premier" || ko "fix_dashboard_colonnes_deux_en_tetes" "$(carte F-15) $(carte F-16)"
-[ "$(colonnes issues)" = "À faire (1)|En cours (1)|En revue (1)|Fait (0)|(autre) (1)|" ] && carte 009-04 | grep_entier 'Hors cycle' && ok "issue hors du cycle des issues (Spécifié) : colonne (autre)" || ko "colonne (autre) des issues" "$(colonnes issues)"
+[ "$(colonnes issues)" = "À faire (1)|En cours (1/3)|En revue (1/3)|Fait (0)|(autre) (1)|" ] && carte 009-04 | grep_entier 'Hors cycle' && ok "issue hors du cycle des issues (Spécifié) : colonne (autre)" || ko "colonne (autre) des issues" "$(colonnes issues)"
 [ "$(carte 009-02)" = '<div class="carte"><strong>009-02</strong> <span class="titre">&lt;script&gt;x&lt;/script&gt; &amp; y</span><span class="detail">F-09</span><span class="detail">dépend de : 009-01, 009-03</span></div>' ] && ok "cs03_ carte d'issue : id, titre échappé, besoin, dépendances (pas de marqueur hors À faire)" || ko "cs03_ carte d'issue" "$(carte 009-02)"
 ! grep -qi '<script' dashboard.html && ok "cs03_ aucune balise <script> dans la page" || ko "cs03_ <script> dans la page" "$(grep -n -i '<script' dashboard.html)"
 encart="$(awk '/<section id="en-cours">/ { s = 1 } s { print } s && /<\/section>/ { exit }' dashboard.html)"
@@ -202,7 +202,7 @@ if section "dashboard.sh : statut lu sur la branche de l'issue" \
   factory/scripts/etat-issues.sh factory/scripts/lib-besoins.sh factory/scripts/lib-config.sh factory/scripts/lib-constats.sh \
   factory/scripts/lib-dependances.sh factory/scripts/lib-fusion.sh factory/scripts/lib-issues.sh factory/scripts/lib-preuves.sh \
   factory/scripts/lib-verdict.sh factory/scripts/statuts.sh factory/scripts/statuts.table scripts/dashboard.sh scripts/etat-issues.sh; then
-p="$(nouveau_projet)"; cd "$p" || exit 1
+p="$(nouveau_projet)"; cd "$p" || exit 1; printf 'WIP_LIMIT_ISSUES_IN_PROGRESS=0\nWIP_LIMIT_ISSUES_IN_REVIEW=0\nWIP_LIMIT_NEEDS_IN_PROGRESS=0\n' > .factory.conf # sans limite : titres d'avant PRD 016
 git init -q -b develop .; printf 'dashboard.html\n' > .gitignore; rm -f docs/issues/[0-9]*.md
 H1='feat/$(touch${IFS}pwn1)<script>alert(1)</script>'
 H2='a b $(touch pwn2) <script>alert(2)</script>'
@@ -1865,5 +1865,141 @@ if depot_git "$depot" && git -C "$depot" cat-file -e "$dd_base^{commit}" 2>/dev/
 else
   ok "ca22_fin_issue_inchange : historique Git absent (copie propre) : comparaison non faite"
 fi
+fi
+# PRD 016 / issue 016-02 : colonnes limitées au dashboard (compte, limite, signal de dépassement), clé refusée, ligne A19 du contrôle.
+# Projets jetables sans git (statut effectif = statut de l'en-tête), limites par défaut (3) sauf mention.
+if section "dashboard.sh : colonnes limitées, signal de dépassement et clés de limite (PRD 016, issue 016-02)" \
+  backlog.md docs/issues docs/issues/ docs/issues/016-999-x.md factory/assets/pico.classless.min.css factory/scripts/dashboard.sh factory/scripts/etat-issues.sh \
+  factory/scripts/lib-besoins.sh factory/scripts/lib-config.sh factory/scripts/lib-constats.sh factory/scripts/lib-dependances.sh \
+  factory/scripts/lib-fusion.sh factory/scripts/lib-issues.sh factory/scripts/lib-preuves.sh factory/scripts/lib-verdict.sh factory/scripts/statuts.sh \
+  factory/scripts/statuts.table scripts/dashboard.sh scripts/statuts.sh; then
+cl_cles="WIP_LIMIT_ISSUES_IN_PROGRESS WIP_LIMIT_ISSUES_IN_REVIEW WIP_LIMIT_NEEDS_IN_PROGRESS"
+cl_projet() { # cl_projet <issues En cours> <issues En revue> <besoins En cours> [issues À faire] : projet jetable (on s'y place), limites par défaut
+  local k
+  garde_ecriture cl_projet || return $?
+  p="$(nouveau_projet)"; cd "$p" || exit 1
+  { printf '# Backlog\n## Besoins fonctionnels\n\n| ID | Besoin | Priorité | Statut | PRD | Décisions |\n|----|--------|----------|--------|-----|-----------|\n'
+    k=0; while [ "$k" -lt "$3" ]; do k=$((k + 1)); printf '| F-%02d | B%d | P1 | En cours | | |\n' "$k" "$k"; done; } > backlog.md
+  k=0; while [ "$k" -lt "$1" ]; do k=$((k + 1)); issue_id "$p" "$(printf '016-1%02d' "$k")" "En cours" PRD-016 "[CA-01]" "[]"; done
+  k=0; while [ "$k" -lt "$2" ]; do k=$((k + 1)); issue_id "$p" "$(printf '016-2%02d' "$k")" "En revue" PRD-016 "[CA-01]" "[]"; done
+  k=0; while [ "$k" -lt "${4:-0}" ]; do k=$((k + 1)); issue_id "$p" "$(printf '016-3%02d' "$k")" "À faire" PRD-016 "[CA-01]" "[]"; done
+  rm -f dashboard.html
+}
+cl_titres() { grep '<h3' dashboard.html; }
+# ca07 : compte/limite, textes « limite atteinte » et « limite dépassée », classe de signal seulement au dépassement
+cl_ca07() {
+  cl_projet 2 3 4 || return 1
+  scripts/dashboard.sh > /dev/null || return 1
+  [ "$(colonnes issues)" = "À faire (0)|En cours (2/3)|En revue (3/3) limite atteinte|Fait (0)|" ] || { colonnes issues; return 1; }
+  [ "$(colonnes besoins)" = "À faire (0)|En clarification (0)|Spécifié (0)|En cours (4/3) limite dépassée|En revue (0)|Fait (0)|" ] || { colonnes besoins; return 1; }
+  [ "$(cl_titres | grep -c 'limite-depassee')" = 1 ] || { cl_titres; return 1; }
+  cl_titres | grep -Fx '<h3 class="statut-encours limite-depassee">En cours (4/3) <span class="limite">limite dépassée</span></h3>' > /dev/null || { cl_titres; return 1; }
+  cl_titres | grep -Fx '<h3 class="statut-enrevue">En revue (3/3) <span class="limite">limite atteinte</span></h3>' > /dev/null || { cl_titres; return 1; }
+  cl_titres | grep -Fx '<h3 class="statut-encours">En cours (2/3)</h3>' > /dev/null || { cl_titres; return 1; }
+}
+verifier "ca07_titres : issues 2/3, 3/3 « limite atteinte » sans classe de signal, besoins 4/3 « limite dépassée » avec la classe de signal" 0 "" cl_ca07
+cl_ca07_sans_limite() {
+  cl_projet 10 0 4 10 || return 1
+  FACTORY_WIP_LIMIT_ISSUES_IN_PROGRESS=0 FACTORY_WIP_LIMIT_NEEDS_IN_PROGRESS=0 scripts/dashboard.sh > /dev/null || return 1
+  cl_titres | grep -Fx '<h3 class="statut-encours">En cours (10)</h3>' > /dev/null || { cl_titres; return 1; }  # limite 0 : titre d'avant ce besoin
+  cl_titres | grep -Fx '<h3 class="statut-encours">En cours (4)</h3>' > /dev/null || { cl_titres; return 1; }
+  cl_titres | grep -Fx '<h3 class="statut-afaire">À faire (10)</h3>' > /dev/null || { cl_titres; return 1; }  # colonne non limitée
+  [ "$(cl_titres | grep -c 'limite')" = 0 ] || { cl_titres; return 1; }
+}
+verifier "ca07_sans_limite : une limite à 0 ou une colonne non limitée (10 éléments) garde son titre d'avant, sans compte/limite ni signal" 0 "" cl_ca07_sans_limite
+# ca08 : classe et texte dans les trois thèmes ; couleur de signal distincte des couleurs de titre dans chaque palette (clair, sombre, impression)
+cl_palettes() { awk '/^:root \{$/ { on = 1; l = ""; next } on && /^\}$/ { if (l ~ /--st-afaire/) print l; on = 0; next } on { l = l " " $0 }' dashboard.html; }
+cl_palette_distincte() { # une palette par ligne : la couleur de signal est définie et différente de chaque couleur de statut
+  local ligne signal n=0 v
+  while IFS= read -r ligne; do
+    n=$((n + 1))
+    signal="$(printf '%s' "$ligne" | grep -o -e '--limite-depassee-fond: #[0-9a-f]*' | sed 's/.*: //')"
+    [ -n "$signal" ] || { echo "palette $n sans couleur de signal"; return 1; }
+    for v in $(printf '%s' "$ligne" | grep -o -e '--st-[a-z]*: #[0-9a-f]*' | sed 's/.*: //'); do
+      [ "$v" != "$signal" ] || { echo "palette $n : signal $signal identique à une couleur de statut"; return 1; }
+    done
+  done
+  [ "$n" = "$1" ] || { echo "$n palettes au lieu de $1"; return 1; }
+}
+cl_ca08() { # cl_ca08 <thème> <palettes attendues>
+  cl_projet 0 0 4 || return 1
+  scripts/dashboard.sh --theme "$1" > /dev/null || return 1
+  cl_titres | grep -Fx '<h3 class="statut-encours limite-depassee">En cours (4/3) <span class="limite">limite dépassée</span></h3>' > /dev/null || { cl_titres; return 1; }
+  grep -F '.colonne h3.limite-depassee { background: var(--limite-depassee-fond); color: var(--limite-depassee-texte); }' dashboard.html > /dev/null || { echo "règle de style absente"; return 1; }
+  cl_palettes | cl_palette_distincte "$2"
+}
+verifier "ca08_clair : classe de signal et texte, couleur distincte dans la palette claire et à l'impression" 0 "" cl_ca08 clair 2
+verifier "ca08_sombre : classe de signal et texte, couleur distincte dans la palette sombre et à l'impression" 0 "" cl_ca08 sombre 2
+verifier "ca08_auto : classe de signal et texte, couleur distincte dans les palettes claire, sombre et à l'impression" 0 "" cl_ca08 auto 3
+# ca07 (RG-10 amendé, D-142) : le titre compte toutes les cartes de la colonne, éléments en erreur compris ; A19 ne compte que les éléments contrôlés
+cl_ca07_erreur() {
+  garde_ecriture cl_ca07_erreur || return $?
+  cl_projet 3 0 0 || return 1
+  printf -- '---\nid: 016-101\ntitre: Double\nprd: PRD-016\nstatut: En cours\ndepend_de: []\ncriteres: [CA-01]\nbranche:\n---\n' > docs/issues/016-999-x.md # identifiant déjà pris : E11
+  scripts/dashboard.sh > /dev/null || return 1
+  [ "$(colonnes issues)" = "À faire (0)|En cours (4/3) limite dépassée|En revue (0/3)|Fait (0)|" ] || { colonnes issues; return 1; }
+  local controle; controle="$(scripts/statuts.sh)"
+  printf '%s\n' "$controle" | grep -q '^ERREUR E11 ' || { echo "pas d'E11 : $controle"; return 1; }
+  ! printf '%s\n' "$controle" | grep -q '^AVIS A19 colonne issues En cours' || { echo "A19 présent"; return 1; }
+}
+verifier "ca07_erreur : une issue En cours en erreur (E11) est comptée par le titre (4/3, limite dépassée) mais pas par A19 (RG-10 amendé)" 0 "" cl_ca07_erreur
+# ca07 (CA-27 amendé) : le filtre des anciennes comparaisons ne retire que les lignes exactes de la feuille de style du signal
+cl_ca07_filtre() {
+  local page="$racine_tmp/cl-filtre.html"
+  cl_projet 0 0 4 || return 1
+  scripts/dashboard.sh > /dev/null || return 1
+  [ "$(sans_controle < dashboard.html | grep -c -e '--limite-depassee' -e '{ background: var(--limite' -e '^\.limite {')" = 0 ] || { echo "lignes du signal restantes"; return 1; }
+  { cat dashboard.html; printf '<h3 class="statut-afaire limite-depassee">À faire (1)</h3>\n<div class="carte limite-depassee">x</div>\n'; } > "$page"
+  [ "$(sans_controle < "$page" | grep -c 'limite-depassee')" = "$(( $(sans_controle < dashboard.html | grep -c 'limite-depassee') + 2 ))" ] || { echo "classe hors feuille de style masquée"; return 1; }
+}
+verifier "ca07_filtre : sans_controle retire les lignes de la feuille de style du signal, pas une classe limite-depassee sur un titre ou une carte" 0 "" cl_ca07_filtre
+# ca08 : à l'impression, le signal garde sa couleur (règle explicite dans @media print)
+cl_ca08_impression() {
+  cl_projet 0 0 4 || return 1
+  scripts/dashboard.sh > /dev/null || return 1
+  awk '/^@media print \{$/ { on = 1; next } on && /^\}$/ { on = 0 } on' dashboard.html | grep -Fx '  .colonne h3.limite-depassee { background: var(--limite-depassee-fond); color: var(--limite-depassee-texte); }' > /dev/null
+}
+verifier "ca08_impression : la feuille d'impression redonne au titre en dépassement sa couleur de signal et son texte" 0 "" cl_ca08_impression
+# ca09 : clé refusée = 64, ligne de RG-02, rien sur la sortie standard, aucune page ; en --boucle : démarrage refusé, puis génération en erreur sans perdre la page
+cl_refus() { # cl_refus <clé> <valeur> [--boucle 1]
+  local cle="$1" valeur="$2"; shift 2
+  cl_projet 1 0 0 || return 1
+  env "FACTORY_$cle=$valeur" perl -e 'alarm 20; exec @ARGV' scripts/dashboard.sh "$@" > "$racine_tmp/cl.out" 2> "$racine_tmp/cl.err"; local code=$?
+  [ "$code" -eq 64 ] || { echo "code $code au lieu de 64"; return 1; }
+  [ ! -s "$racine_tmp/cl.out" ] || { echo "sortie standard : $(head -c 200 "$racine_tmp/cl.out")"; return 1; }
+  [ "$(cat "$racine_tmp/cl.err")" = "$cle invalide : entier entre 0 et 999 attendu (voir .factory.conf, .factory.local.conf, FACTORY_$cle)." ] || { echo "message : $(head -c 300 "$racine_tmp/cl.err")"; return 1; }
+  [ ! -e dashboard.html ] && [ ! -e marque ] || { echo "page ou marque écrite"; return 1; }
+}
+for cle in $cl_cles; do
+  for v in '' -1 03 1000 3.5 trois '$(touch marque)'; do
+    verifier "ca09_${cle}_« ${v} »_refusée_une_génération_64_ligne_exacte_aucune_page" 0 "" cl_refus "$cle" "$v"
+  done
+  verifier "ca09_${cle}_« trois »_refusée_au_démarrage_de_--boucle_64_aucune_page" 0 "" cl_refus "$cle" trois --boucle 1
+done
+cl_page_inchangee() { [ "$(cksum < dashboard.html)" = "$cl_empreinte" ]; }
+cl_boucle() {
+  cl_projet 1 0 0 || return 1
+  b8_lancer --boucle 1
+  b8_attendre 60 test -s dashboard.html || { b8_arreter; echo "aucune page produite"; return 1; }
+  printf 'WIP_LIMIT_ISSUES_IN_REVIEW=trois\n' > .factory.conf
+  b8_attendre 60 grep -q 'Génération en erreur (code 64)' "$racine_tmp/b8.err" || { b8_arreter; echo "aucune génération en erreur"; return 1; }
+  cl_empreinte="$(cksum < dashboard.html)"; sleep 2.5
+  kill -0 "$b8_pid" 2>/dev/null || { b8_arreter; echo "la boucle s'est arrêtée"; return 1; }
+  cl_page_inchangee || { b8_arreter; echo "la page précédente n'est pas intacte"; return 1; }
+  grep -Fx 'WIP_LIMIT_ISSUES_IN_REVIEW invalide : entier entre 0 et 999 attendu (voir .factory.conf, .factory.local.conf, FACTORY_WIP_LIMIT_ISSUES_IN_REVIEW).' "$racine_tmp/b8.err" > /dev/null || { b8_arreter; echo "ligne de RG-02 absente"; return 1; }
+  printf 'WIP_LIMIT_ISSUES_IN_REVIEW=3\n' > .factory.conf
+  b8_attendre 60 eval '! cl_page_inchangee' || { b8_arreter; echo "la boucle n'a pas réussi après correction"; return 1; }
+  b8_arreter
+}
+verifier "ca09_boucle : clé rendue invalide = génération en erreur (64), page précédente intacte, boucle vivante, puis réussite dès que la clé est corrigée" 0 "" cl_boucle
+# ca10 : la ligne A19 est dans « Contrôle des statuts », code de sortie 0
+cl_ca10() {
+  cl_projet 0 0 4 || return 1
+  scripts/dashboard.sh > /dev/null; local code=$?
+  [ "$code" -eq 0 ] || { echo "code $code"; return 1; }
+  awk 'index($0, "<section id=\"controle-statuts\"") { on = 1 } on { print } on && /<\/section>/ { on = 0 }' dashboard.html \
+    | grep -Fx '<li class="constat-avis">AVIS A19 colonne besoins En cours : 4 besoins pour une limite de 3</li>' > /dev/null || { echo "ligne A19 absente de la section"; return 1; }
+}
+verifier "ca10_a19 : la section « Contrôle des statuts » contient la ligne A19 exacte, code de sortie 0" 0 "" cl_ca10
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

@@ -128,7 +128,8 @@ sur_branche() { # sur_branche <branche> <id> <statut> <branche de l'en-tête> : 
 colonne_de() { awk -v id="<strong>$1</strong>" '/<section id="issues"/ { s = 1 } s && /<h3/ { c = $0; sub(/<\/h3>.*/, "", c); sub(/.*>/, "", c); sub(/ \([0-9]+\)$/, "", c) } s && /class="carte/ && index($0, id) { print c; exit }' "$2"; }
 carte_de() { grep -F "<strong>$1</strong>" "$2" | grep -F 'class="carte'; }
 sans_controle() { # sans_controle : filtre (entrée standard) qui retire la section « Contrôle des statuts » (PRD 004, 004-05) : les non-régressions comparent la page hors cette section
-  awk 'index($0, "<section id=\"controle-statuts\"") { on = 1 } !on { print } on && /<\/section>/ { on = 0 }'
+  # et hors les lignes EXACTES de feuille de style du signal de dépassement (PRD 016, 016-02, CA-27 amendé : variables de couleur des deux palettes, règles .limite et limite-depassee, dont celle d'impression), seul ajout de la page quand les limites sont à 0 ; toute autre ligne portant limite-depassee reste comparée
+  awk 'BEGIN { signal["--limite-depassee-fond: #b91c1c; --limite-depassee-texte: #fff;"] = 1; signal["--limite-depassee-fond: #ef4444; --limite-depassee-texte: #111827;"] = 1; signal[".colonne h3.limite-depassee { background: var(--limite-depassee-fond); color: var(--limite-depassee-texte); }"] = 1; signal["  .colonne h3.limite-depassee { background: var(--limite-depassee-fond); color: var(--limite-depassee-texte); }"] = 1; signal[".limite { font-size: .8rem; font-weight: normal; }"] = 1 } index($0, "<section id=\"controle-statuts\"") { on = 1 } !on && !signal[$0] { print } on && /<\/section>/ { on = 0 }'
 }
 date_t() { date -r "$1" +%Y%m%d%H%M.%S 2>/dev/null || date -d "@$1" +%Y%m%d%H%M.%S; } # date_t <epoch> : format de touch -t (BSD puis GNU)
 fin_projet() { # dépôt git propre ; .factory-verify = <commande> ; un test ca10 dans src/test
@@ -166,6 +167,7 @@ rat_depot() { # rat_depot : dépôt git jetable (branche develop, un commit sans
   garde_git rat_depot || return $?
   p="$(nouveau_projet)"; cd "$p" || exit 1
   git init -q -b develop .; printf 'dashboard.html\n' > .gitignore; rm -f docs/issues/[0-9]*.md
+  printf 'WIP_LIMIT_ISSUES_IN_PROGRESS=0\nWIP_LIMIT_ISSUES_IN_REVIEW=0\nWIP_LIMIT_NEEDS_IN_PROGRESS=0\n' > .factory.conf # sans limite (titres d'avant PRD 016, comme st_depot)
 }
 rat_issue() { # rat_issue <nom de fichier> <ligne « id: … » ou vide> <statut> <branche> : issue au fichier et à l'identifiant choisis
   garde_ecriture rat_issue || return $?

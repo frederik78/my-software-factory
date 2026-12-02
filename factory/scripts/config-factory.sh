@@ -34,6 +34,7 @@ defaut() { # defaut <clé> : valeur par défaut d'une clé connue
     AGENTS_RETRAIT_MINUTES) echo "$AGENTS_RETRAIT_MINUTES_DEFAUT" ;;
     DASHBOARD_THEME) echo "$DASHBOARD_THEME_DEFAUT" ;;
     TESTS_BASH_FONCTIONS) echo "$TESTS_BASH_FONCTIONS_DEFAUT" ;;
+    REUSE_SUITE_RESULT) echo "$REUSE_SUITE_RESULT_DEFAUT" ;;
     *) echo "" ;;
   esac
 }

@@ -8,7 +8,7 @@ depend_de: [016-01]
 criteres: [CA-07, CA-08, CA-09, CA-10]
 branche: feat/016-02-colonnes-limitees-dashboard
 commits: []
-revue:
+revue: docs/reviews/016-02.md
 ---
 
 ## Objectif

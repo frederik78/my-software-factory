@@ -444,7 +444,7 @@ ce_recueil='recueil|constats-recurrents|constats recurrents'
 ce_plat() { sed -e 's/é/e/g' -e 's/É/e/g' -e 's/è/e/g' -e 's/È/e/g' -e 's/ê/e/g' -e 's/Ê/e/g' -e 's/ë/e/g' -e 's/Ë/e/g' | LC_ALL=C tr 'A-Z' 'a-z'; } # ce_plat : le texte sans accent sur les e, en minuscules
 ce_roles_recueil() { # ce_roles_recueil [sed] : les lignes de la skill (mutée par le sed), telles quelles, que la liste blanche ci-dessus retient
   local t n a; t="$({ # le skill dans l'ordre d'origine : le recueil (annexe) reprend sa place, juste après le titre de l'étape 5, puis les autres annexes
-    RECUEIL="$(lire_fichier_depot "$depot" factory/skills/deliver/recueil-constats.md)" awk '{ print } /^## 5\. / { print ENVIRON["RECUEIL"] }' < <(lire_fichier_depot "$depot" $lb_dl)
+    lire_fichier_depot "$depot" $lb_dl | RECUEIL="$(lire_fichier_depot "$depot" factory/skills/deliver/recueil-constats.md)" awk '{ print } /^## 5\. / { print ENVIRON["RECUEIL"] }'
     for a in $annexes_deliver; do [ "$a" = factory/skills/deliver/recueil-constats.md ] || lire_fichier_depot "$depot" "$a"; done; } | sed "${1:-}")"
   n="$(ce_plat <<<"$t" | awk -v r="$ce_role" -v q="$ce_recueil" '
     /^## / { z = ($0 ~ /^## (5[.] |interdits)/) }

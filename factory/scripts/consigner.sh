@@ -60,7 +60,11 @@ case "$etape" in
   revue) [ "${#pos[@]}" -ge 4 ] || usage; n="${pos[1]}"; mode="${pos[2]}"
     case "$n" in ''|0*|*[!0-9]*) usage ;; esac
     [ "${#n}" -le 3 ] || usage
-    case "$mode" in unique) [ "${#pos[@]}" -eq 4 ] || usage ;; parallele) [ "${#pos[@]}" -eq 6 ] || usage ;; *) usage ;; esac ;;
+    case "$mode" in
+      unique) [ "${#pos[@]}" -eq 4 ] && [ "${pos[3]}" != "-" ] || usage ;; # le seul rapport est obligatoire
+      parallele) [ "${#pos[@]}" -eq 6 ] && { [ "${pos[3]}" != "-" ] || [ "${pos[4]}" != "-" ] || [ "${pos[5]}" != "-" ]; } || usage ;; # au moins un rapport
+      *) usage ;;
+    esac ;;
 esac
 
 # --suivi <num>=corrigé | <num>=refusé:<raison> ; la raison est neutralisée plus loin (vide après neutralisation : usage).
@@ -352,7 +356,8 @@ gravite_rang() { case "$1" in BLOQUANT) rang_gravite=3 ;; IMPORTANT) rang_gravit
 # fusion_appliquer : fusionne les lignes nommées par --fusion <a>+<b> (décidées par la session) : la ligne de rang le plus bas reste, à la gravité la plus haute, relecteurs réunis, ouverte si l'une des deux l'est ;
 # l'autre disparaît. Un numéro absent du tableau, ou déjà fusionné, est une erreur d'usage (code 64).
 fusion_appliquer() {
-  local f a b ia ib k garde retire ga gb r item reste nouveau=()
+  local f a b ia ib k garde retire ga gb item reste
+  local n_num n_grav n_txt n_rel n_stat n_iter n_new
   for f in ${fusion[@]+"${fusion[@]}"}; do
     a="${f%%+*}"; b="${f#*+}"; ia=-1; ib=-1
     for k in "${!t_num[@]}"; do [ "${t_num[$k]}" = "$a" ] && ia="$k"; [ "${t_num[$k]}" = "$b" ] && ib="$k"; done
@@ -367,8 +372,8 @@ fusion_appliquer() {
     done
     case "${t_stat[$retire]}" in ouvert*) t_stat[$garde]="ouvert"; t_iter[$garde]="-" ;; esac
     t_new[$garde]="${t_new[$garde]}${t_new[$retire]}"
-    t_num[$retire]=""; r=0 # la ligne retirée est reconnue à son numéro vide, puis les tableaux sont reconstruits
-    local n_num=() n_grav=() n_txt=() n_rel=() n_stat=() n_iter=() n_new=()
+    t_num[$retire]="" # la ligne retirée est reconnue à son numéro vide, puis les tableaux sont reconstruits
+    n_num=(); n_grav=(); n_txt=(); n_rel=(); n_stat=(); n_iter=(); n_new=()
     for k in "${!t_num[@]}"; do
       [ -n "${t_num[$k]}" ] || continue
       n_num+=("${t_num[$k]}"); n_grav+=("${t_grav[$k]}"); n_txt+=("${t_txt[$k]}"); n_rel+=("${t_rel[$k]}"); n_stat+=("${t_stat[$k]}"); n_iter+=("${t_iter[$k]}"); n_new+=("${t_new[$k]}")

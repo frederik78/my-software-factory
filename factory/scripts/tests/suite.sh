@@ -1161,6 +1161,7 @@ verifier_exact "ca08_depot_livre : aucun critère sans test pour les issues Fait
 
 # CA-09 : structure livrée (sur le disque, comme le texte à plat) ; modes lus dans HEAD
 d22_fichiers="suite.sh criteres-sans-test.sh etat-issues.sh dashboard.sh hook-agents-claude.sh fin-issue.sh worktree-issue.sh couverture-prd.sh verify-clean.sh sync.sh sync-claude.sh init-projet.sh doc-upgrade.sh doc-ci.sh doc-noms.sh config-factory.sh notifier.sh doc-agents.sh verdict-revue.sh doc-prompts.sh doc-deliver.sh doc-factory.sh statuts.sh doc-issues.sh doc-code-review.sh reprise-branches-cas.sh doc-constats.sh doc-roles.sh controle-fusion.sh"
+d22_fichiers="$d22_fichiers release-en-attente.sh" # fichiers de tests ajoutés depuis 022-02, un par ligne : la ligne ci-dessus reste celle de 022-02 (CA-10 la compare à ses commits)
 d22_compte() { grep -c -E -- "$1" "$2"; return 0; } # d22_compte <motif> <fichier> : nombre de lignes qui correspondent (0 compris)
 verifier_exact "ca09_run_sh_sans_section_ni_declaration_de_test" 0 "0" d22_compte '^(if section |[[:space:]]*(verifier|verifier_exact|verdict_cas|ok|ko) )' "$ici/run.sh"
 d22_liste() { suite_charges "$ici/run.sh" | grep -v '^lib/' | tr '\n' ' ' | sed 's/ $//'; } # la liste de chargement, sur une ligne

@@ -36,6 +36,10 @@ TESTS_BASH_FONCTIONS_DEFAUT="verifier verdict_cas"   # fonctions dont un appel d
 REUSE_SUITE_RESULT_DEFAUT=yes     # résultat gardé de verify-clean.sh (PRD 013) : yes ou no ; une autre valeur vaut no, avec un avertissement
 DOSSIER_TESTS_DEFAUT=             # dossier des tests (criteres-sans-test.sh) ; vide = détection automatique (src/test, tests, test)
 
+# Rappel de release (PRD 019) : fichier de version de develop (chemin relatif à la racine du dépôt, lu par release-en-attente.sh). Vide = pas de rappel.
+CONFIG_CLES="$CONFIG_CLES VERSION_FILE"
+VERSION_FILE_DEFAUT=
+
 # config_fichier_valeur <fichier> <clé> : affiche la valeur de la clé dans le fichier ; code 1 si le fichier ou la clé est absent.
 config_fichier_valeur() {
   [ -f "$1" ] || return 1

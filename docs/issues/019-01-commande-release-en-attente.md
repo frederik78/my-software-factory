@@ -3,13 +3,13 @@ id: 019-01
 titre: Clé VERSION_FILE et commande release-en-attente.sh
 prd: docs/prd/019-rappel-de-release.md
 besoin: F-39
-statut: À faire
+statut: Fait
 depend_de: []
 criteres: [CA-01, CA-02, CA-03, CA-04, CA-05, CA-06, CA-07, CA-08, CS-02, CS-04, CS-05]
 criteres_justification: la configuration, le calcul et la validation des entrées se testent sur les mêmes dépôts jetables (PRD 019, section 9)
 branche: feat/019-01-commande-release-en-attente
-commits: []
-revue:
+commits: [5040fed, 7a82296, 597eb90]
+revue: docs/reviews/019-01.md
 ---
 
 ## Objectif
@@ -41,3 +41,5 @@ Un test par critère sur dépôts jetables isolés, RED avant (commande absente)
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-28 : PRD 019 validé par l'utilisateur ; Q-02 réponse (b) : clé `VERSION_FILE`, vide par défaut, `factory/VERSION` dans ce dépôt.
+- 2026-12-02 : FIN-ISSUE OK 019-01 392667a : 4496 tests, 0 échec, 0 ignoré ; revue APPROUVÉE (itération 2).
+- 2026-12-02 : choix du developer entérinés par l'utilisateur : formes non canoniques du chemin (./d/VERSION, d//VERSION) refusées, tout nom contenant « .. » refusé, lien symbolique intermédiaire refusé, dossier ou sous-module « absent de develop », limite de 255 en octets.

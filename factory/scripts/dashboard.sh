@@ -29,6 +29,8 @@
 # Signaux Git de chaque worktree, sur l'issue dont la branche retenue (déclarée ou déduite) est la sienne : fichiers non commités et dernière activité (commit ou fichier modifié).
 # Encart « Autres travaux » (après les issues) : une ligne par worktree dont la branche n'est la branche retenue d'aucune issue (une branche ambiguë y reste), hors develop, main et HEAD détaché,
 # dans l'ordre de git worktree list : branche, puis le même signal (mêmes appels git, aucun de plus) ; « Aucun autre travail. » sinon.
+# Carte « Release en attente » (PRD 019) : juste après la ligne « Généré le », le rappel de scripts/release-en-attente.sh (seul lecteur de la version et des tags), échappé, tant que la version de develop n'a pas de tag local ;
+# aucune section si la version est taguée, le calcul impossible ou la clé VERSION_FILE vide. Au plus 4 appels Git ajoutés, aucun réseau, aucune écriture.
 # Limites : une preuve d'activité, pas un état ; un agent arrêté sans hook de fin reste affiché « sans nouvelles » jusqu'au retrait.
 # L'âge d'activité d'un worktree ne voit pas la modification d'un fichier existant dans un dossier entièrement non suivi : git status ne le
 # montre que comme « dir/ » (-uall le détaillerait, au prix d'un parcours complet). Git en échec ou sans date de commit : « état Git illisible ».
@@ -600,6 +602,21 @@ palettes() {
   printf '@media print {\n:root {\n'; palette clair; printf '}\n}\n'
 }
 
+carte_release() { # section « Release en attente » (PRD 019, RG-10, RG-11) : le rappel de scripts/release-en-attente.sh (seul lecteur de la version et des tags : D-139), échappé ; rien sinon
+  # Un seul sous-processus : au plus 4 appels Git, aucun réseau, aucune écriture ; clé vide, version taguée ou calcul impossible : aucune sortie (la page reste celle d'avant).
+  local sortie_cmd ligne
+  sortie_cmd="$("$dossier_scripts/release-en-attente.sh" 2>/dev/null </dev/null)" || return 0
+  case "$sortie_cmd" in "RELEASE EN ATTENTE : "*) ;; *) return 0 ;; esac
+  printf '\n<section id="release-en-attente">\n<h2>Release en attente</h2>\n'
+  while IFS= read -r ligne; do
+    case "$ligne" in # les commandes du rappel sont les lignes en retrait, quel que soit leur nombre ou leur rang
+      "  "*) printf '<pre><code>%s</code></pre>\n' "$(echappe "$ligne")" ;;
+      *) printf '<p>%s</p>\n' "$(echappe "$ligne")" ;;
+    esac
+  done <<< "$sortie_cmd"
+  printf '</section>\n'
+}
+
 generer() { # page complète sur la sortie standard
   local b i id statut_local statut_effectif besoin_issue retenue maintenant
   maintenant="$(date +%s)"
@@ -663,7 +680,7 @@ section ul { padding-left: 0; list-style: none; } section li { margin: 0; paddin
 <body>
 <main>
 <h1>Dashboard</h1>
-<p>Généré le $(date '+%Y-%m-%d à %H:%M:%S'), rafraîchi toutes les ${attente} s.</p>
+<p>Généré le $(date '+%Y-%m-%d à %H:%M:%S'), rafraîchi toutes les ${attente} s.</p>$(carte_release)
 $(agents_actifs "$maintenant")
 $(encart_en_cours "$i")
 <section id="besoins">

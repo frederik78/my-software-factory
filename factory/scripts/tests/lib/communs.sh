@@ -193,6 +193,7 @@ st_depot() { # st_depot : projet jetable (dépôt git, branche develop, aucune i
   p="$(nouveau_projet)"; cd "$p" || exit 1
   git init -q -b develop .; rm -f docs/issues/[0-9]*.md
   gd_ commit -q --allow-empty -m "premier commit" # la branche develop existe (sans commit, elle est absente : A13)
+  printf 'WIP_LIMIT_ISSUES_IN_PROGRESS=0\nWIP_LIMIT_ISSUES_IN_REVIEW=0\nWIP_LIMIT_NEEDS_IN_PROGRESS=0\n' > .factory.conf # sans limite : les fixtures des sections anciennes empilent plus de trois cartes ; les cas de PRD 016 l'écrasent
 }
 st_backlog() { # st_backlog : backlog.md avec le tableau des besoins ; les lignes « | F-01 | … | … | statut | prd | décisions | » viennent de l'entrée standard
   garde_ecriture st_backlog || return $?

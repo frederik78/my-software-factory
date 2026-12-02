@@ -37,6 +37,11 @@
 # Colonnes limitées (PRD 016, RG-09 à RG-11) : issues En cours, issues En revue, besoins En cours ; clés WIP_LIMIT_… lues par limites_lire (lib-config.sh) au début de chaque génération, y compris
 # en --boucle (une génération par tour) : une valeur refusée = code 64, ligne de RG-02 sur la sortie d'erreur, aucune page écrite (la page précédente reste). Le titre d'une colonne de limite non nulle
 # affiche « compte/limite » ; à la limite, le texte « limite atteinte » ; au-delà, le texte « limite dépassée » et la classe limite-depassee (couleur de signal des palettes). Un dépassement reste un signal.
+# Âge des cartes (PRD 016, RG-16 à RG-20, RG-26, RG-27) : chaque carte affiche depuis combien de jours elle est dans sa colonne (« âge : <n> j », « âge : < 1 j », « âge inconnu »), d'après le dernier commit,
+# hors fusion, qui a changé son statut (champ « statut » de l'issue, cellule « Statut » du besoin) ; un statut modifié sans commit donne « âge : < 1 j (statut non commité) ». Une carte d'une colonne à seuil
+# (issues En cours MAX_AGE_ISSUES_IN_PROGRESS, issues En revue MAX_AGE_ISSUES_IN_REVIEW, besoins Spécifié MAX_AGE_NEEDS_SPECIFIED ; 0 = sans seuil) dont l'âge dépasse strictement le seuil porte « trop vieille (seuil <s> j) ».
+# Un seul appel à Git par génération (historique_lire, lib-besoins.sh) lit l'historique borné : HISTORY_DAYS jours (90) et HISTORY_COMMITS commits (1000) au plus, sur HEAD et les branches retenues, pour backlog.md et
+# docs/issues/ seuls ; ni pilote de diff ni textconv exécuté. Au-delà de la borne, ou sans changement lu : « âge inconnu », jamais signalé. Les cinq clés sont validées au démarrage (code 64, comme les limites).
 #
 # Thème (clé DASHBOARD_THEME, option --theme) : clair (défaut), sombre ou auto (suit prefers-color-scheme du navigateur). Deux palettes de variables CSS (clair, sombre) ;
 # Pico suit data-theme (« dark » ou « light » ; absent en auto, où Pico lit prefers-color-scheme). L'impression reste claire dans tous les thèmes.
@@ -46,7 +51,7 @@
 #   --attente  délai de rafraîchissement automatique de la page (défaut : 30)
 #   --boucle   régénère le fichier toutes les <secondes> jusqu'à Ctrl-C (sinon une seule génération)
 #   --theme    clair, sombre ou auto (défaut : DASHBOARD_THEME de la configuration, sinon clair)
-# Code de sortie : 0 ; 64 si les arguments, le thème ou une clé de limite sont invalides ou si le dossier de --sortie n'existe pas (il n'est pas créé) ;
+# Code de sortie : 0 ; 64 si les arguments, le thème ou une clé de limite, de seuil d'âge ou de borne de l'historique sont invalides ou si le dossier de --sortie n'existe pas (il n'est pas créé) ;
 # 1 si une bibliothèque (lib-*.sh) est absente ou illisible, ou si la page ne peut pas être écrite (aucune page n'est alors écrite).
 # Avec --boucle : 64 au démarrage, puis 130, 143 ou 129 sur INT, TERM ou HUP ; une génération en erreur n'arrête jamais la boucle.
 set -uo pipefail

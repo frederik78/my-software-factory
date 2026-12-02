@@ -369,7 +369,7 @@ pl5_regle="$(awk 'index($0, "**Règle 5 : démarrage") == 1 { p = 1 } /^## / { p
 pl5_ligne() { lire_depot "$depot" "$1" | grep -F -e '- Règle 5, démarrage'; } # pl5_ligne <AGENTS.md|modèle> : la ligne de la règle 5
 for pl5m in 'Limite de travail en cours (clé `WIP_LIMIT_ISSUES_IN_PROGRESS`) : tant qu'"'"'elle est atteinte, `scripts/etat-issues.sh --prochaine` ne désigne aucune issue et le dit sur sa sortie d'"'"'erreur (code 1)' \
   'tu ne démarres alors aucune issue de ta propre initiative, quelle que soit `DEMARRAGE_AUTO`' \
-  'Avec `non`, tu dis que la limite est atteinte au lieu de proposer un démarrage.' \
+  'Avec `non`, tu lis aussi `scripts/etat-issues.sh --prochaine` pour dire que la limite est atteinte, sans rien démarrer et sans proposer de démarrage.' \
   'Seule une demande explicite de l'"'"'utilisateur, qui nomme l'"'"'issue après avoir été informé de la limite atteinte (compte et limite), fait démarrer une issue au-delà de la limite' \
   'tu rappelles le compte et la limite avant d'"'"'agir et tu ne reprends jamais cette demande pour une autre issue' \
   'Code 64 de `scripts/etat-issues.sh --prochaine` ou de `scripts/statuts.sh` (clé de limite refusée) : tu ne démarres rien de ta propre initiative ; tu nommes la clé à corriger et le fichier où la régler, sans recopier la valeur.' \

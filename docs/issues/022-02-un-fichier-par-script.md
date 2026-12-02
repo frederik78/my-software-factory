@@ -3,12 +3,12 @@ id: 022-02
 titre: Découpage de la suite : sections rangées dans un fichier par script testé, documentation et version
 prd: docs/prd/022-decoupage-suite-de-tests.md
 besoin: F-45
-statut: En revue
+statut: Fait
 depend_de: [022-01]
 criteres: [CA-08, CA-09, CA-10, CA-11]
 branche: feat/022-02-un-fichier-par-script
 commits: [f933572, 9b83693, 3b50f7e, 36bd746, a55c3a3, ffdac67, f75bd7e, 5f37a32, 81d3fb3]
-revue:
+revue: docs/reviews/022-02.md
 ---
 
 ## Objectif
@@ -37,3 +37,4 @@ Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-12-01 : lignes exceptées de RG-04 (rapport du developer) : par fichier de tests, `#!/usr/bin/env bash`, ligne de rôle, ligne de chargement de l'en-tête, ligne de fin ; lib/communs.sh : rôle et garde RG-13 (4 lignes), `suite_ordre_precedent` et `suite_sections_precedentes` ; run.sh : 5 lignes d'en-tête (RG-23), ligne de chargement de communs, 29 noms de la liste ; commentaires précédant une section rangés avec la section suivante ; lectures adaptées (RG-18) : f7_suite (doc-factory.sh), suite_prd003 et dd_suite (dashboard.sh), ca36 (statuts.sh), cs03 « dossier visé » (suite.sh, ordre de chargement), listées par somme cksum dans le cas CA-10 ; cas ajoutés : section 022-02 (47 vérifications) et cs01_bibliotheque_executee.
 - 2026-12-01 : preuve RG-19 (git archive 276f029 vs HEAD, bash 5) : avant `TESTS EN ECHEC : 4 sur 4021`, après `4 sur 4068` ; mêmes 4 échecs (constats récurrents, déjà rouges sur 276f029), 0 retrait réel, 47 ajouts = cas ajoutés. /bin/bash 3.2 : verdicts identiques hors cas chronométrés (cs04, cs05) qui flottent selon la charge.
 - 2026-12-01 : écarts à trancher (relevés par le developer, à décider avec l'utilisateur) : RG-02 (fonction à usage d'un seul fichier définie dans ce fichier) non appliquée à la lettre : lignes 13 à 559 de run.sh gardées intactes dans lib/communs.sh ; RG-21 non établi (médianes de 3 exécutions non faites ; bash 5 : +2,9 % puis +12 % selon la charge ; /bin/bash non concluant).
+- 2026-12-01 : FIN-ISSUE OK 022-02 3a5839d : 4068 tests, 0 échec, 0 ignoré (1re passe : 5 échecs, 4 du recueil des constats récurrents corrigés sur develop par une branche docs, 1 cas chronométré cs04 tombé sous une charge machine de 11 à 14 ; 2e passe verte). Revue : 1 itération, APPROUVÉ (docs/reviews/022-02.md).

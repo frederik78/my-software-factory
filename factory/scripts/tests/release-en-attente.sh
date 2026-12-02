@@ -34,5 +34,47 @@ verifier_exact "ca08_config-factory.sh affiche VERSION_FILE vide" 0 "VERSION_FIL
 printf 'VERSION_FILE=factory/VERSION\n' > .factory.conf
 verifier_exact "ca08_config-factory.sh affiche la valeur effective du .factory.conf" 0 "VERSION_FILE=factory/VERSION" sh -c 'scripts/config-factory.sh | grep "^VERSION_FILE="'
 verifier_exact "ca08_FACTORY_VERSION_FILE l'emporte sur .factory.conf" 0 "VERSION_FILE=autre/V" sh -c 'FACTORY_VERSION_FILE=autre/V scripts/config-factory.sh | grep "^VERSION_FILE="'
+# CA-01 : develop en 1.29.0, tags v1.20.1 et v1.9.0, 3 commits depuis v1.20.1 ; CS-05 : les deux lignes de commande
+rappel_ca01="RELEASE EN ATTENTE : develop est en version 1.29.0, sans tag local v1.29.0
+Dernier tag local : v1.20.1 (3 commit(s) sur develop depuis)
+À lancer par l'utilisateur, dans un dossier de travail sur main (la session ne fusionne pas dans main et ne tague pas) :
+  git merge --no-ff develop
+  git tag v1.29.0"
+rel_depot 1.0.0; rel_tag v1.9.0; rel_commits 1; rel_tag v1.20.1; rel_version 1.29.0; rel_commits 2
+verifier_exact "ca01_rappel exact : 1.29.0, dernier tag 1.20.1, 3 commits, code 0" 0 "$rappel_ca01" rel_cmd
+ligne_de() { rel_cmd | sed -n "${1}p"; }
+verifier_exact "cs05_ligne de fusion exacte" 0 "  git merge --no-ff develop" ligne_de 4
+verifier_exact "cs05_ligne de tag exacte, chiffres seulement" 0 "  git tag v1.29.0" ligne_de 5
+nb_lignes() { rel_cmd | wc -l | tr -d ' '; }
+verifier_exact "cs05_le rappel fait cinq lignes, rien après la commande de tag" 0 "5" nb_lignes
+ligne_tag_stricte() { rel_cmd | sed -n 5p | LC_ALL=C grep -Ex '  git tag v[0-9]+\.[0-9]+\.[0-9]+'; }
+verifier_exact "cs05_la ligne de tag ne contient que des chiffres et des points après v" 0 "  git tag v1.29.0" ligne_tag_stricte
+
+# CA-02 : la version est taguée
+rel_tag v1.29.0
+verifier_exact "ca02_tag v1.29.0 présent : une seule ligne, code 0" 0 "AUCUNE RELEASE EN ATTENTE : v1.29.0 est taguée" rel_cmd
+
+# CA-03 : dernier tag = plus grande version au sens numérique, noms hors motif ignorés
+rel_depot 1.29.0; rel_tag v1.9.0; rel_tag v1.10.0; rel_tag v1.2; rel_tag v1.20.0-rc1; rel_tag release-1; rel_commits 2
+lignes_1_et_2() { rel_cmd | sed -n 1,2p; }
+verifier_exact "ca03_dernier tag v1.10.0 (numérique ; v1.9.0, v1.2, rc et release-1 écartés)" 0 "RELEASE EN ATTENTE : develop est en version 1.29.0, sans tag local v1.29.0
+Dernier tag local : v1.10.0 (2 commit(s) sur develop depuis)" lignes_1_et_2
+
+# CA-04 : release faite selon le modèle (fusion --no-ff dans main, tag sur le commit de fusion, non ancêtre de develop), puis 2 commits sur develop
+rel_depot 1.0.0; gd_ branch main; rel_version 1.28.0
+gd_ checkout -q main; gd_ merge -q --no-ff develop -m "release 1.28.0"; rel_tag v1.28.0; gd_ checkout -q develop
+rel_version 1.29.0; rel_commits 1
+verifier_exact "ca04_tag sur le commit de fusion de main (hors develop) : 2 commits depuis" 0 "RELEASE EN ATTENTE : develop est en version 1.29.0, sans tag local v1.29.0
+Dernier tag local : v1.28.0 (2 commit(s) sur develop depuis)" lignes_1_et_2
+
+# CA-05 : aucun tag de version, 7 commits sur develop
+rel_depot 1.29.0; rel_commits 6; rel_tag v1.2; rel_tag release-1
+verifier_exact "ca05_aucun tag de version : deuxième ligne avec 7 commits" 0 "Aucun tag local vX.Y.Z (7 commit(s) sur develop)" sh -c 'scripts/release-en-attente.sh | sed -n 2p'
+
+# CA-06 : la version est celle du dernier commit de develop, pas celle du dossier de travail
+rel_depot 1.29.0; rel_tag v1.0.0; gd_ checkout -q -b autre; rel_version 9.9.9; printf '8.8.8\n' > factory/VERSION
+verifier_exact "ca06_dossier de travail sur une autre branche (9.9.9) et fichier modifié (8.8.8) : version de develop" 0 "RELEASE EN ATTENTE : develop est en version 1.29.0, sans tag local v1.29.0" sh -c 'scripts/release-en-attente.sh | sed -n 1p'
+gd_ checkout -q -f develop; printf '7.7.7\n' > factory/VERSION
+verifier_exact "ca06_modification non commitée sur develop (7.7.7) : version du dernier commit" 0 "RELEASE EN ATTENTE : develop est en version 1.29.0, sans tag local v1.29.0" sh -c 'scripts/release-en-attente.sh | sed -n 1p'
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

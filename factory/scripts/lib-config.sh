@@ -146,3 +146,22 @@ config_dossier_tests() {
   if [ -n "${DOSSIER_TESTS:-}" ]; then printf '%s\n' "$DOSSIER_TESTS"; return 0; fi
   config_valeur DOSSIER_TESTS "$DOSSIER_TESTS_DEFAUT"
 }
+
+# Limites de travail en cours (PRD 016, RG-01 à RG-04), partagées par statuts.sh (avis A19) et dashboard.sh (titres des colonnes).
+# colonne_limite <issue|besoin> <statut> : met dans $limite la limite de travail en cours de cette colonne (RG-04) ; code 1 si la colonne n'est pas limitée. Une clé désigne
+# la colonne par le nom de statut qu'elle porte (RG-01) : appelée avec les noms de la table, une colonne renommée ou retirée n'a plus de limite (aucun effet, aucune erreur).
+colonne_limite() {
+  case "$1 $2" in
+    "issue En cours") limite="$limite_issues_en_cours" ;;
+    "issue En revue") limite="$limite_issues_en_revue" ;;
+    "besoin En cours") limite="$limite_besoins_en_cours" ;;
+    *) return 1 ;;
+  esac
+}
+
+# limites_lire : les trois limites de travail en cours (RG-01), validées avant toute lecture ; une valeur refusée arrête la commande (code 64, RG-02).
+limites_lire() {
+  config_entier WIP_LIMIT_ISSUES_IN_PROGRESS 0 999 || exit 64; limite_issues_en_cours="$CONFIG_ENTIER"
+  config_entier WIP_LIMIT_ISSUES_IN_REVIEW 0 999 || exit 64; limite_issues_en_revue="$CONFIG_ENTIER"
+  config_entier WIP_LIMIT_NEEDS_IN_PROGRESS 0 999 || exit 64; limite_besoins_en_cours="$CONFIG_ENTIER"
+}

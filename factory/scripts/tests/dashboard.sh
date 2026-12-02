@@ -10,7 +10,7 @@ if section "dashboard.sh" \
   factory/scripts/lib-constats.sh factory/scripts/lib-dependances.sh factory/scripts/lib-fusion.sh factory/scripts/lib-issues.sh \
   factory/scripts/lib-preuves.sh factory/scripts/lib-verdict.sh factory/scripts/statuts.sh factory/scripts/statuts.table scripts/config-factory.sh \
   scripts/dashboard.sh; then
-p="$(nouveau_projet)"; cd "$p" || exit 1; sans_limites_wip
+p="$(nouveau_projet)"; cd "$p" || exit 1; printf 'WIP_LIMIT_ISSUES_IN_PROGRESS=0\nWIP_LIMIT_ISSUES_IN_REVIEW=0\nWIP_LIMIT_NEEDS_IN_PROGRESS=0\n' > .factory.conf # sans limite : titres d'avant PRD 016
 cat > backlog.md <<'EOF'
 # Backlog
 ## Besoins fonctionnels
@@ -126,7 +126,7 @@ printf -- '---\nid: 009-04\ntitre: Hors cycle\nbesoin: F-09\nstatut: Spécifié\
 scripts/dashboard.sh >/dev/null
 carte 009-01 | grep_entier '<span class="detail">F-09</span>' && ! grep -q 'zzz-prd' dashboard.html && ok "issues : besoin lu dans le champ besoin (pas prd)" || ko "besoin des issues" "$(grep -n 'F-09\|zzz' dashboard.html | head -3)"
 [ "$(carte F-05)" = '<div class="carte"><strong>F-05</strong> <span class="titre">a | b</span><span class="detail">P2</span><span class="detail">PRD : docs/prd/005-m.md</span></div>' ] && ok "\\| dans une cellule du backlog ne décale pas les champs" || ko "\\| dans une cellule" "$(carte F-05)"
-[ "$(colonnes besoins)" = "À faire (0)|En clarification (0)|Spécifié (0)|En cours (0)|En revue (1)|Fait (0)|(autre) (1)|" ] && grep -q '<h3 class="statut-inconnu">(autre) (1)</h3>' dashboard.html && awk '/<h3[^>]*>\(autre\) \(1\)</ { getline; print; exit }' dashboard.html | grep_entier '<strong>F-06</strong>' && ok "besoin à statut inconnu : colonne (autre) en dernier" || ko "colonne (autre) des besoins" "$(colonnes besoins)"
+[ "$(colonnes besoins)" = "À faire (0)|En clarification (0)|Spécifié (0)|En cours (0/3)|En revue (1)|Fait (0)|(autre) (1)|" ] && grep -q '<h3 class="statut-inconnu">(autre) (1)</h3>' dashboard.html && awk '/<h3[^>]*>\(autre\) \(1\)</ { getline; print; exit }' dashboard.html | grep_entier '<strong>F-06</strong>' && ok "besoin à statut inconnu : colonne (autre) en dernier" || ko "colonne (autre) des besoins" "$(colonnes besoins)"
 # fix_dashboard_colonnes_ : la description d'une carte est la colonne « Décisions », pas « Dépend de » (backlog à 8 colonnes) ; ancien format à 7 colonnes lisible
 cat > backlog.md <<'EOF'
 ## Besoins fonctionnels
@@ -171,7 +171,7 @@ carte F-13 | grep_entier '<span class="detail desc">note 13</span>' && carte F-1
 printf '## Besoins fonctionnels\n\n| ID | Besoin | Priorité | Statut | PRD | Dépend de | Décisions |\n|--|--|--|--|--|--|--|\n| F-15 | Premier bloc | P2 | À faire | | | dec 15 |\n\n| ID | Besoin | Priorité | Statut | PRD | Notes |\n|--|--|--|--|--|--|\n| F-16 | Second bloc | P2 | À faire | | note 16 |\n' > backlog.md
 scripts/dashboard.sh >/dev/null
 carte F-15 | grep_entier '<span class="detail desc">dec 15</span>' && carte F-16 | grep_entier '<span class="detail desc">note 16</span>' && ok "fix_dashboard_colonnes_deux_en_tetes : le repli du second bloc ne reprend pas la colonne du premier" || ko "fix_dashboard_colonnes_deux_en_tetes" "$(carte F-15) $(carte F-16)"
-[ "$(colonnes issues)" = "À faire (1)|En cours (1)|En revue (1)|Fait (0)|(autre) (1)|" ] && carte 009-04 | grep_entier 'Hors cycle' && ok "issue hors du cycle des issues (Spécifié) : colonne (autre)" || ko "colonne (autre) des issues" "$(colonnes issues)"
+[ "$(colonnes issues)" = "À faire (1)|En cours (1/3)|En revue (1/3)|Fait (0)|(autre) (1)|" ] && carte 009-04 | grep_entier 'Hors cycle' && ok "issue hors du cycle des issues (Spécifié) : colonne (autre)" || ko "colonne (autre) des issues" "$(colonnes issues)"
 [ "$(carte 009-02)" = '<div class="carte"><strong>009-02</strong> <span class="titre">&lt;script&gt;x&lt;/script&gt; &amp; y</span><span class="detail">F-09</span><span class="detail">dépend de : 009-01, 009-03</span></div>' ] && ok "cs03_ carte d'issue : id, titre échappé, besoin, dépendances (pas de marqueur hors À faire)" || ko "cs03_ carte d'issue" "$(carte 009-02)"
 ! grep -qi '<script' dashboard.html && ok "cs03_ aucune balise <script> dans la page" || ko "cs03_ <script> dans la page" "$(grep -n -i '<script' dashboard.html)"
 encart="$(awk '/<section id="en-cours">/ { s = 1 } s { print } s && /<\/section>/ { exit }' dashboard.html)"
@@ -202,7 +202,7 @@ if section "dashboard.sh : statut lu sur la branche de l'issue" \
   factory/scripts/etat-issues.sh factory/scripts/lib-besoins.sh factory/scripts/lib-config.sh factory/scripts/lib-constats.sh \
   factory/scripts/lib-dependances.sh factory/scripts/lib-fusion.sh factory/scripts/lib-issues.sh factory/scripts/lib-preuves.sh \
   factory/scripts/lib-verdict.sh factory/scripts/statuts.sh factory/scripts/statuts.table scripts/dashboard.sh scripts/etat-issues.sh; then
-p="$(nouveau_projet)"; cd "$p" || exit 1; sans_limites_wip
+p="$(nouveau_projet)"; cd "$p" || exit 1; printf 'WIP_LIMIT_ISSUES_IN_PROGRESS=0\nWIP_LIMIT_ISSUES_IN_REVIEW=0\nWIP_LIMIT_NEEDS_IN_PROGRESS=0\n' > .factory.conf # sans limite : titres d'avant PRD 016
 git init -q -b develop .; printf 'dashboard.html\n' > .gitignore; rm -f docs/issues/[0-9]*.md
 H1='feat/$(touch${IFS}pwn1)<script>alert(1)</script>'
 H2='a b $(touch pwn2) <script>alert(2)</script>'

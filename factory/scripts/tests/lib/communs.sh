@@ -160,7 +160,7 @@ rat_depot() { # rat_depot : dépôt git jetable (branche develop, un commit sans
   garde_git rat_depot || return $?
   p="$(nouveau_projet)"; cd "$p" || exit 1
   git init -q -b develop .; printf 'dashboard.html\n' > .gitignore; rm -f docs/issues/[0-9]*.md
-  sans_limites_wip
+  printf 'WIP_LIMIT_ISSUES_IN_PROGRESS=0\nWIP_LIMIT_ISSUES_IN_REVIEW=0\nWIP_LIMIT_NEEDS_IN_PROGRESS=0\n' > .factory.conf # sans limite (titres d'avant PRD 016, comme st_depot)
 }
 rat_issue() { # rat_issue <nom de fichier> <ligne « id: … » ou vide> <statut> <branche> : issue au fichier et à l'identifiant choisis
   garde_ecriture rat_issue || return $?
@@ -190,15 +190,12 @@ version_a_sa_place() {
   [ -n "$trouve" ]
 }
 plus_recente_ou_egale() { [ "$(printf '%s\n%s\n' "$1" "$2" | LC_ALL=C sort -t. -k1,1n -k2,2n -k3,3n | tail -n1)" = "$1" ]; } # plus_recente_ou_egale <a> <b> : a >= b
-sans_limites_wip() { # sans_limites_wip : limites de travail en cours à 0 dans .factory.conf du projet courant ; les fixtures des sections anciennes empilent plus de trois cartes (titres d'avant PRD 016) ; les cas de PRD 016 l'écrasent
-  printf 'WIP_LIMIT_ISSUES_IN_PROGRESS=0\nWIP_LIMIT_ISSUES_IN_REVIEW=0\nWIP_LIMIT_NEEDS_IN_PROGRESS=0\n' > .factory.conf
-}
 st_depot() { # st_depot : projet jetable (dépôt git, branche develop, aucune issue), on s'y place
   garde_git st_depot || return $?
   p="$(nouveau_projet)"; cd "$p" || exit 1
   git init -q -b develop .; rm -f docs/issues/[0-9]*.md
   gd_ commit -q --allow-empty -m "premier commit" # la branche develop existe (sans commit, elle est absente : A13)
-  sans_limites_wip
+  printf 'WIP_LIMIT_ISSUES_IN_PROGRESS=0\nWIP_LIMIT_ISSUES_IN_REVIEW=0\nWIP_LIMIT_NEEDS_IN_PROGRESS=0\n' > .factory.conf # sans limite : les fixtures des sections anciennes empilent plus de trois cartes ; les cas de PRD 016 l'écrasent
 }
 st_backlog() { # st_backlog : backlog.md avec le tableau des besoins ; les lignes « | F-01 | … | … | statut | prd | décisions | » viennent de l'entrée standard
   garde_ecriture st_backlog || return $?

@@ -54,7 +54,7 @@ if section "skill deliver : revue parallèle (PRD 006, issue 006-03)" \
 dp_dl=factory/skills/deliver/SKILL.md; dp_tpl=factory/templates/docs/reviews/README.md
 dp_etape0() { lire_depot "$depot" $dp_dl | sed -n '/^## 0\. Préparer/,/^## Contrôle des statuts/p'; }
 dp_etape3() { lire_depot "$depot" $dp_dl | sed -n '/^## 3\. Relire/,/^## 4\. /p'; }
-dp_par() { lire_depot "$depot" $dp_dl | sed -n '/^## 3 bis\. /,/^## 4\. /p'; } # la partie du mode parallèle (entre l'étape 3 et l'étape 4)
+dp_par() { lire_fichier_depot "$depot" factory/skills/deliver/parallele.md; } # la partie du mode parallèle (étapes 3 bis et 3 ter : l'annexe parallele.md)
 dp_a0() { dp_etape0 | grep_entier -E -- "$1"; }
 dp_a() { dp_par | grep_entier -E -- "$1"; }   # une ligne de la partie parallèle correspond
 dp_t() { lire_depot "$depot" $dp_tpl | grep_entier -E -- "$1"; }
@@ -72,9 +72,9 @@ verifier "ca12_deliver_mode_unique_garde_le_code_reviewer_et_son_brief" 0 "" dp_
 verifier "ca12_deliver_mode_unique_fichier_sans_section_par_relecteur_ni_colonne" 0 "" dp_a '`unique`.*sans section par relecteur.*colonne'
 # Sections 3 et 4 extraites de la skill (sans la partie « 3 bis », sans lignes vides), comparées au golden, dans l'ordre. Seules lignes ajoutées déclarées dans ces
 # sections : l'aiguillage de mode au début de l'étape 3 (« Le reste de cette étape décrit le mode `unique`… ») et celui du début de l'étape 4 (« Cette étape décrit le mode `unique`… », issue 006-04). L'ajout de l'étape 0 (point 6, lecture du mode) est hors de ces sections.
-dp_sections_unique() { lire_depot "$depot" $dl | awk '/^## 3 bis\. /{ on = 0 } /^## 3\. Relire/{ on = 1 } /^## 4\. Corriger/{ on = 1 } /^## 5\. /{ on = 0 } on && NF' | grep -vF -e 'Le reste de cette étape décrit le mode `unique`.' -e 'Cette étape décrit le mode `unique` (un seul `code-reviewer`) ; en mode `parallele`, suis l'"'"'étape 3 ter.'; }
+dp_sections_unique() { { lire_fichier_depot "$depot" $dl; lire_fichier_depot "$depot" factory/skills/deliver/revue-externe.md; } | awk '/^## 3\. Relire/{ on = 1 } /^## 4\. Corriger/{ on = 1 } /^## 5\. /{ on = 0 } /^## 4 bis\. /{ on = 1 } on && NF' | grep -vF -e 'Le reste de cette étape décrit le mode `unique`.' -e 'Cette étape décrit le mode `unique` (un seul `code-reviewer`) ; en mode `parallele`, suis l'"'"'étape 3 ter.'; }
 verifier "ca12_deliver_etapes_3_et_4_du_mode_unique_identiques_au_golden_dans_l_ordre_hors_la_ligne_d_aiguillage_declaree" 0 "" test "$(dp_sections_unique | shasum -a 256)" = "$(shasum -a 256 < "$ici/golden/ca12-deliver-etapes-3-4-unique.txt")"
-verifier "ca12_deliver_la_ligne_d_aiguillage_declaree_est_la_seule_ajoutee_a_l_etape_3" 0 "" test "$(lire_depot "$depot" $dl | sed -n '/^## 3\. Relire/,/^## 3 bis\. /p' | grep -c 'Le reste de cette étape décrit le mode `unique`\.')" = 1
+verifier "ca12_deliver_la_ligne_d_aiguillage_declaree_est_la_seule_ajoutee_a_l_etape_3" 0 "" test "$(lire_depot "$depot" $dl | sed -n '/^## 3\. Relire/,/^## 4\. /p' | grep -c 'Le reste de cette étape décrit le mode `unique`\.')" = 1
 # L'empreinte figée de code-reviewer.md d'avant D-69 n'est plus un contrôle (CA-12 amendé) : le prompt est vérifié consigne par consigne dans la section de l'issue 006-09.
 verifier "ca12_brief_reviewer_est_inchange_octet_pour_octet_hors_le_champ_constats_recurrents_de_010_02" 0 "" test "$(rl_empreinte_reviewer)" = "d19b205665e473552e8374094673ab9713ebf5318ece2145b6d497db7757a6b9"
 
@@ -200,7 +200,7 @@ fi
 # PRD 006, issue 006-04 : skill deliver (suivi fusionné, contradictions, itérations, tour final, arrêt, corrections, sans sous-agents, rapports hostiles).
 if section "skill deliver : suivi et itérations (PRD 006, issue 006-04)" \
   docs/reviews/ factory/scripts/lib-verdict.sh factory/scripts/verdict-revue.sh factory/skills/deliver/SKILL.md scripts/verdict-revue; then
-dp3() { lire_depot "$depot" $dl | sed -n '/^## 3 ter\. /,/^## 4\. /p'; } # l'étape 3 ter (suivre, corriger et clore en mode parallèle)
+dp3() { lire_fichier_depot "$depot" factory/skills/deliver/parallele.md | sed -n '/^## 3 ter\. /,$p'; } # l'étape 3 ter (suivre, corriger et clore en mode parallèle)
 dp3_a() { dp3 | grep_entier -F -- "$1"; }   # dp3_a <texte exact> : une ligne de l'étape 3 ter contient ce texte, mot pour mot
 dp3_mut() { dp3 | sed "$1" | grep_entier -F -- "$2"; } # dp3_mut <sed> <texte exact> : l'étape 3 ter mutée ne doit plus contenir le texte
 
@@ -284,7 +284,7 @@ verifier "ca23_mutation_le_developer_ne_lit_que_les_sections_des_relecteurs_rela
 verifier "ca23_mutation_lecture_partielle_est_rejetee" 1 "" dp3_mut 's/en entier (toutes les itérations et toutes les sections de relecteurs)/en partie (la dernière itération)/' "en entier (toutes les itérations et toutes les sections de relecteurs)"
 
 # CA-24 : sans sous-agents, en mode parallèle, trois rôles à la suite dans des sessions neuves.
-dp_sans() { lire_depot "$depot" $dl | sed -n '/^## Sans sous-agents/,/^## Interdits/p'; }
+dp_sans() { lire_fichier_depot "$depot" factory/skills/deliver/sans-sous-agents.md; }
 dp_sans_a() { dp_sans | grep_entier -F -- "$1"; }
 verifier "ca24_deliver_en_mode_parallele_les_trois_roles_se_jouent_a_la_suite_dans_des_sessions_neuves_une_par_relecteur_et_par_tour" 0 "" dp_sans_a "En mode \`parallele\`, les trois rôles (\`code-reviewer-conformite\`, \`code-reviewer-qualite\`, \`code-reviewer-securite\`) se jouent à la suite dans des sessions neuves, une par relecteur et par tour, sans jamais réutiliser la session qui a écrit le code ; seule la simultanéité disparaît."
 dp_sans_mut() { dp_sans | sed "$1" | grep_entier -F -- "$2"; } # dp_sans_mut <sed> <texte exact> : la section mutée ne doit plus contenir le texte
@@ -304,15 +304,15 @@ printf '\n\nVERDICT: APPROUVÉ\n' > "$racine_tmp/dp-sans-ligne.md"
 verifier "cs08_verdict_revue_sh_rend_inconnu_pour_un_rapport_sans_premiere_ligne_lisible" 1 "^INCONNU$" "$depot/scripts/verdict-revue.sh" "$racine_tmp/dp-sans-ligne.md"
 
 # Trou de 006-03 : le mode parallèle ne saute plus le tour final ni ne parle d'un code-reviewer unique.
-verifier "ca21_deliver_l_etape_3_bis_renvoie_a_l_etape_3_ter_et_plus_directement_a_l_etape_5" 0 "" test "$(lire_depot "$depot" $dl | sed -n '/^## 3 bis\. /,/^## 3 ter\. /p' | grep -cF "Ensuite suis l'étape 3 ter (suivi, corrections, tour final, arrêt).")" = 1 -a "$(lire_depot "$depot" $dl | sed -n '/^## 3 bis\. /,/^## 3 ter\. /p' | grep -cF "passe à l'étape 5")" = 0
-verifier "ca20_deliver_l_etape_4_declare_qu_elle_decrit_le_mode_unique_et_renvoie_a_l_etape_3_ter" 0 "" test "$(lire_depot "$depot" $dl | sed -n '/^## 4\. Corriger/,/^## 4 bis\. /p' | grep -cF 'Cette étape décrit le mode `unique` (un seul `code-reviewer`) ; en mode `parallele`, suis l'"'"'étape 3 ter.')" = 1
+verifier "ca21_deliver_l_etape_3_bis_renvoie_a_l_etape_3_ter_et_plus_directement_a_l_etape_5" 0 "" test "$(lire_fichier_depot "$depot" factory/skills/deliver/parallele.md | sed -n '/^## 3 bis\. /,/^## 3 ter\. /p' | grep -cF "Ensuite suis l'étape 3 ter (suivi, corrections, tour final, arrêt).")" = 1 -a "$(lire_fichier_depot "$depot" factory/skills/deliver/parallele.md | sed -n '/^## 3 bis\. /,/^## 3 ter\. /p' | grep -cF "passe à l'étape 5")" = 0
+verifier "ca20_deliver_l_etape_4_declare_qu_elle_decrit_le_mode_unique_et_renvoie_a_l_etape_3_ter" 0 "" test "$(lire_fichier_depot "$depot" $dl | sed -n '/^## 4\. Corriger/,/^## 5\. /p' | grep -cF 'Cette étape décrit le mode `unique` (un seul `code-reviewer`) ; en mode `parallele`, suis l'"'"'étape 3 ter.')" = 1
 fi
 # PRD 013, issue 013-03 : skill deliver en noyau (mode unique en entier, règles de sûreté) et trois annexes lues selon leur condition (RG-15, RG-16).
 if section "skill deliver : noyau et annexes (PRD 013, issue 013-03)" \
   factory/skills/deliver/ factory/sync.sh factory/sync-claude.sh factory/scripts/tests/lib/communs.sh; then
 na_noyau=factory/skills/deliver/SKILL.md
 na_annexes="factory/skills/deliver/parallele.md factory/skills/deliver/revue-externe.md factory/skills/deliver/sans-sous-agents.md"
-na_lire() { lire_noyau_depot "$depot" $na_noyau; } # le noyau seul (lire_depot rend noyau et annexes réunis pour ce chemin)
+na_lire() { lire_fichier_depot "$depot" $na_noyau; } # le noyau seul (lire_depot rend noyau et annexes réunis pour ce chemin)
 na_lignes_renvoi() { na_lire | grep -F -- "$1"; } # lignes du noyau qui citent une annexe
 na_renvoi() { # na_renvoi <annexe> <condition (motif -E)> : une seule ligne de renvoi, qui donne la condition et dit de ne pas lire sinon
   [ "$(na_lignes_renvoi "$1" | wc -l | tr -d ' ')" = 1 ] && na_lignes_renvoi "$1" | grep_entier -E -- "$2" && na_lignes_renvoi "$1" | grep_entier -E 'sinon, ne la lis pas'

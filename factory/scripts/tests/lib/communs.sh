@@ -12,15 +12,15 @@ depot_git() { # depot_git <racine> : vrai si <racine> est la racine d'un dépôt
   [ "$(cd "$haut" && pwd -P)" = "$(cd "$1" && pwd -P)" ] && git -C "$1" rev-parse -q --verify HEAD >/dev/null
 }
 est_depot_factory() { [ -f "$1/.factory-depot" ]; } # le marqueur est à la racine, hors de factory/ : un projet ne le reçoit jamais
-lire_noyau_depot() { # lire_noyau_depot <racine> <chemin relatif> : contenu d'un seul fichier (HEAD ou fichier, voir ci-dessus)
+lire_fichier_depot() { # lire_fichier_depot <racine> <chemin relatif> : contenu d'un seul fichier (HEAD ou fichier, voir ci-dessus)
   if depot_git "$1"; then git -C "$1" show "HEAD:$2" 2>/dev/null; else cat "$1/$2" 2>/dev/null; fi
   return 0
 }
 # Skill deliver (PRD 013, issue 013-03) : le noyau et ses trois annexes, dans cet ordre, sont la source des vérifications de texte du skill.
 annexes_deliver="factory/skills/deliver/parallele.md factory/skills/deliver/revue-externe.md factory/skills/deliver/sans-sous-agents.md"
 lire_depot() { # lire_depot <racine> <chemin relatif> : contenu du fichier (HEAD ou fichier, voir ci-dessus) ; pour le noyau du skill deliver, noyau puis annexes
-  local a; lire_noyau_depot "$1" "$2"
-  if [ "$2" = factory/skills/deliver/SKILL.md ]; then for a in $annexes_deliver; do lire_noyau_depot "$1" "$a"; done; fi
+  local a; lire_fichier_depot "$1" "$2"
+  if [ "$2" = factory/skills/deliver/SKILL.md ]; then for a in $annexes_deliver; do lire_fichier_depot "$1" "$a"; done; fi
   return 0
 }
 chercher_depot() { # chercher_depot <racine> [-i] <motif grep -E> [chemins exclus (motifs de chemin)...] : lignes « fichier:ligne:texte »

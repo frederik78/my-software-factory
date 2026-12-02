@@ -35,3 +35,5 @@ Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-28 : D-89 : F-32 (garde-fou d'écriture des tests) se livre avant les issues 013 ; ne pas démarrer cette issue avant sa clôture.
 - 2026-11-28 : indépendante, peut partir en même temps que 013-01 ; 013-04 et 013-05 en dépendent (elles modifient le noyau).
 - 2026-11-28 : vérifications existantes dont la source est adaptée, à lister ici (CA-14).
+- 2026-12-02 : CA-14, vérifications dont la source est adaptée (lire_depot rend noyau puis annexes pour SKILL.md ; plages de 3 bis, 3 ter, Sans sous-agents lues dans l'annexe ; golden ca12 relu sur noyau + revue-externe.md) : doc-deliver.sh, doc-agents.sh, doc-code-review.sh, doc-issues.sh, doc-prompts.sh, doc-constats.sh, verdict-revue.sh, worktree-issue.sh, statuts.sh ; déclarations de sections passées à `factory/skills/deliver/*`.
+- 2026-12-02 : CA-15 non atteint : noyau 33 020 octets (76,4 % de 43 236) ; voir « À trancher » du rapport.

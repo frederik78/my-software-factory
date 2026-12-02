@@ -175,7 +175,7 @@ fi
 # PRD 005, issue 005-01 : format du fichier de revue consolidé (une seule ligne VERDICT: en tête, tenue par la session), lecture du verdict (script inchangé), deux retouches de textes de F-01.
 if section "fichier de revue consolidé : textes et lecture du verdict (PRD 005, issue 005-01)" \
   docs/reviews/ factory/prompts/briefs/reviewer.md factory/prompts/code-reviewer.md factory/prompts/report-format.md factory/scripts/lib-verdict.sh \
-  factory/scripts/verdict-revue.sh factory/skills/deliver/SKILL.md factory/templates/docs/reviews/README.md; then
+  factory/scripts/verdict-revue.sh factory/skills/deliver/* factory/templates/docs/reviews/README.md; then
 verdict_cas() { verdict_revue_cas "$@"; } # les cas de verdict-revue.sh (partie commune), comme dans la section verdict-revue.sh
 f5_etape3() { lire_depot "$depot" "$f5_dl" | sed -n '/^## 3\. Relire/,/^## 4\./p'; }
 f5_etape4() { lire_depot "$depot" "$f5_dl" | sed -n '/^## 4\. Corriger/,/^## 5\./p'; }

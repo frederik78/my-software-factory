@@ -181,7 +181,7 @@ if section "constats récurrents (PRD 010, issue 010-02) : lecture par les brief
   docs/constats-recurrents.md factory/prompts/briefs/ factory/prompts/briefs/developer.md factory/prompts/briefs/relecteurs.md \
   factory/prompts/briefs/reviewer.md factory/prompts/code-reviewer-conformite.md factory/prompts/code-reviewer-qualite.md \
   factory/prompts/code-reviewer-securite.md factory/scripts/lib-verdict.sh factory/scripts/verdict-revue.sh factory/skills/code-review/SKILL.md \
-  factory/skills/deliver/SKILL.md scripts/verdict-revue.sh; then
+  factory/skills/deliver/* scripts/verdict-revue.sh; then
 lb_dev=factory/prompts/briefs/developer.md; lb_rev=factory/prompts/briefs/reviewer.md; lb_rel=factory/prompts/briefs/relecteurs.md
 lb_champ() { lire_depot "$depot" "$1" | grep '^Constats récurrents : '; } # lb_champ <brief> : la ligne du champ « Constats récurrents »
 lb_a() { lb_champ "$1" | grep_entier -F -- "$2"; }               # lb_a <brief> <texte exact> : le champ contient ce texte, mot pour mot
@@ -343,10 +343,10 @@ if section "constats récurrents (PRD 010, issue 010-03) : écriture par la sess
   factory/scripts/dashboard.sh factory/scripts/etat-issues.sh factory/scripts/fin-issue.sh factory/scripts/lib-besoins.sh factory/scripts/lib-config.sh \
   factory/scripts/lib-constats.sh factory/scripts/lib-dependances.sh factory/scripts/lib-fusion.sh factory/scripts/lib-issues.sh \
   factory/scripts/lib-preuves.sh factory/scripts/lib-verdict.sh factory/scripts/statuts.sh factory/scripts/statuts.table \
-  factory/scripts/verdict-revue.sh factory/scripts/verify-clean.sh factory/skills/deliver/SKILL.md factory/templates/AGENTS.md factory/templates/docs/ \
+  factory/scripts/verdict-revue.sh factory/scripts/verify-clean.sh factory/skills/deliver/* factory/templates/AGENTS.md factory/templates/docs/ \
   factory/templates/docs/constats-recurrents.md scripts/criteres-sans-test.sh scripts/dashboard.sh scripts/etat-issues.sh scripts/fin-issue.sh \
   scripts/statuts.sh scripts/verdict-revue.sh; then
-ce_s5() { lb_section '5\. Terminer' '6\. '; }                                  # ce_s5 : l'étape 5 (définition de fini) de la skill deliver
+ce_s5() { lire_fichier_depot "$depot" factory/skills/deliver/recueil-constats.md; lb_section '5\. Terminer' '6\. '; }                                  # ce_s5 : l'étape 5 (définition de fini) de la skill deliver
 # Chaque texte est lu dans une variable avant grep -q : avec pipefail, un grep -q qui s'arrête tôt couperait le tube et inverserait le résultat.
 ce_a() { local t; t="$(ce_s5)"; grep -qF -- "$1" <<<"$t"; }                    # ce_a <texte exact> : l'étape 5 contient ce texte, mot pour mot
 ce_sans() { local t; t="$(ce_s5)"; [ -n "$t" ] && ! grep -Eiq -- "$1" <<<"$t"; } # ce_sans <motif grep -E> : l'étape existe et n'a aucune version inversée
@@ -443,7 +443,9 @@ ce_role='developp?eu(r|se)|developer|relecteur|relectrice|reviewer|agent|spec-wr
 ce_recueil='recueil|constats-recurrents|constats recurrents'
 ce_plat() { sed -e 's/é/e/g' -e 's/É/e/g' -e 's/è/e/g' -e 's/È/e/g' -e 's/ê/e/g' -e 's/Ê/e/g' -e 's/ë/e/g' -e 's/Ë/e/g' | LC_ALL=C tr 'A-Z' 'a-z'; } # ce_plat : le texte sans accent sur les e, en minuscules
 ce_roles_recueil() { # ce_roles_recueil [sed] : les lignes de la skill (mutée par le sed), telles quelles, que la liste blanche ci-dessus retient
-  local t n; t="$(lire_depot "$depot" $lb_dl | sed "${1:-}")"
+  local t n a; t="$({
+    lire_fichier_depot "$depot" $lb_dl | RECUEIL="$(lire_fichier_depot "$depot" factory/skills/deliver/recueil-constats.md)" awk '{ print } /^## 5\. / { print ENVIRON["RECUEIL"] }'
+    for a in $annexes_deliver; do [ "$a" = factory/skills/deliver/recueil-constats.md ] || lire_fichier_depot "$depot" "$a"; done; } | sed "${1:-}")"
   n="$(ce_plat <<<"$t" | awk -v r="$ce_role" -v q="$ce_recueil" '
     /^## / { z = ($0 ~ /^## (5[.] |interdits)/) }
     $0 ~ r && (z || $0 ~ q) { printf "%s ", NR }')"

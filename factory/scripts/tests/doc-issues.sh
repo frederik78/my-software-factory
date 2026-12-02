@@ -9,7 +9,7 @@ if section "champ branche rempli à la création : modèle d'issue et README des
   factory/scripts/fin-issue.sh factory/scripts/lib-besoins.sh factory/scripts/lib-config.sh factory/scripts/lib-constats.sh \
   factory/scripts/lib-dependances.sh factory/scripts/lib-fusion.sh factory/scripts/lib-issues.sh factory/scripts/lib-preuves.sh \
   factory/scripts/lib-verdict.sh factory/scripts/statuts.sh factory/scripts/statuts.table factory/scripts/verify-clean.sh \
-  factory/skills/deliver/SKILL.md factory/skills/to-tickets factory/templates/docs/issues/README.md factory/templates/docs/issues/_template.md \
+  factory/skills/deliver/* factory/skills/to-tickets factory/templates/docs/issues/README.md factory/templates/docs/issues/_template.md \
   scripts/couverture-prd.sh scripts/dashboard.sh scripts/etat-issues.sh scripts/fin-issue.sh scripts/statuts.sh; then
 # CA-01 : la ligne du champ du modèle est exacte, le reste du fichier est celui d'avant (empreinte de la version précédente, ligne remise à « branche: »).
 bm_modele() { lire_depot "$depot" docs/issues/_template.md; }

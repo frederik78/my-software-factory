@@ -8,7 +8,7 @@ depend_de: [013-01]
 criteres: [CA-08, CA-09, CA-10, CA-11, CA-12, CS-03, CS-04, CS-05, CS-06]
 branche: feat/013-02-resultat-garde
 commits: []
-revue:
+revue: docs/reviews/013-02.md
 ---
 
 ## Objectif

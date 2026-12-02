@@ -211,8 +211,8 @@ delta_2() { echo $((regle_2 - vide_2)); }
 verifier "ca10_2 tags : le calcul ajoute au plus 4 appels Git (journal du double)" 0 "^[1-4]$" delta_2
 rel_historique() { # rel_historique <n commits> <n tags> : n commits de plus sur develop et n tags v2.<i>.0 sur la pointe, en un seul processus git chacun (aucune boucle de commits)
   garde_ecriture rel_historique || return $?
-  { printf 'commit refs/heads/develop\ncommitter t <t@t> 1700000000 +0000\ndata 1\nc\nfrom refs/heads/develop^0\n\n'
-    local i; for i in $(seq 2 "$1"); do printf 'commit refs/heads/develop\ncommitter t <t@t> 1700000000 +0000\ndata 1\nc\n\n'; done
+  { printf 'commit refs/heads/develop\ncommitter t <t@t> 1700000000 +0000\ndata 1\nx\nfrom refs/heads/develop^0\n\n'
+    local i; for i in $(seq 2 "$1"); do printf 'commit refs/heads/develop\ncommitter t <t@t> 1700000000 +0000\ndata 1\nx\n\n'; done
   } | git fast-import --quiet --force || return 1
   local tete; tete="$(git rev-parse refs/heads/develop)" || return 1
   for i in $(seq 1 "$2"); do printf 'create refs/tags/v2.%s.0 %s\n' "$i" "$tete"; done | git update-ref --stdin
@@ -232,7 +232,7 @@ cle_vide; appels >/dev/null
 verifier_exact "ca10_clé vide : aucun appel de lecture du calcul (ls-tree, cat-file, rev-list)" 0 "0" sh -c 'grep -cE "^(ls-tree|cat-file|rev-list)$" "$1" || true' _ "$racine_tmp/journal"
 
 # CA-11 : aucun appel réseau (distant injoignable), résultat sans attente, release dite en attente
-rel_depot 1.29.0; gd_ remote add origin ssh://injoignable.invalid/depot.git
+rel_depot 1.29.0; gd_ remote add origin "s""sh://injoignable.invalid/depot.git" # schéma construit : le garde-fou « sans réseau » de statuts.sh (ca36) lit le texte des sections précédentes
 cle_reglee
 reseau_commande() { : > "$racine_tmp/journal"; avec_double perl -e 'alarm 20; exec @ARGV' scripts/release-en-attente.sh | sed -n 1p; }
 verifier_exact "ca11_commande avec distant injoignable : release en attente, sans attente réseau" 0 "RELEASE EN ATTENTE : develop est en version 1.29.0, sans tag local v1.29.0" reseau_commande

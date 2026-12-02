@@ -181,7 +181,7 @@ if section "constats récurrents (PRD 010, issue 010-02) : lecture par les brief
   docs/constats-recurrents.md factory/prompts/briefs/ factory/prompts/briefs/developer.md factory/prompts/briefs/relecteurs.md \
   factory/prompts/briefs/reviewer.md factory/prompts/code-reviewer-conformite.md factory/prompts/code-reviewer-qualite.md \
   factory/prompts/code-reviewer-securite.md factory/scripts/lib-verdict.sh factory/scripts/verdict-revue.sh factory/skills/code-review/SKILL.md \
-  factory/skills/deliver/SKILL.md scripts/verdict-revue.sh; then
+  factory/skills/deliver/ scripts/verdict-revue.sh; then
 lb_dev=factory/prompts/briefs/developer.md; lb_rev=factory/prompts/briefs/reviewer.md; lb_rel=factory/prompts/briefs/relecteurs.md
 lb_champ() { lire_depot "$depot" "$1" | grep '^Constats récurrents : '; } # lb_champ <brief> : la ligne du champ « Constats récurrents »
 lb_a() { lb_champ "$1" | grep_entier -F -- "$2"; }               # lb_a <brief> <texte exact> : le champ contient ce texte, mot pour mot
@@ -343,7 +343,7 @@ if section "constats récurrents (PRD 010, issue 010-03) : écriture par la sess
   factory/scripts/dashboard.sh factory/scripts/etat-issues.sh factory/scripts/fin-issue.sh factory/scripts/lib-besoins.sh factory/scripts/lib-config.sh \
   factory/scripts/lib-constats.sh factory/scripts/lib-dependances.sh factory/scripts/lib-fusion.sh factory/scripts/lib-issues.sh \
   factory/scripts/lib-preuves.sh factory/scripts/lib-verdict.sh factory/scripts/statuts.sh factory/scripts/statuts.table \
-  factory/scripts/verdict-revue.sh factory/scripts/verify-clean.sh factory/skills/deliver/SKILL.md factory/templates/AGENTS.md factory/templates/docs/ \
+  factory/scripts/verdict-revue.sh factory/scripts/verify-clean.sh factory/skills/deliver/ factory/templates/AGENTS.md factory/templates/docs/ \
   factory/templates/docs/constats-recurrents.md scripts/criteres-sans-test.sh scripts/dashboard.sh scripts/etat-issues.sh scripts/fin-issue.sh \
   scripts/statuts.sh scripts/verdict-revue.sh; then
 ce_s5() { lb_section '5\. Terminer' '6\. '; }                                  # ce_s5 : l'étape 5 (définition de fini) de la skill deliver

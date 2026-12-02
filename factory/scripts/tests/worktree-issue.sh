@@ -166,7 +166,7 @@ if section "règles à clé et protection des branches (PRD 009, issue 009-03)" 
   .claude/settings.json AGENTS.md docs/ docs/prd/1.md factory/scripts factory/scripts/config-factory.sh factory/scripts/etat-issues.sh \
   factory/scripts/lib-besoins.sh factory/scripts/lib-config.sh factory/scripts/lib-constats.sh factory/scripts/lib-dependances.sh \
   factory/scripts/lib-fusion.sh factory/scripts/lib-issues.sh factory/scripts/lib-preuves.sh factory/scripts/lib-verdict.sh factory/scripts/statuts.sh \
-  factory/scripts/statuts.table factory/scripts/worktree-issue.sh factory/skills/deliver/SKILL.md factory/templates/.claude/settings.json \
+  factory/scripts/statuts.table factory/scripts/worktree-issue.sh factory/skills/deliver/ factory/templates/.claude/settings.json \
   scripts/config-factory.sh scripts/etat-issues.sh scripts/statuts.sh scripts/worktree-issue.sh; then
 gw() { garde_git gw "$@" || return $?; git -c user.name=t -c user.email=t@t "$@"; }
 w9_issue() { # w9_issue <dossier> <id> <branche (vide = défaut)>

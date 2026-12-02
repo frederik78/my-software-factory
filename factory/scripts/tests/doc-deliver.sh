@@ -5,7 +5,7 @@
 # CA-14, CA-15 et CS-04 : la carte « pour l'humain » de la règle d'arrêt (documentation, lue dans HEAD) et son envoi en tête du courriel.
 if section "carte « pour l'humain » (documentation et courriel, CA-14, CA-15, CS-04)" \
   docs/reviews/ docs/reviews/001-04.md factory/prompts/report-format.md factory/scripts/lib-config.sh factory/scripts/notifier.sh \
-  factory/scripts/verify-clean.sh factory/skills/deliver/SKILL.md factory/templates/docs/reviews/README.md scripts/notifier.sh scripts/verify-clean.sh; then
+  factory/scripts/verify-clean.sh factory/skills/deliver/ factory/templates/docs/reviews/README.md scripts/notifier.sh scripts/verify-clean.sh; then
 # doc_ordre passe ses motifs à awk -v, qui interprète « \* » : les astérisques du gras s'écrivent donc [*] (awk de macOS).
 verifier "ca14_deliver_trois_rubriques_titres_exacts_decision_avant_fichiers" 0 "" doc_ordre $dl '[*][*]Décision à prendre[*][*]' '[*][*]Fichiers à lire[*][*]'
 verifier "ca14_deliver_trois_rubriques_titres_exacts_fichiers_avant_verification" 0 "" doc_ordre $dl '[*][*]Fichiers à lire[*][*]' '[*][*]Vérification suggérée[*][*]'
@@ -50,7 +50,7 @@ if section "skill deliver : revue parallèle (PRD 006, issue 006-03)" \
   factory/scripts/config-factory.sh factory/scripts/lib-besoins.sh factory/scripts/lib-config.sh factory/scripts/lib-constats.sh \
   factory/scripts/lib-dependances.sh factory/scripts/lib-fusion.sh factory/scripts/lib-issues.sh factory/scripts/lib-preuves.sh \
   factory/scripts/lib-verdict.sh factory/scripts/statuts.sh factory/scripts/statuts.table factory/scripts/verdict-revue.sh \
-  factory/skills/deliver/SKILL.md factory/templates/docs/reviews/README.md scripts/config-factory scripts/statuts.sh scripts/verdict-revue; then
+  factory/skills/deliver/ factory/templates/docs/reviews/README.md scripts/config-factory scripts/statuts.sh scripts/verdict-revue; then
 dp_dl=factory/skills/deliver/SKILL.md; dp_tpl=factory/templates/docs/reviews/README.md
 dp_etape0() { lire_depot "$depot" $dp_dl | sed -n '/^## 0\. Préparer/,/^## Contrôle des statuts/p'; }
 dp_etape3() { lire_depot "$depot" $dp_dl | sed -n '/^## 3\. Relire/,/^## 4\. /p'; }
@@ -199,7 +199,7 @@ fi
 
 # PRD 006, issue 006-04 : skill deliver (suivi fusionné, contradictions, itérations, tour final, arrêt, corrections, sans sous-agents, rapports hostiles).
 if section "skill deliver : suivi et itérations (PRD 006, issue 006-04)" \
-  docs/reviews/ factory/scripts/lib-verdict.sh factory/scripts/verdict-revue.sh factory/skills/deliver/SKILL.md scripts/verdict-revue; then
+  docs/reviews/ factory/scripts/lib-verdict.sh factory/scripts/verdict-revue.sh factory/skills/deliver/ scripts/verdict-revue; then
 dp3() { lire_fichier_depot "$depot" factory/skills/deliver/parallele.md | sed -n '/^## 3 ter\. /,$p'; } # l'étape 3 ter (suivre, corriger et clore en mode parallèle)
 dp3_a() { dp3 | grep_entier -F -- "$1"; }   # dp3_a <texte exact> : une ligne de l'étape 3 ter contient ce texte, mot pour mot
 dp3_mut() { dp3 | sed "$1" | grep_entier -F -- "$2"; } # dp3_mut <sed> <texte exact> : l'étape 3 ter mutée ne doit plus contenir le texte
@@ -309,7 +309,7 @@ verifier "ca20_deliver_l_etape_4_declare_qu_elle_decrit_le_mode_unique_et_renvoi
 fi
 # PRD 013, issue 013-03 : skill deliver en noyau (mode unique en entier, règles de sûreté) et trois annexes lues selon leur condition (RG-15, RG-16).
 if section "skill deliver : noyau et annexes (PRD 013, issue 013-03)" \
-  factory/skills/deliver/ factory/sync.sh factory/sync-claude.sh factory/scripts/tests/lib/communs.sh; then
+  factory/skills/deliver/ .agents/skills .claude/skills factory/sync.sh factory/sync-claude.sh factory/scripts/tests/lib/communs.sh; then
 na_noyau=factory/skills/deliver/SKILL.md
 na_annexes="factory/skills/deliver/parallele.md factory/skills/deliver/revue-externe.md factory/skills/deliver/sans-sous-agents.md"
 na_lire() { lire_fichier_depot "$depot" $na_noyau; } # le noyau seul (lire_depot rend noyau et annexes réunis pour ce chemin)

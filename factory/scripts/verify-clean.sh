@@ -20,6 +20,8 @@
 # blanche, jamais sourcé ni exécuté. Un échec n'est jamais gardé, quelle que soit la commande de build.
 # Le même commit, arbre propre, même commande et mêmes arguments : le build ne tourne pas, la sortie commence par « Résultat réutilisé : commit <court>, vérifié le <date> », puis les lignes gardées, code 0.
 # Un résultat présent mais rejeté : « Résultat gardé ignoré : <raison> » (autre commit, arbre modifié, commande ou arguments différents, format invalide, empreinte invalide, fichier non sûr), puis le build.
+# Limite acceptée (Q-01) : entre la validation du fichier et sa relecture, un processus du même utilisateur peut le remplacer (TOCTOU) ; il pourrait de toute façon fabriquer un résultat cohérent. Le filet est la suite complète avant fusion, sans résultat gardé.
+# Une ligne `Tests` de plus de 200 octets n'est pas gardée : « Résultat non gardé : ligne Tests trop longue » sur la sortie d'erreur, le build reste vert.
 # Code de sortie : celui du build (0 = tout est vert). Dernière ligne : « VERIFY OK » ou « VERIFY ECHEC (code n) ».
 set -uo pipefail
 
@@ -38,11 +40,16 @@ done
 
 depot="$(cd "$(dirname "$0")/.." && pwd)"
 dossier_scripts="$(cd "$(dirname "$0")" && pwd)"
-# La commande de build se lit dans le dépôt, avant toute copie : avec un arbre propre c'est celle de la copie, et sa seule empreinte sert à la réutilisation.
+# La commande de build se lit dans le dépôt, avant toute copie, mais seulement dans ce que la copie contient (fichiers suivis ou non ignorés) : un fichier ignoré par Git n'est jamais lu.
+# Avec un arbre propre c'est la commande de la copie, et sa seule empreinte sert à la réutilisation.
+dans_la_copie() { # dans_la_copie <chemin> : vrai si la copie contiendrait ce fichier (hors dépôt Git : toujours)
+  git -C "$depot" rev-parse --is-inside-work-tree >/dev/null 2>&1 || return 0
+  [ -n "$(git -C "$depot" ls-files -co --exclude-standard -- "$1")" ]
+}
 commande="${COMMANDE_VERIFY:-}"
-if [ -z "$commande" ] && [ -f "$depot/.factory-verify" ]; then commande="$(head -1 "$depot/.factory-verify")"; fi
-if [ -z "$commande" ] && [ -x "$depot/mvnw" ]; then commande='./mvnw -B clean verify "$@"'; fi
-if [ -z "$commande" ] && [ -x "$depot/gradlew" ]; then commande='./gradlew --no-daemon clean build "$@"'; fi
+if [ -z "$commande" ] && [ -f "$depot/.factory-verify" ] && dans_la_copie .factory-verify; then commande="$(head -1 "$depot/.factory-verify")"; fi
+if [ -z "$commande" ] && [ -x "$depot/mvnw" ] && dans_la_copie mvnw; then commande='./mvnw -B clean verify "$@"'; fi
+if [ -z "$commande" ] && [ -x "$depot/gradlew" ] && dans_la_copie gradlew; then commande='./gradlew --no-daemon clean build "$@"'; fi
 if [ -z "$commande" ]; then
   echo "Aucune commande de vérification : créez .factory-verify (une ligne, ex. « python3 -m unittest discover -s tests -t . ») ou définissez COMMANDE_VERIFY." >&2
   exit 64
@@ -138,6 +145,9 @@ fi
 
 garder_resultat() { # écrit le résultat du build réussi ; sans effet si le dossier n'est pas sûr ou si le résultat ne passerait pas la lecture
   local tmp
+  if [ "$(printf '%s' "${tests:-inconnu}" | wc -c | tr -d ' ')" -gt 200 ]; then # plafond de la ligne Tests (format strict) : dit, jamais silencieux
+    echo "Résultat non gardé : ligne Tests trop longue" >&2; return 0
+  fi
   [ -d "$dossier_resultats" ] || mkdir -m 700 "$dossier_resultats" 2>/dev/null || return 0
   [ ! -L "$dossier_resultats" ] && [ -O "$dossier_resultats" ] && chmod 700 "$dossier_resultats" || return 0
   tmp="$(mktemp "$dossier_resultats/.ecriture.XXXXXX")" || return 0

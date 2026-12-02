@@ -13,6 +13,8 @@ racine="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$racine" || exit 1
 # shellcheck source=lib-issues.sh
 . "$(dirname "$0")/lib-issues.sh"
+# shellcheck source=lib-config.sh
+. "$(dirname "$0")/lib-config.sh"
 table_exiger # la table unique des statuts (factory/scripts/statuts.table) fixe l'ordre du cycle utilisé pour le statut effectif
 
 mode="tableau"; filtre=""
@@ -24,6 +26,9 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+
+# --prochaine lit la limite des issues En cours (PRD 016, RG-03) : valeur refusée = code 64 (RG-02) ; elle n'est pas encore appliquée (issue 016-03). Le mode tableau ne la lit pas.
+if [ "$mode" = "prochaine" ]; then config_entier WIP_LIMIT_ISSUES_IN_PROGRESS 0 999 || exit 64; fi
 
 ids=(); statuts=(); fichiers=()
 while IFS= read -r f; do

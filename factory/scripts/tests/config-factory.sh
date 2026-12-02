@@ -56,6 +56,14 @@ FIN_ISSUE_IGNORES_AUTORISES=
 AGENTS_SILENCE_MINUTES=5
 AGENTS_RETRAIT_MINUTES=60
 DASHBOARD_THEME=clair
+WIP_LIMIT_ISSUES_IN_PROGRESS=3
+WIP_LIMIT_ISSUES_IN_REVIEW=3
+WIP_LIMIT_NEEDS_IN_PROGRESS=3
+MAX_AGE_ISSUES_IN_PROGRESS=2
+MAX_AGE_ISSUES_IN_REVIEW=1
+MAX_AGE_NEEDS_SPECIFIED=14
+HISTORY_DAYS=90
+HISTORY_COMMITS=1000
 TESTS_BASH_FONCTIONS=verifier verdict_cas
 DOSSIER_TESTS=
 VERSION_FILE=" scripts/config-factory.sh
@@ -301,6 +309,14 @@ FIN_ISSUE_IGNORES_AUTORISES=
 AGENTS_SILENCE_MINUTES=5
 AGENTS_RETRAIT_MINUTES=60
 DASHBOARD_THEME=clair
+WIP_LIMIT_ISSUES_IN_PROGRESS=3
+WIP_LIMIT_ISSUES_IN_REVIEW=3
+WIP_LIMIT_NEEDS_IN_PROGRESS=3
+MAX_AGE_ISSUES_IN_PROGRESS=2
+MAX_AGE_ISSUES_IN_REVIEW=1
+MAX_AGE_NEEDS_SPECIFIED=14
+HISTORY_DAYS=90
+HISTORY_COMMITS=1000
 TESTS_BASH_FONCTIONS=verifier verdict_cas
 DOSSIER_TESTS=
 VERSION_FILE="
@@ -396,6 +412,39 @@ for cle in $oo_cles; do
   verifier "cs03_$cle : aucun défaut à oui dans les deux scripts" 0 "" test "$(for f in factory/scripts/lib-config.sh factory/scripts/config-factory.sh; do lire_depot "$depot" $f; done | grep -Ec "$cle(_DEFAUT)?[[:space:]]*=[[:space:]]*oui")" = 0
   verifier "cs03_$cle : oui n'est pas écrit dans le modèle (aucune affectation)" 0 "" test "$(lire_depot "$depot" factory/templates/.factory.conf | grep -v "^[[:space:]]*#" | grep -Ec "$cle[[:space:]]*=[[:space:]]*oui")" = 0
   verifier "cs03_$cle : oui est écrit dans le .factory.conf de ce dépôt" 0 "" test "$(lire_depot "$depot" .factory.conf | grep -Ec "^$cle=oui\$")" = 1
+done
+fi
+if section "PRD 016 / issue 016-01 : clés de limites, de seuils et d'historique (CA-01)" \
+  factory/scripts/config-factory.sh factory/scripts/lib-config.sh factory/templates/.factory.conf scripts/config-factory.sh; then
+# Les huit clés de RG-01 et leur défaut, écrits ici d'après le PRD (source indépendante du code)
+k16_defauts="WIP_LIMIT_ISSUES_IN_PROGRESS=3
+WIP_LIMIT_ISSUES_IN_REVIEW=3
+WIP_LIMIT_NEEDS_IN_PROGRESS=3
+MAX_AGE_ISSUES_IN_PROGRESS=2
+MAX_AGE_ISSUES_IN_REVIEW=1
+MAX_AGE_NEEDS_SPECIFIED=14
+HISTORY_DAYS=90
+HISTORY_COMMITS=1000"
+k16_cles="WIP_LIMIT_ISSUES_IN_PROGRESS WIP_LIMIT_ISSUES_IN_REVIEW WIP_LIMIT_NEEDS_IN_PROGRESS MAX_AGE_ISSUES_IN_PROGRESS MAX_AGE_ISSUES_IN_REVIEW MAX_AGE_NEEDS_SPECIFIED HISTORY_DAYS HISTORY_COMMITS"
+k16_huit() { scripts/config-factory.sh | grep -x -e 'WIP_LIMIT_[A-Z_]*=.*' -e 'MAX_AGE_[A-Z_]*=.*' -e 'HISTORY_[A-Z]*=.*'; }
+p="$(nouveau_projet)"; cd "$p" || exit 1
+verifier_exact "ca01_sans .factory.conf : config-factory.sh liste les huit clés CLÉ=valeur à leur défaut (3, 3, 3, 2, 1, 14, 90, 1000)" 0 "$k16_defauts" k16_huit
+printf '# aucune des huit clés\nMAX_ITERATIONS_REVUE=4\n' > .factory.conf
+verifier_exact "ca01_un .factory.conf sans les huit clés : mêmes valeurs effectives" 0 "$k16_defauts" k16_huit
+for cle in $k16_cles; do
+  printf '%s=11\n' "$cle" > .factory.conf; rm -f .factory.local.conf
+  verifier_exact "ca01_${cle}_dans_.factory.conf : 11" 0 "$cle=11" sh -c 'scripts/config-factory.sh | grep -x "$1=.*"' x "$cle"
+  printf '%s=12\n' "$cle" > .factory.local.conf
+  verifier_exact "ca01_${cle}_.factory.local.conf l'emporte sur .factory.conf : 12" 0 "$cle=12" sh -c 'scripts/config-factory.sh | grep -x "$1=.*"' x "$cle"
+  verifier_exact "ca01_${cle}_FACTORY_${cle} l'emporte sur les deux fichiers : 13" 0 "$cle=13" env "FACTORY_$cle=13" sh -c 'scripts/config-factory.sh | grep -x "$1=.*"' x "$cle"
+done
+rm -f .factory.conf .factory.local.conf
+k16_modele() { # k16_modele <clé> : le modèle contient la clé à son défaut (une ligne d'affectation) précédée d'un commentaire
+  local cle="$1" defaut; defaut="$(printf '%s\n' "$k16_defauts" | grep "^$cle=" | cut -d= -f2)"
+  [ "$(grep -c "^$cle=$defaut\$" "$factory/templates/.factory.conf")" = 1 ] && [ "$(grep -B1 "^$cle=" "$factory/templates/.factory.conf" | head -1 | cut -c1)" = "#" ]
+}
+for cle in $k16_cles; do
+  verifier "ca01_modèle .factory.conf : $cle à son défaut, précédée d'un commentaire" 0 "" k16_modele "$cle"
 done
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

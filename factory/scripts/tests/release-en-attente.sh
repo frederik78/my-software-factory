@@ -113,7 +113,7 @@ modele_cle() { lire_depot "$depot" factory/templates/.factory.conf | grep -B1 -x
 verifier "ca08_le modèle .factory.conf présente VERSION_FILE vide, précédée d'un commentaire" 0 "" modele_cle
 conf_depot() { lire_depot "$depot" .factory.conf | grep -x 'VERSION_FILE=factory/VERSION'; }
 verifier_exact "ca08_le .factory.conf de ce dépôt règle VERSION_FILE à factory/VERSION" 0 "VERSION_FILE=factory/VERSION" conf_depot
-lien_depot() { git -C "$depot" ls-tree HEAD scripts/release-en-attente.sh | grep -q '^120000 ' && lire_depot "$depot" scripts/release-en-attente.sh; }
+lien_depot() { [ -L "$depot/scripts/release-en-attente.sh" ] && readlink "$depot/scripts/release-en-attente.sh"; } # sans git : la copie propre de fin-issue.sh n'a pas de .git
 verifier_exact "ca08_scripts/release-en-attente.sh est un lien vers le script de la factory" 0 "../factory/scripts/release-en-attente.sh" lien_depot
 
 # CS-02 : un fichier de version hostile est une donnée, jamais une instruction ni du HTML

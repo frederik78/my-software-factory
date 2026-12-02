@@ -34,6 +34,9 @@
 # Limites : une preuve d'activité, pas un état ; un agent arrêté sans hook de fin reste affiché « sans nouvelles » jusqu'au retrait.
 # L'âge d'activité d'un worktree ne voit pas la modification d'un fichier existant dans un dossier entièrement non suivi : git status ne le
 # montre que comme « dir/ » (-uall le détaillerait, au prix d'un parcours complet). Git en échec ou sans date de commit : « état Git illisible ».
+# Colonnes limitées (PRD 016, RG-09 à RG-11) : issues En cours, issues En revue, besoins En cours ; clés WIP_LIMIT_… lues par limites_lire (lib-config.sh) au début de chaque génération, y compris
+# en --boucle (une génération par tour) : une valeur refusée = code 64, ligne de RG-02 sur la sortie d'erreur, aucune page écrite (la page précédente reste). Le titre d'une colonne de limite non nulle
+# affiche « compte/limite » ; à la limite, le texte « limite atteinte » ; au-delà, le texte « limite dépassée » et la classe limite-depassee (couleur de signal des palettes). Un dépassement reste un signal.
 #
 # Thème (clé DASHBOARD_THEME, option --theme) : clair (défaut), sombre ou auto (suit prefers-color-scheme du navigateur). Deux palettes de variables CSS (clair, sombre) ;
 # Pico suit data-theme (« dark » ou « light » ; absent en auto, où Pico lit prefers-color-scheme). L'impression reste claire dans tous les thèmes.
@@ -43,7 +46,7 @@
 #   --attente  délai de rafraîchissement automatique de la page (défaut : 30)
 #   --boucle   régénère le fichier toutes les <secondes> jusqu'à Ctrl-C (sinon une seule génération)
 #   --theme    clair, sombre ou auto (défaut : DASHBOARD_THEME de la configuration, sinon clair)
-# Code de sortie : 0 ; 64 si les arguments ou le thème sont invalides ou si le dossier de --sortie n'existe pas (il n'est pas créé) ;
+# Code de sortie : 0 ; 64 si les arguments, le thème ou une clé de limite sont invalides ou si le dossier de --sortie n'existe pas (il n'est pas créé) ;
 # 1 si une bibliothèque (lib-*.sh) est absente ou illisible, ou si la page ne peut pas être écrite (aucune page n'est alors écrite).
 # Avec --boucle : 64 au démarrage, puis 130, 143 ou 129 sur INT, TERM ou HUP ; une génération en erreur n'arrête jamais la boucle.
 set -uo pipefail
@@ -86,6 +89,7 @@ minutes() { # minutes <clé> <défaut> : valeur de la clé, entier entre 1 et 99
 }
 silence_minutes="$(minutes AGENTS_SILENCE_MINUTES "$AGENTS_SILENCE_MINUTES_DEFAUT")" || exit 64
 retrait_minutes="$(minutes AGENTS_RETRAIT_MINUTES "$AGENTS_RETRAIT_MINUTES_DEFAUT")" || exit 64
+limites_lire # limites de travail en cours (lib-config.sh) : une clé refusée arrête le script (code 64, aucune page écrite), à chaque génération comme au démarrage de --boucle
 [ -n "$theme" ] || theme="$(config_valeur DASHBOARD_THEME "$DASHBOARD_THEME_DEFAUT")" || exit 64
 case "$theme" in
   clair) html_theme=' data-theme="light"'; color_scheme="light" ;;
@@ -444,8 +448,22 @@ dans_colonne() { # dans_colonne <statut lu> <colonne> <statuts du cycle...> : la
   local statut="$1" colonne="$2"; shift 2
   if [ "$colonne" = "(autre)" ]; then ! parmi "$statut" "$@"; else [ "$statut" = "$colonne" ]; fi
 }
-kanban() { # kanban <lignes> <rang du statut> <rang de la date> <fonction de carte> <statuts du cycle...> : une colonne par statut, plus « (autre) » si besoin
-  local lignes="$1" rang="$2" rang_date="$3" carte="$4"; shift 4
+titre_colonne() { # titre_colonne <issue|besoin> <statut> <compte> : le titre de la colonne ; une colonne limitée (limite non nulle) affiche « compte/limite » (PRD 016, RG-09)
+  local entite="$1" statut="$2" compte="$3" limite classes
+  if ! colonne_limite "$entite" "$statut" || [ "$limite" -eq 0 ]; then # sans limite : le titre d'avant ce besoin
+    printf '<h3 class="statut-%s">%s (%s)</h3>\n' "$(classe "$statut")" "$(echappe "$statut")" "$compte"; return
+  fi
+  classes="statut-$(classe "$statut")"
+  if [ "$compte" -gt "$limite" ]; then
+    printf '<h3 class="%s limite-depassee">%s (%s/%s) <span class="limite">limite dépassée</span></h3>\n' "$classes" "$(echappe "$statut")" "$compte" "$limite"
+  elif [ "$compte" -eq "$limite" ]; then
+    printf '<h3 class="%s">%s (%s/%s) <span class="limite">limite atteinte</span></h3>\n' "$classes" "$(echappe "$statut")" "$compte" "$limite"
+  else
+    printf '<h3 class="%s">%s (%s/%s)</h3>\n' "$classes" "$(echappe "$statut")" "$compte" "$limite"
+  fi
+}
+kanban() { # kanban <issue|besoin> <lignes> <rang du statut> <rang de la date> <fonction de carte> <statuts du cycle...> : une colonne par statut, plus « (autre) » si besoin
+  local entite="$1" lignes="$2" rang="$3" rang_date="$4" carte="$5"; shift 5
   local ligne s i n d rang_trie autre=0; local -a ordre=()
   local -a liste=() statuts_liste=() colonnes=("$@")
   while IFS= read -r ligne; do
@@ -459,7 +477,7 @@ kanban() { # kanban <lignes> <rang du statut> <rang de la date> <fonction de car
   for s in "${colonnes[@]}"; do
     n=0; i=0
     while [ "$i" -lt "${#liste[@]}" ]; do dans_colonne "${statuts_liste[$i]}" "$s" "$@" && n=$((n + 1)); i=$((i + 1)); done
-    printf '<div class="colonne">\n<h3 class="statut-%s">%s (%s)</h3>\n' "$(classe "$s")" "$(echappe "$s")" "$n"
+    printf '<div class="colonne">\n%s\n' "$(titre_colonne "$entite" "$s" "$n")"
     i=0; ordre=()
     while [ "$i" -lt "${#liste[@]}" ]; do dans_colonne "${statuts_liste[$i]}" "$s" "$@" && ordre+=("$i"); i=$((i + 1)); done
     if [ "$s" = "Fait" ] && [ "${#ordre[@]}" -gt 1 ]; then # la plus récente d'abord ; à date égale, l'ordre d'origine
@@ -549,6 +567,7 @@ palette() { # palette <clair|sombre> : variables CSS des couleurs de la page (le
 --st-texte: #222; --st-afaire: #e5e7eb; --st-clarification: #fde68a; --st-specifie: #bfdbfe; --st-encours: #fdba74;
 --st-enrevue: #ddd6fe; --st-fait: #bbf7d0; --st-inconnu: #fecaca;
 --agent-actif: #166534; --agent-sans-nouvelles: #92400e;
+--limite-depassee-fond: #b91c1c; --limite-depassee-texte: #fff;
 CSS
     ;;
     sombre) cat <<'CSS'
@@ -559,6 +578,7 @@ CSS
 --st-texte: #f9fafb; --st-afaire: #374151; --st-clarification: #854d0e; --st-specifie: #1e40af; --st-encours: #9a3412;
 --st-enrevue: #5b21b6; --st-fait: #166534; --st-inconnu: #991b1b;
 --agent-actif: #4ade80; --agent-sans-nouvelles: #fbbf24;
+--limite-depassee-fond: #ef4444; --limite-depassee-texte: #111827;
 CSS
     ;;
   esac
@@ -635,10 +655,13 @@ section ul { padding-left: 0; list-style: none; } section li { margin: 0; paddin
 .statut-specifie { background: var(--st-specifie); } .statut-encours { background: var(--st-encours); }
 .statut-enrevue { background: var(--st-enrevue); } .statut-fait { background: var(--st-fait); }
 .statut-inconnu { background: var(--st-inconnu); }
+.colonne h3.limite-depassee { background: var(--limite-depassee-fond); color: var(--limite-depassee-texte); }
+.limite { font-size: .8rem; font-weight: normal; }
 .agent-actif { color: var(--agent-actif); } .agent-sans-nouvelles { color: var(--agent-sans-nouvelles); font-style: italic; }
 @media print {
   body { margin: 0; } h1, h2, h3, h4, p, li, strong, small, code, a { color: var(--texte); } * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .kanban { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); overflow: visible; max-height: none; }
+  .colonne h3.limite-depassee { background: var(--limite-depassee-fond); color: var(--limite-depassee-texte); }
 }
 </style>
 </head>
@@ -650,12 +673,12 @@ $(agents_actifs "$maintenant")
 $(encart_en_cours "$i")
 <section id="besoins">
 <h2>Besoins</h2>
-$(kanban "$b" "$RANG_STATUT_BESOIN" 8 carte_besoin "${statuts_besoins[@]}")
+$(kanban besoin "$b" "$RANG_STATUT_BESOIN" 8 carte_besoin "${statuts_besoins[@]}")
 </section>
 <section id="issues">
 <h2>Issues</h2>
 <p>$(if [ -n "$prochaine" ]; then printf 'Prochaine issue prête : <strong>%s</strong>' "$(echappe "$prochaine")"; else printf 'Aucune issue prête.'; fi)</p>
-$(kanban "$i" "$RANG_STATUT_ISSUE" 10 carte_issue "${statuts_issues[@]}")
+$(kanban issue "$i" "$RANG_STATUT_ISSUE" 10 carte_issue "${statuts_issues[@]}")
 </section>
 $(encart_autres_travaux "$i")
 $(controle_statuts)

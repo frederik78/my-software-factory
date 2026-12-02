@@ -186,17 +186,6 @@ controle_dependances() {
   done < <(printf '%s\n' "${flux[@]}" | dependances_resoudre)
 }
 
-# colonne_limite <issue|besoin> <statut> : met dans $limite la limite de travail en cours de cette colonne (RG-04) ; code 1 si la colonne n'est pas limitée. Une clé désigne
-# la colonne par le nom de statut qu'elle porte (RG-01) : appelée avec les noms de la table, une colonne renommée ou retirée n'a plus de limite (aucun effet, aucune erreur).
-colonne_limite() {
-  case "$1 $2" in
-    "issue En cours") limite="$limite_issues_en_cours" ;;
-    "issue En revue") limite="$limite_issues_en_revue" ;;
-    "besoin En cours") limite="$limite_besoins_en_cours" ;;
-    *) return 1 ;;
-  esac
-}
-
 # controle_colonnes : avis A19 (RG-05 à RG-07), un par colonne limitée en dépassement, dans l'ordre de la table (issues avant besoins). Le compte réutilise les statuts
 # effectifs déjà calculés (aucun appel Git de plus, RG-08) : une issue ou un besoin en erreur (E10, E11, E14, E03, E04, E05) n'est pas contrôlé et ne compte pas.
 controle_colonnes() {
@@ -228,13 +217,6 @@ controle() {
     controle_besoins; controle_issues; besoins_coherence; controle_colonnes
   fi
   constats_rendre
-}
-
-# limites_lire : les trois limites de travail en cours (RG-01), validées avant toute lecture ; une valeur refusée arrête la commande (code 64, RG-02).
-limites_lire() {
-  config_entier WIP_LIMIT_ISSUES_IN_PROGRESS 0 999 || exit 64; limite_issues_en_cours="$CONFIG_ENTIER"
-  config_entier WIP_LIMIT_ISSUES_IN_REVIEW 0 999 || exit 64; limite_issues_en_revue="$CONFIG_ENTIER"
-  config_entier WIP_LIMIT_NEEDS_IN_PROGRESS 0 999 || exit 64; limite_besoins_en_cours="$CONFIG_ENTIER"
 }
 
 if [ $# -eq 0 ]; then limites_lire; table_exiger; controle

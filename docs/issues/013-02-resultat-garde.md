@@ -3,7 +3,7 @@ id: 013-02
 titre: Coût des livraisons : résultat gardé dans verify-clean.sh et fin-issue.sh
 prd: docs/prd/013-cout-des-livraisons.md
 besoin: F-27
-statut: À faire
+statut: En cours
 depend_de: [013-01]
 criteres: [CA-08, CA-09, CA-10, CA-11, CA-12, CS-03, CS-04, CS-05, CS-06]
 branche: feat/013-02-resultat-garde

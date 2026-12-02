@@ -193,6 +193,7 @@ verifier "ca09_les commandes sont en code" 0 "" grep -q '<code>  git tag v1.29.0
 rel_tag v1.29.0
 verifier "ca09_situation CA-02 (taguée) : code 0" 0 "" carte_page
 verifier_exact "ca09_situation CA-02 : aucune section" 0 "0" carte_nb
+verifier_exact "ca09_situation CA-02 : aucune ligne vide parasite après « Généré le » (page d'avant, sans carte)" 0 '<section id="agents-actifs">' carte_apres_genere
 page_sans_date > "$racine_tmp/ref_taguee.txt"
 cle_vide; carte_page; page_sans_date > "$racine_tmp/ref_vide.txt"
 verifier "ca09_situation CA-02 : autres sections identiques à celles d'une page sans le calcul" 0 "" cmp -s "$racine_tmp/ref_taguee.txt" "$racine_tmp/ref_vide.txt"
@@ -208,7 +209,19 @@ cle_vide; vide_2="$(appels)"; sort "$racine_tmp/journal" > "$racine_tmp/j_vide_2
 ajoutes_2() { local c; for c in for-each-ref ls-tree cat-file rev-list; do printf '%s=%s ' "$c" $(( $(grep -cx "$c" "$racine_tmp/j_regle_2" || true) - $(grep -cx "$c" "$racine_tmp/j_vide_2" || true) )); done; }
 delta_2() { echo $((regle_2 - vide_2)); }
 verifier "ca10_2 tags : le calcul ajoute au plus 4 appels Git (journal du double)" 0 "^[1-4]$" delta_2
-rel_depot 1.0.0; rel_commits 499; for i in $(seq 1 200); do gd_ update-ref "refs/tags/v2.$i.0" HEAD; done; rel_version 1.29.0
+rel_historique() { # rel_historique <n commits> <n tags> : n commits de plus sur develop et n tags v2.<i>.0 sur la pointe, en un seul processus git chacun (aucune boucle de commits)
+  garde_ecriture rel_historique || return $?
+  { printf 'commit refs/heads/develop\ncommitter t <t@t> 1700000000 +0000\ndata 1\nc\nfrom refs/heads/develop^0\n\n'
+    local i; for i in $(seq 2 "$1"); do printf 'commit refs/heads/develop\ncommitter t <t@t> 1700000000 +0000\ndata 1\nc\n\n'; done
+  } | git fast-import --quiet --force || return 1
+  local tete; tete="$(git rev-parse refs/heads/develop)" || return 1
+  for i in $(seq 1 "$2"); do printf 'create refs/tags/v2.%s.0 %s\n' "$i" "$tete"; done | git update-ref --stdin
+}
+rel_depot 1.0.0; rel_historique 499 200; rel_version 1.29.0
+nb_tags() { git tag | wc -l | tr -d ' '; }
+nb_commits() { git rev-list --count refs/heads/develop; }
+verifier_exact "ca10_(fixture : 200 tags de version)" 0 "200" nb_tags
+verifier "ca10_(fixture : au moins 500 commits sur develop)" 0 "" sh -c 'test "$(git rev-list --count refs/heads/develop)" -ge 500'
 cle_vide; vide_200="$(appels)"; sort "$racine_tmp/journal" > "$racine_tmp/j_vide_200"; cle_reglee; regle_200="$(appels)"; sort "$racine_tmp/journal" > "$racine_tmp/j_regle_200"
 ajoutes_200() { local c; for c in for-each-ref ls-tree cat-file rev-list; do printf '%s=%s ' "$c" $(( $(grep -cx "$c" "$racine_tmp/j_regle_200" || true) - $(grep -cx "$c" "$racine_tmp/j_vide_200" || true) )); done; }
 delta_200() { echo $((regle_200 - vide_200)); }
@@ -238,6 +251,27 @@ verifier "cs01_page générée, code 0" 0 "" carte_page
 verifier_exact "cs01_la section porte le tag valide" 0 "Dernier tag local : v1.5.0 (1 commit(s) sur develop depuis)" sh -c 'sed -n 2p' < <(carte_texte)
 verifier "cs01_aucun fichier x ni pwned créé" 0 "" sh -c 'test ! -e x && test ! -e pwned'
 verifier "cs01_la page ne contient aucune balise venue d'un nom de tag" 0 "" sh -c '! grep -qE "<script|touch x|touch pwned" "$1"' _ "$racine_tmp/carte.html"
+
+# Double de la commande (sortie fixée par le test) : échappement HTML de la carte (CS-01, A03) et rendu indépendant du nombre de lignes
+double_commande() { # double_commande <fichier de sortie> : remplace le lien scripts/release-en-attente.sh par un script qui écrit ce fichier
+  garde_ecriture double_commande || return $?
+  rm -f scripts/release-en-attente.sh
+  printf '#!/bin/sh\ncat "%s"\n' "$1" > scripts/release-en-attente.sh; chmod +x scripts/release-en-attente.sh
+}
+rel_depot 1.29.0
+double_commande "$racine_tmp/sortie_double"
+printf 'RELEASE EN ATTENTE : <script>alert(1)</script>&"'"'"'\r\n' > "$racine_tmp/sortie_double"
+verifier "cs01_sortie hostile de la commande : page générée, code 0" 0 "" carte_page
+verifier "cs01_la page contient les formes échappées (<, >, &, \", ')" 0 "" grep -qF '&lt;script&gt;alert(1)&lt;/script&gt;&amp;&quot;&#39;' "$racine_tmp/carte.html"
+verifier "cs01_la page ne contient aucune balise script ni onerror brut venu de la commande" 0 "" sh -c '! grep -qF "<script" "$1"' _ "$racine_tmp/carte.html"
+# Nombre de lignes quelconque : tout est rendu, échappé, dans l'ordre ; seules les lignes en retrait sont du code
+printf 'RELEASE EN ATTENTE : a\nL2\nL3\n  cmd1\n  cmd2\nL6 <b>\n  cmd3\n' > "$racine_tmp/sortie_double"
+carte_page
+lignes_double() { carte_texte; }
+verifier_exact "ca09_sept lignes : texte rendu égal à la sortie, dans l'ordre, échappé" 0 "$(printf 'RELEASE EN ATTENTE : a\nL2\nL3\n  cmd1\n  cmd2\nL6 <b>\n  cmd3')" lignes_double
+verifier "ca09_sept lignes : seules les lignes en retrait sont du code" 0 "" sh -c 'grep -qF "<p>L6 &lt;b&gt;</p>" "$1" && grep -qF "<code>  cmd3</code>" "$1" && ! grep -qF "<code>L" "$1"' _ "$racine_tmp/carte.html"
+printf 'RELEASE EN ATTENTE : seule\n' > "$racine_tmp/sortie_double"; carte_page
+verifier_exact "ca09_une seule ligne : rendue" 0 "RELEASE EN ATTENTE : seule" lignes_double
 
 # CS-03 : lecture seule (références, tags, HEAD, état de l'arbre identiques avant et après)
 etat_depot() { git for-each-ref; git tag; git rev-parse HEAD; git symbolic-ref HEAD; git status --porcelain; }

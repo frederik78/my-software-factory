@@ -3,7 +3,7 @@ id: 013-04
 titre: Coût des livraisons : consignation par scripts/consigner.sh
 prd: docs/prd/013-cout-des-livraisons.md
 besoin: F-31
-statut: À faire
+statut: En cours
 depend_de: [013-03]
 criteres: [CA-18, CA-19, CA-20, CA-21, CA-22, CA-23, CA-24, CA-25, CS-08, CS-09]
 branche: feat/013-04-consigner

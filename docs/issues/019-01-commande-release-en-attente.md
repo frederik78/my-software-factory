@@ -3,7 +3,7 @@ id: 019-01
 titre: Clé VERSION_FILE et commande release-en-attente.sh
 prd: docs/prd/019-rappel-de-release.md
 besoin: F-39
-statut: En cours
+statut: En revue
 depend_de: []
 criteres: [CA-01, CA-02, CA-03, CA-04, CA-05, CA-06, CA-07, CA-08, CS-02, CS-04, CS-05]
 criteres_justification: la configuration, le calcul et la validation des entrées se testent sur les mêmes dépôts jetables (PRD 019, section 9)

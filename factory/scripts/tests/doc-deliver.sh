@@ -361,9 +361,9 @@ verifier "cs07_le_noyau_contient_le_controle_des_statuts" 0 "" na_a '^## Contrô
 verifier "cs07_le_noyau_contient_les_interdits" 0 "" na_a '^## Interdits$'
 verifier "cs07_le_noyau_garde_les_interdits_complets" 0 "" test "$(na_lire | sed -n '/^## Interdits$/,$p' | grep -c '^- ')" = 5
 fi
-# CA-13 : règle 5 (limite de travail en cours des issues) dans l'annexe de la skill deliver, dans AGENTS.md et dans son modèle (documentation, lue dans HEAD).
 if section "règle 5 : pas de démarrage à la limite de travail en cours (documentation, CA-13)" \
-  AGENTS.md factory/skills/deliver/apres-fusion.md factory/templates/AGENTS.md; then
+  AGENTS.md factory/skills/deliver/apres-fusion.md factory/templates/AGENTS.md scripts/etat-issues.sh scripts/statuts.sh; then
+# CA-13 : règle 5 (limite de travail en cours des issues) dans l'annexe de la skill deliver, dans AGENTS.md et dans son modèle (documentation, lue dans HEAD).
 pl5_annexe="$(lire_depot "$depot" factory/skills/deliver/apres-fusion.md)"
 pl5_regle="$(awk 'index($0, "**Règle 5 : démarrage") == 1 { p = 1 } /^## / { p = 0 } p' <<<"$pl5_annexe")"
 pl5_ligne() { lire_depot "$depot" "$1" | grep -F -e '- Règle 5, démarrage'; } # pl5_ligne <AGENTS.md|modèle> : la ligne de la règle 5

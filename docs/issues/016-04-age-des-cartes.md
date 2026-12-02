@@ -3,7 +3,7 @@ id: 016-04
 titre: Âge des cartes : historique borné, carte trop vieille, données hostiles
 prd: docs/prd/016-kanban-pilotage.md
 besoin: F-34
-statut: À faire
+statut: En cours
 depend_de: [016-02]
 criteres: [CA-15, CA-16, CA-17, CA-18, CA-19, CA-20, CS-02, CS-03, CS-05]
 branche: feat/016-04-age-des-cartes

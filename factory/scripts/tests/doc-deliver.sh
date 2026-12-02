@@ -337,8 +337,7 @@ verifier "ca15_le_noyau_fait_au_plus_60_pour_cent_du_skill_de_depart" 0 "" test 
 verifier "ca15_le_noyau_fait_au_plus_15000_octets" 0 "" test "$(na_taille)" -le 15000
 # CA-16 : les annexes sont lisibles à côté du noyau par les alias de skills (.agents/skills, et .claude/skills avec CLAUDE.md).
 na_alias() {
-  local q a n; q="$(depot_sync na-alias)" && cd "$q" || return 1
-  for a in $na_annexes; do mkdir -p "$(dirname "$a")"; lire_depot "$depot" "$a" > "$q/$a"; done
+  local q a n; p="$(mktemp -d "$racine_tmp/s.XXXXXX")"; q="$(depot_sync na-alias)" && cd "$q" || return 1 # copie de la factory (annexes comprises)
   touch CLAUDE.md; ./factory/sync.sh >/dev/null 2>&1 || return 1
   for a in $na_annexes; do n="${a##*/}"
     [ -s ".agents/skills/deliver/$n" ] && [ -s ".claude/skills/deliver/$n" ] && cmp -s ".agents/skills/deliver/$n" "$a" && cmp -s ".claude/skills/deliver/$n" "$a" || return 1

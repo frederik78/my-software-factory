@@ -49,6 +49,7 @@ reprise-branches-cas.sh
 doc-constats.sh
 doc-roles.sh
 controle-fusion.sh
+release-en-attente.sh
 )
 suite_outils=(reprise-branches.sh) # outils du dossier des tests : ni fichiers de tests, ni chargés (RG-08)
 for suite_f in ${suite_fichiers[@]+"${suite_fichiers[@]}"}; do suite_fichier_fini=""; . "$ici/$suite_f"; [ "$suite_fichier_fini" = "$suite_f" ] || suite_arret "chargement interrompu" "$suite_f"; done # chargement : liste

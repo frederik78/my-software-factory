@@ -67,6 +67,17 @@ transition_legale() {
   return 1
 }
 
+# --- Refus avant toute écriture : branche, arbre -----------------------------------------------------------------------------------------------
+branche_courante="$(git symbolic-ref --short -q HEAD 2>/dev/null)" || echec "HEAD détachée : aucune branche de travail"
+case "$branche_courante" in main|master|develop) echec "branche protégée" ;; esac
+# Seul le recueil des constats récurrents peut être modifié avant la clôture (il part dans son commit) ; tout autre fichier modifié ou non suivi est refusé.
+fichier_permis=""; [ "$etape" != cloturer ] || fichier_permis="docs/constats-recurrents.md"
+autres="$(git --no-optional-locks status --porcelain=v1 -z --untracked-files=all 2>/dev/null | tr '\0' '\n'; exit "${PIPESTATUS[0]}")" || echec "dépôt Git illisible"
+while IFS= read -r ligne; do
+  [ -n "$ligne" ] || continue
+  [ -n "$fichier_permis" ] && [ "${ligne:3}" = "$fichier_permis" ] || echec "l'arbre contient d'autres modifications"
+done <<< "$autres"
+
 # --- Issue ---------------------------------------------------------------------------------------------------------------------------------
 issues_en_tetes_charger
 idx=-1; trouvees=0

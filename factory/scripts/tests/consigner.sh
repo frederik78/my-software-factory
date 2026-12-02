@@ -49,5 +49,30 @@ cn_depot; pr_besoin "Spécifié"; gd_ commit -qam "besoin Spécifié"
 cn_avant="$(cn_etat)"
 verifier "ca25_demarrer : erreur de statuts.sh recopiée en dernière ligne, code 1" 1 "^CONSIGNATION ECHEC : ERREUR E07 besoin F-01 : statut Spécifié en retard" cn_cmd demarrer 001-01 feat/001-01-x
 verifier_exact "ca25_demarrer refusé : fichiers, nombre de commits et arbre identiques octet pour octet" 0 "$cn_avant" cn_etat
+
+# CS-09 : refus avant toute écriture (branche protégée, autre fichier modifié ou non suivi, issue introuvable ou de forme invalide) ; dépôt avec un distant
+for cn_b in develop main master; do
+  cn_depot; gd_ checkout -q -B "$cn_b"; cn_avant="$(cn_etat)"
+  verifier_exact "cs09_branche $cn_b : refus, code 1" 1 "CONSIGNATION ECHEC : branche protégée" cn_cmd demarrer 001-01 feat/001-01-x
+  verifier_exact "cs09_branche $cn_b : fichiers, commits et arbre identiques" 0 "$cn_avant" cn_etat
+done
+cn_depot; gd_ checkout -q --detach; cn_avant="$(cn_etat)"
+verifier_exact "cs09_HEAD détachée : refus, code 1" 1 "CONSIGNATION ECHEC : HEAD détachée : aucune branche de travail" cn_cmd demarrer 001-01 feat/001-01-x
+cn_depot; printf 'x\n' > autre.txt; cn_avant="$(cn_etat)"
+verifier_exact "cs09_fichier non suivi : refus, code 1" 1 "CONSIGNATION ECHEC : l'arbre contient d'autres modifications" cn_cmd demarrer 001-01 feat/001-01-x
+verifier_exact "cs09_fichier non suivi : rien écrit ni commité" 0 "$cn_avant" cn_etat
+cn_depot; printf 'x\n' >> backlog.md; cn_avant="$(cn_etat)"
+verifier_exact "cs09_fichier suivi modifié : refus, code 1" 1 "CONSIGNATION ECHEC : l'arbre contient d'autres modifications" cn_cmd demarrer 001-01 feat/001-01-x
+verifier_exact "cs09_fichier suivi modifié : rien écrit ni commité" 0 "$cn_avant" cn_etat
+cn_depot; cn_avant="$(cn_etat)"
+verifier "cs09_issue ../x : usage, code 64" 64 "^Usage" cn_cmd demarrer ../x feat/001-01-x
+verifier_exact "cs09_issue inconnue : refus, code 1" 1 "CONSIGNATION ECHEC : issue introuvable" cn_cmd demarrer 009-99 feat/001-01-x
+verifier_exact "cs09_issue refusée : rien écrit ni commité" 0 "$cn_avant" cn_etat
+cn_depot; gd_ config protocol.ext.allow always; gd_ config remote.origin.url "ext::sh -c 'touch $racine_tmp/marque-distant'"
+verifier_exact "cs09_dépôt avec un distant : étape faite" 0 "CONSIGNE 001-01 demarrer : En cours (SHA)" cn_derniere demarrer 001-01 feat/001-01-x
+verifier_exact "cs09_dépôt avec un distant : le commit ne contient que le fichier d'issue" 0 "docs: issue 001-01 en cours
+
+docs/issues/001-01-x.md" cn_dernier
+verifier_exact "cs09_dépôt avec un distant : aucune opération distante (le programme du distant n'a pas tourné)" 0 "absente" sh -c 'if [ -e "$0/marque-distant" ]; then echo présente; else echo absente; fi' "$racine_tmp"
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

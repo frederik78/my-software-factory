@@ -5,7 +5,7 @@
 # CA-12 et CA-13 : le verdict exigé du reviewer et son appel par /deliver (documentation, lue dans HEAD).
 if section "verdict exigé du reviewer et relance (documentation, CA-12 et CA-13)" \
   factory/prompts/briefs/reviewer.md factory/prompts/code-reviewer.md factory/prompts/report-format.md factory/scripts/lib-verdict.sh \
-  factory/scripts/verdict-revue.sh factory/skills/deliver/ factory/templates/docs/reviews/README.md scripts/verdict-revue; then
+  factory/scripts/verdict-revue.sh factory/skills/deliver/* factory/templates/docs/reviews/README.md scripts/verdict-revue; then
 verifier "ca12_report_format_exige_la_premiere_ligne_verdict" 0 "" doc_a $rf '^VERDICT: APPROUVÉ$'
 verifier "ca12_report_format_premiere_ligne_avant_en_clair" 0 "" doc_ordre $rf '^VERDICT: APPROUVÉ$' '^## En clair$'
 verifier "ca12_report_format_dit_premiere_ligne_du_rapport_du_reviewer" 0 "" doc_a $rf 'première ligne du rapport'

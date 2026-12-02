@@ -160,6 +160,16 @@ gr_f="$(gr_fichier)"
 [ -n "$(find "$gr_f" -maxdepth 0 -perm 600 -type f 2>/dev/null)" ] && ok "cs06_fichier en 600" || ko "cs06_fichier en 600" "$(ls -ld "$gr_f")"
 [ -n "$(find "$(dirname "$gr_f")" -maxdepth 0 -perm 700 -type d 2>/dev/null)" ] && ok "cs06_dossier en 700" || ko "cs06_dossier en 700" "$(ls -ld "$(dirname "$gr_f")")"
 gr_egal "cs06_hors de l'arbre de travail : arbre propre" "" "$(git status --porcelain --untracked-files=normal)"
+# Commande de build : jamais lue dans un fichier que la copie n'a pas (ignoré par Git), comme avant 013-02.
+gr_projet; printf '.factory-verify\n' > .gitignore; git rm -q --cached .factory-verify; commit_tout
+sortie="$(scripts/verify-clean.sh 2>&1)"; code=$?
+gr_egal "ca08_.factory-verify ignoré par Git : aucune commande (64), rien exécuté ni gardé" "64 0 absent" "$code $(gr_builds) $([ -e "$(gr_fichier)" ] && echo présent || echo absent)"
+printf '%s' "$sortie" | grep -q '^Aucune commande de vérification' && ok "ca08_.factory-verify ignoré : message « Aucune commande de vérification »" || ko "ca08_.factory-verify ignoré : message" "$sortie"
+# Un résumé trop long pour le résultat gardé n'est pas gardé en silence.
+gr_projet; long="$(printf 'a%.0s' $(seq 1 60))"
+gr_commande "echo x >> '$gr_cpt'; echo 'Tests: 1 ${long}b, 1 ${long}c, 1 ${long}d, 1 ${long}e, 2 total'"
+sortie="$(scripts/verify-clean.sh 2>&1)"; code=$?
+gr_egal "ca11_résumé Tests de plus de 200 octets : build vert, rien gardé, dit pourquoi" "0 absent Résultat non gardé : ligne Tests trop longue" "$code $([ -e "$(gr_fichier)" ] && echo présent || echo absent) $(printf '%s\n' "$sortie" | grep '^Résultat non gardé')"
 unset TMPDIR
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

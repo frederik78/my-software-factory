@@ -42,6 +42,7 @@ defaut() { # defaut <clé> : valeur par défaut d'une clé connue
     HISTORY_DAYS) echo "$HISTORY_DAYS_DEFAUT" ;;
     HISTORY_COMMITS) echo "$HISTORY_COMMITS_DEFAUT" ;;
     TESTS_BASH_FONCTIONS) echo "$TESTS_BASH_FONCTIONS_DEFAUT" ;;
+    REUSE_SUITE_RESULT) echo "$REUSE_SUITE_RESULT_DEFAUT" ;;
     *) echo "" ;;
   esac
 }

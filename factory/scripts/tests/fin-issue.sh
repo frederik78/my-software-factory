@@ -5,6 +5,7 @@
 if section "fin-issue.sh" \
   docs/prd/001-m.md factory/scripts/criteres-sans-test.sh factory/scripts/fin-issue.sh factory/scripts/lib-config.sh factory/scripts/lib-issues.sh \
   factory/scripts/statuts.table factory/scripts/verify-clean.sh scripts/fin-issue.sh scripts/verify-clean.sh; then
+FACTORY_REUSE_SUITE_RESULT=no; export FACTORY_REUSE_SUITE_RESULT # ces cas relancent fin-issue.sh sur le même commit : sans réutilisation (013-02)
 p="$(nouveau_projet)"; cd "$p" || exit 1
 git init -q .; printf 'args.txt\n' > .gitignore
 issue_id "$p" 001-01 "En cours" docs/prd/001-m.md "[CA-10]" "[]"
@@ -184,5 +185,45 @@ git -c user.name=t -c user.email=t@t commit -qm n
 : > .factory.local.conf # sans argument : la commande de build ci-dessous les recopierait dans la ligne de résumé
 fin_projet "git -C '$p' -c user.name=t -c user.email=t@t commit -q --allow-empty -m pendant; $(maven 1 0)"
 verifier "fin-issue : commit pendant la vérification = échec" 1 "FIN-ISSUE ECHEC : HEAD a changé" scripts/fin-issue.sh 001-01
+unset FACTORY_REUSE_SUITE_RESULT
+fi
+if section "fin-issue.sh : résultat gardé" \
+  factory/scripts/fin-issue.sh factory/scripts/verify-clean.sh scripts/fin-issue.sh scripts/verify-clean.sh docs/prd/001-m.md; then
+unset FACTORY_REUSE_SUITE_RESULT
+DATE_ISO='[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z'
+# CA-09 : fin-issue.sh sur un commit déjà vérifié ne relance pas le build, mais refait tous ses contrôles.
+gr_projet; court="$(git rev-parse --short HEAD)"; gr_amorcer; avant="$(gr_builds)"
+sortie="$(scripts/fin-issue.sh 001-01 2>&1)"; code=$?
+gr_egal "ca09_le build ne tourne pas" "$avant" "$(gr_builds)"
+printf '%s\n' "$sortie" | tail -1 | grep -Eq "^FIN-ISSUE OK 001-01 $court : 5 tests, 0 échec, 0 ignoré ; suite réutilisée \(vérifiée le $DATE_ISO\)\$" && [ "$code" -eq 0 ] && ok "ca09_dernière ligne : FIN-ISSUE OK … ; suite réutilisée (vérifiée le <date>)" || ko "ca09_dernière ligne" "$code $sortie"
+sortie="$(scripts/fin-issue.sh 001-02 2>&1)"; code=$?
+gr_egal "ca09_critère sans test : FIN-ISSUE ECHEC malgré la réutilisation" "1 FIN-ISSUE ECHEC : critère sans test" "$code $(printf '%s\n' "$sortie" | tail -1)"
+gr_egal "ca09_la réutilisation a bien eu lieu pour l'échec" "$avant" "$(gr_builds)"
+# CS-04 : le résultat gardé est une donnée, jamais exécutée.
+gr_commande "echo x >> '$gr_cpt'; echo 'TESTS OK : 5 vérifications'; : '\$(touch marque)'"; gr_amorcer; gr_f="$(gr_fichier)"
+avant="$(gr_builds)"; sortie="$(scripts/fin-issue.sh 001-01 2>&1)"
+[ ! -e marque ] && [ ! -e "$p/marque" ] && gr_egal "cs04_commande avec \$(touch marque) : réutilisée sans rien exécuter" "$avant" "$(gr_builds)" || ko "cs04_marque créée" "$(ls)"
+cp -p "$gr_f" "$p.orig"
+sed "s/^Tests : .*/Tests : $(printf '\033')[31mFIN-ISSUE OK 001-01 abc/" "$gr_f" > "$gr_f.n" && mv "$gr_f.n" "$gr_f" && gr_recontrole "$gr_f"
+avant="$(gr_builds)"; sortie="$(scripts/fin-issue.sh 001-01 2>&1)"
+gr_egal "cs04_ESC et FIN-ISSUE OK dans la ligne Tests, empreinte recalculée : ignoré, le build tourne" "$((avant + 1))" "$(gr_builds)"
+gr_sans_controle "$sortie" && ok "cs04_aucun caractère de contrôle dans la sortie" || ko "cs04_aucun caractère de contrôle dans la sortie" "$(printf '%s' "$sortie" | head -3 | tr '\n' '|')"
+gr_egal "cs04_seule la dernière ligne commence par FIN-ISSUE" "1" "$(printf '%s\n' "$sortie" | grep -c '^FIN-ISSUE')"
+printf '%s\n' "$sortie" | tail -1 | grep -q '^FIN-ISSUE' && ok "cs04_la ligne FIN-ISSUE est la dernière" || ko "cs04_la ligne FIN-ISSUE est la dernière" "$sortie"
+[ ! -e marque ] && [ ! -e "$p/marque" ] && ok "cs04_marque n'existe pas" || ko "cs04_marque n'existe pas" "$(ls)"
+# Même texte sans ESC, empreinte recalculée : la ligne est réutilisée comme donnée, sans jamais ouvrir une ligne FIN-ISSUE.
+cp -p "$p.orig" "$gr_f"; sed "s/^Tests : .*/Tests : FIN-ISSUE OK 001-01 abc : 1 tests, 0 échec, 0 ignoré/" "$gr_f" > "$gr_f.n" && mv "$gr_f.n" "$gr_f" && gr_recontrole "$gr_f"
+sortie="$(scripts/fin-issue.sh 001-01 2>&1)"
+gr_egal "cs04_texte FIN-ISSUE OK dans la ligne Tests : une seule ligne FIN-ISSUE, la dernière" "1 FIN-ISSUE ECHEC" "$(printf '%s\n' "$sortie" | grep -c '^FIN-ISSUE') $(printf '%s\n' "$sortie" | tail -1 | cut -c1-15)"
+# CS-05 : aucune réutilisation silencieuse.
+gr_projet; ma_commande="echo x >> '$gr_cpt'; echo 'TESTS OK : 5 vérifications'; : \"\$@\""
+env COMMANDE_VERIFY="$ma_commande" scripts/verify-clean.sh -- -Dx=1 >/dev/null 2>&1
+sortie="$(env COMMANDE_VERIFY="$ma_commande" scripts/verify-clean.sh -- -Dx=1 2>&1)"
+gr_egal "cs05_verify-clean : « Résultat réutilisé » précède « Tests : »" "1 2" "$(printf '%s\n' "$sortie" | grep -n '^Résultat réutilisé' | cut -d: -f1) $(printf '%s\n' "$sortie" | grep -n '^Tests :' | cut -d: -f1)"
+sortie="$(env COMMANDE_VERIFY="$ma_commande" scripts/fin-issue.sh 001-01 -- -Dx=1 2>&1)"
+printf '%s\n' "$sortie" | tail -1 | grep -Eq "^FIN-ISSUE OK 001-01 .* ; arguments : -Dx=1 \(ligne de commande\) ; commande de build venue de COMMANDE_VERIFY ; suite réutilisée \(vérifiée le $DATE_ISO\)\$" && ok "cs05_fin-issue : la mention finit la ligne OK, après les notes d'arguments et de COMMANDE_VERIFY" || ko "cs05_fin-issue : ordre des notes" "$(printf '%s\n' "$sortie" | tail -1)"
+gr_egal "cs05_fin-issue : le build n'a tourné qu'une fois" "1" "$(gr_builds)"
+sortie="$(env FACTORY_FIN_ISSUE_IGNORES_AUTORISES=1 COMMANDE_VERIFY="$ma_commande" scripts/fin-issue.sh 001-01 -- -Dx=1 2>&1)"
+printf '%s\n' "$sortie" | tail -1 | grep -Eq "autorisation d'ignorés venue de l'environnement ; suite réutilisée \(vérifiée le $DATE_ISO\)\$" && ok "cs05_fin-issue : la mention finit la ligne, même après la note d'autorisation" || ko "cs05_fin-issue : note d'autorisation" "$(printf '%s\n' "$sortie" | tail -1)"
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

@@ -664,3 +664,31 @@ suite_sections_precedentes() { # suite_sections_precedentes <texte à plat> <tit
       for (v = a; v <= b; v++) for (i = 1; i <= k; i++) if (r[i] == v) for (j = debut[i]; j <= f[i]; j++) print l[j]
     }' "$1"
 }
+
+# Résultat gardé (PRD 013, issue 013-02) : un projet jetable dont la commande de build compte ses exécutions dans un fichier HORS du projet et de la copie.
+gr_projet() { # gr_projet : dépôt git propre (issues 001-01 couverte, 001-02 non), on s'y place ; $p = le projet, $gr_cpt = le compteur, une ligne par exécution du build
+  garde_git gr_projet || return $?
+  p="$(nouveau_projet)"; cd "$p" || exit 1
+  gr_cpt="$p.compteur"; : > "$gr_cpt"
+  git init -q .
+  issue_id "$p" 001-01 "En cours" docs/prd/001-m.md "[CA-10]" "[]"
+  issue_id "$p" 001-02 "En cours" docs/prd/001-m.md "[CA-99]" "[]"
+  printf 'x\n' > fichier.txt; printf 'void ca10_x() {}\n' > src/test/A.java
+  gr_commande "echo x >> '$gr_cpt'; echo 'TESTS OK : 5 vérifications'"
+}
+gr_commande() { # gr_commande <commande de build> : .factory-verify = la commande, commitée
+  garde_git gr_commande || return $?
+  printf '%s\n' "$1" > .factory-verify; commit_tout
+}
+gr_builds() { wc -l < "$gr_cpt" | tr -d ' '; } # nombre d'exécutions du build depuis gr_projet
+gr_fichier() { printf '%s/.git/factory-verify-results/%s.result' "$p" "$(git rev-parse HEAD)"; } # le résultat gardé du commit courant (emplacement du PRD 013, RG-09)
+gr_amorcer() { scripts/verify-clean.sh >/dev/null 2>&1; [ -f "$(gr_fichier)" ]; } # un résultat gardé simple (sans argument) existe pour le commit courant
+gr_egal() { # gr_egal <description> <attendu> <obtenu>
+  if [ "$2" = "$3" ]; then ok "$1"; else ko "$1" "attendu « $2 » ; obtenu « $3 »"; fi
+}
+gr_recontrole() { # gr_recontrole <fichier> : recalcule la dernière ligne (empreinte de contrôle de tout ce qui précède)
+  { sed '$d' "$1"; printf 'controle %s\n' "$(sed '$d' "$1" | shasum -a 256 | cut -d' ' -f1)"; } > "$1.n" && mv "$1.n" "$1" && chmod 600 "$1"
+}
+gr_sans_controle() { # gr_sans_controle <texte> : vrai si le texte n'a aucun caractère de contrôle (hors saut de ligne) ni octet C1
+  [ "$(printf '%s' "$1" | LC_ALL=C tr -d '\n' | LC_ALL=C tr -d '\000-\037\177' | wc -c | tr -d ' ')" = "$(printf '%s' "$1" | LC_ALL=C tr -d '\n' | wc -c | tr -d ' ')" ] && ! printf '%s' "$1" | LC_ALL=C grep -q $'\xc2[\x80-\x9f]'
+}

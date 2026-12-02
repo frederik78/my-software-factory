@@ -65,7 +65,8 @@ MAX_AGE_NEEDS_SPECIFIED=14
 HISTORY_DAYS=90
 HISTORY_COMMITS=1000
 TESTS_BASH_FONCTIONS=verifier verdict_cas
-DOSSIER_TESTS=" scripts/config-factory.sh
+DOSSIER_TESTS=
+REUSE_SUITE_RESULT=yes" scripts/config-factory.sh
 verifier "option inconnue = 64 et usage" 64 "^Usage" scripts/config-factory.sh --bidon
 printf 'NOTIFICATION_DESTINATAIRE=commun@example.com\nNOTIFICATION_COMMANDE=sendmail -oi\n' >> .factory.conf; printf 'NOTIFICATION_DESTINATAIRE=\n' > .factory.local.conf
 out="$(scripts/config-factory.sh)"; printf '%s\n' "$out" | grep_entier -x 'NOTIFICATION_DESTINATAIRE=' && ok "valeur vide dans .factory.local.conf : efface la valeur de .factory.conf (désactivation locale)" || ko "valeur vide locale prioritaire" "$(scripts/config-factory.sh | tr '\n' '|')"
@@ -317,7 +318,8 @@ MAX_AGE_NEEDS_SPECIFIED=14
 HISTORY_DAYS=90
 HISTORY_COMMITS=1000
 TESTS_BASH_FONCTIONS=verifier verdict_cas
-DOSSIER_TESTS="
+DOSSIER_TESTS=
+REUSE_SUITE_RESULT=yes" # REUSE_SUITE_RESULT : clé ajoutée par le PRD 013 (013-02), dernière de la liste
 liste_sans_nouvelles() { scripts/config-factory.sh | grep -v -x -e 'NETTOYAGE_APRES_FUSION=.*' -e 'BESOIN_FAIT_AUTO=.*' -e 'DEMARRAGE_AUTO=.*'; }
 verifier_exact "ca03_sans option, sans clé : les autres lignes sont celles d'avant, dans le même ordre" 0 "$ancienne_liste" liste_sans_nouvelles
 verifier_exact "ca03_sans option, sans clé : NETTOYAGE_APRES_FUSION=non, BESOIN_FAIT_AUTO=non, DEMARRAGE_AUTO=non" 0 "BESOIN_FAIT_AUTO=non

@@ -56,6 +56,7 @@ case "$etape" in
     case "$branche" in ''|-*|/*|*[!A-Za-z0-9._/-]*|*..*) usage ;; esac
     { [ "${#branche}" -le 200 ] && git check-ref-format "refs/heads/$branche"; } || usage ;;
   en-revue) [ "${#pos[@]}" -eq 1 ] || usage ;;
+  cloturer) [ "${#pos[@]}" -eq 2 ] || usage ;;
   revue) [ "${#pos[@]}" -ge 4 ] || usage; n="${pos[1]}"; mode="${pos[2]}"
     case "$n" in ''|0*|*[!0-9]*) usage ;; esac
     [ "${#n}" -le 3 ] || usage
@@ -133,21 +134,34 @@ transition_issue() {
   arrivee="$vers"
 }
 
-# entete_ecrire <source> <sortie> <clé=valeur>... : copie le fichier d'issue en remplaçant ces champs de l'en-tête (un champ absent est une erreur, rien n'est écrit).
+# entete_ecrire <source> <sortie> <clé=valeur>... : copie le fichier d'issue en remplaçant ces champs de l'en-tête (un champ absent est une erreur, rien n'est écrit) ; la liste en tirets d'un champ
+# remplacé est retirée. Si $note_notes n'est pas vide, cette ligne est ajoutée à la fin de la section « ## Notes » (section créée si elle manque).
+note_notes=""
 entete_ecrire() {
   local src="$1" sortie="$2" paires="" p; shift 2
   for p in "$@"; do paires="$paires${paires:+$'\002'}${p%%=*}"$'\001'"${p#*=}"; done
-  PAIRES="$paires" awk '
-    BEGIN { n = split(ENVIRON["PAIRES"], p, "\002"); for (i = 1; i <= n; i++) { split(p[i], kv, "\001"); cle[i] = kv[1]; val[i] = kv[2] } }
+  PAIRES="$paires" NOTE="$note_notes" awk '
+    function fin_notes() { if (notes) { print note; printf "%s", blancs; blancs = ""; notes = 0; note_fait = 1 } }
+    BEGIN { note = ENVIRON["NOTE"]; n = split(ENVIRON["PAIRES"], p, "\002"); for (i = 1; i <= n; i++) { split(p[i], kv, "\001"); cle[i] = kv[1]; val[i] = kv[2] } }
     NR == 1 { if ($0 != "---") exit 3; print; entete = 1; next }
     entete && $0 == "---" { for (i = 1; i <= n; i++) if (!(i in fait)) exit 4; entete = 0; print; next }
     entete {
       if (saut) { if ($0 ~ /^[[:space:]]*-[[:space:]]+/) next; saut = 0 }
       for (i = 1; i <= n; i++) if (!(i in fait) && index($0, cle[i] ":") == 1) {
-        print cle[i] ": " val[i]; fait[i] = 1; if (cle[i] == "commits" && val[i] == "") saut = 1; next }
+        v = $0; sub(/^[^:]*:[[:space:]]*/, "", v); print cle[i] ": " val[i]; fait[i] = 1; if (v == "") saut = 1; next }
       print; next }
-    { print }
-    END { if (entete) exit 5 }
+    {
+      if (note != "" && !note_fait) {
+        if (notes && $0 ~ /^##?[[:space:]]/) fin_notes()
+        if ($0 ~ /^##[[:space:]]+Notes[[:space:]]*$/) { print; notes = 1; next }
+        if (notes) { if ($0 ~ /^[[:space:]]*$/) { blancs = blancs $0 "\n"; next } printf "%s", blancs; blancs = "" }
+      }
+      print
+    }
+    END {
+      if (entete) exit 5
+      if (note != "" && !note_fait) { if (notes) fin_notes(); else { print ""; print "## Notes"; print note } }
+    }
   ' "$src" > "$sortie" || echec "champ absent ou en-tête illisible dans le fichier d'issue"
 }
 
@@ -449,6 +463,32 @@ etape_revue() {
   fi
 }
 
+# etape_cloturer : clôture (RG-19) : exige la ligne FIN-ISSUE OK <id> en dernière ligne de la sortie donnée, un fichier de revue APPROUVÉ sans BLOQUANT ni IMPORTANT ouvert ; écrit statut, revue:, commits: et la ligne dans les Notes.
+etape_cloturer() {
+  local sortie="${pos[1]}" fin shas liste derniere=$((${#statuts_issues[@]} - 1))
+  fichier_motif_refus "$sortie"; [ -z "$motif_refus" ] || echec "sortie de fin-issue illisible"
+  fin="$(assainir "$sortie" | awk 'NF { l = $0 } END { print l }')"
+  case "$fin" in "FIN-ISSUE OK $id "*) ;; *) echec "ligne FIN-ISSUE OK $id absente en dernière ligne de la sortie donnée" ;; esac
+  statut_requis $((derniere - 1))
+  [ -f "$fichier_revue" ] && [ ! -L "$fichier_revue" ] || echec "fichier de revue absent"
+  fichier_motif_refus "$fichier_revue"; [ -z "$motif_refus" ] || echec "fichier de revue illisible ($motif_refus)"
+  verdict_lire "$fichier_revue" 1 || echec "fichier de revue illisible (ligne VERDICT:)"
+  [ "$verdict" = "APPROUVÉ" ] || echec "revue non approuvée"
+  revue_lire || echec "tableau de suivi du fichier de revue illisible"
+  ! constat_bi_ouvert || echec "constat BLOQUANT ou IMPORTANT ouvert au tableau de suivi"
+  git rev-parse --verify -q refs/heads/develop >/dev/null || echec "branche develop introuvable"
+  shas="$(git log --reverse --format=%h refs/heads/develop..HEAD)"
+  [ -n "$shas" ] || echec "aucun commit sur la branche"
+  liste="${shas//$'\n'/, }"
+  transition_issue $((derniere - 1)) "$derniere"
+  CONSTAT_VALEUR_MAX=1000; constat_neutraliser "$fin"
+  note_notes="- $(date +%Y-%m-%d) : $neutre"
+  entete_ecrire "$fichier_issue" "$tmp/issue.neuve" "statut=$arrivee" "revue=$fichier_revue" "commits=[$liste]"; issue_modifiee=1
+  fichiers_etape=("$fichier_issue")
+  if [ -n "$fichier_permis" ] && [ -n "$(git --no-optional-locks status --porcelain=v1 -- "$fichier_permis")" ]; then fichiers_etape+=("$fichier_permis"); fi
+  message="docs: issue $id $(printf '%s' "$arrivee" | tr 'A-Z' 'a-z')"; sortie_statut="$arrivee"
+}
+
 # --- Étapes ----------------------------------------------------------------------------------------------------------------------------------
 fichiers_etape=("$fichier_issue")
 case "$etape" in
@@ -457,6 +497,7 @@ case "$etape" in
   en-revue) transition_issue 1 2; entete_ecrire "$fichier_issue" "$tmp/issue.neuve" "statut=$arrivee"; issue_modifiee=1
     message="docs: issue $id $(printf '%s' "$arrivee" | tr 'A-Z' 'a-z')"; sortie_statut="$arrivee" ;;
   revue) statut_requis 2; etape_revue ;;
+  cloturer) etape_cloturer ;;
   *) usage ;;
 esac
 

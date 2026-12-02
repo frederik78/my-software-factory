@@ -272,5 +272,56 @@ verifier_exact "ca22_refus d'usage : rien écrit" 0 "$cn_avant" cn_etat
 cn_depot "En revue"; cn_cmd revue 001-01 1 unique "$cn_p_ok" >/dev/null; cn_cmd en-revue 001-01 >/dev/null; cn_avant="$(cn_etat)"
 verifier_exact "ca22_revue parallèle sur un fichier de revue du mode unique : refus, rien écrit" 1 "CONSIGNATION ECHEC : fichier de revue d'un autre mode (colonne Relecteurs)" cn_cmd revue 001-01 2 parallele "$cn_p_ok" "$cn_p_ok" "$cn_p_ok"
 verifier_exact "ca22_refus : fichiers, commits et arbre identiques (mode)" 0 "$cn_avant" cn_etat
+
+# CA-24 : cloturer, après FIN-ISSUE OK et une revue APPROUVÉ sans constat ouvert ; sinon CONSIGNATION ECHEC, rien écrit
+cn_fin_ok="$(printf 'Tests : 10 tests, 0 échec\nFIN-ISSUE OK 001-01 abc1234 : 10 tests, 0 échec, 0 ignoré\n' | cn_rapport finok)"
+cn_fin_ko="$(printf 'FIN-ISSUE ECHEC : arbre sale\n' | cn_rapport finko)"
+cn_fin_autre="$(printf 'FIN-ISSUE OK 001-02 abc1234 : 10 tests\n' | cn_rapport finautre)"
+cn_fin_apres="$(printf 'FIN-ISSUE OK 001-01 abc1234 : 10 tests\nautre ligne\n' | cn_rapport finapres)"
+cn_fin_hostile="$(printf 'FIN-ISSUE OK 001-01 abc1234 : \033[31mrouge\007 $(touch marque)\n' | cn_rapport finhostile)"
+cn_clos_depot() { # cn_clos_depot : issue En revue avec une revue APPROUVÉ, le recueil des constats récurrents modifié (suivi)
+  cn_depot "En revue"
+  printf '# Recueil\n' > docs/constats-recurrents.md; gd_ add -A; gd_ commit -q -m "recueil"
+  cn_cmd revue 001-01 1 unique "$cn_r1" >/dev/null
+  printf 'une règle de plus\n' >> docs/constats-recurrents.md
+}
+cn_clos_depot; cn_avant="$(cn_etat)"
+verifier_exact "ca24_FIN-ISSUE ECHEC : refus, rien écrit" 1 "CONSIGNATION ECHEC : ligne FIN-ISSUE OK 001-01 absente en dernière ligne de la sortie donnée" cn_cmd cloturer 001-01 "$cn_fin_ko"
+verifier_exact "ca24_FIN-ISSUE OK d'une autre issue : refus" 1 "CONSIGNATION ECHEC : ligne FIN-ISSUE OK 001-01 absente en dernière ligne de la sortie donnée" cn_cmd cloturer 001-01 "$cn_fin_autre"
+verifier_exact "ca24_FIN-ISSUE OK qui n'est pas la dernière ligne : refus" 1 "CONSIGNATION ECHEC : ligne FIN-ISSUE OK 001-01 absente en dernière ligne de la sortie donnée" cn_cmd cloturer 001-01 "$cn_fin_apres"
+verifier_exact "ca24_sortie de fin-issue absente : refus" 1 "CONSIGNATION ECHEC : sortie de fin-issue illisible" cn_cmd cloturer 001-01 "$racine_tmp/rapports/inexistante"
+verifier_exact "ca24_refus : fichiers, commits et arbre (recueil modifié compris) identiques" 0 "$cn_avant" cn_etat
+verifier_exact "ca24_cloturer : dernière ligne CONSIGNE avec le statut d'arrivée" 0 "CONSIGNE 001-01 cloturer : Fait (SHA)" cn_derniere cloturer 001-01 "$cn_fin_ok"
+verifier_exact "ca24_un seul commit : l'issue et le recueil, rien d'autre" 0 "docs: issue 001-01 fait
+
+docs/constats-recurrents.md
+docs/issues/001-01-x.md" cn_dernier
+cn_shas="$(git log --reverse --format=%h develop..HEAD~1 | sed 's/$/, /' | tr -d '\n' | sed 's/, $//')"
+verifier_exact "ca24_statut Fait, revue:, commits: (commits de la branche avant la clôture)" 0 "statut: Fait
+commits: [$cn_shas]
+revue: docs/reviews/001-01.md" sh -c 'grep -E "^(statut|revue|commits):" docs/issues/001-01-x.md'
+verifier_exact "ca24_la ligne FIN-ISSUE OK est dans les Notes, datée" 0 "- $(cn_date) : FIN-ISSUE OK 001-01 abc1234 : 10 tests, 0 échec, 0 ignoré" sh -c 'sed -n "/^## Notes/,\$p" docs/issues/001-01-x.md | grep "FIN-ISSUE OK"'
+verifier_exact "ca24_statuts.sh : aucune erreur, aucun avis A01 à A07 sur l'issue Fait" 0 "0 0" sh -c 'echo $(scripts/statuts.sh | grep -c "^ERREUR") $(scripts/statuts.sh | grep -c "AVIS A0[1-7] issue 001-01")'
+verifier_exact "ca24_arbre propre après la clôture" 0 "" git status --porcelain
+# refus avant écriture : revue non approuvée, constat ouvert, statut, fichier de revue absent
+cn_depot "En revue"; cn_cmd revue 001-01 1 unique "$cn_c1" >/dev/null; cn_avant="$(cn_etat)"
+verifier_exact "ca24_revue CHANGEMENTS DEMANDÉS (issue En cours) : refus, rien écrit" 1 "CONSIGNATION ECHEC : statut de l'issue « En cours » au lieu de « En revue »" cn_cmd cloturer 001-01 "$cn_fin_ok"
+cn_depot "En revue"; cn_cmd revue 001-01 1 unique "$cn_c1" >/dev/null; cn_cmd en-revue 001-01 >/dev/null; cn_avant="$(cn_etat)"
+verifier_exact "ca24_dernier verdict CHANGEMENTS DEMANDÉS : refus, rien écrit" 1 "CONSIGNATION ECHEC : revue non approuvée" cn_cmd cloturer 001-01 "$cn_fin_ok"
+verifier_exact "ca24_refus (revue non approuvée) : fichiers, commits et arbre identiques" 0 "$cn_avant" cn_etat
+cn_depot "En revue"; cn_cmd revue 001-01 1 unique "$cn_b1" >/dev/null; cn_cmd en-revue 001-01 >/dev/null
+sed -i.bak '1s/.*/VERDICT: APPROUVÉ/' docs/reviews/001-01.md; rm docs/reviews/001-01.md.bak; gd_ commit -qam "revue modifiée à la main"; cn_avant="$(cn_etat)"
+verifier_exact "ca24_BLOQUANT ouvert au tableau malgré la ligne de tête APPROUVÉ : refus, rien écrit" 1 "CONSIGNATION ECHEC : constat BLOQUANT ou IMPORTANT ouvert au tableau de suivi" cn_cmd cloturer 001-01 "$cn_fin_ok"
+verifier_exact "ca24_refus (constat ouvert) : fichiers, commits et arbre identiques" 0 "$cn_avant" cn_etat
+cn_depot "En revue"; cn_avant="$(cn_etat)"
+verifier_exact "ca24_sans fichier de revue : refus, rien écrit" 1 "CONSIGNATION ECHEC : fichier de revue absent" cn_cmd cloturer 001-01 "$cn_fin_ok"
+verifier_exact "ca24_refus (revue absente) : fichiers, commits et arbre identiques" 0 "$cn_avant" cn_etat
+# clôture de la dernière issue du besoin : statuts.sh signale le besoin en retard (E07, RG-39 est l'issue 013-07) : retour à l'identique de l'issue et du fichier de revue
+cn_clos_depot; pr_issue 001-02 "Abandonnée" "" "[]" "- Abandonnée : raison"; gd_ commit -qam "001-02 abandonnée"; printf 'x\n' > docs/constats-recurrents.md; gd_ commit -qam "recueil remis"; printf 'y\n' >> docs/constats-recurrents.md; cn_avant="$(cn_etat)"
+verifier "ca24_dernière issue du besoin : erreur E07 recopiée, code 1" 1 "^CONSIGNATION ECHEC : ERREUR E07 besoin F-01" cn_cmd cloturer 001-01 "$cn_fin_ok"
+verifier_exact "ca24_E07 : l'issue, le fichier de revue, le recueil et les commits sont identiques" 0 "$cn_avant" cn_etat
+cn_clos_depot
+verifier_exact "ca24_ligne FIN-ISSUE OK hostile : consignée sans caractère de contrôle ni évaluation" 0 "- $(cn_date) : FIN-ISSUE OK 001-01 abc1234 : [31mrouge \$(touch marque)" sh -c 'scripts/consigner.sh cloturer 001-01 "$0" >/dev/null; sed -n "/^## Notes/,\$p" docs/issues/001-01-x.md | grep "FIN-ISSUE OK"' "$cn_fin_hostile"
+verifier_exact "ca24_marque n'existe pas" 0 "absente" sh -c 'if [ -e marque ]; then echo présente; else echo absente; fi'
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

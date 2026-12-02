@@ -3,11 +3,11 @@ id: 016-02
 titre: Colonnes limitées au dashboard : compte, limite, signal de dépassement
 prd: docs/prd/016-kanban-pilotage.md
 besoin: F-33
-statut: En revue
+statut: Fait
 depend_de: [016-01]
 criteres: [CA-07, CA-08, CA-09, CA-10]
 branche: feat/016-02-colonnes-limitees-dashboard
-commits: []
+commits: [6451a9e, 3a17fe9, 84e8e29, 87f502d, c1727bf, 43ba3ca, acbaff8, afbaa79, 06508fc]
 revue: docs/reviews/016-02.md
 ---
 
@@ -39,3 +39,4 @@ Un test par critère, RED constaté puis GREEN, sur le HTML généré dans des d
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-28 : livrée après les issues P1 (014, 015-01, 013).
 - 2026-11-28 : CA-09 vise les huit clés. Si les clés `MAX_AGE_…` et `HISTORY_…` ne sont pas encore lues par le dashboard, le cas porte sur les clés `WIP_LIMIT_…`, et 016-04 l'étend (CA-15, CS-05).
+- 2026-12-02 : FIN-ISSUE OK 016-02 06508fc : 4530 tests, 0 échec, 0 ignoré (3e passage : les deux premiers ont échoué sur l'index des sections puis sur le cas chronométré cs04_volumes, 479 s pour 40 s, machine très chargée) ; revue APPROUVÉE (itération 2) ; RG-10 et CA-27 amendés (D-142).

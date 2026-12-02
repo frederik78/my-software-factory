@@ -3,7 +3,7 @@ id: 013-03
 titre: Coût des livraisons : skill deliver en noyau et annexes
 prd: docs/prd/013-cout-des-livraisons.md
 besoin: F-30
-statut: À faire
+statut: En cours
 depend_de: []
 criteres: [CA-13, CA-14, CA-15, CA-16, CA-17, CS-07]
 branche: feat/013-03-skill-deliver-decoupe

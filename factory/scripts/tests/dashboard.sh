@@ -1931,6 +1931,34 @@ cl_ca08() { # cl_ca08 <thème> <palettes attendues>
 verifier "ca08_clair : classe de signal et texte, couleur distincte dans la palette claire et à l'impression" 0 "" cl_ca08 clair 2
 verifier "ca08_sombre : classe de signal et texte, couleur distincte dans la palette sombre et à l'impression" 0 "" cl_ca08 sombre 2
 verifier "ca08_auto : classe de signal et texte, couleur distincte dans les palettes claire, sombre et à l'impression" 0 "" cl_ca08 auto 3
+# ca07 (RG-10 amendé, D-142) : le titre compte toutes les cartes de la colonne, éléments en erreur compris ; A19 ne compte que les éléments contrôlés
+cl_ca07_erreur() {
+  cl_projet 3 0 0 || return 1
+  printf -- '---\nid: 016-101\ntitre: Double\nprd: PRD-016\nstatut: En cours\ndepend_de: []\ncriteres: [CA-01]\nbranche:\n---\n' > docs/issues/016-999-x.md # identifiant déjà pris : E11
+  scripts/dashboard.sh > /dev/null || return 1
+  [ "$(colonnes issues)" = "À faire (0)|En cours (4/3) limite dépassée|En revue (0/3)|Fait (0)|" ] || { colonnes issues; return 1; }
+  local controle; controle="$(scripts/statuts.sh)"
+  printf '%s\n' "$controle" | grep -q '^ERREUR E11 ' || { echo "pas d'E11 : $controle"; return 1; }
+  ! printf '%s\n' "$controle" | grep -q '^AVIS A19 colonne issues En cours' || { echo "A19 présent"; return 1; }
+}
+verifier "ca07_erreur : une issue En cours en erreur (E11) est comptée par le titre (4/3, limite dépassée) mais pas par A19 (RG-10 amendé)" 0 "" cl_ca07_erreur
+# ca07 (CA-27 amendé) : le filtre des anciennes comparaisons ne retire que les lignes exactes de la feuille de style du signal
+cl_ca07_filtre() {
+  local page="$racine_tmp/cl-filtre.html"
+  cl_projet 0 0 4 || return 1
+  scripts/dashboard.sh > /dev/null || return 1
+  [ "$(sans_controle < dashboard.html | grep -c -e '--limite-depassee' -e '{ background: var(--limite' -e '^\.limite {')" = 0 ] || { echo "lignes du signal restantes"; return 1; }
+  { cat dashboard.html; printf '<h3 class="statut-afaire limite-depassee">À faire (1)</h3>\n<div class="carte limite-depassee">x</div>\n'; } > "$page"
+  [ "$(sans_controle < "$page" | grep -c 'limite-depassee')" = "$(( $(sans_controle < dashboard.html | grep -c 'limite-depassee') + 2 ))" ] || { echo "classe hors feuille de style masquée"; return 1; }
+}
+verifier "ca07_filtre : sans_controle retire les lignes de la feuille de style du signal, pas une classe limite-depassee sur un titre ou une carte" 0 "" cl_ca07_filtre
+# ca08 : à l'impression, le signal garde sa couleur (règle explicite dans @media print)
+cl_ca08_impression() {
+  cl_projet 0 0 4 || return 1
+  scripts/dashboard.sh > /dev/null || return 1
+  awk '/^@media print \{$/ { on = 1; next } on && /^\}$/ { on = 0 } on' dashboard.html | grep -Fx '  .colonne h3.limite-depassee { background: var(--limite-depassee-fond); color: var(--limite-depassee-texte); }' > /dev/null
+}
+verifier "ca08_impression : la feuille d'impression redonne au titre en dépassement sa couleur de signal et son texte" 0 "" cl_ca08_impression
 # ca09 : clé refusée = 64, ligne de RG-02, rien sur la sortie standard, aucune page ; en --boucle : démarrage refusé, puis génération en erreur sans perdre la page
 cl_refus() { # cl_refus <clé> <valeur> [--boucle 1]
   local cle="$1" valeur="$2"; shift 2

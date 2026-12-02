@@ -2524,5 +2524,29 @@ echo "STATUTS : 0 erreur(s), 0 avis" > "$racine_tmp/dp.attendu"
 verifier "ca05_statut_renommé : quatre issues Relue (En revue renommé dans la table), limite des issues En revue à 3 : aucun A19, aucune erreur, code 0" 0 "" wp_cas 0
 a19_copie="$racine_tmp/a19-copie"; rm -rf "$a19_copie"; r6_copie "$a19_copie"
 verifier "ca05_garde_fou : le garde-fou de PRD 004 (CA-38) ne trouve aucune liste de statuts dans les scripts de la factory (code ajouté compris)" 0 "" r6_vide r6_garde_scripts "$a19_copie"
+# ca06 : aucun appel Git de plus. Dépôts de 3, 12 puis 50 issues En cours à branche déclarée, avec (limite 1) et sans (limite 999) dépassement.
+# Les nombres attendus (9, 36, 150) sont ceux de statuts.sh avant ce besoin (1.27.0), relevés avec le même git de comptage sur ce même dépôt.
+wp_appels() { # wp_appels <n> <limite des issues En cours> : nombre d'appels Git d'un statuts.sh, et nombre de lignes A19
+  bs_depot; wp_besoins 1 "En cours" | dp_backlog; wp_dossier "$1" "En cours" F-01 feat/b "" 70; gd_ add -A; gd_ commit -q -m issues
+  pr_shim_git; PATH="$racine_tmp/shim:$PATH" env "FACTORY_WIP_LIMIT_ISSUES_IN_PROGRESS=$2" scripts/statuts.sh > "$racine_tmp/st.out" 2> "$racine_tmp/st.err"
+  printf '%s/%s' "$(wc -l < "$racine_tmp/git.args" | tr -d ' ')" "$(grep -c '^AVIS A19 ' "$racine_tmp/st.out")"
+}
+wp_n="$(wp_appels 3 999) $(wp_appels 3 1) $(wp_appels 12 999) $(wp_appels 12 1) $(wp_appels 50 999) $(wp_appels 50 1)"
+verifier "ca06_coût_git : 3, 12 et 50 issues, sans puis avec dépassement : appels Git identiques à ceux d'avant ce besoin (appels/A19 : $wp_n)" 0 "" test "$wp_n" = "9/0 9/1 36/0 36/1 150/0 150/1"
+# lecture seule : dépôt riche (erreurs, avis, branches, worktree, fichier modifié, fichier non suivi) avec un dépassement réel
+ro_riche
+wp_issue 004-79 F-01 "En cours" feat/b; wp_issue 004-80 F-01 "En cours" feat/b
+find . -exec touch -h -t 202001010000 {} +
+ro_instantane "$racine_tmp/wp.avant"
+ro_surveiller_verrou "$racine_tmp/wp.verrou"
+env FACTORY_WIP_LIMIT_ISSUES_IN_PROGRESS=1 scripts/statuts.sh > "$racine_tmp/wp.rich" 2>&1; wp_c=$?
+sleep 0.1; kill "$ro_veilleur" 2>/dev/null; wait "$ro_veilleur" 2>/dev/null
+ro_instantane "$racine_tmp/wp.apres"
+verifier "ca06_lecture_seule : le dépôt riche donne un A19 (le dépassement est réel) et des erreurs (code $wp_c)" 0 "" test "$wp_c|$(grep -c '^AVIS A19 colonne issues En cours : 3 issues pour une limite de 1$' "$racine_tmp/wp.rich")" = "1|1"
+verifier "ca06_lecture_seule : backlog.md, docs, arbre (dates et sommes), .git (index, refs), worktrees et git status identiques avant et après" 0 "" cmp "$racine_tmp/wp.avant" "$racine_tmp/wp.apres"
+verifier "ca06_lecture_seule : aucun index.lock observé pendant l'exécution" 1 "" test -e "$racine_tmp/wp.verrou"
+pr_shim_git; PATH="$racine_tmp/shim:$PATH" env FACTORY_WIP_LIMIT_ISSUES_IN_PROGRESS=1 scripts/statuts.sh > /dev/null 2>&1
+wp_inconnues="$(awk '{ print $1 }' "$racine_tmp/git.args" | LC_ALL=C sort -u | grep -v -x -e for-each-ref -e cat-file -e rev-parse -e check-ref-format -e show -e log | tr '\n' ' ')"
+verifier "ca06_lecture_seule : avec un dépassement, statuts.sh n'emploie que for-each-ref, cat-file, rev-parse, check-ref-format, show et log (hors liste : « ${wp_inconnues:-aucune} »)" 0 "" test -z "$wp_inconnues"
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

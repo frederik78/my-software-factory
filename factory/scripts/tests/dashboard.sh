@@ -2061,5 +2061,97 @@ for cle in $ag_cles; do
   esac
   verifier "ca15_${cle}_« trois »_refusée_au_démarrage_de_--boucle_64_aucune_page" 0 "" ag_refuse "$cle" trois --boucle 1
 done
+# --- âge d'une carte (RG-16 à RG-18) : dépôts jetables, « maintenant » fixé par un date de substitution, dates de commit déduites de lui ---
+ag_now="$(date +%s)"; ag_date_reel="$(command -v date)"; mkdir -p "$racine_tmp/ag-date"
+printf '#!/bin/sh\n[ "$*" = "+%%s" ] && { echo "$AG_NOW"; exit 0; }\nexec "%s" "$@"\n' "$ag_date_reel" > "$racine_tmp/ag-date/date"; chmod +x "$racine_tmp/ag-date/date"
+ag_page() { PATH="$racine_tmp/ag-date:$PATH" AG_NOW="$ag_now" scripts/dashboard.sh --sortie "$racine_tmp/ag.html" > "$racine_tmp/ag.out" 2> "$racine_tmp/ag.err"; ag_code=$?; }
+ag_commit() { # ag_commit <secondes avant maintenant> [message] : valide tout, avec cette date de commit
+  garde_ecriture ag_commit || return $?
+  local d="$((ag_now - $1)) +0000"
+  gd_ add -A; GIT_AUTHOR_DATE="$d" GIT_COMMITTER_DATE="$d" gd_ commit -qm "${2:-c}" --allow-empty
+}
+ag_issue() { # ag_issue <id> <statut> [texte de la ligne commits] : docs/issues/<id>-x.md
+  garde_ecriture ag_issue || return $?
+  printf -- '---\nid: %s\ntitre: T%s\nbesoin: F-99\nstatut: %s\nbranche:\ndepend_de: []\ncommits: %s\n---\n\n## Objectif\nO.\n' "$1" "$1" "$2" "${3:-[]}" > "docs/issues/$1-x.md"
+}
+ag_besoins() { # ag_besoins <N|A> <id|statut|décisions>... : backlog.md (A : colonnes dans un autre ordre)
+  garde_ecriture ag_besoins || return $?
+  local ordre="$1" b id st dec; shift
+  if [ "$ordre" = A ]; then printf '# Backlog\n## Besoins fonctionnels\n\n| Statut | ID | Décisions | Besoin | Priorité | PRD |\n|---|---|---|---|---|---|\n' > backlog.md
+  else printf '# Backlog\n## Besoins fonctionnels\n\n| ID | Besoin | Priorité | Statut | PRD | Décisions |\n|----|--------|----------|--------|-----|-----------|\n' > backlog.md; fi
+  for b in "$@"; do
+    IFS='|' read -r id st dec <<< "$b"
+    if [ "$ordre" = A ]; then printf '| %s | %s | %s | B%s | P1 | |\n' "$st" "$id" "$dec" "$id" >> backlog.md; else printf '| %s | B%s | P1 | %s | | %s |\n' "$id" "$id" "$st" "$dec" >> backlog.md; fi
+  done
+}
+ag_age() { # ag_age <id> : le texte de l'âge de la carte (balise « detail age »), vide s'il n'y en a pas
+  carte_de "$1" "$racine_tmp/ag.html" | grep -o '<span class="detail age">[^<]*</span>' | sed -e 's/<[^>]*>//g' -e 's/&lt;/</g'
+}
+ag_attendu() { # ag_attendu <id> <texte attendu> : l'âge de la carte est exactement ce texte, la génération a réussi sans rien écrire sur la sortie d'erreur
+  local a; a="$(ag_age "$1")"
+  [ "$ag_code" -eq 0 ] && [ ! -s "$racine_tmp/ag.err" ] || { echo "code $ag_code : $(head -c 200 "$racine_tmp/ag.err")"; return 1; }
+  [ "$a" = "$2" ] || { echo "carte $1 : « $a » au lieu de « $2 »"; return 1; }
+}
+# ca16 : le dernier changement du champ statut compte, pas une autre modification du fichier ; les colonnes du backlog se lisent par leur nom
+ag_ca16() { # ag_ca16 <N|A> <secondes depuis le passage de l'issue à En cours> <secondes depuis le passage du besoin à Spécifié>
+  rat_depot
+  ag_besoins "$1" "F-99|À faire|"; ag_issue 016-901 "À faire"; ag_commit $((20 * 86400)) "création"
+  ag_besoins "$1" "F-99|Spécifié|"; ag_commit "$3" "besoin spécifié"
+  ag_issue 016-901 "En cours"; ag_commit "$2" "issue en cours"
+  ag_issue 016-901 "En cours" "[abc1234]"; ag_besoins "$1" "F-99|Spécifié|décision notée"; ag_commit 86400 "autres champs"
+  ag_page
+  ag_attendu 016-901 "$4" && ag_attendu F-99 "$5"
+}
+verifier "ca16_age_du_statut_et_non_du_dernier_commit : issue En cours depuis 3 j (commits modifié hier), besoin Spécifié depuis 10 j (Décisions modifiée hier)" 0 "" ag_ca16 N $((3 * 86400)) $((10 * 86400)) "âge : 3 j" "âge : 10 j"
+verifier "ca16_colonnes_du_backlog_dans_un_autre_ordre : même résultat" 0 "" ag_ca16 A $((3 * 86400)) $((10 * 86400)) "âge : 3 j" "âge : 10 j"
+verifier "ca16_cinq_heures : un changement il y a 5 heures donne « âge : < 1 j »" 0 "" ag_ca16 N $((5 * 3600)) $((5 * 3600)) "âge : < 1 j" "âge : < 1 j"
+# ca17 : l'âge d'une issue dont le statut vient de sa branche retenue est lu sur cette branche ; une branche non retenue et un commit de fusion ne sont pas lus
+ag_ca17() { # ag_ca17 <base|copie|fusion>
+  rat_depot
+  ag_besoins N "F-99|En cours|"; ag_issue 016-902 "À faire"; ag_commit $((6 * 86400)) "création"
+  gd_ switch -q -c feat/016-902-x; ag_issue 016-902 "En cours"; ag_commit 216000 "passage à En cours sur la branche"
+  gd_ switch -q develop
+  case "$1" in
+    copie) gd_ switch -q -c copie/autre feat/016-902-x; ag_issue 016-902 "En cours" "[copie]"; ag_commit 3600 "copie plus récente"; gd_ switch -q develop ;;
+    fusion) ag_issue 016-903 "À faire"; ag_commit 86400 "autre issue"; gd_ merge -q --no-ff -m fusion feat/016-902-x; GIT_COMMITTER_DATE="$((ag_now - 7200)) +0000" gd_ commit -q --amend -m fusion --no-edit ;;
+  esac
+  ag_page
+  ag_attendu 016-902 "âge : 2 j" && [ "$(colonne_de 016-902 "$racine_tmp/ag.html")" = "En cours" ] || { echo "colonne : $(colonne_de 016-902 "$racine_tmp/ag.html")"; return 1; }
+}
+verifier "ca17_age_lu_sur_la_branche : issue À faire au dossier courant, En cours depuis 2 j et demi sur sa branche déduite : « âge : 2 j » dans la colonne En cours" 0 "" ag_ca17 base
+verifier "ca17_branche_non_retenue : la même transition copiée sur une branche plus récente non retenue n'est pas lue" 0 "" ag_ca17 copie
+verifier "ca17_commit_de_fusion : un commit de fusion (plus récent) ne donne pas l'âge, la transition du commit fusionné oui" 0 "" ag_ca17 fusion
+ag_ca17_fusion_seule() { # le changement n'apparaît que dans le commit de fusion (résolution à la main) : jamais lu
+  rat_depot
+  ag_besoins N "F-99|En cours|"; ag_issue 016-902 "À faire"; ag_commit $((6 * 86400)) "création"
+  gd_ switch -q -c lateral; ag_issue 016-902 "À faire" "[autre]"; ag_commit $((5 * 86400)) "autre champ sur la branche"
+  gd_ switch -q develop; ag_issue 016-903 "À faire"; ag_commit $((4 * 86400)) "autre issue"
+  gd_ merge -q --no-ff --no-commit lateral >/dev/null 2>&1; ag_issue 016-902 "En cours" "[autre]"; git add -A
+  GIT_AUTHOR_DATE="$((ag_now - 86400)) +0000" GIT_COMMITTER_DATE="$((ag_now - 86400)) +0000" gd_ commit -q -m "fusion qui change le statut"
+  ag_page
+  ag_attendu 016-902 "âge : < 1 j (statut non commité)"
+}
+verifier "ca17_fusion_seule : un statut qui n'apparaît que dans le commit de fusion n'est lu comme aucun changement (le dernier changement lu est la création : « statut non commité », pas l'âge de la fusion)" 0 "" ag_ca17_fusion_seule
+# ca19 : cas limites
+ag_ca19() {
+  rat_depot
+  ag_besoins N "F-99|En cours|"; ag_issue 016-911 "À faire"; ag_issue 016-913 "En cours"; ag_commit $((120 * 86400)) "ancien"
+  ag_issue 016-911 "En cours"; ag_commit $((10 * 86400)) "016-911 passée En cours"
+  ag_issue 016-913 "En cours" "[x]"; ag_commit 86400 "autre champ"
+  ag_issue 016-914 "En cours"; ag_commit -86400 "commit daté dans le futur"
+  ag_issue 016-911 "En revue" # modification sans commit
+  ag_issue 016-912 "En cours" # fichier jamais commité
+  ag_page
+  ag_attendu 016-911 "âge : < 1 j (statut non commité)" && ag_attendu 016-912 "âge inconnu" && ag_attendu 016-913 "âge inconnu" && ag_attendu 016-914 "âge : < 1 j" || return 1
+  ! grep -q 'trop vieille' "$racine_tmp/ag.html" || { echo "carte signalée trop vieille"; return 1; }
+}
+verifier "ca19_cas_limites : statut modifié sans commit, fichier jamais commité, dernier changement à 120 jours, commit dans le futur : textes exacts, aucune carte trop vieille, code 0" 0 "" ag_ca19
+ag_ca19_sans_commit() {
+  rat_depot
+  ag_besoins N "F-99|En cours|"; ag_issue 016-915 "En cours"
+  ag_page
+  ag_attendu 016-915 "âge inconnu" && ag_attendu F-99 "âge inconnu"
+}
+verifier "ca19_depot_sans_commit : « âge inconnu » sur toutes les cartes, code 0" 0 "" ag_ca19_sans_commit
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

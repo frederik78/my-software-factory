@@ -283,11 +283,28 @@ liens_dependances() {
     printf '<span class="detail">dépend de %s (%s)</span>' "$(echappe "$neutre")" "$(echappe "$statut")"
   done
 }
+# age_carte <issue|besoin> <identifiant> <statut de la carte> : « âge » de la carte, lu dans l'historique de generer (RG-17), et, au-delà du seuil de sa colonne, « trop vieille (seuil <s> j) » (RG-19).
+# Âge = maintenant moins la date du plus récent changement de statut ; statut courant différent de celui que pose ce changement : « statut non commité » ; aucun changement lu : « âge inconnu »,
+# jamais signalé. Date dans le futur : « < 1 j » (« &lt; » dans la page). Le seuil et l'âge sont des entiers validés (ages_lire, historique_lire) : rien de lu n'entre dans la page, la classe est fixe.
+age_carte() {
+  local entite="$1" cle texte secondes vieille=""
+  case "$entite" in issue) cle=i ;; *) cle=b ;; esac
+  if ! historique_chercher "$cle" "$2"; then texte="âge inconnu"
+  elif [ "$h_valeur" != "$3" ]; then texte="âge : &lt; 1 j (statut non commité)"
+  else
+    secondes=$((maintenant - h_dernier)); [ "$secondes" -ge 0 ] || secondes=0
+    if [ "$secondes" -lt 86400 ]; then texte="âge : &lt; 1 j"; else texte="âge : $((secondes / 86400)) j"; fi
+    ! colonne_seuil "$entite" "$3" || [ "$seuil" -eq 0 ] || [ "$secondes" -le $((seuil * 86400)) ] || vieille=1
+  fi
+  printf '<span class="detail age">%s</span>' "$texte"
+  [ -z "$vieille" ] || printf '<span class="marqueur marqueur-vieille">trop vieille (seuil %s j)</span>' "$seuil"
+}
 carte_besoin() { # carte_besoin <ligne de besoins_backlog>
   local id libelle priorite statut prd decisions dependances avancement motif
   IFS="$sep" read -r id libelle priorite statut prd decisions dependances _ <<< "$1"
   { IFS= read -r avancement; IFS= read -r motif; } < <(avancement_besoin "$id" "$statut")
   printf '<div class="carte"><strong>%s</strong> <span class="titre">%s</span>' "$(echappe "$id")" "$(echappe "$libelle")"
+  age_carte besoin "$id" "$statut"
   [ -z "$priorite" ] || printf '<span class="detail">%s</span>' "$(echappe "$priorite")"
   [ -z "$avancement" ] || printf '<span class="detail">%s</span>' "$(echappe "$avancement")"
   [ -z "$motif" ] || printf '<span class="detail">à vérifier : %s</span>' "$(echappe "$motif")"
@@ -354,6 +371,7 @@ carte_issue() { # carte_issue <ligne de issues_dossier>
     empilee*) marques="$marques<span class=\"marqueur marqueur-empilee\">empilée sur $(echappe "${dependances#empilee }")</span>" ;;
   esac
   printf '<div class="carte%s"><strong>%s</strong> <span class="titre">%s</span>%s' "$etats" "$(echappe "$id")" "$(echappe "$titre")" "$marques"
+  age_carte issue "$id" "$statut"
   [ -z "$objectif" ] || printf '<span class="detail desc">%s</span>' "$(echappe "$objectif")"
   [ -z "$besoin" ] || printf '<span class="detail">%s</span>' "$(echappe "$besoin")"
   [ -z "$deps" ] || printf '<span class="detail">dépend de : %s</span>' "$(echappe "$deps")"
@@ -629,6 +647,12 @@ generer() { # page complète sur la sortie standard
     [ -n "$id" ] || continue
     ids_issues+=("$id"); statuts_effectifs+=("$statut_effectif"); statuts_lus+=("$statut_local"); branches_retenues+=("$retenue"); besoins_issues+=("$besoin_issue")
   done <<< "$i"
+  refs_retenues=() # branches retenues des issues, sans doublon : lues avec HEAD par le seul appel Git de l'âge des cartes (RG-20, RG-26)
+  for id in ${branches_retenues[@]+"${branches_retenues[@]}"}; do
+    [ -z "$id" ] || parmi "refs/heads/$id" ${refs_retenues[@]+"${refs_retenues[@]}"} || refs_retenues+=("refs/heads/$id")
+  done
+  historique=$'\n\n'
+  [ -z "$git_commun" ] || historique_lire "$maintenant" "$historique_jours" "$historique_commits" "En cours" "${statuts_issues[$((${#statuts_issues[@]} - 1))]}" ${refs_retenues[@]+"${refs_retenues[@]}"}
   prochaine="$(prochaine_issue "$i")"; prochaine_limite=""
   prochaine_limitee # limite des issues En cours atteinte : aucune issue prête (RG-13)
   cat <<HTML
@@ -659,6 +683,7 @@ section ul { padding-left: 0; list-style: none; } section li { margin: 0; paddin
 .carte.prochaine { border-left-color: var(--prochaine); } .carte.bloquee { border-left-color: var(--bloquee); }
 .marqueur { display: inline-block; margin-left: .3rem; padding: 0 .4rem; border-radius: .6rem; font-size: .75rem; color: var(--marqueur-texte); }
 .marqueur-prochaine { background: var(--prochaine); } .marqueur-bloquee { background: var(--bloquee); } .marqueur-empilee { background: var(--empilee); }
+.marqueur-vieille { background: var(--limite-depassee-fond); color: var(--limite-depassee-texte); }
 .detail.desc { color: var(--texte); margin-top: .2rem; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; } .detail.desc:hover { -webkit-line-clamp: unset; }
 .detail { display: block; font-size: .85rem; color: var(--discret); }
 .vide { margin: .5rem; text-align: center; color: var(--vide); }

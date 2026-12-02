@@ -1933,6 +1933,7 @@ verifier "ca08_sombre : classe de signal et texte, couleur distincte dans la pal
 verifier "ca08_auto : classe de signal et texte, couleur distincte dans les palettes claire, sombre et à l'impression" 0 "" cl_ca08 auto 3
 # ca07 (RG-10 amendé, D-142) : le titre compte toutes les cartes de la colonne, éléments en erreur compris ; A19 ne compte que les éléments contrôlés
 cl_ca07_erreur() {
+  garde_ecriture cl_ca07_erreur || return $?
   cl_projet 3 0 0 || return 1
   printf -- '---\nid: 016-101\ntitre: Double\nprd: PRD-016\nstatut: En cours\ndepend_de: []\ncriteres: [CA-01]\nbranche:\n---\n' > docs/issues/016-999-x.md # identifiant déjà pris : E11
   scripts/dashboard.sh > /dev/null || return 1

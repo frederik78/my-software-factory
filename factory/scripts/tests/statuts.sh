@@ -2483,5 +2483,46 @@ STATUTS : 0 erreur(s), 3 avis
 TXT
 verifier "ca03_limite_propre_à_chaque_colonne : issues En cours à 2 : la limite du texte est celle de la colonne" 0 "" wp_cas 0
 rm -f .factory.conf
+# ca04 : ce qui ne donne pas d'avis
+wp_nb_a19() { scripts/statuts.sh 2>/dev/null | grep -c '^AVIS A19 '; } # nombre de lignes A19 (0 est un résultat, d'où le « || true »)
+wp_sans_a19() { [ "$(wp_nb_a19)" = 0 ]; }
+bs_depot
+wp_besoins 3 "En cours" | dp_backlog
+wp_dossier 3 "En cours" F-01 feat/b "" 70; wp_dossier 3 "En revue" F-01 feat/b oui 80
+verifier "ca04_compte_égal_à_la_limite : 3 issues En cours, 3 En revue, 3 besoins En cours pour des limites à 3 : aucun A19" 0 "" wp_sans_a19
+wp_besoins 10 "En cours" | dp_backlog
+wp_dossier 7 "En cours" F-01 feat/b "" 71; wp_dossier 7 "En revue" F-01 feat/b oui 81
+verifier "ca04_dépassement_réel : 10 issues En cours, 10 En revue, 10 besoins En cours pour des limites à 3 : trois A19 (le cas est réel)" 0 "" test "$(wp_nb_a19)" = 3
+printf 'WIP_LIMIT_ISSUES_IN_PROGRESS=0\nWIP_LIMIT_ISSUES_IN_REVIEW=0\nWIP_LIMIT_NEEDS_IN_PROGRESS=0\n' > .factory.conf
+verifier "ca04_limite_0 : la même charge de 10 cartes par colonne, limites à 0 : aucun A19 (0 = sans limite)" 0 "" wp_sans_a19
+printf 'WIP_LIMIT_ISSUES_IN_PROGRESS=10\nWIP_LIMIT_ISSUES_IN_REVIEW=10\nWIP_LIMIT_NEEDS_IN_PROGRESS=10\n' > .factory.conf
+verifier "ca04_limite_10 : 10 cartes pour une limite de 10 : aucun A19" 0 "" wp_sans_a19
+printf 'WIP_LIMIT_ISSUES_IN_PROGRESS=9\nWIP_LIMIT_ISSUES_IN_REVIEW=10\nWIP_LIMIT_NEEDS_IN_PROGRESS=10\n' > .factory.conf
+verifier_exact "ca04_limite_9 : 10 issues En cours pour une limite de 9 : un seul A19, le compte et la limite du texte" 0 "AVIS A19 colonne issues En cours : 10 issues pour une limite de 9" sh -c 'scripts/statuts.sh | grep "^AVIS A19 "'
+rm -f .factory.conf
+# colonnes non limitées : 10 issues À faire, 10 besoins Spécifié, 10 issues Fait, 10 Abandonnée (issues et besoins)
+bs_depot
+{ wp_besoins 10 "Spécifié"; wp_besoins 10 "Fait" 11; wp_besoins 10 "À faire" 21; for k in $(seq 31 40); do printf '| F-%02d | B | P1 | Abandonnée | | - | Abandonné : x |\n' "$k"; done; } | dp_backlog
+wp_dossier 10 "À faire" F-01 "" "" 70; wp_dossier 10 "Abandonnée" F-01 "" "" 90
+verifier "ca04_colonnes_non_limitées : 10 issues À faire, 10 issues Abandonnée, 10 besoins Spécifié, À faire, Fait et Abandonnée : aucun A19 (jamais de clé pour elles)" 0 "" wp_sans_a19
+# cartes en erreur : ne comptent pas (issues E11, E14 ; besoins E03, E04)
+bs_depot
+{ wp_besoins 3 "En cours"; printf '| F-04 | B | P1 | En cours | `docs/prd/p.md` |\n'; printf '| F-05 | B | P1 | En cours | `docs/prd/p.md` | - | |\n| F-05 | B | P1 | En cours | `docs/prd/p.md` | - | |\n'; } | dp_backlog
+wp_dossier 3 "En cours" F-01 feat/b "" 70; wp_dossier 3 "En revue" F-01 feat/b oui 80
+wp_issue 016-91 F-01 "En cours" feat/b; cp docs/issues/016-91-x.md docs/issues/016-92-x.md  # deux fichiers, même identifiant : E11, aucun des deux ne compte
+printf -- '---\nid: 016-93\ntitre: T\nbesoin: F-01\nstatut: En cours\ndepend_de: []\nbranche: feat/b\n---\n' > docs/prd/issue-cible.md; ln -s ../prd/issue-cible.md docs/issues/016-94-x.md # lien symbolique vers une issue En cours : E14, ne compte pas
+wp_issue 016-95 F-01 "En revue" feat/b oui; cp docs/issues/016-95-x.md docs/issues/016-96-x.md
+verifier "ca04_cartes_en_erreur : issues en double (E11) ou lien symbolique (E14), besoins à ligne illisible (E03) ou en double (E04) au statut limité : non comptées, aucun A19" 0 "" wp_sans_a19
+verifier "ca04_cartes_en_erreur : le dépôt contient bien les erreurs E03, E04, E11 et E14 (le cas est réel)" 0 "" test "$(scripts/statuts.sh | grep -c -e '^ERREUR E03 ' -e '^ERREUR E04 ' -e '^ERREUR E11 ' -e '^ERREUR E14 ')" -ge 4
+
+# ca05 : un statut renommé dans la table : la clé est sans effet, sans erreur ; le garde-fou des listes de statuts reste vert
+bs_depot
+awk -F'|' 'BEGIN { OFS = "|" } { e = $2; gsub(/ /, "", e) } e == "issue" { for (k = 3; k <= NF; k++) if ($k == " En revue ") $k = " Relue " } { print }' factory/scripts/statuts.table > "$racine_tmp/table.neuve" && cp "$racine_tmp/table.neuve" factory/scripts/statuts.table
+wp_besoins 1 "En cours" | dp_backlog
+wp_dossier 1 "En cours" F-01 feat/b "" 70; wp_dossier 4 "Relue" F-01 feat/b oui 80
+echo "STATUTS : 0 erreur(s), 0 avis" > "$racine_tmp/dp.attendu"
+verifier "ca05_statut_renommé : quatre issues Relue (En revue renommé dans la table), limite des issues En revue à 3 : aucun A19, aucune erreur, code 0" 0 "" wp_cas 0
+a19_copie="$racine_tmp/a19-copie"; rm -rf "$a19_copie"; r6_copie "$a19_copie"
+verifier "ca05_garde_fou : le garde-fou de PRD 004 (CA-38) ne trouve aucune liste de statuts dans les scripts de la factory (code ajouté compris)" 0 "" r6_vide r6_garde_scripts "$a19_copie"
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

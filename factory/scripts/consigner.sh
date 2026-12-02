@@ -147,19 +147,35 @@ verdict_rapport() {
   verdict_rapport="$verdict"
 }
 
+# assainir <fichier> : le texte sans caractère de contrôle (ASCII hors saut de ligne, tabulation remplacée par une espace, C1 U+0080 à U+009F, contrôles bidirectionnels), comme constat_neutraliser (lib-constats.sh).
+assainir() {
+  tr -d '\000-\010\013-\037\177' < "$1" | tr '\011' ' ' | awk '{ gsub(/\302[\200-\237]|\342\200[\216\217\252-\256]|\342\201[\246-\251]/, ""); print }'
+}
+
+# corps_rapport : sur l'entrée standard (rapport assaini), le rapport sans sa première ligne (VERDICT:) ni les lignes vides de tête ; toute ligne qui imiterait une structure du fichier de revue
+# (ligne VERDICT:, titre d'itération, de relecteur, de suivi ou de carte, verdict de l'itération ou du relecteur, commit relu, note de la session) est préfixée de « > » (CS-08).
+corps_rapport() {
+  awk '
+    NR == 1 { next }
+    { l = tolower($0); sub(/^[ \t]+/, "", l) }
+    l ~ /^verdict/ || l ~ /^#+[ \t]*it..?ration/ || l ~ /^#+[ \t]*relecteur/ || l ~ /^#+[ \t]*pour[ \t]+l.*humain/ || l ~ /^#+[ \t]*suivi[ \t]+des[ \t]+constats/ || l ~ /^commit[ \t]+relu/ || l ~ /^note[ \t]+de[ \t]+la[ \t]+session/ { $0 = "> " $0 }
+    debut || NF { debut = 1; print }'
+}
+
 etape_revue() {
   local rapport="${pos[3]}" role=code-reviewer date_jour
   titre="$(issue_champ "$fichier_issue" titre)"; constat_neutraliser "$titre"; titre="$neutre"
   verdict_rapport "$rapport" || { printf 'CONSIGNATION INCONNU : %s\n' "$role"; exit 1; }
   verdict_global="$verdict_rapport"
   date_jour="$(date +%Y-%m-%d)"; commit_relu="$(git rev-parse HEAD)"
-  tail -n +2 "$rapport" | awk 'debut || NF { debut = 1; print }' > "$tmp/corps" # sans la ligne VERDICT: ni les lignes vides de tête
+  assainir "$rapport" | corps_rapport > "$tmp/corps"
   {
     printf 'VERDICT: %s\n\n# Revue %s : %s\n\n## Suivi des constats\n' "$verdict_global" "$id" "$titre"
     printf '| # | Gravité | Constat | Statut | Itération |\n|---|---|---|---|---|\n'
     printf "\n## Itération %s (%s)\nVerdict de l'itération : %s\nCommit relu : %s\n\n" "$n" "$date_jour" "$verdict_global" "$commit_relu"
     cat "$tmp/corps"
   } > "$tmp/revue.neuve"
+  [ "$(wc -c < "$tmp/revue.neuve")" -le "$FICHIER_OCTETS_MAX" ] || echec "fichier de revue de plus de 1 Mio"
   revue_ecrite=1
   fichiers_etape=("$fichier_revue")
   message="docs: revue $id itération $n"; sortie_statut="$statut_courant"

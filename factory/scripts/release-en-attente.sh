@@ -44,8 +44,10 @@ done
 [ "$develop" -eq 1 ] || impossible "branche develop absente"
 
 # Le fichier de version dans le dernier commit de develop : un fichier ordinaire ; un lien symbolique n'est pas suivi.
-entree="$(git --literal-pathspecs ls-tree refs/heads/develop -- "$fichier" 2>/dev/null | head -n 1)"
+# Le chemin renvoyé doit être exactement celui demandé : « d/ », « ./d/VERSION » ou « d//VERSION » font lister ou lire autre chose qu'un fichier désigné.
+entree=""; IFS= read -r -d '' entree < <(git --literal-pathspecs ls-tree -z refs/heads/develop -- "$fichier" 2>/dev/null)
 mode="${entree%% *}"; objet="${entree#* blob }"; objet="${objet%%$'\t'*}"
+[ "${entree#*$'\t'}" = "$fichier" ] || mode=""
 case "$mode" in
   120000) impossible "fichier de version hors du dépôt" ;;
   100644|100755) ;;
@@ -56,7 +58,7 @@ esac
 nombre='[0-9]{1,9}'
 brut="$(git cat-file blob "$objet" 2>/dev/null | head -c 65 | tr '\000' '?'; printf x)"; brut="${brut%x}"
 version="${brut%$'\n'}"
-if ! [[ $version =~ ^($nombre)\.($nombre)\.($nombre)$ ]] || [ "${#brut}" -gt 30 ]; then impossible "version illisible dans develop"; fi
+if ! [[ $version =~ ^($nombre)\.($nombre)\.($nombre)$ ]]; then impossible "version illisible dans develop"; fi
 
 # Dernier tag de version (RG-03) : la plus grande version au sens numérique, atteignable ou non depuis develop.
 motif_tag="^v($nombre)\.($nombre)\.($nombre)\$"

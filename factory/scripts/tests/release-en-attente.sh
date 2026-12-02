@@ -140,6 +140,15 @@ long="factory/$(printf 'a%.0s' $(seq 1 247))"; verifier_exact "cs04_(le chemin d
 verifier_exact "cs04_chemin de 255 caractères accepté (absent de develop)" 1 "$(impossible 'fichier de version absent de develop')" cle_de "$long"
 verifier_exact "cs04_chemin de 256 caractères refusé" 1 "$hors" cle_de "${long}a"
 verifier_exact "cs04_lien symbolique suivi dans develop vers un fichier hors du dépôt : refusé" 1 "$hors" cle_de 'factory/LIEN'
+# Un chemin qui désigne un dossier (ou s'écrit autrement qu'un fichier ordinaire) n'est pas un fichier de version : jamais le contenu du dossier
+mkdir -p d; printf '4.4.4\n' > d/VERSION; ln -s VERSION factory/LIEN_DEDANS; gd_ add d factory/LIEN_DEDANS; gd_ commit -q -m "dossier et lien interne"
+absent="$(impossible 'fichier de version absent de develop')"
+verifier_exact "cs04_d/ (dossier, avec d/VERSION = 4.4.4) : jamais lu" 1 "$absent" cle_de 'd/'
+verifier_exact "cs04_./d/VERSION : forme non canonique, absent de develop" 1 "$absent" cle_de './d/VERSION'
+verifier_exact "cs04_d (le dossier lui-même) : absent de develop" 1 "$absent" cle_de 'd'
+verifier_exact "cs04_d//VERSION : forme non canonique, absent de develop" 1 "$absent" cle_de 'd//VERSION'
+verifier_exact "cs04_d/VERSION (même fichier, forme canonique) : accepté" 0 "RELEASE EN ATTENTE : develop est en version 4.4.4, sans tag local v4.4.4" sh -c 'printf "VERSION_FILE=d/VERSION\n" > .factory.conf; scripts/release-en-attente.sh | sed -n 1p'
+verifier_exact "cs04_lien symbolique vers un fichier valide DANS le dépôt (1.29.0) : refusé, jamais suivi" 1 "$hors" cle_de 'factory/LIEN_DEDANS'
 verifier_exact "cs04_valeur avec saut de ligne refusée" 1 "$hors" env "FACTORY_VERSION_FILE=factory/VERSION"$'\n'"x" scripts/release-en-attente.sh
 verifier_exact "cs04_valeur avec caractère de contrôle refusée" 1 "$hors" env "FACTORY_VERSION_FILE=factory/"$'\t'"VERSION" scripts/release-en-attente.sh
 fi

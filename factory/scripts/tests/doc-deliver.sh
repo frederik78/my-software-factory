@@ -361,4 +361,25 @@ verifier "cs07_le_noyau_contient_le_controle_des_statuts" 0 "" na_a '^## Contrô
 verifier "cs07_le_noyau_contient_les_interdits" 0 "" na_a '^## Interdits$'
 verifier "cs07_le_noyau_garde_les_interdits_complets" 0 "" test "$(na_lire | sed -n '/^## Interdits$/,$p' | grep -c '^- ')" = 5
 fi
+if section "règle 5 : pas de démarrage à la limite de travail en cours (documentation, CA-13)" \
+  AGENTS.md factory/skills/deliver/apres-fusion.md factory/templates/AGENTS.md scripts/etat-issues.sh scripts/statuts.sh; then
+# CA-13 : règle 5 (limite de travail en cours des issues) dans l'annexe de la skill deliver, dans AGENTS.md et dans son modèle (documentation, lue dans HEAD).
+pl5_annexe="$(lire_depot "$depot" factory/skills/deliver/apres-fusion.md)"
+pl5_regle="$(awk 'index($0, "**Règle 5 : démarrage") == 1 { p = 1 } /^## / { p = 0 } p' <<<"$pl5_annexe")"
+pl5_ligne() { lire_depot "$depot" "$1" | grep -F -e '- Règle 5, démarrage'; } # pl5_ligne <AGENTS.md|modèle> : la ligne de la règle 5
+for pl5m in 'Limite de travail en cours (clé `WIP_LIMIT_ISSUES_IN_PROGRESS`) : tant qu'"'"'elle est atteinte, `scripts/etat-issues.sh --prochaine` ne désigne aucune issue et le dit sur sa sortie d'"'"'erreur (code 1)' \
+  'tu ne démarres alors aucune issue de ta propre initiative, quelle que soit `DEMARRAGE_AUTO`' \
+  'Avec `non`, tu lis aussi `scripts/etat-issues.sh --prochaine` pour dire que la limite est atteinte, sans rien démarrer et sans proposer de démarrage.' \
+  'Seule une demande explicite de l'"'"'utilisateur, qui nomme l'"'"'issue après avoir été informé de la limite atteinte (compte et limite), fait démarrer une issue au-delà de la limite' \
+  'tu rappelles le compte et la limite avant d'"'"'agir et tu ne reprends jamais cette demande pour une autre issue' \
+  'Code 64 de `scripts/etat-issues.sh --prochaine` ou de `scripts/statuts.sh` (clé de limite refusée) : tu ne démarres rien de ta propre initiative ; tu nommes la clé à corriger et le fichier où la régler, sans recopier la valeur.' \
+  'La limite des besoins `En cours` et celle des issues `En revue` restent des signaux : elles n'"'"'empêchent aucun démarrage.' \
+  '2 ou 3 issues simultanées au plus'; do
+  verifier "ca13_skill deliver, règle 5 : « $pl5m »" 0 "" contient "$pl5_regle" "$pl5m"
+done
+verifier "ca13_skill deliver : la phrase « limite-toi à 2 ou 3 issues simultanées » de « Issues en parallèle » est inchangée" 0 "" contient "$pl5_annexe" 'Les rapports arrivent dans le désordre et remplissent plus vite ton contexte : limite-toi à 2 ou 3 issues simultanées.'
+verifier "ca13_AGENTS.md : la ligne de la règle 5 interdit le démarrage à la limite, sauf demande explicite de l'utilisateur" 0 "" contient "$(pl5_ligne AGENTS.md)" "jamais tant que la limite de travail en cours des issues est atteinte (\`WIP_LIMIT_ISSUES_IN_PROGRESS\`), sauf demande explicite de l'utilisateur"
+verifier "ca13_modèle AGENTS.md : la ligne de la règle 5 interdit le démarrage à la limite, sauf demande explicite de l'utilisateur" 0 "" contient "$(pl5_ligne factory/templates/AGENTS.md)" "jamais tant que la limite de travail en cours des issues est atteinte (\`WIP_LIMIT_ISSUES_IN_PROGRESS\`), sauf demande explicite de l'utilisateur"
+verifier "ca13_la ligne de la règle 5 est identique dans AGENTS.md et son modèle (une seule ligne chacun)" 0 "" test -n "$(pl5_ligne AGENTS.md)" -a "$(pl5_ligne AGENTS.md)" = "$(pl5_ligne factory/templates/AGENTS.md)" -a "$(pl5_ligne AGENTS.md | wc -l | tr -d ' ')" = 1
+fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

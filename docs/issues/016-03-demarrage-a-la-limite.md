@@ -3,12 +3,12 @@ id: 016-03
 titre: Pas de démarrage à la limite : --prochaine, prochaine issue prête et règle 5
 prd: docs/prd/016-kanban-pilotage.md
 besoin: F-33
-statut: En cours
+statut: Fait
 depend_de: [016-01]
 criteres: [CA-11, CA-12, CA-13, CA-14]
 branche: feat/016-03-demarrage-a-la-limite
-commits: []
-revue:
+commits: [f45dbfc, 3084bab, 13e9101, 3cd1838, 562feae, 9999d5f, 75caacd]
+revue: docs/reviews/016-03.md
 ---
 
 ## Objectif
@@ -41,3 +41,4 @@ Un test par critère, RED constaté puis GREEN.
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-28 : livrée après les issues P1 (014, 015-01, 013) ; après 013-03 et 015-01 (mêmes fichiers).
 - 2026-12-02 : D-144 : `--prochaine` et le dashboard comptent les cartes (erreurs comprises, RG-05 amendé) ; quand un nom de branche est refusé, `--prochaine` revient à la lecture Git issue par issue : coût non borné pour ces seuls cas, accepté par l'utilisateur.
+- 2026-12-02 : FIN-ISSUE OK 016-03 2b27555 : 4602 tests, 0 échec, 0 ignoré (2e passage : le premier a échoué sur le garde-fou d'écriture des fonctions d'aide des tests) ; revue APPROUVÉE (itération 2) ; RG-05 et CA-12 amendés (D-144).

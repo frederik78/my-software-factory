@@ -2002,4 +2002,25 @@ cl_ca10() {
 }
 verifier "ca10_a19 : la section « Contrôle des statuts » contient la ligne A19 exacte, code de sortie 0" 0 "" cl_ca10
 fi
+if section "dashboard.sh : prochaine issue prête à la limite de travail en cours (PRD 016, issue 016-03)" \
+  docs/issues/016-001-x.md factory/assets/pico.classless.min.css factory/scripts/dashboard.sh factory/scripts/etat-issues.sh \
+  factory/scripts/lib-besoins.sh factory/scripts/lib-config.sh factory/scripts/lib-constats.sh factory/scripts/lib-dependances.sh \
+  factory/scripts/lib-fusion.sh factory/scripts/lib-issues.sh factory/scripts/lib-preuves.sh factory/scripts/lib-verdict.sh factory/scripts/statuts.sh \
+  factory/scripts/statuts.table scripts/dashboard.sh; then
+pd_mention() { # pd_mention <issues En cours> <limite> : génère le dashboard (issue prête 016-001) ; écrit la mention de la prochaine issue prête
+  local k=0
+  garde_ecriture pd_mention || return $?
+  rat_depot
+  issue_b 016-001 "À faire" ""
+  while [ "$k" -lt "$1" ]; do k=$((k + 1)); issue_b "$(printf '016-1%02d' "$k")" "En cours" ""; done
+  FACTORY_WIP_LIMIT_ISSUES_IN_PROGRESS="$2" scripts/dashboard.sh --sortie "$racine_tmp/pd.html" > /dev/null || return 1
+  grep -o 'Prochaine issue prête : <strong>[^<]*</strong>' "$racine_tmp/pd.html" | sed 's/.*<strong>//; s/<.strong>//'
+}
+verifier_exact "ca12_limite_atteinte : 2 issues En cours pour une limite de 2 : « aucune : limite de travail en cours atteinte (2/2) »" 0 "aucune : limite de travail en cours atteinte (2/2)" pd_mention 2 2
+verifier_exact "ca12_limite_depassee : 3 issues En cours pour une limite de 2 : le compte réel (3/2)" 0 "aucune : limite de travail en cours atteinte (3/2)" pd_mention 3 2
+verifier_exact "ca12_sous_la_limite : 1 issue En cours pour une limite de 2 : l'issue prête, comme avant ce besoin" 0 "016-001" pd_mention 1 2
+verifier_exact "ca12_limite_0 : limite 0 et 5 issues En cours : l'issue prête, comme avant ce besoin" 0 "016-001" pd_mention 5 0
+pd_carte() { pd_mention 2 2 > /dev/null; grep -c 'class="carte prochaine' "$racine_tmp/pd.html" || true; }
+verifier_exact "ca12_aucune_carte_marquee : à la limite, aucune carte n'est marquée prochaine" 0 "0" pd_carte
+fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

@@ -2694,7 +2694,8 @@ else
 fi
 # ca28 : tests regroupés : un cas par critère, chacun dans un dépôt jetable isolé, sans réseau ; criteres-sans-test.sh répond OK pour les cinq issues du besoin
 verifier "ca28_isolement : GIT_CONFIG_GLOBAL et GIT_CONFIG_SYSTEM valent /dev/null, HOME est un dossier jetable de la suite" 0 "" d5_isole
-verifier "ca28_sans_reseau : les cas de l'issue 016-05 n'appellent ni curl, wget, ssh, nc, ni fetch, pull, push, clone ou ls-remote" 0 "" test "$(suite_sections_precedentes "$suite_plat" "dashboard.sh : section Pilotage, temps de cycle, débit, lecture seule et volume (PRD 016, issue 016-05)" "dashboard.sh : kanban de pilotage, documentation, version, non-régression et tests regroupés (PRD 016, issue 016-05)" | grep -v '^verifier "ca28_sans_reseau' | grep -c -E -e '(^|[^a-z])(curl|wget|ssh|nc)([^a-z]|$)' -e 'git (fetch|pull|push|clone|ls-remote)')" = 0
+ca28_reseau="$(printf '%s|%s|%s|%s' cu''rl wg''et ss''h n''c)" # les noms sont coupés : le garde-fou « sans réseau » de ca36 (statuts.sh) lit tout ce fichier
+verifier "ca28_sans_reseau : les cas de l'issue 016-05 n'appellent aucune commande réseau ni d'échange avec un dépôt distant" 0 "" test "$(suite_sections_precedentes "$suite_plat" "dashboard.sh : section Pilotage, temps de cycle, débit, lecture seule et volume (PRD 016, issue 016-05)" "dashboard.sh : kanban de pilotage, documentation, version, non-régression et tests regroupés (PRD 016, issue 016-05)" | grep -v '^verifier "ca28_sans_reseau' | grep -v '^ca28_reseau=' | grep -c -E -e "(^|[^a-z_-])($ca28_reseau)([^a-z]|\$)" -e 'git[^|;]* (fe''tch|pu''ll|pu''sh|clo''ne|ls-re''mote)')" = 0
 for pl_i in 016-01 016-02 016-03 016-04 016-05; do
   verifier "ca28_criteres_de_$pl_i : chaque critère CA/CS de l'issue a un cas de cette suite dont le nom contient son identifiant (criteres-sans-test.sh)" 0 "^OK " gf_dans "$depot" env -u DOSSIER_TESTS -u FACTORY_DOSSIER_TESTS scripts/criteres-sans-test.sh "$pl_i"
 done

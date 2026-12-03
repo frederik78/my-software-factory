@@ -174,27 +174,6 @@ unset TMPDIR
 fi
 if section "verify-clean.sh : bloc des tests en échec de la suite de la factory (PRD 012, issue 012-02)" \
   factory/scripts/verify-clean.sh scripts/verify-clean.sh; then
-# Projets jetables : le build est un journal fabriqué (journal.txt rendu tel quel avec le code choisi) ou une suite factice (cas lus sur l'entrée standard).
-b12_projet() { # b12_projet <code> : projet jetable (on s'y place) dont le build écrit journal.txt puis rend ce code ; sans résultat gardé (013-02)
-  garde_git b12_projet || return $?
-  p="$(nouveau_projet)"; cd "$p" || exit 1
-  git init -q .; printf 'cat journal.txt; exit %s\n' "$1" > .factory-verify
-  FACTORY_REUSE_SUITE_RESULT=no; export FACTORY_REUSE_SUITE_RESULT
-}
-b12_journal() { garde_ecriture b12_journal "$p" || return $?; cat > "$p/journal.txt"; } # b12_journal : le journal du build, lu sur l'entrée standard
-b12_suite() { # b12_suite : projet jetable dont le build est une suite factice ; ses cas sont lus sur l'entrée standard
-  garde_git b12_suite || return $?
-  p="$(nouveau_projet)"; cd "$p" || exit 1
-  git init -q .; printf 'env -u FACTORY_TESTS_EN_COURS bash factory/scripts/tests/run.sh\n' > .factory-verify
-  FACTORY_REUSE_SUITE_RESULT=no; export FACTORY_REUSE_SUITE_RESULT
-  suite_factice_ecrire b12_suite "$p" || return 1
-}
-b12_lancer() { scripts/verify-clean.sh 2>&1; } # sortie et code de verify-clean.sh
-b12_bloc_et_resume() { scripts/verify-clean.sh 2>&1 | LC_ALL=C sed -n '/^--- Tests en échec de la suite de la factory/,/^Tests : /p'; return 0; } # le bloc et la ligne « Tests : »
-b12_bloc() { b12_bloc_et_resume | sed '$d'; return 0; } # le bloc seul
-b12_fin='--- Fin du journal du build (60 dernières lignes) ---'
-b12_entete_illisible='--- Tests en échec de la suite de la factory : récapitulatif absent ou illisible ---'
-
 # CA-04 : journal avec récapitulatif de 3 échecs puis résumé, code 1 : fin du journal, bloc, « Tests : », « VERIFY ECHEC (code 1) », dans cet ordre
 b12_j1='compilation faite
   ok   a
@@ -315,11 +294,10 @@ verifier "cs02_aucun_controle_ni_c1_dans_le_bloc : ni [[:cntrl:]] ni octets C2 8
 
 # CS-03 : un échec dont le nom fait 10 000 caractères é et la raison 100 000 : lignes de 300 caractères au plus, finies par …, UTF-8 valide
 b12_longues() { awk 'BEGIN { print "Récapitulatif des échecs (1) :"; printf "  - "; for (i = 0; i < 10000; i++) printf "é"; printf " : "; for (i = 0; i < 100000; i++) printf "é"; print ""; print "TESTS EN ECHEC : 1 sur 1" }'; }
-b12_n() { awk -v c="$1" -v n="$2" 'BEGIN { for (i = 0; i < n; i++) printf "%s", c }'; } # b12_n <caractère> <nombre> : le caractère répété
 b12_projet 1; b12_longues | b12_journal
 verifier_exact "cs03_ligne_de_300_caracteres : « ECHEC » et 293 é puis … (299 caractères et la suffixe)" 0 "--- Tests en échec de la suite de la factory (1) ---
 ECHEC $(b12_n é 293)…" b12_bloc
-b12_longueur() { b12_bloc | sed -n '2p' | LC_ALL=C tr -d '\200-\277' | LC_ALL=C wc -c | tr -d ' '; } # nombre de caractères de la ligne ECHEC (octets de tête de caractère)
+b12_longueur() { b12_bloc | sed -n '2p' | LC_ALL=C tr -d '\200-\277\n' | LC_ALL=C wc -c | tr -d ' '; } # nombre de caractères de la ligne ECHEC (octets de tête de caractère)
 verifier_exact "cs03_trois_cents_caracteres_pile : la ligne compte 300 caractères (borne atteinte, pas dépassée)" 0 "300" b12_longueur
 verifier "cs03_utf8_valide : la sortie est de l'UTF-8 valide (aucun caractère coupé)" 0 "" sh -c 'scripts/verify-clean.sh 2>&1 | iconv -f UTF-8 -t UTF-8 >/dev/null'
 # Borne par sa valeur : 300 caractères exactement passent tels quels, 301 donnent 299 caractères et …
@@ -361,7 +339,22 @@ ECHEC a $b12_lit : r $b12_lit" b12_bloc
 b12_ligne_recapitulatif() { b12_lancer | grep -F -x -e "  - a $b12_lit : r $b12_lit"; return 0; }
 verifier_exact "cs06_litteral_dans_le_recapitulatif : la ligne du récapitulatif de la suite est littérale" 0 "  - a $b12_lit : r $b12_lit" b12_ligne_recapitulatif
 [ ! -e "$B12_MARQUE" ] && ok "cs06_aucune_evaluation : le fichier marque n'existe pas" || ko "cs06_aucune_evaluation : le fichier marque n'existe pas" "créé : $B12_MARQUE"
-unset B12_MARQUE
+unset B12_MARQUE FACTORY_REUSE_SUITE_RESULT
+fi
+
+if section "verify-clean.sh : bloc pour 10 000 échecs (PRD 012, issue 012-02, volume)" \
+  factory/scripts/verify-clean.sh scripts/verify-clean.sh; then
+# CS-04 : 10 000 échecs dans le récapitulatif : le bloc fait 22 lignes (en-tête, 20 échecs, « … et 9980 autre(s) … »), les dernières lignes et le code sont ceux de la version précédente
+b12_dix_mille() { awk 'BEGIN { print "Récapitulatif des échecs (10000) :"; for (i = 1; i <= 10000; i++) printf "  - e%05d : r%05d\n", i, i; print "TESTS EN ECHEC : 10000 sur 10005" }'; }
+b12_projet 1; b12_dix_mille | b12_journal
+b12_dix_mille_bloc() { perl -e 'alarm 60; exec @ARGV' scripts/verify-clean.sh 2>&1 | LC_ALL=C sed -n '/^--- Tests en échec de la suite de la factory/,/^Tests : /p' | sed '$d'; return 0; } # le bloc, durée bornée à 60 s
+b12_dix_mille_fin() { perl -e 'alarm 60; exec @ARGV' scripts/verify-clean.sh 2>&1 | tail -n 2; } # les deux dernières lignes et le code de verify-clean.sh
+verifier_exact "cs04_bloc_de_22_lignes : en-tête (10000), les 20 premiers échecs, « … et 9980 autre(s) test(s) en échec non recopié(s) »" 0 "--- Tests en échec de la suite de la factory (10000) ---
+$(awk 'BEGIN { for (i = 1; i <= 20; i++) printf "ECHEC e%05d : r%05d\n", i, i }')
+… et 9980 autre(s) test(s) en échec non recopié(s)" b12_dix_mille_bloc
+verifier_exact "cs04_dernieres_lignes_et_code : « Tests : TESTS EN ECHEC : 10000 sur 10005 » puis « VERIFY ECHEC (code 1) », code 1" 1 "Tests : TESTS EN ECHEC : 10000 sur 10005
+VERIFY ECHEC (code 1)" b12_dix_mille_fin
+unset FACTORY_REUSE_SUITE_RESULT
 fi
 
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

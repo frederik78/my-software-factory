@@ -22,6 +22,8 @@
 # Un résultat présent mais rejeté : « Résultat gardé ignoré : <raison> » (autre commit, arbre modifié, commande ou arguments différents, format invalide, empreinte invalide, fichier non sûr), puis le build.
 # Limite acceptée (Q-01) : entre la validation du fichier et sa relecture, un processus du même utilisateur peut le remplacer (TOCTOU) ; il pourrait de toute façon fabriquer un résultat cohérent. Le filet est la suite complète avant fusion, sans résultat gardé.
 # Une ligne `Tests` de plus de 200 octets n'est pas gardée : « Résultat non gardé : ligne Tests trop longue » sur la sortie d'erreur, le build reste vert.
+# Tests en échec de la suite de la factory (PRD 012) : si la ligne « Tests : » est « TESTS EN ECHEC : x sur n » (la suite seule, pas avec un autre outil), un bloc borné (20 échecs au plus, 300 caractères par ligne, neutralisé,
+# caractères C1 compris) recopie le récapitulatif de la suite juste avant cette ligne, ou dit qu'il est absent ou illisible ; les autres outils de test, la ligne « Tests : » et les codes de sortie ne changent pas.
 # Code de sortie : celui du build (0 = tout est vert). Dernière ligne : « VERIFY OK » ou « VERIFY ECHEC (code n) ».
 set -uo pipefail
 
@@ -270,10 +272,51 @@ if [ "$code" -eq 0 ] && [ "$garder" -eq 1 ] && [ "$(git -C "$depot" rev-parse --
   garder_resultat
 fi
 
+# Bloc des tests en échec de la suite de la factory (PRD 012, RG-05 à RG-08). Le journal est une donnée non fiable : une seule lecture, tout est lu contre une forme stricte,
+# jamais évalué ; chaque ligne recopiée est neutralisée (une ligne, sans caractère de contrôle ni C1 encodé en UTF-8, retrait répété comme `neutraliser` de lib/entete.sh des tests)
+# puis limitée à 300 caractères (299 et « … »), sans couper un caractère multioctet. Le récapitulatif lu est celui qui précède immédiatement le DERNIER résumé de la suite : son en-tête
+# « Récapitulatif des échecs (x) : » avec le x de ce résumé, puis exactement x lignes « ␣␣- » ; sinon l'en-tête « illisible » seul. 20 échecs au plus, puis « … et <r> autre(s) … ».
+bloc_echecs() {
+  LC_ALL=C awk -v max=20 -v larg=300 '
+    function neutraliser(t) {
+      gsub(/[\r\t]/, " ", t); gsub(/[\001-\037\177]/, "", t)
+      while (gsub(/\302[\200-\237]/, "", t)) ;
+      return t
+    }
+    function limiter(t,   i, n, c, p) {
+      if (length(t) <= larg) return t
+      n = length(t); c = 0
+      for (i = 1; i <= n; i++) {
+        if (substr(t, i, 1) ~ /[\200-\277]/) continue
+        c++
+        if (c == larg) p = i
+        if (c == larg + 1) return substr(t, 1, p - 1) "…"
+      }
+      return t
+    }
+    /^TESTS (OK : [0-9]+ vérifications|EN ECHEC : [0-9]+ sur [0-9]+)$/ {
+      sx = $0; sub(/^TESTS EN ECHEC : /, "", sx); sub(/ sur .*/, "", sx)
+      lisible = (etat == 1 && $0 ~ /^TESTS EN ECHEC/ && (cnt "") == hx && hx == sx)
+      if (lisible) { x = hx + 0; for (i = 1; i <= max; i++) { fin[i] = cur[i] } }
+      etat = 0; next
+    }
+    /^Récapitulatif des échecs \([0-9]+\) :$/ { hx = $0; sub(/^[^(]*\(/, "", hx); sub(/\) :$/, "", hx); etat = 1; cnt = 0; next }
+    etat == 1 && substr($0, 1, 4) == "  - " { cnt++; if (cnt <= max) cur[cnt] = substr($0, 5); next }
+    { etat = 0 }
+    END {
+      if (!lisible) { print "--- Tests en échec de la suite de la factory : récapitulatif absent ou illisible ---"; exit }
+      print "--- Tests en échec de la suite de la factory (" x ") ---"
+      for (i = 1; i <= max && i <= x; i++) print limiter(neutraliser("ECHEC " fin[i]))
+      if (x > max) print "… et " (x - max) " autre(s) test(s) en échec non recopié(s)"
+    }' "$journal"
+}
+
 if [ "$code" -ne 0 ]; then
   echo "--- Fin du journal du build (60 dernières lignes) ---"
   tail -60 "$journal"
 fi
+# Le bloc est écrit si et seulement si la ligne « Tests : » est celle de la suite de la factory en échec (RG-05, RG-15), quel que soit le code du build.
+printf '%s\n' "${tests:-inconnu}" | grep -Eq '^TESTS EN ECHEC : [0-9]+ sur [0-9]+$' && bloc_echecs
 echo "Tests : ${tests:-inconnu}"
 [ -n "$spotbugs" ] && echo "Analyse statique : $spotbugs"
 if [ "$code" -eq 0 ]; then

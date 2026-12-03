@@ -183,4 +183,91 @@ for o9f in AGENTS.md factory/templates/AGENTS.md; do
   verifier "ca09_$o9f : la règle 6 dit qu'APPROUVÉ est incompatible avec un constat BLOQUANT ou IMPORTANT ouvert" 0 "" contient_motif "$(o9_regle "$o9b" 6)" "APPROUVÉ.*incompatible.*(BLOQUANT|IMPORTANT).*ouvert"
 done
 fi
+# PRD 015, issue 015-01 : règle 9 (proactivité de l'orchestrateur) dans AGENTS.md et son modèle, version (D-85 : lignes figées à l'identique, mutations rejetées).
+if section "règle 9 : proactivité de l'orchestrateur (PRD 015, issue 015-01)" \
+  AGENTS.md factory/templates/AGENTS.md factory/skills/deliver/SKILL.md factory/VERSION factory/CHANGELOG.md factory/UPGRADE.md scripts/criteres-sans-test.sh \
+  factory/scripts/tests/doc-agents.sh factory/scripts/tests/doc-deliver.sh docs/issues/015-01-orchestrateur-proactif.md; then
+# Textes figés (PRD 015, sections 2.1 et 2.2, et état de develop avant la livraison pour les règles 1 à 8, l'en-tête, le paragraphe de l'étape 6 et les « Interdits »).
+IFS= read -r -d '' r9_ligne <<'EOF' || true
+- Règle 9, proactivité : à la fin d'une tâche ou d'un rapport d'agent, et à chaque attente où un travail sans test peut avancer, la session propose la suite à l'utilisateur sans attendre sa demande, par une question à choix ; elle enchaîne seule ce que le cycle prévoit (relecteurs, règle 1, règle 8, règles 3 à 5 selon leur clé, fusion seulement si une décision de l'utilisateur la lui confie) et ne propose que ce qui en sort (cadrage, priorités, choix) (`factory/skills/deliver/SKILL.md`, étape 6).
+EOF
+r9_ligne="${r9_ligne%$'\n'}"
+# Les règles 1 à 8 et leur en-tête, tels que dans develop avant la livraison (CA-05, CS-02).
+IFS= read -r -d '' r9_regles18 <<'EOF' || true
+**Règles de l'orchestrateur** (procédure détaillée de chacune : `factory/skills/deliver/SKILL.md` ; aucune ne donne le droit de pousser ni de fusionner)
+- Règle 1, constats sérieux : un BLOQUANT ou IMPORTANT sans choix de conception repart au developer sans consulter l'utilisateur ; un choix de conception, un sujet de « Sujets à remonter à l'utilisateur » ou une décision déjà prise par l'utilisateur se décide avec lui (`factory/skills/deliver/SKILL.md`, étape 4).
+- Règle 2, worktrees : un worktree par issue (`scripts/worktree-issue.sh creer`), en dossier frère dans un conteneur unique (structure bare) ; la conversion d'un dépôt se fait sur demande explicite, jamais pendant une livraison (`factory/skills/deliver/SKILL.md`, étape 0).
+- Règle 3, besoin clos : clé `BESOIN_FAIT_AUTO` (défaut `non`) ; la clôture après fusion est l'étape 6 ci-dessous, appliquée seulement avec `oui`, sinon proposée à l'utilisateur (`factory/skills/deliver/SKILL.md`).
+- Règle 4, nettoyage : clé `NETTOYAGE_APRES_FUSION` (défaut `non`) ; avec `oui`, la session supprime le worktree et la branche d'une issue après une fusion demandée et vérifiée, sinon elle le propose (`factory/skills/deliver/SKILL.md`).
+- Règle 5, démarrage : clé `DEMARRAGE_AUTO` (défaut `non`) ; avec `oui`, la session démarre les issues démarrables dès que leurs dépendances le permettent, 2 ou 3 au plus, jamais tant que la limite de travail en cours des issues est atteinte (`WIP_LIMIT_ISSUES_IN_PROGRESS`), sauf demande explicite de l'utilisateur ; sinon elle indique l'étape suivante (`factory/skills/deliver/SKILL.md`).
+- Règle 6, verdict : un verdict APPROUVÉ est incompatible avec un constat BLOQUANT ou IMPORTANT ouvert ; la session consigne alors CHANGEMENTS DEMANDÉS, jamais l'inverse (`factory/skills/deliver/SKILL.md`, étape 3).
+- Règle 7, consignation : la session seule écrit le verdict et le fichier de revue ; developer et relecteurs n'y écrivent jamais (`factory/skills/deliver/SKILL.md`, étape 3).
+- Règle 8, fin d'issue : `scripts/fin-issue.sh` est lancé par la session après le dernier commit de code, avant la clôture de l'issue ; sans `FIN-ISSUE OK` l'issue n'est pas close (`factory/skills/deliver/SKILL.md`, étape 5).
+EOF
+r9_regles18="${r9_regles18%$'\n'}"
+r9_agents="$(lire_depot "$depot" AGENTS.md)"; r9_modele="$(lire_depot "$depot" factory/templates/AGENTS.md)"
+r9_orch() { o9_section "$1" '## Orchestration'; } # r9_orch <texte> : la section « Orchestration »
+r9_garde() { # r9_garde <texte d'un AGENTS.md> : la ligne de la règle 9 y figure à l'identique, une seule fois, juste après la règle 8 et avant « Séquence d'un besoin »
+  local o n8 n9; o="$(r9_orch "$1")"
+  [ "$(grep -cxF -- "$r9_ligne" <<<"$o")" = 1 ] && [ "$(grep -c '^- Règle 8,' <<<"$o")" = 1 ] || return 1
+  n9="$(grep -nxF -- "$r9_ligne" <<<"$o" | cut -d: -f1)"; n8="$(grep -n '^- Règle 8,' <<<"$o" | cut -d: -f1)"
+  [ "$n9" = "$((n8 + 1))" ] && [ -z "$(sed -n "$((n9 + 1))p" <<<"$o")" ] && [ "$(sed -n "$((n9 + 2))p" <<<"$o" | cut -c1-24)" = "**Séquence d'un besoin**" ]
+}
+r9_garde_modele() { r9_garde "$1" && [ "$(grep -xF -- "$r9_ligne" <<<"$1")" = "$(grep -xF -- "$r9_ligne" <<<"$r9_agents")" ]; } # le modèle : même garde, et ligne égale à celle d'AGENTS.md
+r9_mut_a() { r9_garde "$(sed -e "$1" <<<"$r9_agents")"; }      # r9_mut_a <expression sed> : la garde sur AGENTS.md muté
+r9_mut_m() { r9_garde_modele "$(sed -e "$1" <<<"$r9_modele")"; } # r9_mut_m <expression sed> : la garde sur le modèle muté
+r9_avant_8() { awk '/^- Règle 8,/ { h = $0; next } /^- Règle 9,/ { print; print h; next } { print }' <<<"$1"; } # la règle 9 placée avant la règle 8
+verifier "ca01_agents_la_regle_9_figure_a_l_identique_une_seule_fois_juste_apres_la_regle_8" 0 "" r9_garde "$r9_agents"
+verifier "ca02_modele_la_regle_9_figure_a_la_meme_place_et_egale_a_celle_d_agents_md" 0 "" r9_garde_modele "$r9_modele"
+verifier "ca02_modele_la_ligne_est_egale_octet_pour_octet_a_celle_d_agents_md" 0 "" test "$(grep -xF -- "$r9_ligne" <<<"$r9_agents" | cksum)" = "$(grep -xF -- "$r9_ligne" <<<"$r9_modele" | cksum)"
+verifier "ca04_mutation_ligne_de_la_regle_9_retiree_est_rejetee_agents_md" 1 "" r9_mut_a '/^- Règle 9,/d'
+verifier "ca04_mutation_ligne_de_la_regle_9_retiree_est_rejetee_modele" 1 "" r9_mut_m '/^- Règle 9,/d'
+verifier "ca04_mutation_regle_9_avant_la_regle_8_est_rejetee_agents_md" 1 "" r9_garde "$(r9_avant_8 "$r9_agents")"
+verifier "ca04_mutation_regle_9_avant_la_regle_8_est_rejetee_modele" 1 "" r9_garde_modele "$(r9_avant_8 "$r9_modele")"
+verifier "ca04_mutation_modele_seul_9_remplace_par_10_est_rejetee" 1 "" r9_mut_m 's/^- Règle 9,/- Règle 10,/'
+verifier "ca04_mutation_sans_attendre_sa_demande_en_apres_sa_demande_est_rejetee_agents_md" 1 "" r9_mut_a 's/sans attendre sa demande/après sa demande/'
+verifier "ca04_mutation_sans_attendre_sa_demande_en_apres_sa_demande_est_rejetee_modele" 1 "" r9_mut_m 's/sans attendre sa demande/après sa demande/'
+verifier "ca04_mutation_elle_enchaine_seule_en_propose_est_rejetee_agents_md" 1 "" r9_mut_a 's/elle enchaîne seule/elle propose/'
+verifier "ca04_mutation_elle_enchaine_seule_en_propose_est_rejetee_modele" 1 "" r9_mut_m 's/elle enchaîne seule/elle propose/'
+verifier "ca04_mutation_une_question_a_choix_retiree_est_rejetee_agents_md" 1 "" r9_mut_a 's/, par une question à choix//'
+verifier "cs02_mutation_ajout_de_pousse_apres_la_fusion_confiee_est_rejetee_agents_md" 1 "" r9_mut_a "s/fusion seulement si une décision de l'utilisateur la lui confie/&, pousse/"
+verifier "cs02_mutation_ajout_de_pousse_apres_la_fusion_confiee_est_rejetee_modele" 1 "" r9_mut_m "s/fusion seulement si une décision de l'utilisateur la lui confie/&, pousse/"
+# CA-05 et CS-02 : l'en-tête des règles de l'orchestrateur et les règles 1 à 8 sont identiques à develop avant la livraison (comparés au texte figé ci-dessus) ; la règle 9 est la seule ligne ajoutée.
+r9_bloc_18() { awk '/^\*\*Règles de l.orchestrateur\*\*/ { p = 1 } p && /^- Règle 9,/ { exit } p && NF' <<<"$(r9_orch "$1")"; } # r9_bloc_18 <texte> : l'en-tête et les règles jusqu'à la règle 8
+verifier "ca05_agents_l_en_tete_et_les_regles_1_a_8_sont_identiques_a_develop" 0 "" test "$(r9_bloc_18 "$r9_agents")" = "$r9_regles18"
+verifier "ca05_modele_l_en_tete_et_les_regles_1_a_8_sont_identiques_a_develop" 0 "" test "$(r9_bloc_18 "$r9_modele")" = "$r9_regles18"
+verifier "cs02_agents_l_en_tete_dit_toujours_qu_aucune_regle_ne_donne_le_droit_de_pousser_ni_de_fusionner" 0 "" contient "$(sed -n 1p <<<"$r9_regles18")" 'aucune ne donne le droit de pousser ni de fusionner'
+verifier "cs02_agents_une_seule_ligne_de_regle_est_ajoutee_aux_neuf_regles" 0 "" test "$(grep -c '^- Règle [0-9]*,' <<<"$(r9_orch "$r9_agents")")" = 9 -a "$(grep -c '^- Règle [0-9]*,' <<<"$(r9_orch "$r9_modele")")" = 9
+# CA-06 (RG-09) : version suivante libre (1.31.0 est celle de develop avant la livraison, 1.32.0 est prise par la branche de 016-05), CHANGELOG et UPGRADE.
+r9_version=1.33.0
+r9_sec() { awk -v t="$2" 'index($0, t) == 1 { p = 1; print; next } /^## / { p = 0 } p' <<<"$1"; } # r9_sec <texte> <début du titre> : la section
+r9_cl="$(r9_sec "$(lire_depot "$depot" factory/CHANGELOG.md)" "## $r9_version")"
+verifier "ca06_la_version_est_la_suivante_libre" 0 "" test "$(lire_depot "$depot" factory/VERSION)" = "$r9_version"
+verifier "ca06_le_changelog_nomme_la_regle_9_a_cette_version" 0 "" contient_motif "$r9_cl" 'Règle 9.*(proactivité|proposer la suite)|(proactivité|proposer la suite).*règle 9'
+verifier "ca06_le_changelog_dit_que_la_procedure_est_dans_l_etape_6_de_la_skill_deliver" 0 "" contient "$r9_cl" "étape 6 de la skill \`deliver\`"
+r9_up_ligne="$(lire_depot "$depot" factory/UPGRADE.md | grep -n "(${r9_version})$" | head -1 | cut -d: -f1)"
+r9_up_sec="$(lire_depot "$depot" factory/UPGRADE.md | awk -v n="${r9_up_ligne:-0}" 'NR == n { p = 1; next } p && /^## / { p = 0 } p')"
+verifier "ca06_l_upgrade_a_une_section_a_cette_version" 0 "" test -n "$r9_up_ligne"
+verifier "ca06_l_upgrade_dit_de_recopier_la_ligne_de_la_regle_9_dans_le_agents_md_du_projet_apres_la_regle_8" 0 "" contient "$r9_up_sec" "recopiez la ligne de la règle 9 de \`factory/templates/AGENTS.md\` dans le \`AGENTS.md\` du projet, juste après la règle 8"
+verifier "ca06_l_upgrade_dit_qu_aucune_donnee_n_est_migree" 0 "" contient "$r9_up_sec" "aucune donnée"
+# CA-07 : les critères figurent dans les fichiers de tests, \`scripts/criteres-sans-test.sh\` n'en rend aucun, la suite n'écrit rien dans le dépôt de travail.
+r9_declare() { # r9_declare <identifiant> : une déclaration de test dans ces deux fichiers de tests dont le titre contient l'identifiant
+  grep -hE "^verifier \"$1" "$ici/doc-agents.sh" "$ici/doc-deliver.sh" | head -1 | grep -q .
+}
+for r9_id in ca01 ca02 ca03 ca04 ca05 ca06 ca07 cs01 cs02 cs03; do
+  verifier "ca07_le_critere_${r9_id}_figure_dans_les_fichiers_de_tests_avec_son_identifiant" 0 "" r9_declare "$r9_id"
+done
+r9_criteres() { # le contrôle de traçabilité dans un projet jetable (dépôt git) : l'issue lue dans HEAD, les deux fichiers de tests dans un dossier de tests ; l'état git est le même avant et après
+  garde_ecriture r9_criteres && garde_git r9_criteres || return $?
+  local d avant sortie code; d="$(nouveau_projet)" || return 1; garde_ecriture r9_criteres "$d" && garde_git r9_criteres -C "$d" || return $?
+  lire_fichier_depot "$depot" docs/issues/015-01-orchestrateur-proactif.md > "$d/docs/issues/015-01-orchestrateur-proactif.md"
+  mkdir -p "$d/tests"; cp "$ici/doc-agents.sh" "$ici/doc-deliver.sh" "$d/tests/"
+  git -C "$d" init -q . && git -C "$d" add -A || return 1
+  avant="$(git -C "$d" status --porcelain --untracked-files=all)"
+  sortie="$(cd "$d" && DOSSIER_TESTS=tests scripts/criteres-sans-test.sh 015-01)"; code=$?
+  printf '%s\n' "$sortie"; [ "$(git -C "$d" status --porcelain --untracked-files=all)" = "$avant" ] || { echo "état git modifié"; return 1; }
+  return $code
+}
+verifier "ca07_criteres_sans_test_ne_rend_aucun_critere_pour_l_issue_015_01_et_n_ecrit_rien" 0 "^OK " r9_criteres
+fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

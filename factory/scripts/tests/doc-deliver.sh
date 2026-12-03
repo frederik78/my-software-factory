@@ -413,7 +413,9 @@ r9s_attendu="$r9s_paragraphe"$'\n'"$r9s_lignes"
 r9s_noyau="$(lire_fichier_depot "$depot" factory/skills/deliver/SKILL.md)"
 r9s_etape6() { awk '/^## 6\. Rendre compte \(court\)$/ { p = 1; next } p && /^## / { p = 0 } p && NF' <<<"$1"; } # r9s_etape6 <texte> : la section 6 sans son titre ni ses lignes vides
 r9s_garde() { [ "$(r9s_etape6 "$1")" = "$r9s_attendu" ]; } # r9s_garde <texte de la skill> : le paragraphe existant puis les sept lignes, rien d'autre
-r9s_mut() { r9s_garde "$(sed -e "$1" <<<"$r9s_noyau")"; } # r9s_mut <expression sed> : la garde sur la skill mutée
+r9s_mut() { # r9s_mut <expression sed> : la garde sur la skill mutée ; code 2 si la mutation ne change rien (une mutation sans effet ne prouve rien)
+  local m; m="$(sed -e "$1" <<<"$r9s_noyau")"; [ -n "$m" ] && [ "$m" != "$r9s_noyau" ] || return 2; r9s_garde "$m"
+}
 verifier "ca03_skill_deliver_l_etape_6_est_le_paragraphe_existant_puis_les_sept_lignes_de_la_regle_9" 0 "" r9s_garde "$r9s_noyau"
 verifier "ca03_skill_deliver_la_section_6_compte_neuf_lignes_non_vides" 0 "" test "$(r9s_etape6 "$r9s_noyau" | wc -l | tr -d ' ')" = 9
 verifier "ca04_mutation_2_a_4_options_en_2_a_5_options_est_rejetee" 1 "" r9s_mut 's/2 à 4 options/2 à 5 options/'

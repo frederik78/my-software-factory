@@ -214,8 +214,11 @@ r9_garde() { # r9_garde <texte d'un AGENTS.md> : la ligne de la règle 9 y figur
   [ "$n9" = "$((n8 + 1))" ] && [ -z "$(sed -n "$((n9 + 1))p" <<<"$o")" ] && case "$(sed -n "$((n9 + 2))p" <<<"$o")" in "**Séquence d'un besoin**"*) true ;; *) false ;; esac
 }
 r9_garde_modele() { r9_garde "$1" && [ "$(grep -xF -- "$r9_ligne" <<<"$1")" = "$(grep -xF -- "$r9_ligne" <<<"$r9_agents")" ]; } # le modèle : même garde, et ligne égale à celle d'AGENTS.md
-r9_mut_a() { r9_garde "$(sed -e "$1" <<<"$r9_agents")"; }      # r9_mut_a <expression sed> : la garde sur AGENTS.md muté
-r9_mut_m() { r9_garde_modele "$(sed -e "$1" <<<"$r9_modele")"; } # r9_mut_m <expression sed> : la garde sur le modèle muté
+r9_mut() { # r9_mut <garde> <texte> <expression sed> : la garde sur le texte muté ; code 2 si la mutation ne change rien (une mutation sans effet ne prouve rien)
+  local m; m="$(sed -e "$3" <<<"$2")"; [ -n "$m" ] && [ "$m" != "$2" ] || return 2; "$1" "$m"
+}
+r9_mut_a() { r9_mut r9_garde "$r9_agents" "$1"; }        # r9_mut_a <expression sed> : la garde sur AGENTS.md muté
+r9_mut_m() { r9_mut r9_garde_modele "$r9_modele" "$1"; }  # r9_mut_m <expression sed> : la garde sur le modèle muté
 r9_avant_8() { awk '/^- Règle 8,/ { h = $0; next } /^- Règle 9,/ { print; print h; next } { print }' <<<"$1"; } # la règle 9 placée avant la règle 8
 verifier "ca01_agents_la_regle_9_figure_a_l_identique_une_seule_fois_juste_apres_la_regle_8" 0 "" r9_garde "$r9_agents"
 verifier "ca02_modele_la_regle_9_figure_a_la_meme_place_et_egale_a_celle_d_agents_md" 0 "" r9_garde_modele "$r9_modele"

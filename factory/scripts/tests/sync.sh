@@ -75,7 +75,7 @@ bash_ancien=/bin/bash; [ -x "$bash_ancien" ] || bash_ancien="$BASH"
 verifier "sync-claude.sh sans aucun agent à générer, sous $("$bash_ancien" -c 'echo "bash $BASH_VERSION"') (set -u)" 0 "agents :" "$bash_ancien" ./factory/sync-claude.sh
 fi
 if section "sync.sh : installation des hooks de contrôle de fusion et règles de refus de --no-verify (PRD 018, issue 018-03)" \
-  .agents/skills .claude .claude/settings.json factory/init-projet.sh factory/scripts/controle-fusion.sh factory/scripts/lib-besoins.sh factory/scripts/lib-constats.sh \
+  .agents/skills .claude .claude/settings.json CLAUDE.md factory/init-projet.sh factory/scripts/controle-fusion.sh factory/scripts/lib-besoins.sh factory/scripts/lib-constats.sh \
   factory/scripts/lib-dependances.sh factory/scripts/lib-fusion.sh factory/scripts/lib-issues.sh factory/scripts/lib-preuves.sh factory/scripts/lib-verdict.sh \
   factory/scripts/statuts.sh factory/scripts/statuts.table factory/sync-claude.sh factory/sync.sh factory/templates/.claude/settings.json \
   scripts/controle-fusion.sh scripts/statuts.sh; then

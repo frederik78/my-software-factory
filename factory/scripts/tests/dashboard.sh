@@ -2382,13 +2382,8 @@ ag_cs05_autres_scripts() { # statuts.sh et etat-issues.sh --prochaine ne lisent 
 }
 verifier "cs05_autres_scripts : statuts.sh et etat-issues.sh --prochaine ne lisent pas HISTORY_DAYS ni HISTORY_COMMITS : sortie et code identiques avec des valeurs hostiles" 0 "" ag_cs05_autres_scripts
 fi
-# PRD 016 / issue 016-05 : section « Pilotage » (temps de cycle, débit), lecture seule de bout en bout, volume borné.
-# Dépôts jetables ; « maintenant » est fixé par un `date` de substitution (pl_now), les dates de commit s'en déduisent : les durées et les bornes de semaine sont exactes.
-if section "dashboard.sh : section Pilotage, temps de cycle, débit, lecture seule et volume (PRD 016, issue 016-05)" \
-  backlog.md docs/issues/ factory/assets/pico.classless.min.css factory/scripts/dashboard.sh factory/scripts/etat-issues.sh factory/scripts/lib-besoins.sh \
-  factory/scripts/lib-config.sh factory/scripts/lib-constats.sh factory/scripts/lib-dependances.sh factory/scripts/lib-fusion.sh factory/scripts/lib-issues.sh \
-  factory/scripts/lib-preuves.sh factory/scripts/lib-verdict.sh factory/scripts/statuts.sh factory/scripts/statuts.table scripts/dashboard.sh scripts/etat-issues.sh \
-  scripts/statuts.sh; then
+pl_base=2a0d25f9e280f89217e6062ee684746c9203aa2b # develop juste avant l'issue 016-01 : « version précédente » de la mesure de surcoût (cs04) et de la non-régression (ca27)
+# Aides communes aux deux sections de 016-05 (définies hors section : chacune se lance seule, --section) ; « maintenant » est fixé par un `date` de substitution, les dates de commit s'en déduisent.
 pl_now="$(date +%s)"; pl_date_reel="$(command -v date)"; mkdir -p "$racine_tmp/pl-date"
 printf '#!/bin/sh\n[ "$*" = "+%%s" ] && { echo "$PL_NOW"; exit 0; }\nexec "%s" "$@"\n' "$pl_date_reel" > "$racine_tmp/pl-date/date"; chmod +x "$racine_tmp/pl-date/date"
 pl_page() { PATH="$racine_tmp/pl-date:$PATH" PL_NOW="$pl_now" scripts/dashboard.sh --sortie "$racine_tmp/pl.html" > "$racine_tmp/pl.out" 2> "$racine_tmp/pl.err"; pl_code=$?; }
@@ -2410,6 +2405,13 @@ pl_serie() { # pl_serie <âge en secondes:id:statut>... : un commit par évènem
   local a id st
   while IFS=: read -r a id st; do pl_issue "$id" "$st"; pl_commit "$a" "$id $st"; done < <(printf '%s\n' "$@" | sort -t: -k1,1nr)
 }
+# PRD 016 / issue 016-05 : section « Pilotage » (temps de cycle, débit), lecture seule de bout en bout, volume borné.
+# Dépôts jetables ; « maintenant » est fixé par un `date` de substitution (pl_now), les dates de commit s'en déduisent : les durées et les bornes de semaine sont exactes.
+if section "dashboard.sh : section Pilotage, temps de cycle, débit, lecture seule et volume (PRD 016, issue 016-05)" \
+  backlog.md docs/issues/ factory/assets/pico.classless.min.css factory/scripts/dashboard.sh factory/scripts/etat-issues.sh factory/scripts/lib-besoins.sh \
+  factory/scripts/lib-config.sh factory/scripts/lib-constats.sh factory/scripts/lib-dependances.sh factory/scripts/lib-fusion.sh factory/scripts/lib-issues.sh \
+  factory/scripts/lib-preuves.sh factory/scripts/lib-verdict.sh factory/scripts/statuts.sh factory/scripts/statuts.table scripts/dashboard.sh scripts/etat-issues.sh \
+  scripts/statuts.sh; then
 pl_cycles() { # pl_cycles <âge de fin en secondes> <durée de cycle en secondes>... : une issue par durée, de En cours à Fait, toutes terminées à cet âge
   local fin="$1" k=0 ev=() d id; shift
   for d in "$@"; do k=$((k + 1)); id="$(printf '018-%02d' "$k")"; ev+=("$((fin + d)):$id:En cours" "$fin:$id:Fait"); done
@@ -2534,7 +2536,6 @@ pl_ca24() {
 }
 verifier "ca24_lecture_seule : le dashboard, statuts.sh et etat-issues.sh --prochaine sur un dépôt riche (dépassements, cartes vieilles, mesures, branche retenue, worktree, arbre modifié) : fichiers, refs, index, journaux, worktrees identiques avant et après, aucun verrou" 0 "" pl_ca24
 # cs04 : volume (300 issues, 200 besoins, 5 000 commits dans la fenêtre) : un seul appel de lecture de l'historique, 1 000 commits lus, coût mesuré et consigné
-pl_base=2a0d25f9e280f89217e6062ee684746c9203aa2b # develop juste avant l'issue 016-01 : « version précédente » de la mesure de surcoût (cs04) et de la non-régression (ca27)
 pl_volume_flux() { # pl_volume_flux <commits> : flux fast-import ; les commits modifient tous docs/issues/900-01-x.md, le premier crée 300 issues et 200 besoins, un sur 25 réécrit le backlog
   local n="$1" k=0 i
   local pos1=$((n - 1000)) pos2=$((n - 999)); [ "$pos1" -ge 2 ] || pos1=2; [ "$pos2" -ge 3 ] || pos2=3 # 800-001 passe à En cours au 1 001e commit le plus récent, 800-002 au 1 000e
@@ -2635,14 +2636,15 @@ for pl_f in README.md AGENTS.md factory/templates/AGENTS.md; do
 done
 verifier "ca25_plage_statuts_sh : l'en-tête cite « avis A01 à A19 » et plus aucune plage à A18" 0 "" test "$(grep -c 'avis A01 à A19' <<<"$pl_ent_statuts")|$(grep -c 'A01 à A18' <<<"$pl_ent_statuts")" = "1|0"
 # fichiers touchés par les branches du besoin (fusions « feat/016-0x-… » dans develop, plus la branche courante si c'est celle de 016-05, depuis sa base)
-pl_fichiers_016() {
-  local m b
-  for m in $(git -C "$depot" log --merges --format=%H -E --grep="^Merge branch 'feat/016-0[1-5]-"); do git -C "$depot" diff --name-only "$m^1" "$m"; done
-  case "$(git -C "$depot" symbolic-ref --short -q HEAD)" in feat/016-05-*) b="$(git -C "$depot" merge-base develop HEAD 2>/dev/null)" && git -C "$depot" diff --name-only "$b" HEAD ;; esac
+pl_fichiers_016() { # fichiers des commits propres aux branches du besoin (hors fusions et hors ce que develop y a apporté) : branches fusionnées « feat/016-0x-… », plus la branche courante si c'est celle de 016-05 ;
+  # les commits de la session qui consignent statut, décision ou issue (« docs: besoin … », « docs: D-… », « docs: issue … ») ne comptent pas : le statut et les décisions du backlog sont à la session et à l'utilisateur
+  local m; for m in $(git -C "$depot" log --merges --format=%H -E --grep="^Merge branch 'feat/016-0[1-5]-"); do git -C "$depot" log --no-merges --name-only --format=%x01%s "$m^1..$m"; done
+  case "$(git -C "$depot" symbolic-ref --short -q HEAD)" in feat/016-05-*) git -C "$depot" log --no-merges --name-only --format=%x01%s develop..HEAD ;; esac
 }
+pl_fichiers_livraison() { pl_fichiers_016 | awk '/^\001/ { garder = ($0 !~ /^\001docs: (besoin|D-[0-9]|issue|F-[0-9]|constats)/); next } garder && NF'; } # les fichiers touchés par les commits de la livraison
 if depot_git "$depot" && git -C "$depot" cat-file -e "$pl_base^{commit}" 2>/dev/null; then
-  verifier "ca25_backlog_intact : aucune branche du besoin (016-01 à 016-05) ne modifie backlog.md, propriété de l'utilisateur ($(pl_fichiers_016 | sort -u | wc -l | tr -d ' ') fichiers lus)" 0 "" test -n "$(pl_fichiers_016)" -a -z "$(pl_fichiers_016 | grep -x 'backlog.md')"
-  verifier "ca27_fin_issue_inchange : aucune branche du besoin (016-01 à 016-05) ne modifie factory/scripts/fin-issue.sh" 0 "" test -n "$(pl_fichiers_016)" -a -z "$(pl_fichiers_016 | grep -x 'factory/scripts/fin-issue.sh')"
+  verifier "ca25_backlog_intact : aucun commit de livraison des branches du besoin (016-01 à 016-05) ne modifie backlog.md, propriété de l'utilisateur ($(pl_fichiers_livraison | sort -u | wc -l | tr -d ' ') fichiers lus)" 0 "" test -n "$(pl_fichiers_livraison)" -a -z "$(pl_fichiers_livraison | grep -x 'backlog.md')"
+  verifier "ca27_fin_issue_inchange : aucune branche du besoin (016-01 à 016-05) ne modifie factory/scripts/fin-issue.sh" 0 "" test -n "$(pl_fichiers_livraison)" -a -z "$(pl_fichiers_016 | grep -x 'factory/scripts/fin-issue.sh')"
 else
   ok "ca25_backlog_intact : historique Git absent (copie propre) : comparaison non faite"
   ok "ca27_fin_issue_inchange : historique Git absent (copie propre) : comparaison non faite"

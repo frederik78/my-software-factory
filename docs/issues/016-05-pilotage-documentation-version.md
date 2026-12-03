@@ -3,7 +3,7 @@ id: 016-05
 titre: Section Pilotage (temps de cycle, débit), documentation, version et non-régression
 prd: docs/prd/016-kanban-pilotage.md
 besoin: F-34
-statut: À faire
+statut: En cours
 depend_de: [016-03, 016-04]
 criteres: [CA-21, CA-22, CA-23, CA-24, CA-25, CA-26, CA-27, CA-28, CS-04]
 branche: feat/016-05-pilotage-documentation-version

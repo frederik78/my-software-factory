@@ -5,56 +5,56 @@
 if section "config-factory.sh (configuration du projet : .factory.conf, .factory.local.conf, variables FACTORY_*)" \
   factory/scripts/config-factory.sh factory/scripts/lib-config.sh scripts/config-factory.sh; then
 p="$(nouveau_projet)"; cd "$p" || exit 1
-invalide="MAX_ITERATIONS_REVUE invalide : entier >= 1 attendu (voir .factory.conf, .factory.local.conf, FACTORY_MAX_ITERATIONS_REVUE)."
+invalide="MAX_REVIEW_ITERATIONS invalide : entier >= 1 attendu (voir .factory.conf, .factory.local.conf, FACTORY_MAX_REVIEW_ITERATIONS)."
 verifier_exact "sans aucune configuration : 3 itérations par défaut" 0 "3" scripts/config-factory.sh --max-iterations
-printf '# Commentaire\n\n  # commentaire indenté\nMAX_ITERATIONS_REVUE=7\nNOTIFICATION_COMMANDE=\n' > .factory.conf
+printf '# Commentaire\n\n  # commentaire indenté\nMAX_REVIEW_ITERATIONS=7\nNOTIFICATION_COMMAND=\n' > .factory.conf
 verifier_exact ".factory.conf lu (commentaires et lignes vides ignorés)" 0 "7" scripts/config-factory.sh --max-iterations
-printf 'MAX_ITERATIONS_REVUE=2\n' > .factory.local.conf
+printf 'MAX_REVIEW_ITERATIONS=2\n' > .factory.local.conf
 verifier_exact ".factory.local.conf l'emporte sur .factory.conf" 0 "2" scripts/config-factory.sh --max-iterations
-verifier_exact "FACTORY_MAX_ITERATIONS_REVUE l'emporte sur les deux fichiers" 0 "9" env FACTORY_MAX_ITERATIONS_REVUE=9 scripts/config-factory.sh --max-iterations
-verifier_exact "borne : 1 accepté" 0 "1" env FACTORY_MAX_ITERATIONS_REVUE=1 scripts/config-factory.sh --max-iterations
-verifier_exact "borne : 0 refusé (code 64, message exact, sans recopier la valeur)" 64 "$invalide" env FACTORY_MAX_ITERATIONS_REVUE=0 scripts/config-factory.sh --max-iterations
-verifier_exact "valeur non numérique (abc) refusée (64)" 64 "$invalide" env FACTORY_MAX_ITERATIONS_REVUE=abc scripts/config-factory.sh --max-iterations
-printf 'MAX_ITERATIONS_REVUE=-3\n' > .factory.local.conf
+verifier_exact "FACTORY_MAX_REVIEW_ITERATIONS l'emporte sur les deux fichiers" 0 "9" env FACTORY_MAX_REVIEW_ITERATIONS=9 scripts/config-factory.sh --max-iterations
+verifier_exact "borne : 1 accepté" 0 "1" env FACTORY_MAX_REVIEW_ITERATIONS=1 scripts/config-factory.sh --max-iterations
+verifier_exact "borne : 0 refusé (code 64, message exact, sans recopier la valeur)" 64 "$invalide" env FACTORY_MAX_REVIEW_ITERATIONS=0 scripts/config-factory.sh --max-iterations
+verifier_exact "valeur non numérique (abc) refusée (64)" 64 "$invalide" env FACTORY_MAX_REVIEW_ITERATIONS=abc scripts/config-factory.sh --max-iterations
+printf 'MAX_REVIEW_ITERATIONS=-3\n' > .factory.local.conf
 verifier_exact "valeur négative dans un fichier refusée (64)" 64 "$invalide" scripts/config-factory.sh --max-iterations
-printf 'MAX_ITERATIONS_REVUE=4\r\n' > .factory.local.conf
+printf 'MAX_REVIEW_ITERATIONS=4\r\n' > .factory.local.conf
 verifier_exact "fin de ligne CRLF tolérée" 0 "4" scripts/config-factory.sh --max-iterations
-printf '  MAX_ITERATIONS_REVUE = 2  \n' > .factory.local.conf
+printf '  MAX_REVIEW_ITERATIONS = 2  \n' > .factory.local.conf
 verifier_exact "ligne indentée, espaces autour de « = » et en fin de valeur acceptés" 0 "2" scripts/config-factory.sh --max-iterations
-printf 'MAX_ITERATIONS_REVUEX=3\nMAX_ITERATIONS_REVUE_BIS=3\n' > .factory.local.conf
+printf 'MAX_ITERATIONS_REVUEX=3\nMAX_REVIEW_ITERATIONS_BIS=3\n' > .factory.local.conf
 verifier_exact "clé seulement préfixe d'une autre (MAX_ITERATIONS_REVUEX) : non reconnue" 0 "7" scripts/config-factory.sh --max-iterations
-printf 'MAX_ITERATIONS_REVUE = 3; touch pwned5\n' > .factory.local.conf
+printf 'MAX_REVIEW_ITERATIONS = 3; touch pwned5\n' > .factory.local.conf
 verifier_exact "cs_config avec espaces autour de « = » : toujours jamais sourcé, valeur refusée" 64 "$invalide" scripts/config-factory.sh --max-iterations
 [ ! -e pwned5 ] && ok "cs_config « CLÉ = valeur; commande » n'exécute rien" || ko "cs_config commande exécutée (espaces autour de =)"
-printf 'MAX_ITERATIONS_REVUE=5; touch pwned1\n' > .factory.local.conf
+printf 'MAX_REVIEW_ITERATIONS=5; touch pwned1\n' > .factory.local.conf
 verifier_exact "cs_config fichier jamais sourcé : « 5; touch pwned1 » refusée comme invalide" 64 "$invalide" scripts/config-factory.sh --max-iterations
-printf 'MAX_ITERATIONS_REVUE=$(touch pwned2)\n' > .factory.local.conf
+printf 'MAX_REVIEW_ITERATIONS=$(touch pwned2)\n' > .factory.local.conf
 verifier_exact "cs_config fichier jamais sourcé : « \$(touch pwned2) » refusée comme invalide" 64 "$invalide" scripts/config-factory.sh --max-iterations
-printf 'touch pwned3\nMAX_ITERATIONS_REVUE=`touch pwned4`\nSECRET_INCONNU=abc\n' > .factory.local.conf
+printf 'touch pwned3\nMAX_REVIEW_ITERATIONS=`touch pwned4`\nSECRET_INCONNU=abc\n' > .factory.local.conf
 scripts/config-factory.sh >/dev/null 2>&1; scripts/config-factory.sh --max-iterations >/dev/null 2>&1
 [ ! -e pwned1 ] && [ ! -e pwned2 ] && [ ! -e pwned3 ] && [ ! -e pwned4 ] && ok "cs_config aucune commande des fichiers de configuration n'est exécutée" || ko "cs_config commande exécutée depuis la configuration" "$(ls pwned* 2>&1 | tr '\n' ' ')"
-printf 'MAX_ITERATIONS_REVUE=6\nNOTIFICATION_DESTINATAIRE=moi@example.com\nSECRET_INCONNU=abc\n' > .factory.local.conf
-verifier_exact "sans option : configuration effective, clés connues seulement (dans l'ordre)" 0 "AGENT_MODELE=sonnet
+printf 'MAX_REVIEW_ITERATIONS=6\nNOTIFICATION_RECIPIENT=moi@example.com\nSECRET_INCONNU=abc\n' > .factory.local.conf
+verifier_exact "sans option : configuration effective, clés connues seulement (dans l'ordre)" 0 "AGENT_MODEL=sonnet
 AGENT_EFFORT=medium
-AGENT_MODELE_CONFORMITE=
-AGENT_EFFORT_CONFORMITE=
-AGENT_MODELE_QUALITE=
-AGENT_EFFORT_QUALITE=
-AGENT_MODELE_SECURITE=
-AGENT_EFFORT_SECURITE=
-MODE_REVUE=parallele
-MAX_ITERATIONS_REVUE=6
-MAX_CRITERES_ISSUE=10
-NETTOYAGE_APRES_FUSION=non
-BESOIN_FAIT_AUTO=non
-DEMARRAGE_AUTO=non
-NOTIFICATION_COMMANDE=
-NOTIFICATION_DESTINATAIRE=moi@example.com
-NOTIFICATION_EXPEDITEUR=
-FIN_ISSUE_ARGUMENTS=
-FIN_ISSUE_IGNORES_AUTORISES=
+AGENT_MODEL_COMPLIANCE=
+AGENT_EFFORT_COMPLIANCE=
+AGENT_MODEL_QUALITY=
+AGENT_EFFORT_QUALITY=
+AGENT_MODEL_SECURITY=
+AGENT_EFFORT_SECURITY=
+REVIEW_MODE=parallele
+MAX_REVIEW_ITERATIONS=6
+MAX_CRITERIA_PER_ISSUE=10
+CLEANUP_AFTER_MERGE=non
+AUTO_CLOSE_NEED=non
+AUTO_START=non
+NOTIFICATION_COMMAND=
+NOTIFICATION_RECIPIENT=moi@example.com
+NOTIFICATION_SENDER=
+END_ISSUE_BUILD_ARGUMENTS=
+END_ISSUE_ALLOWED_SKIPPED_TESTS=
 AGENTS_SILENCE_MINUTES=5
-AGENTS_RETRAIT_MINUTES=60
+AGENTS_REMOVAL_MINUTES=60
 DASHBOARD_THEME=clair
 WIP_LIMIT_ISSUES_IN_PROGRESS=3
 WIP_LIMIT_ISSUES_IN_REVIEW=3
@@ -64,53 +64,53 @@ MAX_AGE_ISSUES_IN_REVIEW=1
 MAX_AGE_NEEDS_SPECIFIED=14
 HISTORY_DAYS=90
 HISTORY_COMMITS=1000
-TESTS_BASH_FONCTIONS=verifier verdict_cas
-DOSSIER_TESTS=
+BASH_TEST_FUNCTIONS=verifier verdict_cas
+TESTS_DIR=
 REUSE_SUITE_RESULT=yes
 VERSION_FILE=" scripts/config-factory.sh
 verifier "option inconnue = 64 et usage" 64 "^Usage" scripts/config-factory.sh --bidon
-printf 'NOTIFICATION_DESTINATAIRE=commun@example.com\nNOTIFICATION_COMMANDE=sendmail -oi\n' >> .factory.conf; printf 'NOTIFICATION_DESTINATAIRE=\n' > .factory.local.conf
-out="$(scripts/config-factory.sh)"; printf '%s\n' "$out" | grep_entier -x 'NOTIFICATION_DESTINATAIRE=' && ok "valeur vide dans .factory.local.conf : efface la valeur de .factory.conf (désactivation locale)" || ko "valeur vide locale prioritaire" "$(scripts/config-factory.sh | tr '\n' '|')"
-out="$(env FACTORY_NOTIFICATION_COMMANDE= scripts/config-factory.sh)"; printf '%s\n' "$out" | grep_entier -x 'NOTIFICATION_COMMANDE=' && ok "variable FACTORY_* définie mais vide : efface la valeur des fichiers" || ko "variable vide prioritaire" "$(env FACTORY_NOTIFICATION_COMMANDE= scripts/config-factory.sh | tr '\n' '|')"
+printf 'NOTIFICATION_RECIPIENT=commun@example.com\nNOTIFICATION_COMMAND=sendmail -oi\n' >> .factory.conf; printf 'NOTIFICATION_RECIPIENT=\n' > .factory.local.conf
+out="$(scripts/config-factory.sh)"; printf '%s\n' "$out" | grep_entier -x 'NOTIFICATION_RECIPIENT=' && ok "valeur vide dans .factory.local.conf : efface la valeur de .factory.conf (désactivation locale)" || ko "valeur vide locale prioritaire" "$(scripts/config-factory.sh | tr '\n' '|')"
+out="$(env FACTORY_NOTIFICATION_COMMAND= scripts/config-factory.sh)"; printf '%s\n' "$out" | grep_entier -x 'NOTIFICATION_COMMAND=' && ok "variable FACTORY_* définie mais vide : efface la valeur des fichiers" || ko "variable vide prioritaire" "$(env FACTORY_NOTIFICATION_COMMAND= scripts/config-factory.sh | tr '\n' '|')"
 fi
 
 if section "PRD 006 / issue 006-01 : MODE_REVUE, clés de modèle et d'effort des relecteurs, enveloppes (CA-01 à CA-04, CS-01, CS-02)" \
   factory/claude/roles.conf factory/prompts/code-reviewer- factory/scripts/config-factory.sh factory/scripts/lib-config.sh scripts/config-factory.sh; then
-# mr_* : cas de config-factory.sh --mode-revue ; la configuration vient des fichiers du dépôt courant ou, pour mr_env_*, de FACTORY_MODE_REVUE.
+# mr_* : cas de config-factory.sh --mode-revue ; la configuration vient des fichiers du dépôt courant ou, pour mr_env_*, de FACTORY_REVIEW_MODE.
 mr_lancer() { scripts/config-factory.sh --mode-revue > "$p/mr-out" 2> "$p/mr-err"; mr_code=$?; }
 mr_accepte() { # mr_accepte <valeur attendue> : code 0, valeur seule sur la sortie standard, rien sur la sortie d'erreur
   mr_lancer; [ "$mr_code" -eq 0 ] && [ "$(cat "$p/mr-out")" = "$1" ] && [ ! -s "$p/mr-err" ]
 }
 mr_refuse() { # mr_refuse <valeur> : code 64, rien sur la sortie standard, message sans la valeur (vide : pas de contrôle), aucun fichier « marque »
   mr_lancer
-  [ "$mr_code" -eq 64 ] && [ ! -s "$p/mr-out" ] && [ ! -e marque ] && head -n 1 "$p/mr-err" | grep_entier '^MODE_REVUE invalide : ' || return 1
+  [ "$mr_code" -eq 64 ] && [ ! -s "$p/mr-out" ] && [ ! -e marque ] && head -n 1 "$p/mr-err" | grep_entier '^REVIEW_MODE invalide : ' || return 1
   case "$(cat "$p/mr-err")" in *"$1"*) [ -z "$1" ] ;; *) return 0 ;; esac
 }
-mr_env_accepte() { FACTORY_MODE_REVUE="$1" mr_accepte "$1"; }
-mr_env_refuse() { FACTORY_MODE_REVUE="$1" mr_refuse "$1"; }
-mr_fichier() { printf 'MODE_REVUE=%s\n' "$1" > "${2:-.factory.conf}"; }
+mr_env_accepte() { FACTORY_REVIEW_MODE="$1" mr_accepte "$1"; }
+mr_env_refuse() { FACTORY_REVIEW_MODE="$1" mr_refuse "$1"; }
+mr_fichier() { printf 'REVIEW_MODE=%s\n' "$1" > "${2:-.factory.conf}"; }
 p="$(nouveau_projet)"; cd "$p" || exit 1
-verifier "ca01_sans MODE_REVUE : parallele, code 0" 0 "" mr_accepte parallele
+verifier "ca01_sans REVIEW_MODE : parallele, code 0" 0 "" mr_accepte parallele
 mr_fichier unique
-verifier "ca01_MODE_REVUE=unique dans .factory.conf : unique" 0 "" mr_accepte unique
+verifier "ca01_REVIEW_MODE=unique dans .factory.conf : unique" 0 "" mr_accepte unique
 mr_fichier parallele .factory.local.conf
 verifier "ca01_.factory.local.conf l'emporte sur .factory.conf" 0 "" mr_accepte parallele
-verifier "ca01_FACTORY_MODE_REVUE l'emporte sur les deux fichiers" 0 "" mr_env_accepte unique
+verifier "ca01_FACTORY_REVIEW_MODE l'emporte sur les deux fichiers" 0 "" mr_env_accepte unique
 rm -f .factory.local.conf; mr_fichier ''
-verifier "ca01_MODE_REVUE vide dans .factory.conf : refusé (64)" 0 "" mr_refuse ''
-verifier "ca01_FACTORY_MODE_REVUE vide (variable définie) : refusé (64)" 0 "" mr_env_refuse ''
+verifier "ca01_REVIEW_MODE vide dans .factory.conf : refusé (64)" 0 "" mr_refuse ''
+verifier "ca01_FACTORY_REVIEW_MODE vide (variable définie) : refusé (64)" 0 "" mr_env_refuse ''
 for v in autre Parallele UNIQUE; do
-  mr_fichier "$v"; verifier "ca01_MODE_REVUE=$v dans .factory.conf : refusé (64), message sans la valeur" 0 "" mr_refuse "$v"
+  mr_fichier "$v"; verifier "ca01_REVIEW_MODE=$v dans .factory.conf : refusé (64), message sans la valeur" 0 "" mr_refuse "$v"
   rm -f .factory.conf; mr_fichier "$v" .factory.local.conf
-  verifier "ca01_MODE_REVUE=$v dans .factory.local.conf : refusé (64)" 0 "" mr_refuse "$v"
+  verifier "ca01_REVIEW_MODE=$v dans .factory.local.conf : refusé (64)" 0 "" mr_refuse "$v"
   rm -f .factory.local.conf
-  verifier "ca01_FACTORY_MODE_REVUE=$v : refusé (64)" 0 "" mr_env_refuse "$v"
+  verifier "ca01_FACTORY_REVIEW_MODE=$v : refusé (64)" 0 "" mr_env_refuse "$v"
 done
 
 # CA-02
-rm -f .factory.local.conf; mr_fichier unique; printf 'AGENT_MODELE_SECURITE=opus\nAGENT_EFFORT_SECURITE=high\nAGENT_MODELE_QUALITE=haiku\n' >> .factory.conf
-ca02_liste() { scripts/config-factory.sh | grep -x -e 'MODE_REVUE=unique' -e 'AGENT_MODELE_CONFORMITE=' -e 'AGENT_EFFORT_CONFORMITE=' -e 'AGENT_MODELE_QUALITE=haiku' -e 'AGENT_EFFORT_QUALITE=' -e 'AGENT_MODELE_SECURITE=opus' -e 'AGENT_EFFORT_SECURITE=high' | wc -l | tr -d ' '; }
-verifier "ca02_sans argument : MODE_REVUE=unique et les six clés avec leurs valeurs effectives (7 lignes)" 0 "^7$" ca02_liste
+rm -f .factory.local.conf; mr_fichier unique; printf 'AGENT_MODEL_SECURITY=opus\nAGENT_EFFORT_SECURITY=high\nAGENT_MODEL_QUALITY=haiku\n' >> .factory.conf
+ca02_liste() { scripts/config-factory.sh | grep -x -e 'REVIEW_MODE=unique' -e 'AGENT_MODEL_COMPLIANCE=' -e 'AGENT_EFFORT_COMPLIANCE=' -e 'AGENT_MODEL_QUALITY=haiku' -e 'AGENT_EFFORT_QUALITY=' -e 'AGENT_MODEL_SECURITY=opus' -e 'AGENT_EFFORT_SECURITY=high' | wc -l | tr -d ' '; }
+verifier "ca02_sans argument : REVIEW_MODE=unique et les six clés avec leurs valeurs effectives (7 lignes)" 0 "^7$" ca02_liste
 verifier "ca02_--mode-revue avec un argument de plus : usage (64)" 64 "^Usage" scripts/config-factory.sh --mode-revue x
 verifier "ca02_--max-iterations suivi de --mode-revue : usage (64)" 64 "^Usage" scripts/config-factory.sh --max-iterations --mode-revue
 verifier "ca02_--max-iterations inchangé (3 par défaut)" 0 "^3$" scripts/config-factory.sh --max-iterations
@@ -124,12 +124,12 @@ for v in 'parallele; touch marque' '$(touch marque)' '`touch marque`' 'unique pa
   rm -f .factory.conf; mr_fichier "$v" .factory.local.conf
   verifier "cs01_.factory.local.conf « ${v:0:24} » : 64, rien exécuté, valeur absente du message" 0 "" mr_refuse "$v"
   rm -f .factory.local.conf
-  verifier "cs01_FACTORY_MODE_REVUE « ${v:0:24} » : 64, rien exécuté, valeur absente du message" 0 "" mr_env_refuse "$v"
+  verifier "cs01_FACTORY_REVIEW_MODE « ${v:0:24} » : 64, rien exécuté, valeur absente du message" 0 "" mr_env_refuse "$v"
 done
-verifier "cs01_FACTORY_MODE_REVUE « unique, saut de ligne, AGENT_MODELE=x » : 64, rien sur la sortie standard" 0 "" mr_env_refuse $'unique\nAGENT_MODELE=x'
-verifier "cs01_FACTORY_MODE_REVUE « unique » suivi d'un saut de ligne final : 64" 0 "" mr_env_refuse $'unique\n'
-verifier "cs01_FACTORY_MODE_REVUE « Unique » avec espace final : 64" 0 "" mr_env_refuse 'Unique '
-printf '  MODE_REVUE = unique  \n' > .factory.conf
+verifier "cs01_FACTORY_REVIEW_MODE « unique, saut de ligne, AGENT_MODEL=x » : 64, rien sur la sortie standard" 0 "" mr_env_refuse $'unique\nAGENT_MODEL=x'
+verifier "cs01_FACTORY_REVIEW_MODE « unique » suivi d'un saut de ligne final : 64" 0 "" mr_env_refuse $'unique\n'
+verifier "cs01_FACTORY_REVIEW_MODE « Unique » avec espace final : 64" 0 "" mr_env_refuse 'Unique '
+printf '  REVIEW_MODE = unique  \n' > .factory.conf
 verifier "cs01_valeur valide avec espaces de bord dans .factory.conf : règle existante du lecteur (unique)" 0 "" mr_accepte unique
 rm -f .factory.conf
 
@@ -143,31 +143,31 @@ champ_agent() { sed -n '/^---$/,/^---$/p' ".claude/agents/$1.md" | grep_entier -
 d="$(depot_sync s-relecteurs-base)"; cd "$d" || exit 1
 ./factory/sync-claude.sh >/dev/null 2>&1; cp .claude/agents/code-reviewer.md "$p/code-reviewer-avant.md"
 d="$(depot_sync s-relecteurs-livres)"; cd "$d" || exit 1
-printf 'AGENT_MODELE=sonnet\nAGENT_EFFORT=medium\n' > .factory.conf
+printf 'AGENT_MODEL=sonnet\nAGENT_EFFORT=medium\n' > .factory.conf
 ca03_livres() { ./factory/sync-claude.sh >/dev/null 2>&1 && champ_agent code-reviewer-conformite 'model: sonnet' && champ_agent code-reviewer-conformite 'effort: medium' && champ_agent code-reviewer-qualite 'model: sonnet' && champ_agent code-reviewer-qualite 'effort: medium' && champ_agent code-reviewer-securite 'model: opus' && champ_agent code-reviewer-securite 'effort: high' && { [ -z "${1:-}" ] || cmp -s .claude/agents/code-reviewer.md "$p/code-reviewer-avant.md"; }; }
 verifier "ca03_prompts_et_roles_conf_livres_agent_modele_sonnet_agent_effort_medium_securite_opus_high_conformite_et_qualite_sonnet_medium_code_reviewer_inchange" 0 "" ca03_livres inchange
-printf 'AGENT_MODELE=haiku\nAGENT_EFFORT=low\n' > .factory.conf
+printf 'AGENT_MODEL=haiku\nAGENT_EFFORT=low\n' > .factory.conf
 verifier "ca03_roles_conf_livre_l_emporte_sur_agent_modele_haiku_et_agent_effort_low_pour_les_relecteurs" 0 "" ca03_livres
 rm -f .factory.conf
 d="$(depot_sync s-relecteurs)"; cd "$d" || exit 1; trois_relecteurs
-printf 'AGENT_MODELE=sonnet\nAGENT_EFFORT=medium\n' > .factory.conf
+printf 'AGENT_MODEL=sonnet\nAGENT_EFFORT=medium\n' > .factory.conf
 ca03_entetes() { ./factory/sync-claude.sh >/dev/null 2>&1 && champ_agent code-reviewer-conformite 'model: sonnet' && champ_agent code-reviewer-conformite 'effort: medium' && champ_agent code-reviewer-qualite 'model: haiku' && champ_agent code-reviewer-qualite 'effort: low' && champ_agent code-reviewer-securite 'model: opus' && champ_agent code-reviewer-securite 'effort: high'; }
-verifier "ca03_trois enveloppes avec le modèle et l'effort de l'entrée de rôle de chacun dans roles.conf (AGENT_MODELE=sonnet, AGENT_EFFORT=medium)" 0 "" ca03_entetes
+verifier "ca03_trois enveloppes avec le modèle et l'effort de l'entrée de rôle de chacun dans roles.conf (AGENT_MODEL=sonnet, AGENT_EFFORT=medium)" 0 "" ca03_entetes
 verifier "ca03_l'enveloppe du code-reviewer est inchangée" 0 "" cmp .claude/agents/code-reviewer.md "$p/code-reviewer-avant.md"
-printf 'AGENT_MODELE=sonnet\nAGENT_EFFORT=medium\nAGENT_MODELE_SECURITE=claude-opus-9\nAGENT_EFFORT_SECURITE=max\n' > .factory.conf
+printf 'AGENT_MODEL=sonnet\nAGENT_EFFORT=medium\nAGENT_MODEL_SECURITY=claude-opus-9\nAGENT_EFFORT_SECURITY=max\n' > .factory.conf
 ca03_surcharge() { ./factory/sync-claude.sh >/dev/null 2>&1 && champ_agent code-reviewer-securite 'model: claude-opus-9' && champ_agent code-reviewer-securite 'effort: max' && champ_agent code-reviewer-qualite 'model: haiku' && champ_agent code-reviewer-qualite 'effort: low' && champ_agent code-reviewer-conformite 'model: sonnet' && champ_agent developer 'model: sonnet' && cmp -s .claude/agents/code-reviewer.md "$p/code-reviewer-avant.md"; }
-verifier "ca03_AGENT_MODELE_SECURITE et AGENT_EFFORT_SECURITE l'emportent sur l'entrée de rôle, les autres rôles gardent les leurs" 0 "" ca03_surcharge
-printf 'AGENT_MODELE=sonnet\nAGENT_EFFORT=medium\nAGENT_MODELE_SECURITE=\nAGENT_EFFORT_SECURITE=\n' > .factory.conf
+verifier "ca03_AGENT_MODEL_SECURITY et AGENT_EFFORT_SECURITY l'emportent sur l'entrée de rôle, les autres rôles gardent les leurs" 0 "" ca03_surcharge
+printf 'AGENT_MODEL=sonnet\nAGENT_EFFORT=medium\nAGENT_MODEL_SECURITY=\nAGENT_EFFORT_SECURITY=\n' > .factory.conf
 verifier "ca03_clés de surcharge vides : l'entrée de rôle s'applique" 0 "" ca03_entetes
-printf 'AGENT_MODELE_QUALITE=a\n' > .factory.conf; printf 'AGENT_MODELE_QUALITE=b\n' > .factory.local.conf
-ca03_niveaux() { FACTORY_AGENT_MODELE_QUALITE=c ./factory/sync-claude.sh >/dev/null 2>&1 && champ_agent code-reviewer-qualite 'model: c' && ./factory/sync-claude.sh >/dev/null 2>&1 && champ_agent code-reviewer-qualite 'model: b'; }
+printf 'AGENT_MODEL_QUALITY=a\n' > .factory.conf; printf 'AGENT_MODEL_QUALITY=b\n' > .factory.local.conf
+ca03_niveaux() { FACTORY_AGENT_MODEL_QUALITY=c ./factory/sync-claude.sh >/dev/null 2>&1 && champ_agent code-reviewer-qualite 'model: c' && ./factory/sync-claude.sh >/dev/null 2>&1 && champ_agent code-reviewer-qualite 'model: b'; }
 verifier "ca03_les trois niveaux habituels pour une clé de rôle (FACTORY_ > .factory.local.conf > .factory.conf)" 0 "" ca03_niveaux
-rm -f .factory.local.conf; printf 'AGENT_MODELE=opus\nAGENT_EFFORT=max\n' > .factory.conf
+rm -f .factory.local.conf; printf 'AGENT_MODEL=opus\nAGENT_EFFORT=max\n' > .factory.conf
 ca03_generiques() { ./factory/sync-claude.sh >/dev/null 2>&1 && champ_agent code-reviewer-qualite 'model: haiku' && champ_agent code-reviewer-qualite 'effort: low' && champ_agent code-reviewer-securite 'model: opus' && champ_agent code-reviewer-conformite 'model: sonnet' && champ_agent developer 'model: opus' && champ_agent developer 'effort: max'; }
-verifier "ca03_AGENT_MODELE et AGENT_EFFORT seuls : l'entrée de rôle l'emporte toujours" 0 "" ca03_generiques
-prompt_relecteur securite '' ''; printf 'AGENT_MODELE=claude-x\nAGENT_EFFORT=xhigh\n' > .factory.conf
+verifier "ca03_AGENT_MODEL et AGENT_EFFORT seuls : l'entrée de rôle l'emporte toujours" 0 "" ca03_generiques
+prompt_relecteur securite '' ''; printf 'AGENT_MODEL=claude-x\nAGENT_EFFORT=xhigh\n' > .factory.conf
 ca03_entree_vide() { ./factory/sync-claude.sh >/dev/null 2>&1 && champ_agent code-reviewer-securite 'model: claude-x' && champ_agent code-reviewer-securite 'effort: xhigh' && champ_agent code-reviewer-qualite 'model: haiku'; }
-verifier "ca03_entree de relecteur à modèle et effort vides, sans clé de surcharge : AGENT_MODELE et AGENT_EFFORT s'appliquent" 0 "" ca03_entree_vide
+verifier "ca03_entree de relecteur à modèle et effort vides, sans clé de surcharge : AGENT_MODEL et AGENT_EFFORT s'appliquent" 0 "" ca03_entree_vide
 prompt_relecteur securite opus high
 
 rm -f .factory.conf
@@ -176,10 +176,10 @@ ca04_sans_ecriture() { # trois enveloppes, aucune avec Write ni Edit, même si u
   rm -rf .claude/agents; ./factory/sync-claude.sh >/dev/null 2>&1 || return 1
   champ_agent code-reviewer-conformite 'tools: Read, Glob, Grep, Bash' && champ_agent code-reviewer-qualite 'tools: Read, Glob, Grep' && champ_agent code-reviewer-securite 'tools: Read, Glob, Grep, Bash'
 }
-printf 'MODE_REVUE=unique\n' > .factory.conf
-verifier "ca04_MODE_REVUE=unique : les trois enveloppes sont générées, aucune avec Write ni Edit" 0 "" ca04_sans_ecriture
-printf 'MODE_REVUE=parallele\n' > .factory.conf
-verifier "ca04_MODE_REVUE=parallele : les trois enveloppes sont générées, aucune avec Write ni Edit" 0 "" ca04_sans_ecriture
+printf 'REVIEW_MODE=unique\n' > .factory.conf
+verifier "ca04_REVIEW_MODE=unique : les trois enveloppes sont générées, aucune avec Write ni Edit" 0 "" ca04_sans_ecriture
+printf 'REVIEW_MODE=parallele\n' > .factory.conf
+verifier "ca04_REVIEW_MODE=parallele : les trois enveloppes sont générées, aucune avec Write ni Edit" 0 "" ca04_sans_ecriture
 ca04_outil_refuse() { # ca04_outil_refuse <outil> : un relecteur qui déclare cet outil (casse comprise) ne l'a pas dans son enveloppe ; les autres outils restent
   prompt_relecteur securite opus high "Read, $1, mcp__savvy-progress__step, Grep"
   rm -rf .claude/agents; ./factory/sync-claude.sh >/dev/null 2>&1 || return 1
@@ -201,18 +201,18 @@ cs02_refus() { # cs02_refus <clé> <valeur> [fichier] : 64, aucune valeur brute 
   [ "$code" -eq 64 ] && [ -s "$p/cs02-err" ] && [ ! -e marque ] && ! ls .claude/agents/code-reviewer-*.md >/dev/null 2>&1 && ! grep -rq 'tools: Write' .claude/agents 2>/dev/null || return 1
   case "$(cat "$p/cs02-err" "$p/cs02-out")" in *"$v"*) return 1 ;; esac
 }
-for cle in AGENT_MODELE_SECURITE AGENT_EFFORT_SECURITE; do
+for cle in AGENT_MODEL_SECURITY AGENT_EFFORT_SECURITY; do
   for v in $'opus\ntools: Write' 'opus; x' OPUS '../opus' ultra "$long" '$(touch marque)'; do
-    [ "$cle $v" != "AGENT_MODELE_SECURITE ultra" ] || continue # « ultra » est un nom de modèle valide ; hostile seulement pour l'effort
+    [ "$cle $v" != "AGENT_MODEL_SECURITY ultra" ] || continue # « ultra » est un nom de modèle valide ; hostile seulement pour l'effort
     verifier "cs02_$cle hostile « $(printf '%s' "${v:0:20}" | tr '\n' '|') » (environnement) : 64, aucune enveloppe, aucun champ injecté" 0 "" cs02_refus "$cle" "$v"
   done
   for v in 'opus; x' OPUS '../opus' ultra "$long" '$(touch marque)'; do
-    [ "$cle $v" != "AGENT_MODELE_SECURITE ultra" ] || continue
+    [ "$cle $v" != "AGENT_MODEL_SECURITY ultra" ] || continue
     verifier "cs02_$cle hostile « ${v:0:20} » (.factory.conf) : 64, aucune enveloppe" 0 "" cs02_refus "$cle" "$v" fichier
   done
 done
-verifier "cs02_AGENT_MODELE_QUALITE hostile : 64 aussi (les six clés sont validées)" 0 "" cs02_refus AGENT_MODELE_QUALITE 'opus; x'
-verifier "cs02_AGENT_EFFORT_CONFORMITE hostile : 64 aussi (les six clés sont validées)" 0 "" cs02_refus AGENT_EFFORT_CONFORMITE ultra
+verifier "cs02_AGENT_MODEL_QUALITY hostile : 64 aussi (les six clés sont validées)" 0 "" cs02_refus AGENT_MODEL_QUALITY 'opus; x'
+verifier "cs02_AGENT_EFFORT_COMPLIANCE hostile : 64 aussi (les six clés sont validées)" 0 "" cs02_refus AGENT_EFFORT_COMPLIANCE ultra
 fi
 
 
@@ -221,9 +221,9 @@ if section "PRD 009 / issue 009-01 : NETTOYAGE_APRES_FUSION, BESOIN_FAIT_AUTO, D
 # oo_* : cas de config-factory.sh --nettoyage-apres-fusion, --besoin-fait-auto, --demarrage-auto ; la configuration vient des fichiers du dépôt courant ou de FACTORY_<CLÉ>.
 oo_message() { # message exact attendu pour une valeur invalide (littéraux, sans la valeur)
   case "$1" in
-    NETTOYAGE_APRES_FUSION) echo "NETTOYAGE_APRES_FUSION invalide : oui ou non attendu (voir .factory.conf, .factory.local.conf, FACTORY_NETTOYAGE_APRES_FUSION)." ;;
-    BESOIN_FAIT_AUTO) echo "BESOIN_FAIT_AUTO invalide : oui ou non attendu (voir .factory.conf, .factory.local.conf, FACTORY_BESOIN_FAIT_AUTO)." ;;
-    DEMARRAGE_AUTO) echo "DEMARRAGE_AUTO invalide : oui ou non attendu (voir .factory.conf, .factory.local.conf, FACTORY_DEMARRAGE_AUTO)." ;;
+    CLEANUP_AFTER_MERGE) echo "CLEANUP_AFTER_MERGE invalide : oui ou non attendu (voir .factory.conf, .factory.local.conf, FACTORY_CLEANUP_AFTER_MERGE)." ;;
+    AUTO_CLOSE_NEED) echo "AUTO_CLOSE_NEED invalide : oui ou non attendu (voir .factory.conf, .factory.local.conf, FACTORY_AUTO_CLOSE_NEED)." ;;
+    AUTO_START) echo "AUTO_START invalide : oui ou non attendu (voir .factory.conf, .factory.local.conf, FACTORY_AUTO_START)." ;;
   esac
 }
 oo_refuse() { # oo_refuse <clé> [VARIABLE=valeur...] : code 64, rien sur la sortie standard, message exact (donc sans la valeur), aucun fichier « marque »
@@ -236,7 +236,7 @@ oo_cas() { # oo_cas <clé> <env|conf|local> <valeur> <refus|valeur attendue> : l
   rm -f .factory.conf .factory.local.conf marque
   case "$mode" in
     env) args=("FACTORY_$cle=$v") ;;
-    conf) printf 'MAX_CRITERES_ISSUE=4\n%s=%s\nAGENT_MODELE=haiku\n' "$cle" "$v" > .factory.conf ;;
+    conf) printf 'MAX_CRITERIA_PER_ISSUE=4\n%s=%s\nAGENT_MODEL=haiku\n' "$cle" "$v" > .factory.conf ;;
     local) printf 'AGENT_EFFORT=low\n%s=%s\n' "$cle" "$v" > .factory.local.conf ;;
   esac
   if [ "$attendu" = refus ]; then oo_refuse "$cle" ${args[@]+"${args[@]}"} || return 1; else oo_accepte "$cle" "$attendu" ${args[@]+"${args[@]}"} || return 1; fi
@@ -252,7 +252,7 @@ p="$(nouveau_projet)"; cd "$p" || exit 1
 for cle in $oo_cles; do
   verifier "ca01_$cle : sans aucune configuration, non (code 0, sortie seule)" 0 "" oo_accepte "$cle" non
 done
-printf 'MAX_ITERATIONS_REVUE=7\nNOTIFICATION_DESTINATAIRE=moi@example.com\n' > .factory.conf
+printf 'MAX_REVIEW_ITERATIONS=7\nNOTIFICATION_RECIPIENT=moi@example.com\n' > .factory.conf
 for cle in $oo_cles; do
   verifier "ca01_$cle : .factory.conf sans les trois clés, non" 0 "" oo_accepte "$cle" non
 done
@@ -263,7 +263,7 @@ for cle in $oo_cles; do
   verifier "ca01_FACTORY_$cle=oui : oui, les deux autres restent à non" 0 "" oo_cas "$cle" env oui oui
 done
 for cle in $oo_cles; do
-  printf 'DEMARRAGE_AUTO=non\n%s=oui\nBESOIN_FAIT_AUTO=non\nNETTOYAGE_APRES_FUSION=non\n' "$cle" > .factory.conf; printf '%s=non\n' "$cle" > .factory.local.conf
+  printf 'AUTO_START=non\n%s=oui\nAUTO_CLOSE_NEED=non\nCLEANUP_AFTER_MERGE=non\n' "$cle" > .factory.conf; printf '%s=non\n' "$cle" > .factory.local.conf
   verifier "ca01_$cle : .factory.local.conf (non) l'emporte sur .factory.conf (oui)" 0 "" oo_accepte "$cle" non
   verifier "ca01_$cle : FACTORY_$cle (oui) l'emporte sur les deux fichiers (non)" 0 "" oo_accepte "$cle" oui "FACTORY_$cle=oui"
   printf '%s=oui\n' "$cle" > .factory.local.conf; printf '%s=non\n' "$cle" > .factory.conf
@@ -291,24 +291,24 @@ rm -f .factory.conf
 
 rm -f .factory.local.conf
 # CA-03 : liste sans option, usage, anciennes options.
-ancienne_liste="AGENT_MODELE=sonnet
+ancienne_liste="AGENT_MODEL=sonnet
 AGENT_EFFORT=medium
-AGENT_MODELE_CONFORMITE=
-AGENT_EFFORT_CONFORMITE=
-AGENT_MODELE_QUALITE=
-AGENT_EFFORT_QUALITE=
-AGENT_MODELE_SECURITE=
-AGENT_EFFORT_SECURITE=
-MODE_REVUE=parallele
-MAX_ITERATIONS_REVUE=3
-MAX_CRITERES_ISSUE=10
-NOTIFICATION_COMMANDE=
-NOTIFICATION_DESTINATAIRE=
-NOTIFICATION_EXPEDITEUR=
-FIN_ISSUE_ARGUMENTS=
-FIN_ISSUE_IGNORES_AUTORISES=
+AGENT_MODEL_COMPLIANCE=
+AGENT_EFFORT_COMPLIANCE=
+AGENT_MODEL_QUALITY=
+AGENT_EFFORT_QUALITY=
+AGENT_MODEL_SECURITY=
+AGENT_EFFORT_SECURITY=
+REVIEW_MODE=parallele
+MAX_REVIEW_ITERATIONS=3
+MAX_CRITERIA_PER_ISSUE=10
+NOTIFICATION_COMMAND=
+NOTIFICATION_RECIPIENT=
+NOTIFICATION_SENDER=
+END_ISSUE_BUILD_ARGUMENTS=
+END_ISSUE_ALLOWED_SKIPPED_TESTS=
 AGENTS_SILENCE_MINUTES=5
-AGENTS_RETRAIT_MINUTES=60
+AGENTS_REMOVAL_MINUTES=60
 DASHBOARD_THEME=clair
 WIP_LIMIT_ISSUES_IN_PROGRESS=3
 WIP_LIMIT_ISSUES_IN_REVIEW=3
@@ -318,20 +318,20 @@ MAX_AGE_ISSUES_IN_REVIEW=1
 MAX_AGE_NEEDS_SPECIFIED=14
 HISTORY_DAYS=90
 HISTORY_COMMITS=1000
-TESTS_BASH_FONCTIONS=verifier verdict_cas
-DOSSIER_TESTS=
+BASH_TEST_FUNCTIONS=verifier verdict_cas
+TESTS_DIR=
 REUSE_SUITE_RESULT=yes
 VERSION_FILE=" # REUSE_SUITE_RESULT : clé ajoutée par le PRD 013 (013-02), dernière de la liste
-liste_sans_nouvelles() { scripts/config-factory.sh | grep -v -x -e 'NETTOYAGE_APRES_FUSION=.*' -e 'BESOIN_FAIT_AUTO=.*' -e 'DEMARRAGE_AUTO=.*'; }
+liste_sans_nouvelles() { scripts/config-factory.sh | grep -v -x -e 'CLEANUP_AFTER_MERGE=.*' -e 'AUTO_CLOSE_NEED=.*' -e 'AUTO_START=.*'; }
 verifier_exact "ca03_sans option, sans clé : les autres lignes sont celles d'avant, dans le même ordre" 0 "$ancienne_liste" liste_sans_nouvelles
-verifier_exact "ca03_sans option, sans clé : NETTOYAGE_APRES_FUSION=non, BESOIN_FAIT_AUTO=non, DEMARRAGE_AUTO=non" 0 "BESOIN_FAIT_AUTO=non
-DEMARRAGE_AUTO=non
-NETTOYAGE_APRES_FUSION=non" nouvelles_lignes
-printf 'DEMARRAGE_AUTO=oui\nMAX_ITERATIONS_REVUE=6\nBESOIN_FAIT_AUTO = non\n' > .factory.conf; printf 'NETTOYAGE_APRES_FUSION=oui\n' > .factory.local.conf
-verifier_exact "ca03_sans option, trois niveaux : chaque clé a sa valeur effective" 0 "BESOIN_FAIT_AUTO=non
-DEMARRAGE_AUTO=non
-NETTOYAGE_APRES_FUSION=oui" env FACTORY_DEMARRAGE_AUTO=non sh -c 'scripts/config-factory.sh | grep -x -e "NETTOYAGE_APRES_FUSION=.*" -e "BESOIN_FAIT_AUTO=.*" -e "DEMARRAGE_AUTO=.*" | sort'
-verifier_exact "ca03_sans option, valeur invalide : donnée telle que lue (comme les autres clés), code 0" 0 "BESOIN_FAIT_AUTO=Oui" env FACTORY_BESOIN_FAIT_AUTO=Oui sh -c 'scripts/config-factory.sh | grep -x "BESOIN_FAIT_AUTO=.*"'
+verifier_exact "ca03_sans option, sans clé : CLEANUP_AFTER_MERGE=non, AUTO_CLOSE_NEED=non, AUTO_START=non" 0 "AUTO_CLOSE_NEED=non
+AUTO_START=non
+CLEANUP_AFTER_MERGE=non" nouvelles_lignes
+printf 'AUTO_START=oui\nMAX_REVIEW_ITERATIONS=6\nAUTO_CLOSE_NEED = non\n' > .factory.conf; printf 'CLEANUP_AFTER_MERGE=oui\n' > .factory.local.conf
+verifier_exact "ca03_sans option, trois niveaux : chaque clé a sa valeur effective" 0 "AUTO_CLOSE_NEED=non
+AUTO_START=non
+CLEANUP_AFTER_MERGE=oui" env FACTORY_AUTO_START=non sh -c 'scripts/config-factory.sh | grep -x -e "CLEANUP_AFTER_MERGE=.*" -e "AUTO_CLOSE_NEED=.*" -e "AUTO_START=.*" | sort'
+verifier_exact "ca03_sans option, valeur invalide : donnée telle que lue (comme les autres clés), code 0" 0 "AUTO_CLOSE_NEED=Oui" env FACTORY_AUTO_CLOSE_NEED=Oui sh -c 'scripts/config-factory.sh | grep -x "AUTO_CLOSE_NEED=.*"'
 rm -f .factory.conf .factory.local.conf
 for cle in $oo_cles; do
   verifier "ca03_$(oo_option "$cle") avec un argument de plus : usage (64)" 64 "^Usage" scripts/config-factory.sh "$(oo_option "$cle")" x
@@ -357,11 +357,11 @@ for cle in $oo_cles; do
       verifier "cs01_$cle « ${v:0:22} » ($mode) : 64, aucun fichier marque, valeur absente du message, rien sur la sortie standard" 0 "" oo_cas "$cle" "$mode" "$v" refus
     done
   done
-  for v in $'non\nMAX_ITERATIONS_REVUE=9' $'non\n' $'oui\n' $'oui\r'; do
-    verifier "cs01_FACTORY_$cle avec saut de ligne ou retour chariot (« $(printf '%s' "${v:0:12}" | tr '\n\r' '||') ») : 64, MAX_ITERATIONS_REVUE inchangée" 0 "" oo_cas "$cle" env "$v" refus
+  for v in $'non\nMAX_REVIEW_ITERATIONS=9' $'non\n' $'oui\n' $'oui\r'; do
+    verifier "cs01_FACTORY_$cle avec saut de ligne ou retour chariot (« $(printf '%s' "${v:0:12}" | tr '\n\r' '||') ») : 64, MAX_REVIEW_ITERATIONS inchangée" 0 "" oo_cas "$cle" env "$v" refus
   done
 done
-printf 'NETTOYAGE_APRES_FUSION=$(touch marque)\nBESOIN_FAIT_AUTO=oui; touch marque\nDEMARRAGE_AUTO=`touch marque`\n' > .factory.conf
+printf 'CLEANUP_AFTER_MERGE=$(touch marque)\nAUTO_CLOSE_NEED=oui; touch marque\nAUTO_START=`touch marque`\n' > .factory.conf
 verifier "cs01_sans option, trois valeurs hostiles : liste affichée telle que lue (code 0), rien exécuté" 0 "" sh -c 'scripts/config-factory.sh >/dev/null 2>&1; [ ! -e marque ]'
 rm -f .factory.conf marque
 fi
@@ -371,6 +371,13 @@ if section "PRD 009 / issue 009-01 : .factory.conf, modèle et défauts (CA-04, 
   .factory.conf docs/ factory/scripts/config-factory.sh factory/scripts/etat-issues.sh factory/scripts/lib-config.sh factory/scripts/lib-issues.sh \
   factory/scripts/statuts.table factory/scripts/worktree-issue.sh factory/templates/.factory.conf scripts/config-factory.sh scripts/etat-issues.sh \
   scripts/worktree-issue.sh; then
+# Transition (PRD 020, issue 020-01) : le .factory.conf de ce dépôt et le modèle portent encore les anciens noms jusqu'à l'issue 020-02 ; les cas qui les lisent gardent ces noms.
+oo_cles_depot="NETTOYAGE_APRES_FUSION BESOIN_FAIT_AUTO DEMARRAGE_AUTO"
+oo_nouveau() { case "$1" in NETTOYAGE_APRES_FUSION) echo CLEANUP_AFTER_MERGE ;; BESOIN_FAIT_AUTO) echo AUTO_CLOSE_NEED ;; DEMARRAGE_AUTO) echo AUTO_START ;; esac; }
+oo_accepte_modele() { # oo_accepte_modele <ancien nom> <valeur attendue> : comme oo_accepte, mais la sortie d'erreur ne porte que les avertissements de transition du modèle
+  oo_lancer "$(oo_nouveau "$1")"; [ "$oo_code" -eq 0 ] && [ "$(cat "$p/oo-out")" = "$2" ] && ! grep -qv '^AVERTISSEMENT : clé ' "$p/oo-err"
+}
+nouvelles_lignes_sans_avertissement() { nouvelles_lignes 2>/dev/null; }
 oo_bloc() { # oo_bloc <chemin> <clé> : les lignes de commentaire contiguës juste au-dessus de la ligne « clé= » (rien si la clé est absente)
   lire_depot "$depot" "$1" | awk -v k="$2" '/^#/ { b = b $0 "\n"; next } index($0, k "=") == 1 { printf "%s", b; exit } { b = "" }'
 }
@@ -386,7 +393,7 @@ oo_commentaire_dit() { # oo_commentaire_dit <chemin> <clé> <phrase exacte> : le
   oo_bloc "$1" "$2" | grep_entier -F -- "$3"
 }
 for f in .factory.conf factory/templates/.factory.conf; do
-  for cle in $oo_cles; do
+  for cle in $oo_cles_depot; do
     verifier "ca04_$f : $cle a un commentaire juste au-dessus" 0 "" test -n "$(oo_bloc $f $cle)"
     verifier "ca04_$f : $cle est affectée une seule fois" 0 "" test "$(oo_lignes_cle $f $cle)" = 1
     verifier "ca04_$f : le commentaire de $cle dit la règle activée et ce que la session fait à oui" 0 "" oo_commentaire_dit $f $cle "$(oo_regle $cle)"
@@ -394,24 +401,25 @@ for f in .factory.conf factory/templates/.factory.conf; do
     verifier "ca04_$f : le commentaire de $cle dit que la clé ne donne le droit ni de pousser ni de fusionner" 0 "" oo_commentaire_dit $f $cle "Cette clé ne donne le droit ni de pousser ni de fusionner : seul l'utilisateur pousse et fusionne."
   done
 done
-for cle in $oo_cles; do
+for cle in $oo_cles_depot; do
   verifier "ca04_.factory.conf de ce dépôt : $cle=oui" 0 "" test "$(lire_depot "$depot" .factory.conf | grep -c "^$cle=oui\$")" = 1
   verifier "ca04_modèle de .factory.conf : $cle=non" 0 "" test "$(lire_depot "$depot" factory/templates/.factory.conf | grep -c "^$cle=non\$")" = 1
 done
 p="$(nouveau_projet)"; cd "$p" || exit 1
 lire_depot "$depot" factory/templates/.factory.conf > .factory.conf
 verifier "ca04_copie du modèle non modifiée : le fichier copié n'est pas vide" 0 "" test -s .factory.conf
-for cle in $oo_cles; do
-  verifier "ca04_copie du modèle : valeur effective de $cle = non" 0 "" oo_accepte "$cle" non
+for cle in $oo_cles_depot; do
+  verifier "ca04_copie du modèle : valeur effective de $cle = non" 0 "" oo_accepte_modele "$cle" non
 done
-verifier_exact "ca04_copie du modèle : la liste donne trois non" 0 "BESOIN_FAIT_AUTO=non
-DEMARRAGE_AUTO=non
-NETTOYAGE_APRES_FUSION=non" nouvelles_lignes
+verifier_exact "ca04_copie du modèle : la liste donne trois non" 0 "AUTO_CLOSE_NEED=non
+AUTO_START=non
+CLEANUP_AFTER_MERGE=non" nouvelles_lignes_sans_avertissement
 verifier "ca04_copie du modèle : la liste complète est acceptée sans erreur (code 0)" 0 "" sh -c 'scripts/config-factory.sh >/dev/null 2>&1'
-for cle in $oo_cles; do
-  verifier "cs03_$cle : défaut non dans factory/scripts/lib-config.sh" 0 "" test "$(lire_depot "$depot" factory/scripts/lib-config.sh | grep -Ec "^${cle}_DEFAUT=non( |\$)")" = 1
-  verifier "cs03_$cle : scripts/config-factory.sh lit ce défaut" 0 "" test "$(lire_depot "$depot" factory/scripts/config-factory.sh | grep -cF "$cle) echo \"\$${cle}_DEFAUT\" ;;")" = 1
-  verifier "cs03_$cle : aucun défaut à oui dans les deux scripts" 0 "" test "$(for f in factory/scripts/lib-config.sh factory/scripts/config-factory.sh; do lire_depot "$depot" $f; done | grep -Ec "$cle(_DEFAUT)?[[:space:]]*=[[:space:]]*oui")" = 0
+for cle in $oo_cles_depot; do
+  nouveau="$(oo_nouveau "$cle")"
+  verifier "cs03_$cle : défaut non dans factory/scripts/lib-config.sh (clé $nouveau)" 0 "" test "$(lire_depot "$depot" factory/scripts/lib-config.sh | grep -Ec "^${nouveau}_DEFAUT=non( |\$)")" = 1
+  verifier "cs03_$cle : scripts/config-factory.sh lit ce défaut (clé $nouveau)" 0 "" test "$(lire_depot "$depot" factory/scripts/config-factory.sh | grep -cF "$nouveau) echo \"\$${nouveau}_DEFAUT\" ;;")" = 1
+  verifier "cs03_$cle : aucun défaut à oui dans les deux scripts" 0 "" test "$(for f in factory/scripts/lib-config.sh factory/scripts/config-factory.sh; do lire_depot "$depot" $f; done | grep -Ec "($cle|$nouveau)(_DEFAUT)?[[:space:]]*=[[:space:]]*oui")" = 0
   verifier "cs03_$cle : oui n'est pas écrit dans le modèle (aucune affectation)" 0 "" test "$(lire_depot "$depot" factory/templates/.factory.conf | grep -v "^[[:space:]]*#" | grep -Ec "$cle[[:space:]]*=[[:space:]]*oui")" = 0
   verifier "cs03_$cle : oui est écrit dans le .factory.conf de ce dépôt" 0 "" test "$(lire_depot "$depot" .factory.conf | grep -Ec "^$cle=oui\$")" = 1
 done
@@ -431,7 +439,7 @@ k16_cles="WIP_LIMIT_ISSUES_IN_PROGRESS WIP_LIMIT_ISSUES_IN_REVIEW WIP_LIMIT_NEED
 k16_huit() { scripts/config-factory.sh | grep -x -e 'WIP_LIMIT_[A-Z_]*=.*' -e 'MAX_AGE_[A-Z_]*=.*' -e 'HISTORY_[A-Z]*=.*'; }
 p="$(nouveau_projet)"; cd "$p" || exit 1
 verifier_exact "ca01_sans .factory.conf : config-factory.sh liste les huit clés CLÉ=valeur à leur défaut (3, 3, 3, 2, 1, 14, 90, 1000)" 0 "$k16_defauts" k16_huit
-printf '# aucune des huit clés\nMAX_ITERATIONS_REVUE=4\n' > .factory.conf
+printf '# aucune des huit clés\nMAX_REVIEW_ITERATIONS=4\n' > .factory.conf
 verifier_exact "ca01_un .factory.conf sans les huit clés : mêmes valeurs effectives" 0 "$k16_defauts" k16_huit
 for cle in $k16_cles; do
   printf '%s=11\n' "$cle" > .factory.conf; rm -f .factory.local.conf
@@ -449,4 +457,194 @@ for cle in $k16_cles; do
   verifier "ca01_modèle .factory.conf : $cle à son défaut, précédée d'un commentaire" 0 "" k16_modele "$cle"
 done
 fi
+if section "PRD 020 / issue 020-01 : noms anglais des clés, lecture des anciens noms, avertissements (CA-01, CA-02, CA-03, CA-06, CA-07, CA-09, CS-01, CS-02, CS-04)" \
+  docs/prd/001-m.md factory/scripts/config-factory.sh factory/scripts/couverture-prd.sh factory/scripts/criteres-sans-test.sh factory/scripts/lib-config.sh factory/scripts/notifier.sh \
+  scripts/config-factory.sh scripts/couverture-prd.sh scripts/criteres-sans-test.sh scripts/notifier.sh; then
+# t20_* : cas de la table de correspondance (PRD 020, RG-01). La table ci-dessous est recopiée du PRD : source indépendante du code.
+t20_table="AGENT_MODELE AGENT_MODEL
+AGENT_EFFORT AGENT_EFFORT
+AGENT_MODELE_CONFORMITE AGENT_MODEL_COMPLIANCE
+AGENT_EFFORT_CONFORMITE AGENT_EFFORT_COMPLIANCE
+AGENT_MODELE_QUALITE AGENT_MODEL_QUALITY
+AGENT_EFFORT_QUALITE AGENT_EFFORT_QUALITY
+AGENT_MODELE_SECURITE AGENT_MODEL_SECURITY
+AGENT_EFFORT_SECURITE AGENT_EFFORT_SECURITY
+MODE_REVUE REVIEW_MODE
+MAX_ITERATIONS_REVUE MAX_REVIEW_ITERATIONS
+MAX_CRITERES_ISSUE MAX_CRITERIA_PER_ISSUE
+NETTOYAGE_APRES_FUSION CLEANUP_AFTER_MERGE
+BESOIN_FAIT_AUTO AUTO_CLOSE_NEED
+DEMARRAGE_AUTO AUTO_START
+NOTIFICATION_COMMANDE NOTIFICATION_COMMAND
+NOTIFICATION_DESTINATAIRE NOTIFICATION_RECIPIENT
+NOTIFICATION_EXPEDITEUR NOTIFICATION_SENDER
+FIN_ISSUE_ARGUMENTS END_ISSUE_BUILD_ARGUMENTS
+FIN_ISSUE_IGNORES_AUTORISES END_ISSUE_ALLOWED_SKIPPED_TESTS
+AGENTS_SILENCE_MINUTES AGENTS_SILENCE_MINUTES
+AGENTS_RETRAIT_MINUTES AGENTS_REMOVAL_MINUTES
+DASHBOARD_THEME DASHBOARD_THEME
+TESTS_BASH_FONCTIONS BASH_TEST_FUNCTIONS
+DOSSIER_TESTS TESTS_DIR"
+t20_valeur() { # t20_valeur <nouveau nom> : une valeur valide, différente du défaut (PRD 020, CA-02)
+  case "$1" in
+    AGENT_MODEL) echo opus ;; AGENT_EFFORT) echo high ;; AGENT_MODEL_COMPLIANCE) echo haiku ;; AGENT_EFFORT_COMPLIANCE) echo low ;;
+    AGENT_MODEL_QUALITY) echo opus ;; AGENT_EFFORT_QUALITY) echo max ;; AGENT_MODEL_SECURITY) echo haiku ;; AGENT_EFFORT_SECURITY) echo xhigh ;;
+    REVIEW_MODE) echo single ;; MAX_REVIEW_ITERATIONS) echo 7 ;; MAX_CRITERIA_PER_ISSUE) echo 4 ;; CLEANUP_AFTER_MERGE|AUTO_CLOSE_NEED|AUTO_START) echo yes ;;
+    NOTIFICATION_COMMAND) echo envoi-x ;; NOTIFICATION_RECIPIENT) echo a@example.com ;; NOTIFICATION_SENDER) echo 'Factory <f@example.com>' ;;
+    END_ISSUE_BUILD_ARGUMENTS) echo -Dx=1 ;; END_ISSUE_ALLOWED_SKIPPED_TESTS) echo 2 ;; AGENTS_SILENCE_MINUTES) echo 8 ;; AGENTS_REMOVAL_MINUTES) echo 90 ;;
+    DASHBOARD_THEME) echo auto ;; BASH_TEST_FUNCTIONS) echo verifier ;; TESTS_DIR) echo tests-x ;;
+  esac
+}
+t20_renommees() { printf '%s\n' "$t20_table" | awk '$1 != $2'; }
+t20_lancer() { # t20_lancer <commande...> : sortie standard dans t20-out, sortie d'erreur dans t20-err, code dans t20_code
+  garde_ecriture t20_lancer || return $?
+  "$@" > "$p/t20-out" 2> "$p/t20-err"; t20_code=$?
+}
+t20_regler() { # t20_regler <conf|local|env|variable> <nom> <valeur> : pose le réglage ; t20_env reçoit le préfixe de commande à utiliser pour l'environnement
+  garde_ecriture t20_regler || return $?
+  rm -f .factory.conf .factory.local.conf; t20_env=(env)
+  case "$1" in
+    conf) printf '%s=%s\n' "$2" "$3" > .factory.conf ;;
+    local) printf '%s=%s\n' "$2" "$3" > .factory.local.conf ;;
+    env) t20_env=(env "FACTORY_$2=$3") ;;
+    variable) t20_env=(env "$2=$3") ;;
+  esac
+}
+p="$(nouveau_projet)"; cd "$p" || exit 1
+
+# CA-01
+verifier_exact "ca01_--correspondance : les 21 lignes « ANCIEN NOUVEAU » des clés renommées, dans l'ordre de la table, code 0" 0 "$(t20_renommees)" scripts/config-factory.sh --correspondance
+verifier_exact "ca01_--correspondance : exactement 21 lignes" 0 "21" sh -c 'scripts/config-factory.sh --correspondance | wc -l | tr -d " "'
+verifier "ca01_--correspondance suivie d'un argument : usage (64)" 64 "^Usage" scripts/config-factory.sh --correspondance x
+
+# CA-02
+t20_conf_nouveaux() { garde_ecriture t20_conf_nouveaux || return $?; local nouveau; : > .factory.conf; for nouveau in $(printf '%s\n' "$t20_table" | awk '{print $2}'); do printf '%s=%s\n' "$nouveau" "$(t20_valeur "$nouveau")" >> .factory.conf; done; }
+t20_ca02() {
+  local attendu nouveau noms anciens
+  rm -f .factory.local.conf; t20_conf_nouveaux
+  attendu="$(for nouveau in $(printf '%s\n' "$t20_table" | awk '{print $2}'); do printf '%s=%s\n' "$nouveau" "$(t20_valeur "$nouveau")"; done)"
+  noms="$(printf '%s\n' "$t20_table" | awk '{print $2}' | tr '\n' ' ')"; anciens="$(t20_renommees | awk '{print $1}' | tr '\n' '|')"
+  t20_lancer scripts/config-factory.sh || return 1
+  [ "$t20_code" -eq 0 ] && [ ! -s "$p/t20-err" ] || return 1
+  [ "$(awk -v t="$noms" 'BEGIN { n = split(t, a, " "); for (i = 1; i <= n; i++) k[a[i]] = 1 } { split($0, f, "="); if (f[1] in k) print }' "$p/t20-out")" = "$attendu" ] || return 1
+  ! grep -qE "^(${anciens%|})=" "$p/t20-out"
+}
+verifier "ca02_un .factory.conf aux 24 nouveaux noms : chaque ligne NOUVEAU=valeur dans l'ordre de la table, aucun ancien nom, sortie d'erreur vide" 0 "" t20_ca02
+
+# CA-03
+mkdir -p docs/prd
+printf '# PRD\n- **CA-01** a\n- **CA-02** b\n- **CA-03** c\n- **CA-04** d\n- **CA-05** e\n' > docs/prd/001-m.md
+issue_id "$p" 001-01 "À faire" docs/prd/001-m.md "[CA-01, CA-02, CA-03, CA-04, CA-05]" "[]"
+for spec in "MAX_REVIEW_ITERATIONS --max-iterations 7" "MAX_CRITERIA_PER_ISSUE --max-criteres 4" "REVIEW_MODE --mode-revue single" "CLEANUP_AFTER_MERGE --nettoyage-apres-fusion yes" "AUTO_CLOSE_NEED --besoin-fait-auto yes" "AUTO_START --demarrage-auto yes"; do
+  read -r t20_cle t20_option t20_attendu <<< "$spec"; t20_regler conf "$t20_cle" "$t20_attendu"
+  verifier_exact "ca03_$t20_cle=$t20_attendu dans .factory.conf : $t20_option rend $t20_attendu (sortie d'erreur vide)" 0 "$t20_attendu" scripts/config-factory.sh "$t20_option"
+done
+t20_regler conf MAX_CRITERIA_PER_ISSUE 4
+verifier_exact "ca03_MAX_CRITERIA_PER_ISSUE=4 : couverture-prd.sh avertit pour une issue de 5 critères" 0 "ATTENTION  001-01 : 5 critères, limite 4 (découper, ou justifier par criteres_justification: dans l'en-tête)
+OK  docs/prd/001-m.md : 5 critère(s), chacun couvert par une seule issue" scripts/couverture-prd.sh docs/prd/001-m.md
+t20_regler conf MAX_CRITERIA_PER_ISSUE 5
+verifier_exact "ca03_MAX_CRITERIA_PER_ISSUE=5 : 5 critères ne dépassent pas la limite, aucun avertissement" 0 "OK  docs/prd/001-m.md : 5 critère(s), chacun couvert par une seule issue" scripts/couverture-prd.sh docs/prd/001-m.md
+
+# CA-06 : chaque clé renommée sous son seul ancien nom, dans chaque source, donne la même sortie standard et le même code que sous le nouveau nom, et une ligne d'avertissement
+t20_ca06() { # t20_ca06 <ancien> <nouveau> <conf|local|env|variable> : comparaison de la liste, sortie d'erreur exacte
+  local ancien="$1" nouveau="$2" source="$3" valeur etiquette code_ref
+  valeur="$(t20_valeur "$nouveau")"
+  case "$source" in
+    conf) etiquette=".factory.conf" ;; local) etiquette=".factory.local.conf" ;; env) etiquette="variable FACTORY_$ancien" ;;
+    variable) etiquette="variable DOSSIER_TESTS" ;;
+  esac
+  t20_regler "$source" "$nouveau" "$valeur"; t20_lancer "${t20_env[@]}" scripts/config-factory.sh; code_ref="$t20_code"; cp "$p/t20-out" "$p/t20-ref"
+  t20_regler "$source" "$ancien" "$valeur"; t20_lancer "${t20_env[@]}" scripts/config-factory.sh
+  [ "$t20_code" -eq "$code_ref" ] && cmp -s "$p/t20-out" "$p/t20-ref" || return 1
+  [ "$(cat "$p/t20-err")" = "AVERTISSEMENT : clé $ancien obsolète ($etiquette) : renommez-la $nouveau (scripts/migrer-config.sh)" ]
+}
+t20_paires="$(t20_renommees)"
+while read -r ancien nouveau; do
+  for source in conf local env; do
+    verifier "ca06_$ancien seul sous l'ancien nom ($source) : même liste que $nouveau, un avertissement avec la bonne source" 0 "" t20_ca06 "$ancien" "$nouveau" "$source"
+  done
+done <<< "$t20_paires"
+verifier "ca06_DOSSIER_TESTS en variable sans préfixe : même liste que TESTS_DIR, avertissement « variable DOSSIER_TESTS »" 0 "" t20_ca06 DOSSIER_TESTS TESTS_DIR variable
+rm -f .factory.conf .factory.local.conf
+
+# CA-07
+t20_max() { # t20_max : --max-iterations avec la configuration posée ; sortie standard puis sortie d'erreur dans t20_resultat
+  t20_lancer "${t20_env[@]}" scripts/config-factory.sh --max-iterations || return 1
+  t20_resultat="$(cat "$p/t20-out")|$(cat "$p/t20-err")"
+}
+t20_env=(env); rm -f .factory.conf .factory.local.conf
+printf 'MAX_REVIEW_ITERATIONS=3\n' > .factory.conf; printf 'MAX_ITERATIONS_REVUE=7\n' > .factory.local.conf; t20_max
+verifier_exact "ca07_nouveau nom dans .factory.conf, ancien dans .factory.local.conf : le niveau le plus prioritaire l'emporte (7) avec un avertissement" 0 "7|AVERTISSEMENT : clé MAX_ITERATIONS_REVUE obsolète (.factory.local.conf) : renommez-la MAX_REVIEW_ITERATIONS (scripts/migrer-config.sh)" printf '%s' "$t20_resultat"
+rm -f .factory.local.conf; printf 'MAX_REVIEW_ITERATIONS=3\n' > .factory.conf; t20_env=(env FACTORY_MAX_ITERATIONS_REVUE=9); t20_max
+verifier_exact "ca07_FACTORY_MAX_ITERATIONS_REVUE (ancien nom, FACTORY_MAX_REVIEW_ITERATIONS absente) l'emporte sur .factory.conf (9)" 0 "9|AVERTISSEMENT : clé MAX_ITERATIONS_REVUE obsolète (variable FACTORY_MAX_ITERATIONS_REVUE) : renommez-la MAX_REVIEW_ITERATIONS (scripts/migrer-config.sh)" printf '%s' "$t20_resultat"
+t20_env=(env); printf 'MAX_ITERATIONS_REVUE=7\nMAX_REVIEW_ITERATIONS=5\n' > .factory.conf; t20_max
+verifier_exact "ca07_les deux noms dans le même fichier : le nouveau est pris (5), ligne « ignorée »" 0 "5|AVERTISSEMENT : clé MAX_ITERATIONS_REVUE ignorée (.factory.conf) : MAX_REVIEW_ITERATIONS y est aussi définie, supprimez MAX_ITERATIONS_REVUE" printf '%s' "$t20_resultat"
+printf 'MAX_ITERATIONS_REVUE=7\n' > .factory.conf; printf 'MAX_REVIEW_ITERATIONS=5\n' > .factory.local.conf; t20_max
+verifier_exact "ca07_nouveau nom dans .factory.local.conf, ancien dans .factory.conf : 5 sans aucun avertissement" 0 "5|" printf '%s' "$t20_resultat"
+rm -f .factory.local.conf; t20_env=(env FACTORY_MAX_REVIEW_ITERATIONS=6 FACTORY_MAX_ITERATIONS_REVUE=9); t20_max
+verifier_exact "ca07_les deux variables FACTORY_* : le nouveau nom est pris (6), ligne « ignorée »" 0 "6|AVERTISSEMENT : clé MAX_ITERATIONS_REVUE ignorée (variable FACTORY_MAX_ITERATIONS_REVUE) : MAX_REVIEW_ITERATIONS y est aussi définie, supprimez MAX_ITERATIONS_REVUE" printf '%s' "$t20_resultat"
+rm -f .factory.conf
+
+# CA-09 : refus sous l'ancien nom, au nouveau nom, sans recopier la valeur
+t20_refus() { # t20_refus <ancien> <valeur> <option> <message attendu> : 64, rien sur la sortie standard, la dernière ligne d'erreur est exactement le message (donc sans la valeur)
+  garde_ecriture t20_refus || return $?
+  printf '%s=%s\n' "$1" "$2" > .factory.conf; t20_lancer scripts/config-factory.sh "$3" || return 1
+  [ "$t20_code" -eq 64 ] && [ ! -s "$p/t20-out" ] && [ "$(tail -n 1 "$p/t20-err")" = "$4" ]
+}
+verifier "ca09_MAX_ITERATIONS_REVUE=0 (ancien nom) : 64, message au nouveau nom et FACTORY_MAX_REVIEW_ITERATIONS" 0 "" t20_refus MAX_ITERATIONS_REVUE 0 --max-iterations "MAX_REVIEW_ITERATIONS invalide : entier >= 1 attendu (voir .factory.conf, .factory.local.conf, FACTORY_MAX_REVIEW_ITERATIONS)."
+verifier "ca09_MODE_REVUE=Unique (ancien nom) : 64, message au nouveau nom, valeur non recopiée" 0 "" t20_refus MODE_REVUE Unique --mode-revue "REVIEW_MODE invalide : unique ou parallele attendu (voir .factory.conf, .factory.local.conf, FACTORY_REVIEW_MODE)."
+verifier "ca09_DEMARRAGE_AUTO=peut-être (ancien nom) : 64, message au nouveau nom, valeur non recopiée" 0 "" t20_refus DEMARRAGE_AUTO "peut-être" --demarrage-auto "AUTO_START invalide : oui ou non attendu (voir .factory.conf, .factory.local.conf, FACTORY_AUTO_START)."
+rm -f .factory.conf
+
+# CS-01 : valeurs hostiles sous l'ancien et le nouveau nom, en fichier et en variable : jamais exécutées, refus des valeurs numériques et de fonctions, affichage tel quel
+t20_hostile() { # t20_hostile <conf|env> <ancien|nouveau> : rien exécuté, refus (64), affichage de la liste
+  garde_ecriture t20_hostile || return $?
+  local source="$1" noms="$2" k_iter k_cmd k_fn
+  if [ "$noms" = ancien ]; then k_iter=MAX_ITERATIONS_REVUE; k_cmd=NOTIFICATION_COMMANDE; k_fn=TESTS_BASH_FONCTIONS; else k_iter=MAX_REVIEW_ITERATIONS; k_cmd=NOTIFICATION_COMMAND; k_fn=BASH_TEST_FUNCTIONS; fi
+  rm -f .factory.conf .factory.local.conf pwned pwned2 pwned3; t20_env=(env)
+  if [ "$source" = conf ]; then
+    printf '%s=$(touch pwned)\n%s=sh -c '"'"'touch pwned2'"'"'\n%s=a;touch pwned3\n' "$k_iter" "$k_cmd" "$k_fn" > .factory.conf
+  else
+    t20_env=(env "FACTORY_$k_iter"='$(touch pwned)' "FACTORY_$k_cmd=sh -c 'touch pwned2'" "FACTORY_$k_fn=a;touch pwned3")
+  fi
+  t20_lancer "${t20_env[@]}" scripts/config-factory.sh || return 1
+  [ "$t20_code" -eq 0 ] && grep -qxF "NOTIFICATION_COMMAND=sh -c 'touch pwned2'" "$p/t20-out" && grep -qxF 'BASH_TEST_FUNCTIONS=a;touch pwned3' "$p/t20-out" || return 1
+  t20_lancer "${t20_env[@]}" scripts/config-factory.sh --max-iterations || return 1
+  [ "$t20_code" -eq 64 ] && [ ! -s "$p/t20-out" ] || return 1
+  t20_lancer "${t20_env[@]}" scripts/criteres-sans-test.sh 001-01 || return 1
+  [ "$t20_code" -eq 64 ] && grep -qxF 'BASH_TEST_FUNCTIONS invalide : 1 à 20 noms séparés par des espaces, chacun de 64 caractères au plus parmi A-Z a-z 0-9 _ et ne commençant pas par un chiffre (voir .factory.conf, .factory.local.conf, FACTORY_BASH_TEST_FUNCTIONS).' "$p/t20-err" || return 1
+  [ ! -e pwned ] && [ ! -e pwned2 ] && [ ! -e pwned3 ]
+}
+for source in conf env; do for noms in ancien nouveau; do
+  verifier "cs01_valeurs hostiles ($source, $noms nom) : rien exécuté, valeurs numériques et de fonctions refusées, liste affichée telle quelle" 0 "" t20_hostile "$source" "$noms"
+done; done
+rm -f .factory.conf
+
+# CS-02 : aucune valeur de notification ni de mode de revue sur la sortie d'erreur (la partie migration de CS-02 est vérifiée avec migrer-config.sh, issue 020-03)
+mkdir -p "$p/bin-double"; printf '#!/bin/sh\ncat >/dev/null\n' > "$p/bin-double/envoi-factice-456"; chmod +x "$p/bin-double/envoi-factice-456"
+t20_cs02() { # t20_cs02 : les trois valeurs factices sous les anciens noms n'apparaissent jamais sur la sortie d'erreur
+  garde_ecriture t20_cs02 || return $?
+  local v
+  printf 'NOTIFICATION_DESTINATAIRE=jeton-factice-123@example.com\nNOTIFICATION_COMMANDE=envoi-factice-456\nMODE_REVUE=valeur-factice-789\n' > .factory.conf
+  t20_lancer scripts/config-factory.sh --mode-revue || return 1
+  [ "$t20_code" -eq 64 ] && [ -s "$p/t20-err" ] || return 1
+  for v in jeton-factice-123 envoi-factice-456 valeur-factice-789; do ! grep -q "$v" "$p/t20-err" || return 1; done
+  t20_lancer env "PATH=$p/bin-double:$PATH" scripts/notifier.sh --test || return 1
+  [ "$t20_code" -eq 0 ] && [ -s "$p/t20-err" ] || return 1
+  for v in jeton-factice-123 envoi-factice-456 valeur-factice-789; do ! grep -q "$v" "$p/t20-err" || return 1; done
+  t20_lancer scripts/config-factory.sh || return 1
+  for v in jeton-factice-123 envoi-factice-456 valeur-factice-789; do ! grep -q "$v" "$p/t20-err" || return 1; done
+}
+verifier "cs02_valeurs de notification et de mode de revue sous les anciens noms : absentes de la sortie d'erreur (config-factory.sh, notifier.sh)" 0 "" t20_cs02
+rm -f .factory.conf
+
+# CS-04 : reconnaissance exacte des noms
+printf 'XMAX_ITERATIONS_REVUE=9\nMAX_ITERATIONS_REVUE_X=9\nmax_iterations_revue=9\nMAX_REVIEW_ITERATIONSX=9\nmax_review_iterations=9\n' > .factory.conf
+verifier_exact "cs04_noms voisins (préfixe, suffixe, minuscules) dans .factory.conf : défaut 3, sans avertissement" 0 "3" scripts/config-factory.sh --max-iterations
+printf 'XMAX_ITERATIONS_REVUE=9\nMAX_REVIEW_ITERATIONSX=9\n' > .factory.local.conf
+verifier_exact "cs04_noms voisins dans .factory.local.conf : défaut 3, sans avertissement" 0 "3" scripts/config-factory.sh --max-iterations
+verifier_exact "cs04_FACTORY_MAX_ITERATIONS_REVUEX et FACTORY_MAX_REVIEW_ITERATIONSX : défaut 3, sans avertissement" 0 "3" env FACTORY_MAX_ITERATIONS_REVUEX=9 FACTORY_MAX_REVIEW_ITERATIONSX=9 scripts/config-factory.sh --max-iterations
+rm -f .factory.conf .factory.local.conf
+fi
+
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

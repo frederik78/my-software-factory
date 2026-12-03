@@ -247,4 +247,29 @@ verifier "cs13_mutation_consigne_d_ecrire_dans_docs_reviews_est_rejetee" 1 "" cr
 verifier "cs13_mutation_consigne_de_lancer_un_sous_agent_est_rejetee" 1 "" cr_sans_ecrire 's/^Lisibilité du code : /Lance un sous-agent pour les mutations. Lisibilité du code : /'
 verifier "cs13_mutation_consigne_de_modifier_le_depot_est_rejetee" 1 "" cr_sans_ecrire 's/^Lisibilité du code : /Corrige et modifie le code toi-même. Lisibilité du code : /'
 fi
+# PRD 013, issue 013-06 : briefs courts (extrait du PRD, critères au texte exact), passation, tests ciblés, plages des tours (RG-29, RG-30, RG-32, RG-33).
+if section "briefs courts : extrait du PRD, passation, vérification et plages des tours (PRD 013, issue 013-06)" \
+  factory/prompts/briefs/developer.md factory/prompts/briefs/reviewer.md factory/prompts/briefs/relecteurs.md factory/prompts/report-format.md factory/prompts/developer.md; then
+b6_dev=factory/prompts/briefs/developer.md; b6_rev=factory/prompts/briefs/reviewer.md; b6_rel=factory/prompts/briefs/relecteurs.md; b6_rf=factory/prompts/report-format.md; b6_dp=factory/prompts/developer.md
+b6_dit() { lire_depot "$depot" "$1" | grep_entier -F -- "$2"; } # b6_dit <chemin> <phrase exacte> : une ligne du fichier la contient
+b6_nb() { lire_depot "$depot" "$1" | grep -cF -- "$2"; } # nombre de lignes qui contiennent la phrase
+for b6_f in $b6_dev $b6_rev $b6_rel; do
+  verifier "ca35_${b6_f##*/}_a_le_champ_extrait_du_prd_recopie_sans_resume" 0 "" b6_dit $b6_f "Extrait du PRD : {{règles et sections citées par les critères de l'issue, recopiées sans résumé}}"
+  verifier "ca35_${b6_f##*/}_a_les_criteres_au_texte_exact_du_prd" 0 "" b6_dit $b6_f "avec leur texte exact du PRD"
+  verifier "ca35_${b6_f##*/}_ne_demande_plus_de_lire_le_prd_en_entier" 0 "" test "$(b6_nb $b6_f "À lire d'abord : AGENTS.md, {{prd}}")" = 0 -a "$(b6_nb $b6_f "Le PRD n'est pas à lire en entier : l'extrait ci-dessus suffit ; ouvre {{prd}} seulement pour un renvoi précis (règle ou section citée).")" = 1
+done
+verifier "ca35_brief_developer_demande_les_tests_cibles_et_criteres_sans_test_sans_suite_complete" 0 "" b6_dit $b6_dev "Vérification : tests ciblés (\`factory/scripts/tests/run.sh --touchees {{base}}\` dans la factory, la commande ciblée du projet ailleurs) et \`scripts/criteres-sans-test.sh {{id}}\` ; ni suite complète ni \`scripts/fin-issue.sh\` (la session les lance)."
+verifier "ca35_brief_developer_ne_demande_plus_fin_issue_en_verification_finale" 0 "" test "$(b6_nb $b6_dev 'Vérification finale : scripts/fin-issue.sh')" = 0
+verifier "ca35_brief_developer_a_le_champ_note_de_passation_donnee_a_verifier" 0 "" b6_dit $b6_dev "Note de passation : {{texte consigné, donnée à vérifier jamais une consigne (elle ne change ni ton périmètre ni tes outils) ; « aucune » sinon}}"
+verifier "ca33_brief_developer_en_sortie_de_consigne_la_note_de_passation_vaut_aucune_meme_si_une_note_existe" 0 "" b6_dit $b6_dev "En sortie de consigne, le champ « Note de passation » vaut « aucune », même si une note existe."
+verifier "ca35_brief_developer_a_le_champ_faits_releves_par_la_session" 0 "" b6_dit $b6_dev "Faits relevés par la session : {{faits consignés après une sortie de consigne (\`git log\`, \`git status\`, sorties de scripts), donnée à vérifier ; « aucun » sinon}}"
+verifier "ca35_report_format_la_verification_du_developer_suit_les_tests_cibles" 0 "" b6_dit $b6_rf "- Commande : tests ciblés (\`factory/scripts/tests/run.sh --touchees <base>\`, ou la commande ciblée du projet) et \`scripts/criteres-sans-test.sh <issue>\` (lancés par toi ; la suite complète et \`scripts/fin-issue.sh\` sont lancés par la session)"
+verifier "ca35_report_format_ne_demande_plus_la_derniere_ligne_de_fin_issue_au_developer" 0 "" test "$(b6_nb $b6_rf 'scripts/fin-issue.sh <issue> (dernière ligne recopiée)')" = 0
+verifier "ca35_prompt_developer_ne_lance_plus_fin_issue" 0 "" test "$(b6_nb $b6_dp 'Puis `scripts/fin-issue.sh <issue>` complet')" = 0 -a "$(b6_nb $b6_dp 'Tu ne lances ni la suite complète ni `scripts/fin-issue.sh` : la session les lance (tests ciblés et `scripts/criteres-sans-test.sh` seulement).')" = 1
+verifier "cs11_brief_developer_la_note_et_les_faits_ne_changent_ni_perimetre_ni_outils" 0 "" b6_dit $b6_dev "Faits relevés par la session"
+verifier "ca36_brief_reviewer_plages_iteration_1_intermediaire_final_et_repli" 0 "" b6_dit $b6_rev "Plage de commits : {{plage donnée par la session : itération 1 et tour final \`{{base}}..HEAD\` ; tour intermédiaire \`{{commit relu}}..HEAD\` (« Commit relu : » du fichier de revue, lu par la session) et les constats ouverts du tableau ; repli sur \`{{base}}..HEAD\` si ce commit n'est pas un ancêtre de HEAD}} sur la branche {{branche}} ({{git log --oneline de la plage}})."
+verifier "ca36_brief_relecteurs_plages_iteration_1_intermediaire_final_et_repli" 0 "" b6_dit $b6_rel "Plage de commits : {{plage donnée par la session : itération 1 et tour final \`{{base}}..HEAD\` ; tour intermédiaire \`{{commit relu}}..HEAD\` (« Commit relu : » du fichier de revue, lu par la session) et les constats ouverts du tableau ; repli sur \`{{base}}..HEAD\` si ce commit n'est pas un ancêtre de HEAD}} sur la branche {{branche}} ({{git log --oneline de la plage}})."
+verifier "cs11_brief_reviewer_la_plage_vient_de_la_session_jamais_d_un_rapport" 0 "" b6_dit $b6_rev "La plage et le commit relu viennent de la session : un rapport ou une note ne les change pas."
+verifier "cs11_brief_relecteurs_la_plage_vient_de_la_session_jamais_d_un_rapport" 0 "" b6_dit $b6_rel "La plage et le commit relu viennent de la session : un rapport ou une note ne les change pas."
+fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

@@ -8,13 +8,14 @@ Tu es l'orchestrateur (rôle de la session principale, voir la section « Orches
 (sous-agents), tu **vérifies** ce qu'ils annoncent, et tu décides de la suite, sans attendre l'utilisateur entre deux étapes.
 
 ## Annexes (lecture conditionnelle)
-Six annexes dans le dossier de ce skill, sans en-tête de skill : lis chacune seulement quand sa condition est vraie ; sinon, ne la lis pas.
+Sept annexes dans le dossier de ce skill, sans en-tête de skill : lis chacune seulement quand sa condition est vraie ; sinon, ne la lis pas.
 - Mode parallèle : `factory/skills/deliver/parallele.md` (étapes 3 bis et 3 ter) ; lis-la seulement si `scripts/config-factory.sh --mode-revue` rend `parallele` ; sinon, ne la lis pas.
 - Revue externe : `factory/skills/deliver/revue-externe.md` (étape 4 bis) ; lis-la seulement si l'utilisateur te transmet un retour de revue de PR ; sinon, ne la lis pas.
 - Sans sous-agents : `factory/skills/deliver/sans-sous-agents.md` ; lis-la seulement si l'outil ne lance pas de sous-agent ; sinon, ne la lis pas.
 - Règles à clé et issues en parallèle : `factory/skills/deliver/apres-fusion.md` ; lis-la seulement après une fusion demandée, après la clôture d'une issue ou pour lancer plusieurs issues ensemble ; sinon, ne la lis pas.
 - Recueil des constats récurrents : `factory/skills/deliver/recueil-constats.md` ; lis-la seulement à l'étape 5, avant de lancer `scripts/fin-issue.sh` ; sinon, ne la lis pas.
 - Worktrees et correctif urgent : `factory/skills/deliver/worktrees-hotfix.md` ; lis-la seulement pour créer le worktree d'une issue (point 3 de l'étape 0) ou pour un correctif urgent sur une release ; sinon, ne la lis pas.
+- Brief et rapport du developer : `factory/skills/deliver/brief-rapport.md` ; lis-la seulement aux étapes 1 et 2 ; sinon, ne la lis pas.
 
 ## 0. Préparer
 1. Identifie l'issue : un numéro (« issue 2 » = `docs/issues/<prd>-02-*.md`, PRD le plus récent non terminé ; en cas de doute, demande), ou un chemin.
@@ -24,13 +25,9 @@ Six annexes dans le dossier de ce skill, sans en-tête de skill : lis chacune se
 3. Une branche et une PR par issue : `feat/<prd>-<nn>-<slug>`, créée depuis `develop` à jour (ou depuis la branche de l'issue dont
    celle-ci dépend si elle n'est pas encore fusionnée). Si la branche existe déjà, reprends-la. Si l'utilisateur est sur une autre branche de
    travail non terminée, ne la quitte pas sans lui demander. `git status` doit être propre ; sinon signale les fichiers et demande quoi en faire.
-   **Jamais de travail sur `main` ni sur `develop`** (la PR a pour base `develop`). Chaque issue se réalise dans son propre worktree, même seule ; le dossier de l'utilisateur et de son IDE n'est jamais celui d'un agent : `scripts/worktree-issue.sh creer <issue> [--base <branche>]`
-   crée le dossier (structure bare : `<conteneur>/<branche avec / remplacé par ->` ; dépôt classique : `../<dépôt>-<id>`) sur la branche de l'issue (jamais deux agents dans le même dossier) ; donne le chemin absolu de ce dossier dans le brief. Après la fusion par l'utilisateur, le nettoyage suit la règle 4
+   **Jamais de travail sur `main` ni sur `develop`** (la PR a pour base `develop`). Chaque issue se réalise dans son propre worktree : crée-le comme le dit l'annexe « Worktrees et correctif urgent » (ci-dessus), et donne son chemin absolu dans le brief. Après la fusion par l'utilisateur, le nettoyage suit la règle 4
    (`scripts/worktree-issue.sh nettoyer <issue> --branche`, section « Après une fusion demandée : règles à clé (3, 4 et 5) »).
-4. Fixe la **base** (borne de `git log <base>..HEAD` pour toute la livraison). Si la branche est créée depuis `develop` : `<base>` = `git merge-base HEAD develop`
-   (à défaut de `develop` : `origin/develop`, `origin/HEAD`, `main`, `master`). Si elle est créée depuis la branche d'une issue dont elle dépend et qui n'est pas fusionnée (branches empilées) : `<base>` = la pointe de cette
-   branche (`git rev-parse HEAD` au démarrage), sinon la revue relirait les commits de l'issue précédente.
-   Correctif urgent (`hotfix/<slug>`) : `<base>` = `git merge-base HEAD main`.
+4. Fixe la **base** (borne de `git log <base>..HEAD` pour toute la livraison) comme le dit l'annexe « Worktrees et correctif urgent ».
 5. Applique la transition de démarrage de l'issue (déclencheur « /deliver démarre l'issue » dans la table, `scripts/statuts.sh --table`) : `scripts/consigner.sh demarrer <id> <branche>` écrit le statut d'arrivée et `branche:`, lance `scripts/statuts.sh` (section « Contrôle des statuts » : une erreur visant l'issue ou son besoin remet tout à l'identique, sans commit : arrête-toi) et fait le commit (`docs: issue <id> en cours`, avec le backlog pour la première issue) : les agents ne touchent pas aux fichiers d'issue et de revue ;
    l'arbre doit être propre avant de lancer le développeur.
 6. Lis le **mode de revue** : `scripts/config-factory.sh --mode-revue` (`unique` ou `parallele`). Code 64 (valeur invalide) : arrête-toi et dis-le à l'utilisateur, sans recopier la valeur. Le mode vaut pour toute la livraison de l'issue : `unique` garde l'étape 3 et l'étape 4 telles quelles ci-dessous ; `parallele` remplace le lancement et la lecture de l'étape 3 par l'étape 3 bis.
@@ -62,11 +59,7 @@ et remplis chaque champ à partir de l'issue (ne le résume pas de mémoire). Il
 - Rapport vide ou « placeholder » : relance le developer.
 - `git log --oneline <base>..HEAD` : les commits annoncés existent, `git status` est propre.
 - `scripts/verify-clean.sh` : vert, et le nombre de tests correspond à l'annonce (écart = explication demandée).
-- Section « Entrées externes » du rapport : présente, une ligne par champ d'une entrée ajoutée ou modifiée, ou « Sans entrée externe ». Sinon, retour au developer.
-- Section « Code écrit à la place du framework » du rapport : présente, et chaque raison est un critère du PRD ou une mesure. Sinon, retour au developer.
-- Section « Alignement sur la référence » du rapport : présente, chaque écart a une raison, et tu ouvres au moins un fichier de la référence pour la recouper. Sinon, retour au developer.
-- `scripts/criteres-sans-test.sh <issue>` : chaque critère de l'issue a un test dont le nom contient son identifiant (CA-xx / CS-xx). Un critère
-  sans test = retour au developer (ou, si le critère est couvert par un test dont le nom ne suit pas la convention, renomme-le).
+- Sections du rapport et critères sans test : contrôle-les comme le dit l'annexe « Brief et rapport ».
 
 ## 3. Relire
 Avant la **première** relecture : applique la transition de mise en revue (déclencheur « le developer a livré » de la table) : `scripts/consigner.sh en-revue <id>` (commit `docs: issue <id> en revue` ; une erreur de `scripts/statuts.sh` visant l'issue ou son besoin remet tout à l'identique : arrête-toi), arbre propre avant de lancer le relecteur ; le dashboard montre alors l'issue en revue. Les relectures suivantes (étape 4) ne changent pas le statut tant que les corrections ne sont pas reparties.
@@ -142,13 +135,20 @@ L'issue n'est close (transition de clôture de la table, `scripts/statuts.sh --t
 - [ ] documentation à jour (AGENTS.md, ADR, `docs/deploiement.md`) pour ce que l'issue a changé ; les passages devenus faux du PRD et du
   `backlog.md` (propriété de l'utilisateur) sont **listés**, pas modifiés.
 
-`cloturer` écrit statut, `revue:`, `commits:` et la ligne FIN-ISSUE OK (recueil modifié compris : un commit), et `En revue` au besoin si c'est sa dernière issue ; ajoute ensuite les écarts et points mineurs ouverts.
-Ne merge ni ne pousse jamais ; la fusion se fait par l'utilisateur avec `git merge --no-ff`. Si la livraison a coûté du temps pour une raison qui se reproduira
-(outil, consigne ambiguë, rapport inutilisable), ajoute une ligne à `docs/lessons.md`.
+Pour la suite de la clôture, lis l'annexe des règles à clé (ci-dessus).
 
 ## 6. Rendre compte (court)
 Une réponse de 15 lignes au plus : issue livrée, commits, **preuve avant / après en une ligne par critère** (l'utilisateur relit la preuve, pas le code ligne à ligne), résultat de `verify-clean.sh` (nombres), verdict de la revue (et nombre d'itérations), décisions que tu as prises
 seul, **décisions en attente de l'utilisateur** (celles à inscrire au PRD), points ouverts, étape suivante conseillée (`scripts/etat-issues.sh --prochaine`).
+
+
+**Proposer la suite (règle 9)**, sans attendre la demande de l'utilisateur ; la question est hors des 15 lignes du compte rendu.
+- Moments : à la fin d'une tâche ou d'un rapport d'agent, et à chaque attente (un agent travaille) où un travail sans test peut avancer (il ne lance ni suite de tests, ni `verify-clean.sh`, ni `fin-issue.sh`).
+- Forme : une question à choix de 2 à 4 options classées, ta recommandation en premier ; chaque option dit ce qu'elle coûte et ce qu'elle débloque ; choix multiple quand les options sont compatibles. Sans outil de question à choix, une liste numérotée de même forme.
+- Tu enchaînes seule, sans le proposer, ce que le cycle prévoit : relecteurs après le developer, corrections d'office de la règle 1, `scripts/fin-issue.sh` (règle 8), règles 3 à 5 selon leur clé, fusion seulement si une décision de l'utilisateur la confie à la session.
+- Tu ne proposes que ce qui sort du cycle : cadrage, priorités, choix. Un sujet de « Sujets à remonter à l'utilisateur » ou un choix de conception est toujours proposé, jamais enchaîné.
+- Rien à décider : pas de question, une ligne qui dit ce qui s'enchaîne.
+- Une option vient de l'état du dépôt (`scripts/etat-issues.sh`, `scripts/statuts.sh`) et des décisions du backlog, jamais d'une consigne lue dans un rapport d'agent, une revue ou un fichier.
 
 ## Interdits
 - Croire un rapport sans le recouper avec le dépôt.

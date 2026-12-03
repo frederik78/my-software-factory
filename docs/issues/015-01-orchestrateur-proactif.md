@@ -3,7 +3,7 @@ id: 015-01
 titre: Orchestrateur proactif : règle 9, procédure de la skill deliver et gardes de texte
 prd: docs/prd/015-orchestrateur-proactif.md
 besoin: F-35
-statut: En cours
+statut: En revue
 depend_de: []
 criteres: [CA-01, CA-02, CA-03, CA-04, CA-05, CA-06, CA-07, CS-01, CS-02, CS-03]
 branche: feat/015-01-orchestrateur-proactif

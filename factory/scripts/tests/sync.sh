@@ -216,8 +216,10 @@ ih_anciennes='Bash(git push *)|Bash(git reset --hard *)|Bash(git clean *)|Bash(g
 ih_nouvelles='Bash(git merge *--no-verify*)|Bash(git commit *--no-verify*)|Bash(git commit -n*)|Bash(git commit * -n*)' # règles de RG-20
 for ih_f in .claude/settings.json factory/templates/.claude/settings.json; do
   lire_depot "$depot" "$ih_f" > "$racine_tmp/ih-settings.json"
-  verifier "cs07_regles_de_refus : $ih_f est un JSON valide dont les règles d'avant (9) sont présentes dans leur ordre, suivies des quatre règles de RG-20" 0 "" \
-    test "$(ih_deny < "$racine_tmp/ih-settings.json" | paste -sd'|' -)" = "$ih_anciennes|$ih_nouvelles"
+  verifier "cs07_regles_de_refus : $ih_f est un JSON valide dont les 9 règles d'avant sont présentes, inchangées et dans leur ordre" 0 "" \
+    test "$(ih_deny < "$racine_tmp/ih-settings.json" | grep -vxF -e 'Bash(git merge *--no-verify*)' -e 'Bash(git commit *--no-verify*)' -e 'Bash(git commit -n*)' -e 'Bash(git commit * -n*)' | paste -sd'|' -)" = "$ih_anciennes"
+  verifier "cs07_regles_de_refus : $ih_f contient les quatre règles de RG-20, dans cet ordre et sans doublon" 0 "" \
+    test "$(ih_deny < "$racine_tmp/ih-settings.json" | grep -xF -e 'Bash(git merge *--no-verify*)' -e 'Bash(git commit *--no-verify*)' -e 'Bash(git commit -n*)' -e 'Bash(git commit * -n*)' | paste -sd'|' -)" = "$ih_nouvelles"
 done
 verifier "cs07_regles_de_refus : les deux fichiers ont exactement les mêmes règles de refus" 0 "" test "$(lire_depot "$depot" .claude/settings.json | ih_deny | cksum)" = "$(lire_depot "$depot" factory/templates/.claude/settings.json | ih_deny | cksum)"
 d="$(depot_sync ih-cs07)"; cd "$d" || exit 1

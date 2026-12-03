@@ -441,7 +441,7 @@ verifier "cs02_skill_deliver_la_liste_interdits_est_inchangee" 0 "" test "$(sed 
 fi
 # PRD 013, issue 013-06 : reprise du developer, passation, ordre des commits de la session, plages des tours de revue (RG-13, RG-14, RG-26 à RG-28, RG-32, RG-33), dans l'annexe lue aux étapes 2 à 5.
 if section "skill deliver : reprise du developer, ordre des commits et plages des tours (PRD 013, issue 013-06)" \
-  factory/skills/deliver/* factory/scripts/tests/lib/communs.sh; then
+  factory/skills/deliver/* factory/scripts/tests/lib/communs.sh docs/reviews/ scripts/consigner.sh scripts/fin-issue.sh scripts/criteres-sans-test.sh factory/scripts/tests/run.sh; then
 rp6_noyau=factory/skills/deliver/SKILL.md; rp6_annexe=factory/skills/deliver/reprise-tours.md
 rp6_dit() { lire_depot "$depot" $rp6_noyau | grep_entier -F -- "$1"; } # une ligne du noyau et des annexes réunis contient cette phrase exacte
 rp6_dit_annexe() { lire_fichier_depot "$depot" $rp6_annexe | grep_entier -F -- "$1"; }

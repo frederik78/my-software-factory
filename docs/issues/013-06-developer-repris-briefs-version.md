@@ -3,7 +3,7 @@ id: 013-06
 titre: Coût des livraisons : developer repris, passation, briefs courts, tours de revue, ordre des commits, documentation et version
 prd: docs/prd/013-cout-des-livraisons.md
 besoin: F-28
-statut: En cours
+statut: En revue
 depend_de: [013-02, 013-04, 013-05, 013-07]
 criteres: [CA-31, CA-32, CA-33, CA-34, CA-35, CA-36, CA-37, CS-11, CS-12]
 branche: feat/013-06-developer-repris-briefs-version

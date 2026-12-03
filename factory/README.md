@@ -330,7 +330,7 @@ Le dashboard sert à piloter (PRD 016, besoins F-33 et F-34). Huit clés faculta
 - **Coût et lecture seule** : l'âge et les mesures ajoutent au plus un appel Git par génération, quel que soit le nombre d'issues, de besoins, de branches ou de commits ; les limites n'en ajoutent aucun au dashboard ni à `statuts.sh`, au plus un à `--prochaine` (aucun avec la limite 0). Le dashboard n'écrit que sa page ; `statuts.sh` et `etat-issues.sh` restent en lecture seule.
 
 ## 6. Règles à retenir
-- **Git** : une branche et une PR par issue, commits atomiques conventionnels (`feat:`, `fix:`, `test:`…). Seul l'utilisateur pousse et fusionne, avec `git merge --no-ff`.
+- **Git** : une branche et une PR par issue, commits atomiques conventionnels (`feat:`, `fix:`, `test:`…). L'utilisateur pousse et fusionne dans `main` (`git merge --no-ff`) ; la session fusionne dans `develop` seulement aux conditions de D-86 (revue APPROUVÉ, `FIN-ISSUE OK`), jamais de push.
 - **Modèle de branches** : `main` = releases seulement (tags `vX.Y.Z`, personne n'y commite ; l'utilisateur y fusionne `develop` puis tague) ; `develop` = intégration, base de toutes les branches de travail (`feat/…`, `fix/…`, `docs/…`, `refactor/…`, `test/…`, `build/…`) et cible des PR ; `hotfix/<slug>` part de `main` et est fusionné dans `main` PUIS dans `develop` par l'utilisateur ; branches empilées inchangées (base = pointe de la branche dont l'issue dépend). Les agents ne travaillent jamais directement sur `main` ni sur `develop`.
 - **Rapports** : format imposé (`prompts/report-format.md`) ; la session ne croit jamais un rapport sans le recouper avec le dépôt.
 - **Traçabilité** : le nom d'un test contient l'identifiant du critère couvert (`test_ca10_…`, `cs07_…`).

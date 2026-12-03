@@ -12,7 +12,7 @@ Huit annexes dans le dossier de ce skill, sans en-tête de skill : lis chacune s
 - Mode parallèle : `factory/skills/deliver/parallele.md` (étapes 3 bis et 3 ter) ; lis-la seulement si `scripts/config-factory.sh --mode-revue` rend `parallele` ; sinon, ne la lis pas.
 - Revue externe : `factory/skills/deliver/revue-externe.md` (étape 4 bis) ; lis-la seulement si l'utilisateur te transmet un retour de revue de PR ; sinon, ne la lis pas.
 - Sans sous-agents : `factory/skills/deliver/sans-sous-agents.md` ; lis-la seulement si l'outil ne lance pas de sous-agent ; sinon, ne la lis pas.
-- Règles à clé et issues en parallèle : `factory/skills/deliver/apres-fusion.md` ; lis-la seulement après une fusion demandée, après la clôture d'une issue ou pour lancer plusieurs issues ensemble ; sinon, ne la lis pas.
+- Règles à clé et issues en parallèle : `factory/skills/deliver/apres-fusion.md` ; lis-la seulement après une fusion (demandée ou faite sous D-86), après la clôture d'une issue ou pour lancer plusieurs issues ensemble ; sinon, ne la lis pas.
 - Recueil des constats récurrents : `factory/skills/deliver/recueil-constats.md` ; lis-la seulement à l'étape 5, avant de lancer `scripts/fin-issue.sh` ; sinon, ne la lis pas.
 - Worktrees et correctif urgent : `factory/skills/deliver/worktrees-hotfix.md` ; lis-la seulement pour créer le worktree d'une issue (point 3 de l'étape 0) ou pour un correctif urgent sur une release ; sinon, ne la lis pas.
 - Brief et rapport du developer : `factory/skills/deliver/brief-rapport.md` ; lis-la seulement aux étapes 1 et 2 ; sinon, ne la lis pas.
@@ -26,7 +26,7 @@ Huit annexes dans le dossier de ce skill, sans en-tête de skill : lis chacune s
 3. Une branche et une PR par issue : `feat/<prd>-<nn>-<slug>`, créée depuis `develop` à jour (ou depuis la branche de l'issue dont
    celle-ci dépend si elle n'est pas encore fusionnée). Si la branche existe déjà, reprends-la. Si l'utilisateur est sur une autre branche de
    travail non terminée, ne la quitte pas sans lui demander. `git status` doit être propre ; sinon signale les fichiers et demande quoi en faire.
-   **Jamais de travail sur `main` ni sur `develop`** (la PR a pour base `develop`). Chaque issue se réalise dans son propre worktree : crée-le comme le dit l'annexe « Worktrees et correctif urgent » (ci-dessus), et donne son chemin absolu dans le brief. Après la fusion par l'utilisateur, le nettoyage suit la règle 4
+   **Jamais de travail sur `main` ni sur `develop`** (la PR a pour base `develop`). Chaque issue se réalise dans son propre worktree : crée-le comme le dit l'annexe « Worktrees et correctif urgent » (ci-dessus), et donne son chemin absolu dans le brief. Après la fusion, le nettoyage suit la règle 4
    (`scripts/worktree-issue.sh nettoyer <issue> --branche`, section « Après une fusion demandée : règles à clé (3, 4 et 5) »).
 4. Fixe la **base** (borne de `git log <base>..HEAD` pour toute la livraison) comme le dit l'annexe « Worktrees et correctif urgent ».
 5. Applique la transition de démarrage de l'issue (déclencheur « /deliver démarre l'issue » dans la table, `scripts/statuts.sh --table`) : `scripts/consigner.sh demarrer <id> <branche>` écrit le statut d'arrivée et `branche:`, lance `scripts/statuts.sh` (section « Contrôle des statuts » : une erreur visant l'issue ou son besoin remet tout à l'identique, sans commit : arrête-toi) et fait le commit (`docs: issue <id> en cours`, avec le backlog pour la première issue) : les agents ne touchent pas aux fichiers d'issue et de revue ;
@@ -41,7 +41,7 @@ puis commite seulement si le passage est permis. Les transitions de besoin et le
 `fait` seulement sur décision de l'utilisateur ou si `scripts/config-factory.sh --besoin-fait-auto` rend `oui` ; `abandonner <raison>` seulement sur décision de l'utilisateur.
 - Une erreur (`ERREUR …`, code de sortie 1) qui vise l'issue traitée ou son besoin arrête le passage : ne commite pas ce statut, remets le précédent et remonte l'erreur à la session (à l'utilisateur, dans la conversation).
 - Les autres constats (erreurs d'autres objets, avis) n'arrêtent rien : reporte-les dans ton compte rendu (étape 6).
-- **Règle 3 : clôture des besoins après fusion** (clé `BESOIN_FAIT_AUTO`, lue comme le dit la section « Après une fusion demandée : règles à clé (3, 4 et 5) ») : après chaque fusion demandée par l'utilisateur, lance `scripts/statuts.sh` ; tout besoin signalé « en retard : toutes les issues sont Fait et fusionnées dans develop (attendu : Fait) »
+- **Règle 3 : clôture des besoins après fusion** (clé `BESOIN_FAIT_AUTO`, lue comme le dit la section « Après une fusion demandée : règles à clé (3, 4 et 5) ») : après chaque fusion (demandée par l'utilisateur ou faite sous D-86), lance `scripts/statuts.sh` ; tout besoin signalé « en retard : toutes les issues sont Fait et fusionnées dans develop (attendu : Fait) »
   est clos dans `backlog.md` selon la table, sur une branche `docs/…`, seulement si `scripts/config-factory.sh --besoin-fait-auto` rend `oui` ; ne la fusionne pas sans demande de l'utilisateur.
   Avec `non`, ou sur le code 64, tu ne le clos pas et tu proposes la clôture à l'utilisateur.
 

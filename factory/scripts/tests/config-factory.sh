@@ -384,7 +384,7 @@ oo_bloc() { # oo_bloc <chemin> <clé> : les lignes de commentaire contiguës jus
 oo_lignes_cle() { lire_depot "$depot" "$1" | grep -c "^$2[[:space:]]*="; } # nombre de lignes qui affectent la clé
 oo_regle() { # phrase propre à chaque clé : la règle qu'elle active et ce que la session fait à oui
   case "$1" in
-    NETTOYAGE_APRES_FUSION) echo "Règle 4 (nettoyage après fusion) : NETTOYAGE_APRES_FUSION=oui autorise la session à supprimer, sans demande, le worktree et la branche d'une issue fusionnée, après une fusion que vous avez demandée et vérifiée (scripts/worktree-issue.sh nettoyer)." ;;
+    NETTOYAGE_APRES_FUSION) echo "Règle 4 (nettoyage après fusion) : NETTOYAGE_APRES_FUSION=oui autorise la session à supprimer, sans demande, le worktree et la branche d'une issue fusionnée, après une fusion (que vous avez demandée ou que la session a faite sous D-86) et vérifiée (scripts/worktree-issue.sh nettoyer)." ;;
     BESOIN_FAIT_AUTO) echo "Règle 3 (besoin clos) : BESOIN_FAIT_AUTO=oui autorise la session à clore, sans demande, un besoin dont toutes les issues sont terminées et fusionnées (sur une branche docs/…, jamais fusionnée sans votre demande)." ;;
     DEMARRAGE_AUTO) echo "Règle 5 (démarrage) : DEMARRAGE_AUTO=oui autorise la session à démarrer, sans demande, les issues démarrables (scripts/etat-issues.sh --prochaine), 2 ou 3 à la fois au plus." ;;
   esac
@@ -398,7 +398,7 @@ for f in .factory.conf factory/templates/.factory.conf; do
     verifier "ca04_$f : $cle est affectée une seule fois" 0 "" test "$(oo_lignes_cle $f $cle)" = 1
     verifier "ca04_$f : le commentaire de $cle dit la règle activée et ce que la session fait à oui" 0 "" oo_commentaire_dit $f $cle "$(oo_regle $cle)"
     verifier "ca04_$f : le commentaire de $cle dit que non est le défaut" 0 "" oo_commentaire_dit $f $cle "Défaut : non (la session propose l'action à l'utilisateur)."
-    verifier "ca04_$f : le commentaire de $cle dit que la clé ne donne le droit ni de pousser ni de fusionner" 0 "" oo_commentaire_dit $f $cle "Cette clé ne donne le droit ni de pousser ni de fusionner : seul l'utilisateur pousse et fusionne."
+    verifier "ca04_$f : le commentaire de $cle dit que la clé ne donne le droit ni de pousser ni de fusionner" 0 "" oo_commentaire_dit $f $cle "Cette clé ne donne le droit ni de pousser ni de fusionner : l'utilisateur pousse et fusionne dans main ; la session ne fusionne dans develop que sous D-86."
   done
 done
 for cle in $oo_cles_depot; do

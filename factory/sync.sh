@@ -7,7 +7,7 @@
 #  - hooks Git (PRD 018, F-38) : pre-merge-commit et pre-commit lancent le contrôle de fusion dans develop (scripts/controle-fusion.sh, version de develop avant
 #    la fusion, D-134 ; develop sans ce script : fusion refusée, D-148). Ils sont posés dans le dossier de hooks du dépôt Git commun (un seul jeu pour tous les worktrees), quel que soit le mode. Jamais écrasé ni
 #    suivi : un hook qui n'est pas celui de la factory (reconnu par sa ligne marqueur) ou un lien symbolique est conservé et signalé ; le hook de la factory est
-#    laissé tel quel s'il est identique, remplacé sinon ; core.hooksPath réglé ou hors dépôt Git : rien n'est installé, la situation est signalée. Code 0, sauf écriture d'un hook impossible (message sur stderr, code 1, aucun fichier candidat laissé).
+#    laissé tel quel s'il est identique, remplacé sinon ; core.hooksPath réglé ou hors dépôt Git : rien n'est installé, la situation est signalée. Code 0 dans tous les cas : si l'écriture d'un hook est impossible, le message « Hook <h> non installé : écriture impossible (<chemin>) » va sur stderr, aucun fichier candidat n'est laissé et le hook suivant est tenté.
 # Options : --sans-claude (n'appelle jamais sync-claude.sh) ; --claude (l'appelle même sans CLAUDE.md).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -80,7 +80,7 @@ installer_hooks() {
         rm -f "$candidat"; echo "Hook à jour : $hook"
       else
         if chmod 755 "$candidat" && mv -f "$candidat" "$chemin"; then echo "Hook installé : $hook ($chemin)"
-        else rm -f -- "$candidat"; echo "Hook $hook non installé : écriture impossible ($chemin)" >&2; return 1; fi
+        else rm -f -- "$candidat"; echo "Hook $hook non installé : écriture impossible ($chemin)" >&2; fi
       fi
     fi
   done

@@ -210,12 +210,14 @@ verifier "d148_controle_absent : develop sans factory/scripts/controle-fusion.sh
 verifier "d148_aucune_trace : aucun dossier temporaire du hook ne subsiste (dossier vide)" 0 "" test -z "$(ls -A "$ih_tmp")"
 gd_ merge --abort
 
-# ih_candidat : le fichier candidat .hook-installation.* est supprimé si le chmod (ou l'écriture) échoue (chmod doublé par un script qui échoue)
+# ih_candidat : le fichier candidat .hook-installation.* est supprimé si le chmod échoue ; le code reste 0 et le hook suivant est tenté (chmod doublé : échoue au premier appel seulement)
 d="$(depot_sync ih-candidat)"; cd "$d" || exit 1
-ih_faux="$racine_tmp/ih-faux-bin"; mkdir -p "$ih_faux"; printf '#!/bin/sh\nexit 1\n' > "$ih_faux/chmod"; chmod 755 "$ih_faux/chmod"
-ih_sortie="$(PATH="$ih_faux:$PATH" ./factory/sync.sh 2>&1)"; ih_code=$?
-verifier "ih_candidat_nettoye : chmod en échec : l'installation échoue (code non nul), aucun hook installé et aucun fichier .hook-installation.* ne reste dans le dossier de hooks" 0 "" \
-  test "$([ "$ih_code" -ne 0 ] && echo echec)|$(ls -A .git/hooks | grep -c '^\.hook-installation\.')|$(ls .git/hooks | grep -c '^pre-\(merge-\)\{0,1\}commit$')" = "echec|0|0"
+ih_faux="$racine_tmp/ih-faux-bin"; mkdir -p "$ih_faux"
+printf '#!/bin/sh\nif [ ! -e "%s/deja" ]; then : > "%s/deja"; exit 1; fi\nexec /bin/chmod "$@"\n' "$ih_faux" "$ih_faux" > "$ih_faux/chmod"; chmod 755 "$ih_faux/chmod"
+ih_sortie="$(PATH="$ih_faux:$PATH" ./factory/sync.sh 2>"$racine_tmp/ih-candidat.err")"; ih_code=$?
+ih_err="$(cat "$racine_tmp/ih-candidat.err")"
+verifier "ih_candidat_nettoye : chmod en échec sur le premier hook : code 0, message exact sur stderr, pas de « Hook installé » pour lui, aucun fichier .hook-installation.* ne reste, l'autre hook est installé et les alias de skills sont créés" 0 "" \
+  test "$ih_code|$ih_err|$(grep -c 'Hook installé : pre-merge-commit' <<<"$ih_sortie")|$(ls -A .git/hooks | grep -c '^\.hook-installation\.')|$(ls .git/hooks | grep -c '^pre-merge-commit$')|$(ls .git/hooks | grep -c '^pre-commit$')|$(grep -c 'Hook installé : pre-commit' <<<"$ih_sortie")|$([ -L .agents/skills ] && echo alias)" = "0|Hook pre-merge-commit non installé : écriture impossible ($(cd .git && pwd)/hooks/pre-merge-commit)|0|0|0|1|1|alias"
 
 # cs04 : liens symboliques vers un fichier hors du dépôt : ni les liens ni leurs cibles ne sont modifiés (empreintes identiques)
 d="$(depot_sync ih-cs04)"; cd "$d" || exit 1

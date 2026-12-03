@@ -81,7 +81,7 @@ PASSATION_LIGNES_MAX=40; PASSATION_LIGNE_CARACTERES_MAX=300
 IFS=';' read -r -a passation_titres <<< "Fait :;Décisions :;Pièges :;Fichiers et tests clés :;Reste à faire :" # les cinq rubriques de RG-27, dans l'ordre
 # passation_preparer <contexte|consigne> <texte> : met dans $passation_corps les lignes neutralisées ; texte vide, ou rubrique dans des faits : usage (code 64) ; tout autre refus : CONSIGNATION ECHEC (rien n'est écrit).
 passation_preparer() {
-  local CONSTAT_VALEUR_MAX=100000000 sous="$1" texte="$2" ligne t i n=0 vide=1 rang=0 titre trouve
+  local CONSTAT_VALEUR_MAX=100000000 sous="$1" texte="$2" ligne t avant esp i n=0 vide=1 rang=0 titre trouve
   texte="${texte%"${texte##*[!$'\n']}"}" # les sauts de ligne finaux ne comptent pas
   [ "${#texte}" -le 100000 ] || echec "texte trop long"
   passation_corps=""
@@ -89,7 +89,11 @@ passation_preparer() {
     n=$((n + 1)); [ "$n" -le "$PASSATION_LIGNES_MAX" ] || echec "note de passation de plus de $PASSATION_LIGNES_MAX lignes"
     constat_neutraliser "$ligne"; ligne="$neutre"
     [ "$(printf '%s' "$ligne" | tr -d '\200-\277' | wc -c)" -le "$PASSATION_LIGNE_CARACTERES_MAX" ] || echec "ligne de la note de plus de $PASSATION_LIGNE_CARACTERES_MAX caractères"
-    t="${ligne#"${ligne%%[![:space:]]*}"}"
+    t="$ligne"; avant=""
+    while [ "$t" != "$avant" ]; do # espaces ASCII et espaces Unicode de tête (NBSP, U+1680, U+2000 à U+200A, U+202F, U+205F, U+3000)
+      avant="$t"; t="${t#"${t%%[![:space:]]*}"}"
+      for esp in $'\302\240' $'\341\232\200' $'\342\200\200' $'\342\200\201' $'\342\200\202' $'\342\200\203' $'\342\200\204' $'\342\200\205' $'\342\200\206' $'\342\200\207' $'\342\200\210' $'\342\200\211' $'\342\200\212' $'\342\200\257' $'\342\201\237' $'\343\200\200'; do t="${t#"$esp"}"; done
+    done
     case "$t" in "#"*) echec "ligne de la note qui commence par VERDICT: ou #" ;; esac
     [ "$(printf '%s' "${t:0:8}" | tr 'a-z' 'A-Z')" != "VERDICT:" ] || echec "ligne de la note qui commence par VERDICT: ou #"
     [ -z "$t" ] || vide=0

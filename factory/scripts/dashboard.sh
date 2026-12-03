@@ -297,7 +297,7 @@ age_carte() {
   if ! historique_chercher "$cle" "$2"; then texte="âge inconnu"
   elif [ "$h_valeur" != "$3" ]; then texte="âge : &lt; 1 j (statut non commité)"
   else
-    secondes=$((maintenant - h_dernier)); [ "$secondes" -ge 0 ] || secondes=0
+    secondes=$((maintenant - h_dernier)) # négatif (date de commit dans le futur) : « < 1 j » et jamais trop vieille
     if [ "$secondes" -lt 86400 ]; then texte="âge : &lt; 1 j"; else texte="âge : $((secondes / 86400)) j"; fi
     ! colonne_seuil "$entite" "$3" || [ "$seuil" -eq 0 ] || [ "$secondes" -le $((seuil * 86400)) ] || vieille=1
   fi

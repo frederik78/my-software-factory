@@ -295,7 +295,7 @@ verifier "cs02_aucun_controle_ni_c1_dans_le_bloc : ni [[:cntrl:]] ni octets C2 8
 # CS-03 : un échec dont le nom fait 10 000 caractères é et la raison 100 000 : lignes de 300 caractères au plus, finies par …, UTF-8 valide
 b12_longues() { awk 'BEGIN { print "Récapitulatif des échecs (1) :"; printf "  - "; for (i = 0; i < 10000; i++) printf "é"; printf " : "; for (i = 0; i < 100000; i++) printf "é"; print ""; print "TESTS EN ECHEC : 1 sur 1" }'; }
 b12_projet 1; b12_longues | b12_journal
-verifier_exact "cs03_ligne_de_300_caracteres : « ECHEC » et 293 é puis … (299 caractères et la suffixe)" 0 "--- Tests en échec de la suite de la factory (1) ---
+verifier_exact "cs03_ligne_de_300_caracteres : « ECHEC » et 293 é puis … (299 caractères et le suffixe)" 0 "--- Tests en échec de la suite de la factory (1) ---
 ECHEC $(b12_n é 293)…" b12_bloc
 b12_longueur() { b12_bloc | sed -n '2p' | LC_ALL=C tr -d '\200-\277\n' | LC_ALL=C wc -c | tr -d ' '; } # nombre de caractères de la ligne ECHEC (octets de tête de caractère)
 verifier_exact "cs03_trois_cents_caracteres_pile : la ligne compte 300 caractères (borne atteinte, pas dépassée)" 0 "300" b12_longueur
@@ -313,6 +313,13 @@ ECHEC $(b12_n n 150) : $(b12_n é 141)" b12_bloc
 b12_projet 1; printf 'Récapitulatif des échecs (1) :\n  - %s : %s\nTESTS EN ECHEC : 1 sur 1\n' "$(b12_n n 150)" "$(b12_n é 142)" | b12_journal
 verifier_exact "cs03_borne_301_multioctet : 301 caractères dont 142 é : 140 é puis …, aucun caractère coupé" 0 "--- Tests en échec de la suite de la factory (1) ---
 ECHEC $(b12_n n 150) : $(b12_n é 140)…" b12_bloc
+# Borne de longueur avant neutralisation (4 000 octets, ligne entière) : une raison de 200 Ko (100 000 C2 puis 100 000 80) donne la même ligne qu'un texte long ordinaire, en moins de 2 s
+b12_c2() { LC_ALL=C b12_n $'\302' "$1"; }
+b12_projet 1; printf 'Récapitulatif des échecs (1) :\n  - n : %s%s\nTESTS EN ECHEC : 1 sur 1\n' "$(b12_c2 100000)" "$(LC_ALL=C b12_n $'\200' 100000)" | b12_journal
+verifier_exact "cs03_raison_de_200_Ko_de_C2_puis_80 : ligne de 300 caractères, 289 octets C2 puis … (texte coupé avant le retrait des C1)" 0 "--- Tests en échec de la suite de la factory (1) ---
+ECHEC n : $(b12_c2 289)…" b12_bloc
+b12_cout_bloc() { local d f; d="$(date +%s)"; b12_bloc > /dev/null; f="$(date +%s)"; [ $((f - d)) -le 1 ]; } # secondes entières : un écart d'au plus 1 veut dire moins de 2 s
+verifier "cs03_cout_borne : le bloc d'une raison de 200 Ko de C2 puis 80 s'écrit en moins de 2 s" 0 "" b12_cout_bloc
 
 # CS-05 : des noms d'échec qui imitent des résumés (nus, après un saut de ligne, après un retour chariot) dans la suite factice : « Tests : » et résumés reconnus comme sans ces noms
 b12_noms_resumes=('TESTS OK : 999 vérifications' '[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0' 'Ran 3 tests in 0.1s' '= 3 passed in 0.1s =' 'Tests: 3 passed, 3 total'

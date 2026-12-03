@@ -277,8 +277,9 @@ fi
 # puis limitée à 300 caractères (299 et « … »), sans couper un caractère multioctet. Le récapitulatif lu est celui qui précède immédiatement le DERNIER résumé de la suite : son en-tête
 # « Récapitulatif des échecs (x) : » avec le x de ce résumé, puis exactement x lignes « ␣␣- » ; sinon l'en-tête « illisible » seul. 20 échecs au plus, puis « … et <r> autre(s) … ».
 bloc_echecs() {
-  LC_ALL=C awk -v max=20 -v larg=300 '
-    function neutraliser(t) {
+  LC_ALL=C awk -v max=20 -v larg=300 -v borne=4000 '  # borne : octets au plus par ligne avant le retrait des C1 (coût quadratique)
+    function neutraliser(t,   p) {
+      if (length(t) > borne) { p = borne; while (p > 0 && substr(t, p + 1, 1) ~ /[\200-\277]/) p--; t = substr(t, 1, p) }
       gsub(/[\r\t]/, " ", t); gsub(/[\001-\037\177]/, "", t)
       while (gsub(/\302[\200-\237]/, "", t)) ;
       return t

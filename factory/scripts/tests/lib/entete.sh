@@ -109,13 +109,17 @@ ko()  {
 # neutraliser <texte> : le texte sur une seule ligne, sans caractère de contrôle (retour chariot, saut de ligne et tabulation remplacés par une espace,
 # autres codes 0 à 31 et 127 retirés), comme la règle RG-21 du PRD 004, puis sans caractère C1 encodé en UTF-8 (octets C2 80 à C2 9F, PRD 012, D-80) ; le retrait
 # se répète tant qu'il en reste (« C2 C2 80 80 » laisse « C2 80 » après un premier passage).
+neutre_borne=4000 # longueur maximale (octets) d'un texte avant le retrait des C1, dont le coût est quadratique ; la coupure ne tombe jamais dans un caractère multioctet
 neutraliser() {
-  printf '%s' "$1" | LC_ALL=C tr '\r\n\t' '   ' | LC_ALL=C tr -d '\000-\037\177' | LC_ALL=C awk 'BEGIN { ORS = "" } { while (gsub(/\302[\200-\237]/, "")) ; print }'
+  printf '%s' "$1" | LC_ALL=C tr '\r\n\t' '   ' | LC_ALL=C tr -d '\000-\037\177' | LC_ALL=C awk -v borne="$neutre_borne" 'BEGIN { ORS = "" } {
+    t = $0
+    if (length(t) > borne) { p = borne; while (p > 0 && substr(t, p + 1, 1) ~ /[\200-\277]/) p--; t = substr(t, 1, p) }
+    while (gsub(/\302[\200-\237]/, "", t)) ; print t }'
 }
 # neutre <texte> : comme neutraliser, rendu dans $neutre_texte ; sans processus quand le texte n'a ni octet de contrôle ni octet C2 (presque tous les noms : la suite écrit des milliers de lignes)
 neutre() {
   local LC_ALL=C
-  case "$1" in *[$'\001'-$'\037\177']*|*$'\302'*) neutre_texte="$(neutraliser "$1")" ;; *) neutre_texte="$1" ;; esac
+  case "$1" in *[$'\001'-$'\037\177']*|*$'\302'*) neutre_texte="$(neutraliser "$1")" ;; *) if [ "${#1}" -gt "$neutre_borne" ]; then neutre_texte="$(neutraliser "$1")"; else neutre_texte="$1"; fi ;; esac
 }
 # Arrêt sur commande introuvable (RG-06 du PRD 014). bash 3.2 n'a pas de gestionnaire de commande introuvable : le piège ERR reçoit le code 127 de la commande
 # du shell principal et arrête la suite (code 2 ; le piège EXIT supprime le dossier temporaire). Sans set -E, ce piège ne s'applique ni dans une condition

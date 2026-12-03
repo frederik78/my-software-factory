@@ -1,0 +1,1 @@
+../factory/scripts/taille-revue.sh

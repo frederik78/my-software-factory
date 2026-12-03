@@ -26,8 +26,7 @@ Package racine : `<...>`.
 - `scripts/worktree-issue.sh creer|nettoyer|lister|initialiser` : une issue dans son propre dossier de travail (`git worktree`) ; `initialiser <source> <conteneur>` crée la structure bare
 - `scripts/config-factory.sh [--max-iterations|--nettoyage-apres-fusion|--besoin-fait-auto|--demarrage-auto]` : configuration effective de la factory (`.factory.conf`, `.factory.local.conf` non versionné, variables `FACTORY_*`)
 - `scripts/notifier.sh --sujet <s> [--corps-fichier <f>] | --test` : courriel par la commande configurée (issue bloquée en revue)
-- `factory/scripts/tests/run.sh` : tests des scripts de la factory, un fichier de tests par script (`factory/scripts/tests/<script>.sh`, lancé seul : résumé partiel `TESTS PARTIELS …`), bibliothèque commune dans `factory/scripts/tests/lib/`
-  Options : `--section <texte>` (répétable), `--touchees <base>` (les sections que touche `<base>..HEAD` : l'usage pendant le développement) et `--lister-sections` ; sans option, la suite complète tourne (fin d'issue, avant une fusion) ; jamais deux suites en même temps
+- `factory/scripts/tests/run.sh [--section <texte>]... | --touchees <base> | --lister-sections` : tests des scripts de la factory (sans option, la suite complète ; avec une option, des sections et un résumé partiel `TESTS PARTIELS …`), un fichier de tests par script (`factory/scripts/tests/<script>.sh`, lancé seul : résumé partiel `TESTS PARTIELS …`), bibliothèque commune dans `factory/scripts/tests/lib/`
 - `./factory/sync.sh` : recrée les alias de skills (`.agents/skills`) ; avec `CLAUDE.md` (le seul dossier `.claude/` ne suffit pas), appelle `factory/sync-claude.sh` (propre à Claude Code : `.claude/skills` et enveloppes d'agents). Options `--claude`, `--sans-claude`
 
 Ne jamais appeler directement un outil propre à un fournisseur dans le code applicatif.

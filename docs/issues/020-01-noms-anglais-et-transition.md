@@ -3,12 +3,12 @@ id: 020-01
 titre: Noms de clés en anglais, lecture des anciens noms avec avertissement, affichage par config-factory.sh
 prd: docs/prd/020-parametres-en-anglais.md
 besoin: F-41
-statut: À faire
+statut: Fait
 depend_de: []
 criteres: [CA-01, CA-02, CA-03, CA-06, CA-07, CA-09, CS-01, CS-02, CS-04]
 branche: feat/020-01-noms-anglais-et-transition
-commits: []
-revue:
+commits: [8310281, 3ca52b1, 1c98b82, 987c21c, 1133449, 1ec6a72, 54f4a88, 2b26b21, c481b66, df12dee, 67f849b, be9d79b]
+revue: docs/reviews/020-01.md
 ---
 
 ## Objectif
@@ -37,3 +37,4 @@ Avant : sur `develop`, `MAX_REVIEW_ITERATIONS=7` est ignoré (`--max-iterations`
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - CS-02 cite `migrer-config.sh`, livrée en 020-03 : dans cette issue, le cas couvre `config-factory.sh` et `notifier.sh` ; la partie migration est vérifiée par 020-03 sur le même cas (à compléter dans `run.sh` à la livraison de 020-03).
 - Zone partagée : bibliothèque de configuration (PRD 013, 016, 019, F-40) : ne part pas en même temps qu'une issue qui y ajoute une clé.
+- 2026-12-03 : FIN-ISSUE OK 020-01 be9d79b : 5521 tests, 0 échec, 0 ignoré

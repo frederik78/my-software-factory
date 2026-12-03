@@ -6,7 +6,7 @@
 #
 # Usage : scripts/couverture-prd.sh <docs/prd/NNN-module.md>
 # Rapporte : critères sans issue, critères portés par plusieurs issues, critères d'issue inconnus du PRD. Code 1 s'il y en a, 64 en cas d'usage ou de limite invalide.
-# Avertit aussi (« ATTENTION », sans effet sur le code de sortie) pour chaque issue de plus de MAX_CRITERES_ISSUE critères (10 par défaut), sauf si son en-tête porte un champ `criteres_justification:` non vide.
+# Avertit aussi (« ATTENTION », sans effet sur le code de sortie) pour chaque issue de plus de MAX_CRITERIA_PER_ISSUE critères (10 par défaut), sauf si son en-tête porte un champ `criteres_justification:` non vide.
 set -uo pipefail
 
 racine="$(cd "$(dirname "$0")/.." && pwd)"

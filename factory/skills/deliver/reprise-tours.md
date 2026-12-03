@@ -1,4 +1,4 @@
-Annexe du skill `deliver` : reprise du developer, ordre des commits de la session, plages des tours de revue (PRD 013 : RG-13, RG-14, RG-26 à RG-28, RG-32, RG-33).
+Annexe du skill `deliver` : reprise après revue, ordre des commits de la session, plages des tours de revue (PRD 013 : RG-13, RG-14, RG-26 à RG-28, RG-32, RG-33).
 
 ## Reprise du developer (étape 4)
 - Les corrections reprennent le developer qui a livré l'issue, avec son contexte : un message court (chemin de `docs/reviews/<id-issue>.md`, constats ouverts, décisions sur ces constats), jamais un nouveau brief.

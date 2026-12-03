@@ -27,19 +27,9 @@ BESOINS_AWK_DEPENDANCES='
       }
     }'
 
-# besoins_lire : lit le premier tableau de backlog.md dont l'en-tête a les colonnes ID, Statut et PRD (RG-04), colonnes repérées par leur nom, cellules sans espaces de bord,
-# « \| » = barre littérale. Une ligne par enregistrement, champs séparés par CONSTAT_SEP :
-#   N                                                       aucun tableau reconnu
-#   L <id>                                                  ligne dont le nombre de colonnes diffère de l'en-tête
-#   R <id> <statut> <doublon> <PRD> <Décisions> <chemins> <trop> <dépendances>
-#                                                           ligne lisible ; doublon = 1 sur la première ligne d'un identifiant qui revient, 2 sur les suivantes ;
-#                                                           chemins = les chemins docs/prd/<nom>.md de la cellule PRD (64 au plus), séparés par une espace ;
-#                                                           dépendances = les identifiants de la colonne « Dépend de » (repérée par son nom, la première si le nom revient ; vide ou « - » = aucun ;
-#                                                           séparateur « , », éléments vides et répétés ignorés, ordre conservé), 64 au plus, séparés par DEP_SEP ; trop = 1 s'il y en a plus de 64
-# Une ligne sans identifiant n'est pas un besoin (comme dans le dashboard). Les valeurs ne sont qu'imprimées : jamais évaluées ni utilisées comme motif.
-# Un chemin de PRD est une suite maximale de caractères [A-Za-z0-9._/-] de la forme docs/prd/<nom>.md : ni précédée ni suivie d'un caractère de chemin (comme RG-11).
-besoins_lire() {
-  LC_ALL=C awk -v OFS="$CONSTAT_SEP" "$BESOINS_AWK_DEPENDANCES"'
+# BESOINS_AWK_CELLULES : fonctions awk partagées par besoins_lire, besoins_ids_connus et decisions_lire (une seule lecture des cellules d'une ligne de tableau).
+# cellules(<ligne>) met dans nc le nombre de cellules et dans c[1..nc] les cellules sans espaces de bord, « \| » lu comme une barre littérale ; trim(<texte>) retire les espaces de bord.
+BESOINS_AWK_CELLULES='
     function trim(x) { gsub(/^[[:space:]]+|[[:space:]]+$/, "", x); return x }
     function cellules(ligne,   k) {
       gsub(/[\036\037]/, "\357\277\275", ligne) # 0x1F sépare les enregistrements et 0x1E les dépendances : une cellule qui en contient ne peut pas passer pour valide (U+FFFD à la place)
@@ -47,7 +37,25 @@ besoins_lire() {
       sub(/^[[:space:]]*\|/, "", ligne); sub(/\|[[:space:]]*$/, "", ligne)
       nc = split(ligne, c, "|")
       for (k = 1; k <= nc; k++) { c[k] = trim(c[k]); gsub(/\001/, "|", c[k]) }
-    }
+    }'
+
+# besoins_lire : lit le premier tableau de backlog.md dont l'en-tête a les colonnes ID, Statut et PRD (RG-04), colonnes repérées par leur nom, cellules sans espaces de bord,
+# « \| » = barre littérale. Une ligne par enregistrement, champs séparés par CONSTAT_SEP :
+#   N                                                       aucun tableau reconnu
+#   H <colonnes> <ligne d'en-tête> <col ID> <col Statut> <col PRD> <col Décisions>
+#                                                           une fois, avant les lignes : nombre de colonnes, numéro (dans le fichier) de la ligne d'en-tête, rang (à partir de 1) de chaque colonne
+#                                                           repérée par son nom (0 si « Décisions » manque) ; sert aux écritures de consigner.sh (jamais d'autre lecteur du backlog)
+#   L <id>                                                  ligne dont le nombre de colonnes diffère de l'en-tête ; suivi de 7 champs vides puis du numéro de ligne
+#   R <id> <statut> <doublon> <PRD> <Décisions> <chemins> <trop> <dépendances> <ligne>
+#                                                           ligne lisible ; doublon = 1 sur la première ligne d'un identifiant qui revient, 2 sur les suivantes ;
+#                                                           chemins = les chemins docs/prd/<nom>.md de la cellule PRD (64 au plus), séparés par une espace ;
+#                                                           dépendances = les identifiants de la colonne « Dépend de » (repérée par son nom, la première si le nom revient ; vide ou « - » = aucun ;
+#                                                           séparateur « , », éléments vides et répétés ignorés, ordre conservé), 64 au plus, séparés par DEP_SEP ; trop = 1 s'il y en a plus de 64 ;
+#                                                           ligne = numéro de la ligne dans le fichier
+# Une ligne sans identifiant n'est pas un besoin (comme dans le dashboard). Les valeurs ne sont qu'imprimées : jamais évaluées ni utilisées comme motif.
+# Un chemin de PRD est une suite maximale de caractères [A-Za-z0-9._/-] de la forme docs/prd/<nom>.md : ni précédée ni suivie d'un caractère de chemin (comme RG-11).
+besoins_lire() {
+  LC_ALL=C awk -v OFS="$CONSTAT_SEP" "$BESOINS_AWK_DEPENDANCES$BESOINS_AWK_CELLULES"'
     function chemins(cellule,   mots, nm, k, liste, nl) {
       nm = split(cellule, mots, "[^A-Za-z0-9._/-]+"); liste = ""; nl = 0
       for (k = 1; k <= nm && nl < 64; k++)
@@ -62,37 +70,116 @@ besoins_lire() {
       if (etat == 0) {
         ii = 0; is = 0; ip = 0; id_ = 0; idd = 0
         for (k = 1; k <= nc; k++) { if (c[k] == "ID") ii = k; if (c[k] == "Statut") is = k; if (c[k] == "PRD") ip = k; if (c[k] == "Décisions") id_ = k; if (c[k] == "Dépend de" && !idd) idd = k }
-        if (ii && is && ip) { etat = 1; ncol = nc }
+        if (ii && is && ip) { etat = 1; ncol = nc; hl = NR }
         next
       }
       sep = 1; for (k = 1; k <= nc; k++) if (c[k] !~ /^:?-+:?$/) sep = 0
       if (sep) next
       id = (ii <= nc ? c[ii] : ""); if (id == "") next
-      n++; rtype[n] = (nc == ncol ? "R" : "L"); rid[n] = id; rst[n] = (is <= nc ? c[is] : "")
+      n++; rline[n] = NR; rtype[n] = (nc == ncol ? "R" : "L"); rid[n] = id; rst[n] = (is <= nc ? c[is] : "")
       rprd[n] = (ip <= nc ? c[ip] : ""); rdec[n] = (id_ && id_ <= nc ? c[id_] : ""); rchem[n] = chemins(rprd[n])
       dependances(idd && idd <= nc ? c[idd] : ""); rtrop[n] = dtrop; rdep[n] = dliste
       if (nc == ncol) fois[id]++
     }
     END {
       if (etat == 0) { print "N"; exit }
+      print "H", ncol, hl, ii, is, ip, id_
       for (k = 1; k <= n; k++) {
-        if (rtype[k] == "L") { print "L", rid[k]; continue }
+        if (rtype[k] == "L") { print "L", rid[k], "", "", "", "", "", "", "", rline[k]; continue }
         dup = (fois[rid[k]] > 1) ? ((rid[k] in vu) ? 2 : 1) : 0; vu[rid[k]] = 1
-        print "R", rid[k], rst[k], dup, rprd[k], rdec[k], rchem[k], rtrop[k], rdep[k]
+        print "R", rid[k], rst[k], dup, rprd[k], rdec[k], rchem[k], rtrop[k], rdep[k], rline[k]
       }
     }
   ' backlog.md
 }
 
+# besoins_ids_connus : les identifiants (un par ligne) de la colonne ID de chaque tableau de backlog.md dont l'en-tête a les colonnes ID et Statut (besoins fonctionnels et non
+# fonctionnels), lignes de séparation exclues. Lecture seule ; les valeurs ne sont qu'imprimées (consigner.sh decision).
+besoins_ids_connus() {
+  LC_ALL=C awk "$BESOINS_AWK_CELLULES"'
+    $0 !~ /^[[:space:]]*\|/ { etat = 0; next }
+    {
+      cellules($0)
+      if (etat == 0) { ii = 0; is = 0; for (k = 1; k <= nc; k++) { if (c[k] == "ID") ii = k; if (c[k] == "Statut") is = k } etat = (ii && is) ? 1 : 2; next }
+      if (etat != 1) next
+      sep = 1; for (k = 1; k <= nc; k++) if (c[k] !~ /^:?-+:?$/) sep = 0
+      if (!sep && ii <= nc && c[ii] != "") print c[ii]
+    }' backlog.md
+}
+
+# decisions_lire : le premier tableau de backlog.md dont l'en-tête a les colonnes ID, Date, Décision et Besoin (repérées par leur nom) et que suit une ligne de séparation (D-88).
+# Une seule ligne sur la sortie, champs séparés par CONSTAT_SEP :
+#   N                                                       aucun tel tableau
+#   T <colonnes> <col ID> <col Date> <col Décision> <col Besoin> <plus grand numéro> <ligne>
+#                                                           nombre de colonnes de l'en-tête et rang de chaque colonne ; plus grand numéro D-<n> de la colonne ID (0 s'il n'y en a pas ;
+#                                                           les numéros de plus de 9 chiffres sont ignorés) ; ligne = numéro, dans le fichier, de la ligne qui le porte (la première s'il y en a
+#                                                           plusieurs), ou de la ligne de séparation s'il n'y en a pas : la nouvelle décision s'insère juste après
+decisions_lire() {
+  LC_ALL=C awk -v OFS="$CONSTAT_SEP" "$BESOINS_AWK_CELLULES"'
+    function separation(   k, s) { s = 1; for (k = 1; k <= nc; k++) if (c[k] !~ /^:?-+:?$/) s = 0; return s }
+    etat == 3 && $0 !~ /^[[:space:]]*\|/ { exit }
+    $0 !~ /^[[:space:]]*\|/ { etat = 0; next }
+    {
+      cellules($0)
+      if (etat == 0) {
+        ci = 0; cd = 0; ce = 0; cb = 0
+        for (k = 1; k <= nc; k++) { if (c[k] == "ID") ci = k; if (c[k] == "Date") cd = k; if (c[k] == "Décision") ce = k; if (c[k] == "Besoin") cb = k }
+        etat = (ci && cd && ce && cb) ? 1 : 2; ncol = nc; next
+      }
+      if (etat == 1) { if (separation()) { etat = 3; sepl = NR; ligne = NR; max = 0 } else etat = 2; next }
+      if (etat != 3 || separation()) next
+      if (ci <= nc && c[ci] ~ /^D-[0-9]+$/ && length(c[ci]) <= 11) { v = substr(c[ci], 3) + 0; if (v > max || max == 0 && ligne == sepl) { max = v; ligne = NR } }
+    }
+    END { if (etat == 3) print "T", ncol, ci, cd, ce, cb, max, ligne; else print "N" }' backlog.md
+}
+
+# backlog_fin_conserver <sortie> : si backlog.md ne finit pas par un saut de ligne, le fichier de sortie n'en reçoit pas non plus (awk en ajoute un à la dernière ligne).
+backlog_fin_conserver() {
+  [ -z "$(tail -c 1 backlog.md)" ] || { head -c "$(($(wc -c < "$1") - 1))" "$1" > "$1.fin" && cat "$1.fin" > "$1" && rm -f "$1.fin"; }
+}
+
+# besoins_cellules_ecrire <sortie> <ligne> <colonne> <valeur> [<colonne> <valeur>]... : écrit dans <sortie> le contenu de backlog.md où seules les cellules nommées de la ligne <ligne> changent
+# (rangs de colonne de besoins_lire). Une valeur « =<texte> » remplace la cellule ; « +<texte> » l'ajoute à sa fin, après « ; » (sans « ; » si la cellule est vide ou vaut « - », qu'elle remplace).
+# Le contenu d'une cellule change entre ses deux barres, une espace de chaque côté ; barres, espaces de bord de ligne et tout autre octet restent ceux du fichier (« \| » compris, comme besoins_lire).
+# <texte> est déjà neutralisé par l'appelant, ses barres écrites « \| ». Valeurs transmises par l'environnement : jamais lues comme du code ni comme des échappements.
+besoins_cellules_ecrire() {
+  local sortie="$1" ligne="$2" cols="" vals=""; shift 2
+  while [ $# -ge 2 ]; do cols="$cols${cols:+ }$1"; vals="$vals${vals:+$'\002'}$2"; shift 2; done
+  COLS="$cols" VALS="$vals" LC_ALL=C awk -v ligne="$ligne" '
+    BEGIN { nv = split(ENVIRON["COLS"], col, " "); split(ENVIRON["VALS"], val, "\002") }
+    NR != ligne { print; next }
+    {
+      l = $0; gsub(/\\\|/, "\001", l)
+      match(l, /^[[:space:]]*\|/); tete = substr(l, 1, RLENGTH); reste = substr(l, RLENGTH + 1)
+      queue = ""; if (match(reste, /\|[[:space:]]*$/)) { queue = substr(reste, RSTART); reste = substr(reste, 1, RSTART - 1) }
+      n = split(reste, c, "|")
+      for (i = 1; i <= nv; i++) {
+        mode = substr(val[i], 1, 1); v = substr(val[i], 2); ancien = c[col[i]]; gsub(/^[[:space:]]+|[[:space:]]+$/, "", ancien)
+        if (mode == "+" && ancien != "" && ancien != "-") v = ancien " ; " v
+        c[col[i]] = " " v " "
+      }
+      sortie = tete; for (i = 1; i <= n; i++) sortie = sortie c[i] (i < n ? "|" : "")
+      sortie = sortie queue
+      while ((p = index(sortie, "\001")) > 0) sortie = substr(sortie, 1, p - 1) "\\|" substr(sortie, p + 1)
+      print sortie
+    }' backlog.md > "$sortie" && backlog_fin_conserver "$sortie"
+}
+
+# decision_inserer <sortie> <ligne> <nouvelle ligne> : écrit dans <sortie> le contenu de backlog.md avec la nouvelle ligne juste après la ligne <ligne> ; rien d'autre ne change.
+decision_inserer() {
+  NOUVELLE="$3" LC_ALL=C awk -v ligne="$2" '{ print } NR == ligne { print ENVIRON["NOUVELLE"] }' backlog.md > "$1" && backlog_fin_conserver "$1"
+}
+
 # controle_besoins : E02 (aucun tableau), E03 (ligne illisible), E04 (identifiant en double), E05 (statut inconnu) pour les besoins de backlog.md ; remplit les tableaux bes_*.
 controle_besoins() {
-  local typ id statut dup prd decisions chemins trop deps rang=0 attendus etat
+  local typ id statut dup prd decisions chemins trop deps ligne rang=0 attendus etat
   bes_table=0; bes_types=(); bes_ids=(); bes_statuts=(); bes_prds=(); bes_decisions=(); bes_chemins=(); bes_etats=(); bes_dep_trop=(); bes_deps=()
   table_statuts_de besoin; attendus="$statuts_de"
-  while IFS="$CONSTAT_SEP" read -r typ id statut dup prd decisions chemins trop deps; do
+  while IFS="$CONSTAT_SEP" read -r typ id statut dup prd decisions chemins trop deps ligne; do
     if [ "$typ" = N ]; then
       constat_ajouter ERREUR E02 0 0 backlog "tableau des besoins introuvable (colonnes ID, Statut, PRD attendues)"; continue
     fi
+    [ "$typ" != H ] || continue # description des colonnes, pas un besoin
     bes_table=1; rang=$((rang + 1)); etat=ignoree
     bes_types+=("$typ"); bes_ids+=("$id"); bes_statuts+=("${statut:-}"); bes_prds+=("${prd:-}"); bes_decisions+=("${decisions:-}"); bes_chemins+=("${chemins:-}")
     bes_dep_trop+=("${trop:-0}"); bes_deps+=("${deps:-}")

@@ -49,10 +49,10 @@ docs: issue 001-01 en revue
 docs/issues/001-01-x.md" sh -c 'echo $(git rev-list --count develop..HEAD); git log -1 --name-only --format=%s'
 verifier_exact "ca18_statuts.sh ne signale aucune erreur après les deux étapes" 0 "0" cn_erreurs_statuts
 
-# CA-25 : une erreur de statuts.sh visant le besoin de l'issue remet tout à l'identique (besoin Spécifié : démarrer le met en retard, E07)
-cn_depot; pr_besoin "Spécifié"; gd_ commit -qam "besoin Spécifié"
+# CA-25 : une erreur de statuts.sh visant le besoin de l'issue remet tout à l'identique (besoin À faire : démarrer le met en retard, E07 ; un besoin Spécifié passe En cours avec l'issue, RG-39)
+cn_depot; pr_besoin "À faire"; gd_ commit -qam "besoin À faire"
 cn_avant="$(cn_etat)"
-verifier "ca25_demarrer : erreur de statuts.sh recopiée en dernière ligne, code 1" 1 "^CONSIGNATION ECHEC : ERREUR E07 besoin F-01 : statut Spécifié en retard" cn_cmd demarrer 001-01 feat/001-01-x
+verifier "ca25_demarrer : erreur de statuts.sh recopiée en dernière ligne, code 1" 1 "^CONSIGNATION ECHEC : ERREUR E07 besoin F-01 : statut À faire en retard" cn_cmd demarrer 001-01 feat/001-01-x
 verifier_exact "ca25_demarrer refusé : fichiers, nombre de commits et arbre identiques octet pour octet" 0 "$cn_avant" cn_etat
 
 # CS-09 : refus avant toute écriture (branche protégée, autre fichier modifié ou non suivi, issue introuvable ou de forme invalide) ; dépôt avec un distant
@@ -315,13 +315,55 @@ verifier_exact "ca24_refus (constat ouvert) : fichiers, commits et arbre identiq
 cn_depot "En revue"; cn_avant="$(cn_etat)"
 verifier_exact "ca24_sans fichier de revue : refus, rien écrit" 1 "CONSIGNATION ECHEC : fichier de revue absent" cn_cmd cloturer 001-01 "$cn_fin_ok"
 verifier_exact "ca24_refus (revue absente) : fichiers, commits et arbre identiques" 0 "$cn_avant" cn_etat
-# clôture de la dernière issue du besoin : statuts.sh signale le besoin en retard (E07, RG-39 est l'issue 013-07) : retour à l'identique de l'issue et du fichier de revue
-cn_clos_depot; pr_issue 001-02 "Abandonnée" "" "[]" "- Abandonnée : raison"; gd_ commit -qam "001-02 abandonnée"; printf 'x\n' > docs/constats-recurrents.md; gd_ commit -qam "recueil remis"; printf 'y\n' >> docs/constats-recurrents.md; cn_avant="$(cn_etat)"
-verifier "ca24_dernière issue du besoin : erreur E07 recopiée, code 1" 1 "^CONSIGNATION ECHEC : ERREUR E07 besoin F-01" cn_cmd cloturer 001-01 "$cn_fin_ok"
+# clôture d'une issue dont le besoin n'a pas démarré (Spécifié) : statuts.sh signale le besoin en retard (E07) : retour à l'identique de l'issue et du fichier de revue
+cn_clos_depot; pr_issue 001-02 "Abandonnée" "" "[]" "- Abandonnée : raison"; pr_besoin "Spécifié"; gd_ commit -qam "001-02 abandonnée, besoin Spécifié"; printf 'x\n' > docs/constats-recurrents.md; gd_ commit -qam "recueil remis"; printf 'y\n' >> docs/constats-recurrents.md; cn_avant="$(cn_etat)"
+verifier "ca24_besoin pas démarré : erreur E07 recopiée, code 1" 1 "^CONSIGNATION ECHEC : ERREUR E07 besoin F-01" cn_cmd cloturer 001-01 "$cn_fin_ok"
 verifier_exact "ca24_E07 : l'issue, le fichier de revue, le recueil et les commits sont identiques" 0 "$cn_avant" cn_etat
 cn_clos_depot
 verifier_exact "ca24_ligne FIN-ISSUE OK hostile : consignée sans caractère de contrôle ni évaluation" 0 "- $(cn_date) : FIN-ISSUE OK 001-01 abc1234 : [31mrouge \$(touch marque)" sh -c 'scripts/consigner.sh cloturer 001-01 "$0" >/dev/null; sed -n "/^## Notes/,\$p" docs/issues/001-01-x.md | grep "FIN-ISSUE OK"' "$cn_fin_hostile"
 verifier_exact "ca24_marque n'existe pas" 0 "absente" sh -c 'if [ -e marque ]; then echo présente; else echo absente; fi'
+
+# --- Étapes de besoin et de décision (issue 013-07) -------------------------------------------------------------------------------------------------------
+cn_bdepot() { # cn_bdepot : dépôt jetable sur la branche docs/x (aucune issue), PRD docs/prd/001-x.md ; les lignes du tableau des besoins viennent de l'entrée standard
+  garde_git cn_bdepot || return $?
+  st_depot
+  gd_ config user.name t; gd_ config user.email t@t; gd_ config commit.gpgsign false
+  mkdir -p docs/prd docs/issues; printf '# PRD\n' > docs/prd/001-x.md
+  st_backlog
+  gd_ add -A; gd_ commit -q -m "fixtures"; gd_ checkout -q -b docs/x
+}
+cn_boctets() { cksum < backlog.md; }
+cn_betat() { { cat backlog.md; git rev-list --count HEAD; git status --porcelain; } | cksum; } # octets du backlog, nombre de commits, arbre
+cn_bfichiers() { printf '%s\n' "$(git rev-list --count develop..HEAD)" "$(git log -1 --name-only --format=%s | tr '\n' '|')"; } # nombre de commits de la branche, message et fichiers du dernier
+cn_bdiff() { git diff -U0 HEAD~1 HEAD -- backlog.md | grep '^[-+]|'; } # lignes de tableau changées par le dernier commit
+
+# CA-39 : cadrage puis specifie <prd> ; seule la cellule visée change, un commit qui ne contient que backlog.md ; PRD absent : E06 recopiée, rien écrit
+cn_bdepot < <(printf '%s\n' '| F-01 | Premier besoin \| avec barre | P1 | À faire | | - |' '| F-02 | Second | P2 | À faire | | D-01 |')
+verifier_exact "ca39_cadrage : dernière ligne CONSIGNE" 0 "CONSIGNE F-01 cadrage : En clarification (SHA)" cn_derniere besoin F-01 cadrage
+verifier_exact "ca39_cadrage : un seul commit, qui ne contient que backlog.md" 0 "1
+docs: besoin F-01 en clarification||backlog.md|" cn_bfichiers
+verifier_exact "ca39_cadrage : seule la cellule Statut de la ligne F-01 change (une ligne changée, le reste de la ligne identique)" 0 '-| F-01 | Premier besoin \| avec barre | P1 | À faire | | - |
++| F-01 | Premier besoin \| avec barre | P1 | En clarification | | - |' cn_bdiff
+cn_avant="$(cn_betat)"
+verifier_exact "ca39_PRD absent : l'erreur E06 est recopiée, code 1" 1 "CONSIGNATION ECHEC : ERREUR E06 besoin F-01 : statut Spécifié sans PRD valide (fichier absent : docs/prd/002-y.md)" cn_cmd besoin F-01 specifie docs/prd/002-y.md
+verifier_exact "ca39_PRD absent : backlog.md identique octet pour octet, aucun commit, arbre propre" 0 "$cn_avant" cn_betat
+verifier_exact "ca39_specifie : dernière ligne CONSIGNE" 0 "CONSIGNE F-01 specifie : Spécifié (SHA)" cn_derniere besoin F-01 specifie docs/prd/001-x.md
+verifier_exact "ca39_specifie : un seul commit, qui ne contient que backlog.md" 0 "2
+docs: besoin F-01 spécifié||backlog.md|" cn_bfichiers
+verifier_exact "ca39_specifie : les cellules Statut et PRD changent seules" 0 '-| F-01 | Premier besoin \| avec barre | P1 | En clarification | | - |
++| F-01 | Premier besoin \| avec barre | P1 | Spécifié | `docs/prd/001-x.md` | - |' cn_bdiff
+verifier_exact "ca39_statuts.sh ne signale aucune erreur après les deux étapes" 0 "0" cn_erreurs_statuts
+verifier_exact "ca39_la ligne F-02 est identique octet pour octet" 0 "| F-02 | Second | P2 | À faire | | D-01 |" grep -F "| F-02 |" backlog.md
+
+# CA-40 : transitions illégales, besoin absent, transition inconnue : rien écrit, aucun commit
+cn_bdepot < <(printf '%s\n' '| F-01 | Premier | P1 | À faire | | - |' '| F-02 | Second | P2 | Spécifié | `docs/prd/001-x.md` | - |' '| F-03 | Troisième | P2 | En clarification | | - |')
+cn_avant="$(cn_betat)"
+verifier_exact "ca40_en-revue sur un besoin À faire : transition illégale" 1 "CONSIGNATION ECHEC : transition illégale (À faire vers En revue)" cn_cmd besoin F-01 en-revue
+verifier_exact "ca40_fait sur un besoin Spécifié : transition illégale" 1 "CONSIGNATION ECHEC : transition illégale (Spécifié vers Fait)" cn_cmd besoin F-02 fait
+verifier_exact "ca40_cadrage sur un besoin déjà En clarification : transition illégale" 1 "CONSIGNATION ECHEC : transition illégale (En clarification vers En clarification)" cn_cmd besoin F-03 cadrage
+verifier_exact "ca40_besoin absent du backlog" 1 "CONSIGNATION ECHEC : besoin introuvable" cn_cmd besoin F-99 cadrage
+verifier "ca40_transition inconnue : usage, code 64" 64 "^Usage" cn_cmd besoin F-01 suspendre
+verifier_exact "ca40_refus : backlog.md, commits et arbre identiques" 0 "$cn_avant" cn_betat
 
 # Usage : « - » n'est permis qu'en mode parallele, jamais pour les trois rapports ; étapes inconnues (passation, besoin, decision : issues 013-06 et 013-07) ; option inconnue
 cn_depot "En revue"; cn_avant="$(cn_etat)"

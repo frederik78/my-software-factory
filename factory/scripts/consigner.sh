@@ -1,21 +1,31 @@
 #!/usr/bin/env bash
-# Consignation d'une étape de livraison (PRD 013, issue 013-04) : écrit le statut de l'issue (et le fichier de revue), lance statuts.sh, fait UN commit.
+# Consignation d'une étape de livraison (PRD 013, issues 013-04 et 013-07) : écrit le statut de l'issue (et le fichier de revue) ou la transition d'un besoin ou une décision dans backlog.md,
+# lance statuts.sh, fait UN commit.
 #
 # Usage : scripts/consigner.sh demarrer <issue> <branche>
 #         scripts/consigner.sh en-revue <issue>
 #         scripts/consigner.sh revue <issue> <n> unique <rapport> [options]
 #         scripts/consigner.sh revue <issue> <n> parallele <conformité> <qualité> <sécurité> [options]   (« - » : relecteur non relancé, son dernier verdict retenu est gardé)
 #         scripts/consigner.sh cloturer <issue> <sortie de fin-issue.sh>
+#         scripts/consigner.sh besoin <id> cadrage | specifie <prd> | en-cours | en-revue | fait | abandonner <raison>
+#         scripts/consigner.sh decision <texte> <besoin>...
 #   Options de revue : --suivi <num>=corrigé | --suivi <num>=refusé:<raison> (répétable) ; --fusion <num>+<num> (mode parallele, répétable).
 # Étapes : demarrer = transition de démarrage (statut d'arrivée de statuts.table, champ branche:) ; en-revue = mise en revue ; revue = fichier de revue docs/reviews/<issue>.md
 #   (ligne de tête VERDICT:, tableau « Suivi des constats », section « Itération <n> », « Commit relu : <sha> ») et, si le verdict est CHANGEMENTS DEMANDÉS, retour en corrections
 #   (sauf à la revue n° MAX_ITERATIONS_REVUE : l'issue reste En revue, « limite atteinte ») ; cloturer = clôture (exige FIN-ISSUE OK <issue> en dernière ligne de la sortie donnée, un fichier de revue
 #   APPROUVÉ sans BLOQUANT ni IMPORTANT ouvert ; écrit statut, revue:, commits: et la ligne FIN-ISSUE OK dans les Notes ; le recueil docs/constats-recurrents.md, s'il est modifié, est dans le même commit).
+#   besoin = transition d'un besoin de backlog.md (cadrage : ouverture du cadrage ; specifie <prd> : PRD validé, colonne PRD ; en-cours, en-revue, fait ; abandonner <raison> : raison dans la colonne Décisions) ;
+#   decision = ligne D-<n+1> ajoutée au tableau des décisions, juste après la ligne du plus grand numéro. <id> et <besoin> : F-<n> ou NF-<n>. Seule la cellule visée de la ligne visée change (colonnes lues par
+#   leur nom, comme statuts.sh) ; le texte d'une décision et la raison d'un abandon sont des données (neutralisés, 2 000 caractères au plus, « | » écrit « \| », jamais recopiés dans le message ni la sortie).
+#   Enchaînement (RG-39) : demarrer d'une issue dont le besoin est Spécifié écrit aussi son passage à En cours, cloturer de la dernière issue d'un besoin En cours son passage à En revue (même commit, backlog.md
+#   compris) ; jamais Fait ni Abandonnée. Le script consigne, il ne décide pas : fait et abandonner sont lancés sur décision de l'utilisateur (fait aussi quand BESOIN_FAIT_AUTO vaut oui, lu par la session).
 #   Les statuts d'arrivée sont lus dans l'ordre du cycle de statuts.table et vérifiés contre ses transitions légales : aucun nom de statut n'est écrit ici.
 # Règles : refus AVANT toute écriture (code 1, « CONSIGNATION ECHEC : <raison> ») sur main, master ou develop, HEAD détachée, autre fichier modifié ou non suivi, issue introuvable ou illisible, statut de départ inattendu ;
 #   statuts.sh est lancé après l'écriture : une erreur qui vise l'issue ou son besoin remet les fichiers à l'identique, sans commit (erreur recopiée, code 1). Un seul commit, limité aux fichiers de l'étape.
-#   Aucun push, aucune opération distante. Le script consigne, il ne décide pas : statuts des constats (--suivi) et fusion des doublons (--fusion) viennent de la session ; jamais de besoin ni de décision (013-07).
-# Sortie : dernière ligne « CONSIGNE <issue> <étape> : <statut> (<sha court>) » (code 0), « CONSIGNE <issue> revue : CHANGEMENTS DEMANDÉS, limite atteinte (<statut>) »,
+#   Aucun push, aucune opération distante. Le script consigne, il ne décide pas : statuts des constats (--suivi) et fusion des doublons (--fusion) viennent de la session. Pour une étape de besoin ou une décision, une erreur de statuts.sh qui vise
+#   le besoin nommé ou le backlog remet backlog.md à l'identique (pour en-cours et en-revue, l'avis A12 aussi) ; le commit ne contient que backlog.md.
+# Sortie : dernière ligne « CONSIGNE <issue> <étape> : <statut> (<sha court>) » (code 0 ; suivie de « ; besoin <id> : <statut> » si le besoin a changé avec l'issue), « CONSIGNE <besoin> <transition> : <statut> (<sha court>) »,
+#   « CONSIGNE D-<n> decision : <besoins> (<sha court>) », « CONSIGNE <issue> revue : CHANGEMENTS DEMANDÉS, limite atteinte (<statut>) »,
 #   « CONSIGNATION ECHEC : <raison> » (code 1), « CONSIGNATION INCONNU : <rôle> » (rapport au verdict illisible, code 1, rien écrit) ; usage : code 64.
 # Un rapport, une note, un fichier de revue sont des données non fiables : jamais évalués, caractères de contrôle retirés, marqueurs de structure préfixés de « > », 1 Mio au plus.
 set -uo pipefail
@@ -30,15 +40,42 @@ cd "$racine" || exit 1
 . "$dossier_scripts/lib-constats.sh"
 # shellcheck source=lib-verdict.sh
 . "$dossier_scripts/lib-verdict.sh" # lecture du verdict d'un rapport : les règles de verdict-revue.sh, jamais récrites ici
+# shellcheck source=lib-besoins.sh
+. "$dossier_scripts/lib-besoins.sh" # lecture et écriture de backlog.md : jamais d'autre lecteur du backlog ici
 
-usage() { echo "Usage : $0 demarrer <issue> <branche> | en-revue <issue> | revue <issue> <n> unique <rapport> | revue <issue> <n> parallele <conformité> <qualité> <sécurité> | cloturer <issue> <sortie de fin-issue>" >&2; exit 64; }
+usage() { echo "Usage : $0 demarrer <issue> <branche> | en-revue <issue> | revue <issue> <n> unique <rapport> | revue <issue> <n> parallele <conformité> <qualité> <sécurité> | cloturer <issue> <sortie de fin-issue> | besoin <id> cadrage|specifie <prd>|en-cours|en-revue|fait|abandonner <raison> | decision <texte> <besoin>..." >&2; exit 64; }
 echec() { printf 'CONSIGNATION ECHEC : %s\n' "$1"; exit 1; }
+
+# --- Besoins et décisions : formes acceptées, textes (RG-36, RG-43) ---------------------------------------------------------------------------------------
+# besoin_id_valide <id> : F-<n> ou NF-<n>, chiffres seulement (9 au plus) : jamais une option, jamais un chemin.
+besoin_id_valide() {
+  local n
+  case "$1" in F-*) n="${1#F-}" ;; NF-*) n="${1#NF-}" ;; *) return 1 ;; esac
+  case "$n" in ''|*[!0-9]*) return 1 ;; esac
+  [ "${#n}" -le 9 ]
+}
+# donnee_assainir <texte> : met dans $donnee le texte neutralisé (contrôles retirés, une seule ligne), sans espaces de bord, « | » écrit « \| » ; code 1 s'il est vide, 2 s'il dépasse 2 000 caractères
+# (les octets de suite UTF-8 ne comptent pas). Le texte est une donnée : jamais évalué, jamais utilisé comme option ni comme motif.
+donnee_assainir() {
+  local CONSTAT_VALEUR_MAX=100000000 longueur
+  constat_neutraliser "$1"; donnee="$neutre"
+  donnee="${donnee#"${donnee%%[![:space:]]*}"}"; donnee="${donnee%"${donnee##*[![:space:]]}"}"
+  [ -n "$donnee" ] || return 1
+  longueur=$(( $(printf '%s' "$donnee" | tr -d '\200-\277' | wc -c) ))
+  [ "$longueur" -le 2000 ] || return 2
+  donnee="${donnee//|/\\|}"
+}
+donnee_verifier() { # donnee_verifier <texte> : $donnee ; texte vide : usage (code 64) ; texte trop long : refus
+  donnee_assainir "$1"
+  case $? in 1) usage ;; 2) echec "texte trop long" ;; esac
+}
 
 # --- Arguments ---------------------------------------------------------------------------------------------------------------------------
 [ $# -ge 1 ] || usage
 etape="$1"; shift
-case "$etape" in demarrer|en-revue|revue|cloturer) ;; *) usage ;; esac
+case "$etape" in demarrer|en-revue|revue|cloturer|besoin|decision) ;; *) usage ;; esac
 pos=(); suivi=(); fusion=()
+case "$etape" in besoin|decision) pos=("$@"); set -- ;; esac # texte et raison sont des données : jamais lus comme des options
 while [ $# -gt 0 ]; do
   case "$1" in
     --suivi|--fusion) { [ "$etape" = revue ] && [ $# -ge 2 ]; } || usage
@@ -50,13 +87,28 @@ while [ $# -gt 0 ]; do
 done
 [ "${#pos[@]}" -ge 1 ] || usage
 id="${pos[0]}"
-case "$id" in ''|*[!A-Za-z0-9._-]*|*..*) usage ;; esac
+case "$etape" in besoin|decision) ;; *) case "$id" in ''|*[!A-Za-z0-9._-]*|*..*) usage ;; esac ;; esac
 case "$etape" in
   demarrer) [ "${#pos[@]}" -eq 2 ] || usage; branche="${pos[1]}"
     case "$branche" in ''|-*|/*|*[!A-Za-z0-9._/-]*|*..*) usage ;; esac
     { [ "${#branche}" -le 200 ] && git check-ref-format "refs/heads/$branche"; } || usage ;;
   en-revue) [ "${#pos[@]}" -eq 1 ] || usage ;;
   cloturer) [ "${#pos[@]}" -eq 2 ] || usage ;;
+  besoin) [ "${#pos[@]}" -ge 2 ] && besoin_id_valide "$id" || usage
+    transition="${pos[1]}"
+    case "$transition" in
+      cadrage|en-cours|en-revue|fait) [ "${#pos[@]}" -eq 2 ] || usage ;;
+      specifie) [ "${#pos[@]}" -eq 3 ] || usage; prd="${pos[2]}"; prd_chemin_valide "$prd" || usage; case "$prd" in *..*) usage ;; esac ;;
+      abandonner) [ "${#pos[@]}" -eq 3 ] || usage; donnee_verifier "${pos[2]}" ;; # la raison est la donnée
+      *) usage ;;
+    esac ;;
+  decision) [ "${#pos[@]}" -ge 2 ] || usage
+    donnee_verifier "${pos[0]}"; id=""
+    besoins=()
+    for b in "${pos[@]:1}"; do
+      besoin_id_valide "$b" || usage
+      case " ${besoins[*]-} " in *" $b "*) ;; *) besoins+=("$b") ;; esac # doublons retirés, ordre conservé
+    done ;;
   revue) [ "${#pos[@]}" -ge 4 ] || usage; n="${pos[1]}"; mode="${pos[2]}"
     case "$n" in ''|0*|*[!0-9]*) usage ;; esac
     [ "${#n}" -le 3 ] || usage
@@ -87,12 +139,13 @@ done
 # --- Table des statuts : les noms d'arrivée viennent de l'ordre du cycle, jamais d'un texte écrit ici ------------------------------------------
 table_exiger
 [ "${#statuts_issues[@]}" -ge 4 ] || echec "table des statuts incompatible (le cycle d'une issue a moins de quatre statuts)"
+{ [ "$etape" != besoin ] || [ "${#statuts_besoins[@]}" -ge 6 ]; } || echec "table des statuts incompatible (le cycle d'un besoin a moins de six statuts)"
 
-# transition_legale <de> <vers> : vrai si statuts.table autorise la transition d'une issue.
+# transition_legale <de> <vers> [issue|besoin] : vrai si statuts.table autorise la transition (d'une issue par défaut).
 transition_legale() {
   local i
   for i in "${!tr_de[@]}"; do
-    [ "${tr_entite[$i]}" = issue ] && [ "${tr_de[$i]}" = "$1" ] && [ "${tr_vers[$i]}" = "$2" ] && return 0
+    [ "${tr_entite[$i]}" = "${3:-issue}" ] && [ "${tr_de[$i]}" = "$1" ] && [ "${tr_vers[$i]}" = "$2" ] && return 0
   done
   return 1
 }
@@ -109,18 +162,24 @@ while IFS= read -r ligne; do
 done <<< "$autres"
 
 # --- Issue ---------------------------------------------------------------------------------------------------------------------------------
-issues_en_tetes_charger
-idx=-1; trouvees=0
-for i in "${!ent_ids[@]}"; do
-  [ "${ent_ids[$i]}" = "$id" ] || continue
-  idx="$i"; trouvees=$((trouvees + 1))
-done
-[ "$trouvees" -ge 1 ] || echec "issue introuvable"
-[ "$trouvees" -eq 1 ] || echec "identifiant d'issue en double"
-fichier_issue="${ent_fichiers[$idx]}"
-{ [ -z "${ent_refus[$idx]}" ] && [ "${ent_ok[$idx]}" -eq 1 ]; } || echec "fichier d'issue illisible"
-statut_courant="${ent_statuts[$idx]}"
-besoin="${ent_besoins[$idx]}"
+besoin=""; besoins_vises=(); avis_a12=0
+# issue_charger : l'issue de l'étape (idx, fichier_issue, statut_courant, besoin) ; refus si elle est introuvable, en double ou illisible. Les étapes de besoin et de décision n'ont pas d'issue.
+issue_charger() {
+  issues_en_tetes_charger
+  idx=-1; trouvees=0
+  for i in "${!ent_ids[@]}"; do
+    [ "${ent_ids[$i]}" = "$id" ] || continue
+    idx="$i"; trouvees=$((trouvees + 1))
+  done
+  [ "$trouvees" -ge 1 ] || echec "issue introuvable"
+  [ "$trouvees" -eq 1 ] || echec "identifiant d'issue en double"
+  fichier_issue="${ent_fichiers[$idx]}"
+  { [ -z "${ent_refus[$idx]}" ] && [ "${ent_ok[$idx]}" -eq 1 ]; } || echec "fichier d'issue illisible"
+  statut_courant="${ent_statuts[$idx]}"
+  besoin="${ent_besoins[$idx]}"
+  table_nettoyer "$besoin"; [ -z "$nettoye" ] || besoins_vises=("$nettoye")
+}
+case "$etape" in besoin|decision) ;; *) issue_charger ;; esac
 
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/consigner.XXXXXX")" || echec "dossier temporaire impossible"
 trap 'rm -rf "$tmp"' EXIT
@@ -491,48 +550,169 @@ etape_cloturer() {
   entete_ecrire "$fichier_issue" "$tmp/issue.neuve" "statut=$arrivee" "revue=$fichier_revue" "commits=[$liste]"; issue_modifiee=1
   fichiers_etape=("$fichier_issue")
   if [ -n "$fichier_permis" ] && [ -n "$(git --no-optional-locks status --porcelain=v1 -- "$fichier_permis")" ]; then fichiers_etape+=("$fichier_permis"); fi
+  if besoin_derniere_issue "${besoins_vises[0]:-}"; then besoin_enchainer 3 4; fi # RG-39 : la dernière issue du besoin le passe En revue
   message="docs: issue $id $(printf '%s' "$arrivee" | tr 'A-Z' 'a-z')"; sortie_statut="$arrivee"
 }
 
+# --- Backlog : lecture (lib-besoins.sh) et écriture de la cellule visée (RG-37, RG-38) ---------------------------------------------------------------------
+backlog_modifie=0; sortie_suffixe=""
+# backlog_lisible : vrai si backlog.md est un fichier régulier lisible, de 1 Mio au plus, sans octet NUL (les lectures coupent la ligne au NUL : l'écriture ne les verrait pas) ; sinon $backlog_motif.
+backlog_lisible() {
+  fichier_motif_refus backlog.md
+  [ -z "$motif_refus" ] || { backlog_motif="backlog.md illisible ($motif_refus)"; return 1; }
+  [ $(( $(LC_ALL=C tr -d '\000' < backlog.md | wc -c) )) -eq $(( $(wc -c < backlog.md) )) ] || { backlog_motif="backlog.md illisible (octet NUL)"; return 1; }
+}
+
+# besoin_chercher <id> : lit le tableau des besoins (besoins_lire) : bl_table (1 si un tableau est reconnu), bl_nb (lignes dont la cellule ID vaut <id>), bl_type (R lisible, L illisible),
+# bl_statut, bl_ligne (numéro de la ligne dans le fichier), rangs des colonnes Statut, PRD et Décisions (0 si absente).
+besoin_chercher() {
+  local typ a b c d e f g h i
+  bl_table=0; bl_nb=0; bl_type=""; bl_statut=""; bl_ligne=0; bl_cstatut=0; bl_cprd=0; bl_cdec=0
+  while IFS="$CONSTAT_SEP" read -r typ a b c d e f g h i; do
+    case "$typ" in
+      H) bl_table=1; bl_cstatut="$d"; bl_cprd="$e"; bl_cdec="$f" ;;
+      R|L) [ "$a" = "$1" ] || continue
+        bl_nb=$((bl_nb + 1)); bl_type="$typ"; bl_statut="$b"; bl_ligne="$i" ;;
+    esac
+  done < <(besoins_lire 2>/dev/null)
+}
+
+# besoin_statut_hors_cycle : met dans $hors_cycle le premier statut de besoin hors du cycle de la table (Abandonnée).
+besoin_statut_hors_cycle() {
+  local i
+  hors_cycle=""
+  for i in "${!table_nom[@]}"; do
+    [ "${table_entite[$i]}" = besoin ] && [ "${table_portee[$i]}" = hors-cycle ] || continue
+    hors_cycle="${table_nom[$i]}"; return 0
+  done
+  return 1
+}
+
+# etape_besoin : transition d'un besoin (RG-36 à RG-38, RG-41) ; écrit $tmp/backlog.neuf, la ligne visée seule changeant dans les cellules visées.
+etape_besoin() {
+  local rang vers raison_ecrite=""
+  case "$transition" in cadrage) rang=1 ;; specifie) rang=2 ;; en-cours) rang=3 ;; en-revue) rang=4 ;; fait) rang=5 ;; *) rang=-1 ;; esac
+  if [ "$rang" -ge 0 ]; then vers="${statuts_besoins[$rang]}"
+  else besoin_statut_hors_cycle || echec "table des statuts incompatible (aucun statut de besoin hors cycle)"; vers="$hors_cycle"; fi
+  backlog_lisible || echec "$backlog_motif"
+  besoin_chercher "$id"
+  [ "$bl_table" -eq 1 ] || echec "tableau des besoins introuvable"
+  [ "$bl_nb" -ge 1 ] || echec "besoin introuvable"
+  [ "$bl_nb" -eq 1 ] || echec "identifiant de besoin en double"
+  [ "$bl_type" = R ] || echec "ligne du besoin illisible"
+  if ! transition_legale "$bl_statut" "$vers" besoin; then constat_neutraliser "$bl_statut"; echec "transition illégale ($neutre vers $vers)"; fi
+  case "$transition" in
+    specifie) besoins_cellules_ecrire "$tmp/backlog.neuf" "$bl_ligne" "$bl_cstatut" "=$vers" "$bl_cprd" "=\`$prd\`" ;;
+    abandonner) [ "$bl_cdec" -gt 0 ] || echec "colonne Décisions absente"
+      besoins_cellules_ecrire "$tmp/backlog.neuf" "$bl_ligne" "$bl_cstatut" "=$vers" "$bl_cdec" "+Abandonné le $(date +%Y-%m-%d) : $donnee" ;;
+    *) besoins_cellules_ecrire "$tmp/backlog.neuf" "$bl_ligne" "$bl_cstatut" "=$vers" ;;
+  esac || echec "écriture de backlog.md impossible"
+  backlog_modifie=1; fichiers_etape=(backlog.md); besoins_vises=("$id")
+  case "$transition" in en-cours|en-revue) avis_a12=1 ;; esac # transitions qui suivent les issues : l'avis A12 (preuve absente) refuse aussi
+  message="docs: besoin $id $(printf '%s' "$vers" | tr 'A-Z' 'a-z')"; sortie_id="$id"; sortie_nom="$transition"; sortie_statut="$vers"
+}
+
+# etape_decision : ajoute la décision D-<n+1> au tableau des décisions, juste après la ligne du plus grand numéro (RG-42).
+etape_decision() {
+  local b connus typ ncol ci cd ce cb max ligne_max numero liste="" ligne k cellule
+  backlog_lisible || echec "$backlog_motif"
+  connus=$'\n'"$(besoins_ids_connus)"$'\n'
+  for b in "${besoins[@]}"; do
+    case "$connus" in *$'\n'"$b"$'\n'*) ;; *) echec "besoin introuvable" ;; esac
+    liste="$liste${liste:+, }$b"
+  done
+  IFS="$CONSTAT_SEP" read -r typ ncol ci cd ce cb max ligne_max < <(decisions_lire 2>/dev/null)
+  [ "$typ" = T ] || echec "tableau des décisions introuvable"
+  numero="$(printf 'D-%02d' $((max + 1)))"
+  ligne="|"
+  for ((k = 1; k <= ncol; k++)); do
+    if [ "$k" -eq "$ci" ]; then cellule="$numero"; elif [ "$k" -eq "$cd" ]; then cellule="$(date +%Y-%m-%d)"
+    elif [ "$k" -eq "$ce" ]; then cellule="$donnee"; elif [ "$k" -eq "$cb" ]; then cellule="$liste"; else cellule=""; fi
+    ligne="$ligne $cellule |"
+  done
+  decision_inserer "$tmp/backlog.neuf" "$ligne_max" "$ligne" || echec "écriture de backlog.md impossible"
+  backlog_modifie=1; fichiers_etape=(backlog.md); besoins_vises=("${besoins[@]}")
+  message="docs: décision $numero"; sortie_id="$numero"; sortie_nom="decision"; sortie_statut="$liste"
+}
+
+# besoin_enchainer <rang de départ> <rang d'arrivée> : (RG-39) écrit aussi la transition du besoin de l'issue, dans le même commit, si son statut est celui du rang de départ et que la table autorise
+# la transition ; sinon rien (statuts.sh juge ensuite). Jamais Fait ni Abandonnée : les rangs viennent des appelants.
+besoin_enchainer() {
+  local de="${statuts_besoins[$1]:-}" vers="${statuts_besoins[$2]:-}" cible="${besoins_vises[0]:-}"
+  { [ -n "$cible" ] && [ -n "$de" ] && [ -n "$vers" ] && backlog_lisible; } || return 0
+  besoin_chercher "$cible"
+  { [ "$bl_table" -eq 1 ] && [ "$bl_nb" -eq 1 ] && [ "$bl_type" = R ] && [ "$bl_statut" = "$de" ] && transition_legale "$de" "$vers" besoin; } || return 0
+  besoins_cellules_ecrire "$tmp/backlog.neuf" "$bl_ligne" "$bl_cstatut" "=$vers" || echec "écriture de backlog.md impossible"
+  backlog_modifie=1; fichiers_etape+=(backlog.md)
+  sortie_suffixe=" ; besoin $cible : $vers"
+}
+
+# besoin_derniere_issue <besoin> : vrai si toutes les autres issues de ce besoin sont terminées (Fait ou Abandonnée, statut effectif comme statuts.sh : la branche de l'issue compte).
+besoin_derniere_issue() {
+  local j f ref effectif
+  [ -n "$1" ] || return 1
+  rattachements_charger
+  for j in "${!ent_ids[@]}"; do
+    [ "$j" -ne "$idx" ] || continue
+    [ -z "${ent_refus[$j]}" ] && [ "${ent_ok[$j]}" -eq 1 ] || continue
+    table_nettoyer "${ent_besoins[$j]}"; [ "$nettoye" = "$1" ] || continue
+    f="${ent_fichiers[$j]}"; ref="$(issue_ref_branche "$f" "$j")"
+    effectif="$(issue_statut_effectif "$f" "$ref" "${ent_statuts[$j]}")"
+    statut_termine issue "$effectif" || return 1
+  done
+}
+
 # --- Étapes ----------------------------------------------------------------------------------------------------------------------------------
-fichiers_etape=("$fichier_issue")
+sortie_id="$id"; sortie_nom="$etape"
+case "$etape" in besoin|decision) fichiers_etape=(backlog.md) ;; *) fichiers_etape=("$fichier_issue") ;; esac
 case "$etape" in
   demarrer) transition_issue 0 1; entete_ecrire "$fichier_issue" "$tmp/issue.neuve" "statut=$arrivee" "branche=$branche"; issue_modifiee=1
-    message="docs: issue $id $(printf '%s' "$arrivee" | tr 'A-Z' 'a-z')"; sortie_statut="$arrivee" ;;
+    message="docs: issue $id $(printf '%s' "$arrivee" | tr 'A-Z' 'a-z')"; sortie_statut="$arrivee"
+    besoin_enchainer 2 3 ;; # RG-39 : la première issue du besoin le passe En cours
   en-revue) transition_issue 1 2; entete_ecrire "$fichier_issue" "$tmp/issue.neuve" "statut=$arrivee"; issue_modifiee=1
     message="docs: issue $id $(printf '%s' "$arrivee" | tr 'A-Z' 'a-z')"; sortie_statut="$arrivee" ;;
   revue) statut_requis 2; etape_revue ;;
   cloturer) etape_cloturer ;;
+  besoin) etape_besoin ;;
+  decision) etape_decision ;;
   *) usage ;;
 esac
 
 # --- Écriture, contrôle des statuts, commit --------------------------------------------------------------------------------------------------
 [ "$issue_modifiee" -eq 0 ] || cp -p "$fichier_issue" "$tmp/issue.sauvee"
+[ "$backlog_modifie" -eq 0 ] || cp -p backlog.md "$tmp/backlog.sauve"
 if [ "$revue_ecrite" -eq 1 ] && [ -e "$fichier_revue" ]; then revue_existait=1; cp -p "$fichier_revue" "$tmp/revue.sauvee"; fi
 # restaurer : fichiers remis à l'identique octet pour octet (le fichier de revue créé par l'étape est retiré).
 restaurer() {
   [ "$issue_modifiee" -eq 0 ] || cat "$tmp/issue.sauvee" > "$fichier_issue"
+  [ "$backlog_modifie" -eq 0 ] || cat "$tmp/backlog.sauve" > backlog.md
   [ "$revue_ecrite" -eq 0 ] || { if [ "$revue_existait" -eq 1 ]; then cat "$tmp/revue.sauvee" > "$fichier_revue"; else rm -f "$fichier_revue"; fi; }
 }
 
-# statuts_refus : met dans $statuts_lignes les erreurs de statuts.sh qui visent l'issue ou son besoin (une ligne chacune, déjà neutralisées par statuts.sh) ; code 0 s'il y en a.
+# statuts_refus : met dans $statuts_lignes les erreurs de statuts.sh qui visent l'issue de l'étape, les besoins visés ou, pour une étape de besoin ou de décision, le backlog (une ligne chacune, déjà
+# neutralisées par statuts.sh) ; avec $avis_a12 à 1, l'avis A12 d'un besoin visé compte aussi. Code 0 s'il y en a.
 statuts_refus() {
-  local sortie ligne objet_issue objet_besoin trouvees=""
-  constat_neutraliser "$id"; objet_issue=" issue $neutre : "
-  constat_neutraliser "$besoin"; objet_besoin=" besoin $neutre : "
+  local sortie ligne b motif motifs=() avis=() trouvees=""
+  case "$etape" in besoin|decision) motifs+=(" backlog : ") ;; *) constat_neutraliser "$id"; motifs+=(" issue $neutre : ") ;; esac
+  for b in ${besoins_vises[@]+"${besoins_vises[@]}"}; do
+    constat_neutraliser "$b"; motifs+=(" besoin $neutre : ")
+    [ "$avis_a12" -eq 0 ] || avis+=(" besoin $neutre : ")
+  done
   sortie="$("$dossier_scripts/statuts.sh" 2>&1)"
   while IFS= read -r ligne; do
-    case "$ligne" in
-      "ERREUR "*"$objet_issue"*) trouvees="$trouvees$ligne"$'\n' ;;
-      "ERREUR "*"$objet_besoin"*) [ -z "$besoin" ] || trouvees="$trouvees$ligne"$'\n' ;;
-    esac
+    case "$ligne" in "ERREUR "*) for motif in "${motifs[@]}"; do case "$ligne" in *"$motif"*) trouvees="$trouvees$ligne"$'\n'; break ;; esac; done ;; esac
+    case "$ligne" in "AVIS A12 "*) for motif in ${avis[@]+"${avis[@]}"}; do case "$ligne" in "AVIS A12$motif"*) trouvees="$trouvees$ligne"$'\n'; break ;; esac; done ;; esac
   done <<< "$sortie"
   statuts_lignes="${trouvees%$'\n'}"
   [ -n "$statuts_lignes" ]
 }
 
+# Une interruption pendant l'écriture remet les fichiers à l'identique (RG-18) ; un signal après le commit ne défait rien.
+ecriture_en_cours=1
+trap 'if [ "$ecriture_en_cours" -eq 1 ]; then restaurer; git --literal-pathspecs reset -q -- "${fichiers_etape[@]}" 2>/dev/null; fi; rm -rf "$tmp"; exit 1' INT TERM HUP
 [ "$issue_modifiee" -eq 0 ] || cat "$tmp/issue.neuve" > "$fichier_issue"
 [ "$revue_ecrite" -eq 0 ] || cat "$tmp/revue.neuve" > "$fichier_revue"
+[ "$backlog_modifie" -eq 0 ] || cat "$tmp/backlog.neuf" > backlog.md
 if statuts_refus; then
   restaurer
   while IFS= read -r ligne; do printf 'CONSIGNATION ECHEC : %s\n' "$ligne"; done <<< "$statuts_lignes"
@@ -540,5 +720,6 @@ if statuts_refus; then
 fi
 { git --literal-pathspecs add -- "${fichiers_etape[@]}" && git --literal-pathspecs commit -q -m "$message" -- "${fichiers_etape[@]}"; } \
   || { restaurer; git --literal-pathspecs reset -q -- "${fichiers_etape[@]}"; echec "commit impossible"; }
+ecriture_en_cours=0
 if [ "${sortie_limite:-0}" -eq 1 ]; then printf 'CONSIGNE %s %s : CHANGEMENTS DEMANDÉS, limite atteinte (%s)\n' "$id" "$etape" "$sortie_statut"
-else printf 'CONSIGNE %s %s : %s (%s)\n' "$id" "$etape" "$sortie_statut" "$(git rev-parse --short HEAD)"; fi
+else printf 'CONSIGNE %s %s : %s (%s)%s\n' "$sortie_id" "$sortie_nom" "$sortie_statut" "$(git rev-parse --short HEAD)" "$sortie_suffixe"; fi

@@ -8,6 +8,9 @@
 #         scripts/config-factory.sh --nettoyage-apres-fusion   (règle 4 de l'orchestrateur : oui ou non, non par défaut)
 #         scripts/config-factory.sh --besoin-fait-auto         (règle 3 : oui ou non, non par défaut)
 #         scripts/config-factory.sh --demarrage-auto           (règle 5 : oui ou non, non par défaut)
+#         La liste sans option comprend les huit clés du kanban de pilotage (PRD 016) : WIP_LIMIT_ISSUES_IN_PROGRESS, WIP_LIMIT_ISSUES_IN_REVIEW, WIP_LIMIT_NEEDS_IN_PROGRESS (défaut 3, 0 à 999, 0 = sans limite),
+#         MAX_AGE_ISSUES_IN_PROGRESS (2), MAX_AGE_ISSUES_IN_REVIEW (1), MAX_AGE_NEEDS_SPECIFIED (14) (0 à 999, 0 = sans seuil), HISTORY_DAYS (90, 1 à 3650) et HISTORY_COMMITS (1000, 1 à 100000) ;
+#         la valeur est affichée telle qu'elle est lue : le refus d'une valeur hors bornes (code 64) est le fait de la commande qui lit la clé (statuts.sh, etat-issues.sh --prochaine, dashboard.sh).
 # Code de sortie : 0 ; 64 si l'option est inconnue (ou suivie d'un autre argument), si la limite demandée n'est pas un entier >= 1, si le mode de revue
 # n'est pas unique/parallele ou si une clé oui/non n'est pas exactement oui ou non (vide compris).
 set -uo pipefail

@@ -326,7 +326,7 @@ for na_motif in 'code-reviewer-conformite' 'briefs/relecteurs\.md' '### Relecteu
   verifier "ca13_le_noyau_ne_contient_aucune_consigne_du_mode_parallele_hors_renvois_($na_motif)" 1 "" na_hors_renvois_cherche "$na_motif"
 done
 na_en_tete_skill() { local a; for a in $na_annexes; do [ -n "$(lire_depot "$depot" "$a")" ] || return 2; [ "$(lire_depot "$depot" "$a" | head -1)" != "---" ] || return 1; lire_depot "$depot" "$a" | grep -qE '^(name|description):' && return 1; done; return 0; }
-verifier "ca13_les_annexes_en_plus_des_trois_du_prd_ont_aussi_leur_ligne_de_renvoi_avec_condition" 0 "" test "$(na_lire | grep -cE '^- .*`factory/skills/deliver/(apres-fusion|recueil-constats|worktrees-hotfix)\.md`.*lis-la seulement .*sinon, ne la lis pas')" = 3
+verifier "ca13_les_annexes_en_plus_des_trois_du_prd_ont_aussi_leur_ligne_de_renvoi_avec_condition" 0 "" test "$(na_lire | grep -cE '^- .*`factory/skills/deliver/(apres-fusion|recueil-constats|worktrees-hotfix|brief-rapport)\.md`.*lis-la seulement .*sinon, ne la lis pas')" = 4
 verifier "ca13_les_trois_annexes_existent_et_n_ont_pas_d_en_tete_de_skill" 0 "" na_en_tete_skill
 verifier "ca13_le_noyau_garde_son_en_tete_de_skill" 0 "" test "$(na_lire | head -1)" = "---"
 na_tout() { lire_depot "$depot" $na_noyau; } # noyau et annexes réunis : la source des vérifications existantes (CA-14)

@@ -170,7 +170,7 @@ verifier_exact "ca20_revue 1 alors que le fichier de revue existe : refus" 1 "CO
 cn_depot "En revue"; cn_avant="$(cn_etat)"
 verifier_exact "ca20_revue 2 sans fichier de revue : refus, rien écrit" 1 "CONSIGNATION ECHEC : fichier de revue absent" cn_cmd revue 001-01 2 unique "$cn_r1"
 cn_depot "En revue"; cn_avant="$(cn_etat)"
-verifier_exact "ca20_limite par la clé MAX_ITERATIONS_REVUE : revue 2 sur 2 sans passage En cours" 0 "CONSIGNE 001-01 revue : CHANGEMENTS DEMANDÉS, limite atteinte (En revue)" sh -c 'scripts/consigner.sh revue 001-01 1 unique "$0" >/dev/null; FACTORY_MAX_ITERATIONS_REVUE=2 scripts/consigner.sh revue 001-01 2 unique "$1" | tail -n 1' "$cn_r1" "$cn_r2"
+verifier_exact "ca20_limite par la clé MAX_ITERATIONS_REVUE : revue 2 sur 2 sans passage En cours" 0 "CONSIGNE 001-01 revue : CHANGEMENTS DEMANDÉS, limite atteinte (En revue)" sh -c 'scripts/consigner.sh revue 001-01 1 unique "$0" >/dev/null; FACTORY_MAX_REVIEW_ITERATIONS=2 scripts/consigner.sh revue 001-01 2 unique "$1" | tail -n 1' "$cn_r1" "$cn_r2"
 
 # CA-21 : règle 6, un APPROUVÉ avec un BLOQUANT ou IMPORTANT (dans le rapport ou ouvert au tableau) est consigné CHANGEMENTS DEMANDÉS ; jamais l'inverse
 cn_depot "En revue"
@@ -415,7 +415,7 @@ cn_fdepot() { # cn_fdepot <branche de l'issue 001-01> : besoin F-01 En revue, is
   bs_issue 001-01 Fait F-01 "$1"; gd_ add -A; gd_ commit -q -m "fixtures"; gd_ checkout -q -b docs/x
 }
 cn_fdepot feat/b
-verifier_exact "ca43_fait avec BESOIN_FAIT_AUTO=non : le besoin passe Fait, dernière ligne" 0 "CONSIGNE F-01 fait : Fait (SHA)" env FACTORY_BESOIN_FAIT_AUTO=non sh -c 'scripts/consigner.sh besoin F-01 fait | tail -n 1 | sed -E "s/\([0-9a-f]{7,}\)/(SHA)/"'
+verifier_exact "ca43_fait avec AUTO_CLOSE_NEED=non : le besoin passe Fait, dernière ligne" 0 "CONSIGNE F-01 fait : Fait (SHA)" env FACTORY_AUTO_CLOSE_NEED=non sh -c 'scripts/consigner.sh besoin F-01 fait | tail -n 1 | sed -E "s/\([0-9a-f]{7,}\)/(SHA)/"'
 verifier_exact "ca43_fait : un seul commit, qui ne contient que backlog.md" 0 "docs: besoin F-01 fait||backlog.md|" cn_fichiers_dernier
 verifier_exact "ca43_fait : seule la cellule Statut change" 0 '-| F-01 | B | P1 | En revue | `docs/prd/p.md` | |
 +| F-01 | B | P1 | Fait | `docs/prd/p.md` | |' cn_bdiff

@@ -293,21 +293,21 @@ attendu_bandeau='<section id="agents-actifs">
 [ "$(bandeau)" = "$attendu_bandeau" ] && ok "bandeau : actif, sans nouvelles, retiré, fin, description la plus récente, deux agents de même rôle, horloge en avance, durées" || ko "bandeau" "$(diff <(printf '%s\n' "$attendu_bandeau") <(bandeau) | tr '\n' '|')"
 ! grep -q '<script\|<img' dashboard.html && ok "cs_agents rôle et description échappés : aucune balise injectée" || ko "cs_agents injection" "$(grep -n 'script\|img' dashboard.html | head -3)"
 ! grep -qi 'tourne' dashboard.html && ok "le bandeau affirme une preuve, jamais un état (« tourne » absent)" || ko "« tourne » dans la page"
-FACTORY_AGENTS_SILENCE_MINUTES=1 FACTORY_AGENTS_RETRAIT_MINUTES=180 scripts/dashboard.sh >/dev/null
+FACTORY_AGENTS_SILENCE_MINUTES=1 FACTORY_AGENTS_REMOVAL_MINUTES=180 scripts/dashboard.sh >/dev/null
 bandeau | grep_entier -xF '<li class="agent-sans-nouvelles"><strong>developer</strong> Essai deux sans nouvelles depuis 3 min</li>' && bandeau | grep_entier -xF '<li class="agent-sans-nouvelles"><strong>developer</strong> sans nouvelles depuis 2 h 00</li>' && ok "FACTORY_AGENTS_SILENCE_MINUTES et FACTORY_AGENTS_RETRAIT_MINUTES respectées" || ko "FACTORY_AGENTS_*" "$(bandeau)"
-printf 'AGENTS_SILENCE_MINUTES=60\nAGENTS_RETRAIT_MINUTES=30\n' > .factory.conf; scripts/dashboard.sh >/dev/null
+printf 'AGENTS_SILENCE_MINUTES=60\nAGENTS_REMOVAL_MINUTES=30\n' > .factory.conf; scripts/dashboard.sh >/dev/null
 ! bandeau | grep_entier 'sans nouvelles' && bandeau | grep_entier -F 'Essai un depuis 12 min' && ok "silence >= retrait (.factory.conf) : pas d'état « sans nouvelles », permis" || ko "silence >= retrait" "$(bandeau)"
 rm -f .factory.conf dashboard.html
 for cle in AGENTS_SILENCE_MINUTES AGENTS_RETRAIT_MINUTES; do
   for v in 0 abc 01 -3 '' '5<script>' 9999999999; do
-    printf '%s=%s\n' "$cle" "$v" > .factory.conf
+    printf '%s=%s\n' "${cle/RETRAIT/REMOVAL}" "$v" > .factory.conf
     verifier_exact "$cle=« $v » refusée : code 64, message sans la valeur, rien d'écrit" 64 "$cle invalide : entier entre 1 et 999999 attendu (voir .factory.conf, .factory.local.conf, FACTORY_$cle)." scripts/dashboard.sh
     [ ! -e dashboard.html ] || { ko "$cle=$v : page écrite malgré une valeur invalide"; rm -f dashboard.html; }
   done
 done
 rm -f .factory.conf
 config_liste="$(scripts/config-factory.sh)"
-printf '%s\n' "$config_liste" | grep_entier -x 'AGENTS_SILENCE_MINUTES=5' && printf '%s\n' "$config_liste" | grep_entier -x 'AGENTS_RETRAIT_MINUTES=60' && ok "config-factory.sh : AGENTS_SILENCE_MINUTES=5 et AGENTS_RETRAIT_MINUTES=60 par défaut" || ko "défauts AGENTS_*" "$config_liste"
+printf '%s\n' "$config_liste" | grep_entier -x 'AGENTS_SILENCE_MINUTES=5' && printf '%s\n' "$config_liste" | grep_entier -x 'AGENTS_REMOVAL_MINUTES=60' && ok "config-factory.sh : AGENTS_SILENCE_MINUTES=5 et AGENTS_REMOVAL_MINUTES=60 par défaut" || ko "défauts AGENTS_*" "$config_liste"
 grep -qx 'AGENTS_SILENCE_MINUTES=5' "$factory/templates/.factory.conf" && grep -qx 'AGENTS_RETRAIT_MINUTES=60' "$factory/templates/.factory.conf" && ok "modèle .factory.conf : clés AGENTS_*" || ko "modèle .factory.conf sans AGENTS_*"
 fi
 

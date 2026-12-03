@@ -53,20 +53,20 @@ verifier "taille : justification vide entre guillemets, avertissement" 0 "$AVERT
 grosse 11; justifie ''
 verifier "taille : justification vide, avertissement" 0 "$AVERT" scripts/couverture-prd.sh docs/prd/001-m.md
 grosse 11
-verifier "taille : limite configurée par variable" 0 "ATTENTION  001-01 : 11 critères, limite 2" env FACTORY_MAX_CRITERES_ISSUE=2 scripts/couverture-prd.sh docs/prd/001-m.md
-verifier_exact "taille : limite relevée, aucun avertissement" 0 "$OK_12" env FACTORY_MAX_CRITERES_ISSUE=11 scripts/couverture-prd.sh docs/prd/001-m.md
-printf 'MAX_CRITERES_ISSUE=11\n' > .factory.conf
+verifier "taille : limite configurée par variable" 0 "ATTENTION  001-01 : 11 critères, limite 2" env FACTORY_MAX_CRITERIA_PER_ISSUE=2 scripts/couverture-prd.sh docs/prd/001-m.md
+verifier_exact "taille : limite relevée, aucun avertissement" 0 "$OK_12" env FACTORY_MAX_CRITERIA_PER_ISSUE=11 scripts/couverture-prd.sh docs/prd/001-m.md
+printf 'MAX_CRITERIA_PER_ISSUE=11\n' > .factory.conf
 verifier_exact "taille : limite lue dans .factory.conf" 0 "$OK_12" scripts/couverture-prd.sh docs/prd/001-m.md
-printf 'MAX_CRITERES_ISSUE=20\n' > .factory.local.conf; printf 'MAX_CRITERES_ISSUE=1\n' > .factory.conf
+printf 'MAX_CRITERIA_PER_ISSUE=20\n' > .factory.local.conf; printf 'MAX_CRITERIA_PER_ISSUE=1\n' > .factory.conf
 verifier_exact "taille : .factory.local.conf l'emporte" 0 "$OK_12" scripts/couverture-prd.sh docs/prd/001-m.md
 rm -f .factory.local.conf .factory.conf
-invalide_c="MAX_CRITERES_ISSUE invalide : entier >= 1 attendu (voir .factory.conf, .factory.local.conf, FACTORY_MAX_CRITERES_ISSUE)."
-verifier_exact "taille : limite 0 refusée (64)" 64 "$invalide_c" env FACTORY_MAX_CRITERES_ISSUE=0 scripts/couverture-prd.sh docs/prd/001-m.md
-verifier_exact "taille : limite non numérique refusée (64)" 64 "$invalide_c" env FACTORY_MAX_CRITERES_ISSUE='$(touch pwn)' scripts/couverture-prd.sh docs/prd/001-m.md
+invalide_c="MAX_CRITERIA_PER_ISSUE invalide : entier >= 1 attendu (voir .factory.conf, .factory.local.conf, FACTORY_MAX_CRITERIA_PER_ISSUE)."
+verifier_exact "taille : limite 0 refusée (64)" 64 "$invalide_c" env FACTORY_MAX_CRITERIA_PER_ISSUE=0 scripts/couverture-prd.sh docs/prd/001-m.md
+verifier_exact "taille : limite non numérique refusée (64)" 64 "$invalide_c" env FACTORY_MAX_CRITERIA_PER_ISSUE='$(touch pwn)' scripts/couverture-prd.sh docs/prd/001-m.md
 [ ! -e pwn ] && ok "cs_ limite hostile : rien n'est exécuté" || ko "cs_ limite exécutée"
 verifier_exact "config-factory --max-criteres : 10 par défaut" 0 "10" scripts/config-factory.sh --max-criteres
-verifier_exact "config-factory --max-criteres : invalide = 64" 64 "$invalide_c" env FACTORY_MAX_CRITERES_ISSUE=abc scripts/config-factory.sh --max-criteres
-verifier "config-factory : clé listée" 0 "MAX_CRITERES_ISSUE=10" scripts/config-factory.sh
+verifier_exact "config-factory --max-criteres : invalide = 64" 64 "$invalide_c" env FACTORY_MAX_CRITERIA_PER_ISSUE=abc scripts/config-factory.sh --max-criteres
+verifier "config-factory : clé listée" 0 "MAX_CRITERIA_PER_ISSUE=10" scripts/config-factory.sh
 for f in factory/skills/to-tickets/SKILL.md factory/prompts/spec-writer.md factory/UPGRADE.md; do
   lire_depot "$depot" "$f" | grep_entier "environ 10 critères au plus par issue" && lire_depot "$depot" "$f" | grep_entier "ordre de grandeur, pas une mesure" && ok "$f : taille d'une issue écrite" || ko "$f : taille d'une issue absente"
 done

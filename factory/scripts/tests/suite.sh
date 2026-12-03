@@ -1133,7 +1133,7 @@ if section "run.sh : un fichier de tests par script, bibliothèque commune, docu
 d22_t="factory/scripts/${ici##*/}" # dossier des tests, relatif à la racine d'un dépôt : celui de cette suite
 d22_p="$(nouveau_projet)"; [ -n "$d22_p" ] && cd "$d22_p" || exit 1
 git init -q . && s22_ecrire "$d22_p" && perl -pi -e 's/^(verifier "b1" .*)$/$1\nverifier "ca99_couvert_par_b_seulement" 0 "" true/' "$d22_t/b.sh" &&
-  printf 'DOSSIER_TESTS=%s\n' "$d22_t" > .factory.conf && issue_id "$d22_p" 099-01 "En cours" docs/prd/p.md "[CA-99]" "[]" || exit 1
+  printf 'TESTS_DIR=%s\n' "$d22_t" > .factory.conf && issue_id "$d22_p" 099-01 "En cours" docs/prd/p.md "[CA-99]" "[]" || exit 1
 FACTORY_REUSE_SUITE_RESULT=no; export FACTORY_REUSE_SUITE_RESULT # verify-clean.sh puis fin-issue.sh sur le même commit : chacun lance le build (013-02)
 d22_verify() { scripts/verify-clean.sh 2>&1 | grep -E '^(Tests :|VERIFY)'; } # lignes « Tests : » et « VERIFY … » de verify-clean.sh
 d22_fin() { scripts/fin-issue.sh 099-01 2>&1 | tail -n 1; }                     # dernière ligne de fin-issue.sh
@@ -1153,7 +1153,7 @@ d22_fait_sans_test() { # une ligne par issue Fait dont criteres-sans-test.sh ne 
   for f in "$depot"/docs/issues/[0-9]*.md; do
     grep -qx 'statut: Fait' "$f" || continue
     id="$(sed -n 's/^id: //p' "$f" | head -n 1)"
-    (cd "$depot" && env -u DOSSIER_TESTS -u FACTORY_DOSSIER_TESTS scripts/criteres-sans-test.sh "$id" 2>&1 | grep_entier '^OK ') || echo "$id"
+    (cd "$depot" && env -u TESTS_DIR -u FACTORY_TESTS_DIR -u DOSSIER_TESTS -u FACTORY_DOSSIER_TESTS scripts/criteres-sans-test.sh "$id" 2>&1 | grep_entier '^OK ') || echo "$id"
   done
   return 0
 }
@@ -1389,7 +1389,7 @@ done
 verifier "ca11_upgrade : la section 1.31.0 de factory/UPGRADE.md est à sa place" 0 "" version_a_sa_place 1.31.0 "$d22_up"
 # CA-01 à CA-11 et CS-01 à CS-03 ont chacun un cas à leur identifiant : criteres-sans-test.sh rend OK pour 022-01 et 022-02
 for d22_i in 022-01 022-02; do
-  verifier "ca11_criteres_de_$d22_i : chacun a un cas à son identifiant" 0 "^OK " gf_dans "$depot" env -u DOSSIER_TESTS -u FACTORY_DOSSIER_TESTS scripts/criteres-sans-test.sh "$d22_i"
+  verifier "ca11_criteres_de_$d22_i : chacun a un cas à son identifiant" 0 "^OK " gf_dans "$depot" env -u TESTS_DIR -u FACTORY_TESTS_DIR -u DOSSIER_TESTS -u FACTORY_DOSSIER_TESTS scripts/criteres-sans-test.sh "$d22_i"
 done
 unset FACTORY_REUSE_SUITE_RESULT
 fi

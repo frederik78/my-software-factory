@@ -172,4 +172,196 @@ sortie="$(scripts/verify-clean.sh 2>&1)"; code=$?
 gr_egal "ca11_résumé Tests de plus de 200 octets : build vert, rien gardé, dit pourquoi" "0 absent Résultat non gardé : ligne Tests trop longue" "$code $([ -e "$(gr_fichier)" ] && echo présent || echo absent) $(printf '%s\n' "$sortie" | grep '^Résultat non gardé')"
 unset TMPDIR
 fi
+if section "verify-clean.sh : bloc des tests en échec de la suite de la factory (PRD 012, issue 012-02)" \
+  factory/scripts/verify-clean.sh scripts/verify-clean.sh; then
+# Projets jetables : le build est un journal fabriqué (journal.txt rendu tel quel avec le code choisi) ou une suite factice (cas lus sur l'entrée standard).
+b12_projet() { # b12_projet <code> : projet jetable (on s'y place) dont le build écrit journal.txt puis rend ce code ; sans résultat gardé (013-02)
+  garde_git b12_projet || return $?
+  p="$(nouveau_projet)"; cd "$p" || exit 1
+  git init -q .; printf 'cat journal.txt; exit %s\n' "$1" > .factory-verify
+  FACTORY_REUSE_SUITE_RESULT=no; export FACTORY_REUSE_SUITE_RESULT
+}
+b12_journal() { garde_ecriture b12_journal "$p" || return $?; cat > "$p/journal.txt"; } # b12_journal : le journal du build, lu sur l'entrée standard
+b12_suite() { # b12_suite : projet jetable dont le build est une suite factice ; ses cas sont lus sur l'entrée standard
+  garde_git b12_suite || return $?
+  p="$(nouveau_projet)"; cd "$p" || exit 1
+  git init -q .; printf 'env -u FACTORY_TESTS_EN_COURS bash factory/scripts/tests/run.sh\n' > .factory-verify
+  FACTORY_REUSE_SUITE_RESULT=no; export FACTORY_REUSE_SUITE_RESULT
+  suite_factice_ecrire b12_suite "$p" || return 1
+}
+b12_lancer() { scripts/verify-clean.sh 2>&1; } # sortie et code de verify-clean.sh
+b12_bloc_et_resume() { scripts/verify-clean.sh 2>&1 | LC_ALL=C sed -n '/^--- Tests en échec de la suite de la factory/,/^Tests : /p'; return 0; } # le bloc et la ligne « Tests : »
+b12_bloc() { b12_bloc_et_resume | sed '$d'; return 0; } # le bloc seul
+b12_fin='--- Fin du journal du build (60 dernières lignes) ---'
+b12_entete_illisible='--- Tests en échec de la suite de la factory : récapitulatif absent ou illisible ---'
+
+# CA-04 : journal avec récapitulatif de 3 échecs puis résumé, code 1 : fin du journal, bloc, « Tests : », « VERIFY ECHEC (code 1) », dans cet ordre
+b12_j1='compilation faite
+  ok   a
+  ECHEC t1
+        raison un
+  ECHEC t2
+        raison deux
+  ECHEC t3
+        raison trois
+
+Récapitulatif des échecs (3) :
+  - t1 : raison un
+  - t2 : raison deux
+  - t3 : raison trois
+TESTS EN ECHEC : 3 sur 10'
+b12_projet 1; printf '%s\n' "$b12_j1" | b12_journal
+verifier_exact "ca04_bloc_apres_la_fin_du_journal_et_avant_Tests : en-tête (3), 3 lignes ECHEC dans l'ordre, Tests : et VERIFY ECHEC (code 1) en dernière ligne, code 1" 1 "$b12_fin
+$b12_j1
+--- Tests en échec de la suite de la factory (3) ---
+ECHEC t1 : raison un
+ECHEC t2 : raison deux
+ECHEC t3 : raison trois
+Tests : TESTS EN ECHEC : 3 sur 10
+VERIFY ECHEC (code 1)" b12_lancer
+b12_projet 0; printf '%s\n' "$b12_j1" | b12_journal
+verifier_exact "ca04_code_du_build_hors_condition : le même journal avec un build en code 0 : bloc écrit, sans fin du journal, VERIFY OK, code 0" 0 "--- Tests en échec de la suite de la factory (3) ---
+ECHEC t1 : raison un
+ECHEC t2 : raison deux
+ECHEC t3 : raison trois
+Tests : TESTS EN ECHEC : 3 sur 10
+VERIFY OK" b12_lancer
+
+# CA-05 : 25 échecs : les 20 premiers dans l'ordre, puis le reste compté ; 20 pile : rien en plus ; 21 : un test non recopié
+b12_recap() { # b12_recap <n> : le récapitulatif de n échecs (e01 : r01, e02 : r02…) et le résumé qui le suit
+  printf 'Récapitulatif des échecs (%s) :\n' "$1"; awk -v n="$1" 'BEGIN { for (i = 1; i <= n; i++) printf "  - e%02d : r%02d\n", i, i }'; printf 'TESTS EN ECHEC : %s sur %s\n' "$1" "$(($1 + 5))"
+}
+b12_vingt() { awk 'BEGIN { for (i = 1; i <= 20; i++) printf "ECHEC e%02d : r%02d\n", i, i }'; } # les lignes ECHEC attendues des 20 premiers échecs
+b12_projet 1; b12_recap 25 | b12_journal
+verifier_exact "ca05_vingt_cinq_echecs : en-tête (25), les 20 premiers dans l'ordre, puis « … et 5 autre(s) test(s) en échec non recopié(s) »" 0 "--- Tests en échec de la suite de la factory (25) ---
+$(b12_vingt)
+… et 5 autre(s) test(s) en échec non recopié(s)" b12_bloc
+b12_projet 1; b12_recap 20 | b12_journal
+verifier_exact "ca05_borne_a_vingt : 20 échecs exactement, tous recopiés, aucune ligne « … et »" 0 "--- Tests en échec de la suite de la factory (20) ---
+$(b12_vingt)" b12_bloc
+b12_projet 1; b12_recap 21 | b12_journal
+verifier_exact "ca05_borne_a_vingt_et_un : 21 échecs, les 20 premiers, puis « … et 1 autre(s) test(s) en échec non recopié(s) »" 0 "--- Tests en échec de la suite de la factory (21) ---
+$(b12_vingt)
+… et 1 autre(s) test(s) en échec non recopié(s)" b12_bloc
+
+# CA-06 : récapitulatif absent, de nombre différent du résumé, séparé du résumé ou interrompu : l'en-tête « illisible » seul, « Tests : » et code du build inchangés
+b12_illisible() { # b12_illisible <description> <journal> : le journal finit par « TESTS EN ECHEC : 2 sur 145 » ; le bloc est l'en-tête illisible seul
+  b12_projet 1; printf '%s' "$2" | b12_journal
+  verifier_exact "ca06_$1" 0 "$b12_entete_illisible
+Tests : TESTS EN ECHEC : 2 sur 145" b12_bloc_et_resume
+}
+b12_illisible "journal sans récapitulatif (cas existant) : en-tête illisible seul" $'TESTS EN ECHEC : 2 sur 145\n'
+b12_illisible "récapitulatif annonçant 3 échecs pour un résumé de 2 : illisible" $'Récapitulatif des échecs (3) :\n  - a : 1\n  - b : 2\n  - c : 3\nTESTS EN ECHEC : 2 sur 145\n'
+b12_illisible "récapitulatif annoncé 2 avec 3 lignes : illisible" $'Récapitulatif des échecs (2) :\n  - a : 1\n  - b : 2\n  - c : 3\nTESTS EN ECHEC : 2 sur 145\n'
+b12_illisible "récapitulatif annoncé 2 avec 1 seule ligne : illisible" $'Récapitulatif des échecs (2) :\n  - a : 1\nTESTS EN ECHEC : 2 sur 145\n'
+b12_illisible "récapitulatif séparé du résumé par une autre ligne : illisible" $'Récapitulatif des échecs (2) :\n  - a : 1\n  - b : 2\nune ligne intercalée\nTESTS EN ECHEC : 2 sur 145\n'
+b12_illisible "ligne intercalée dans le récapitulatif : illisible" $'Récapitulatif des échecs (2) :\n  - a : 1\nune ligne intercalée\n  - b : 2\nTESTS EN ECHEC : 2 sur 145\n'
+b12_illisible "ligne vide entre le récapitulatif et le résumé : illisible" $'Récapitulatif des échecs (2) :\n  - a : 1\n  - b : 2\n\nTESTS EN ECHEC : 2 sur 145\n'
+b12_illisible "nombre écrit 02 pour un résumé de 2 : illisible (comparaison stricte)" $'Récapitulatif des échecs (02) :\n  - a : 1\n  - b : 2\nTESTS EN ECHEC : 2 sur 145\n'
+b12_illisible "lignes « - » sans en-tête : illisible" $'  - a : 1\n  - b : 2\nTESTS EN ECHEC : 2 sur 145\n'
+b12_projet 1; printf 'TESTS EN ECHEC : 2 sur 145\n' | b12_journal
+verifier_exact "ca06_lignes_inchangees : fin du journal brute, bloc illisible, « Tests : » et « VERIFY ECHEC (code 1) » en dernière ligne, code 1" 1 "$b12_fin
+TESTS EN ECHEC : 2 sur 145
+$b12_entete_illisible
+Tests : TESTS EN ECHEC : 2 sur 145
+VERIFY ECHEC (code 1)" b12_lancer
+
+# CA-07 : deux exécutions de la suite dans le journal : seul le récapitulatif du dernier résumé compte
+b12_projet 1; printf 'Récapitulatif des échecs (2) :\n  - a1 : x1\n  - a2 : x2\nTESTS EN ECHEC : 2 sur 5\nRécapitulatif des échecs (1) :\n  - b1 : y1\nTESTS EN ECHEC : 1 sur 4\n' | b12_journal
+verifier_exact "ca07_deux_executions : le bloc ne reprend que le récapitulatif du dernier résumé (1 échec, b1)" 0 "--- Tests en échec de la suite de la factory (1) ---
+ECHEC b1 : y1" b12_bloc
+b12_projet 1; printf 'Récapitulatif des échecs (2) :\n  - a1 : x1\n  - a2 : x2\nTESTS EN ECHEC : 2 sur 5\nTESTS EN ECHEC : 1 sur 4\n' | b12_journal
+verifier_exact "ca07_dernier_resume_sans_recapitulatif : le premier récapitulatif ne sert pas au dernier résumé : illisible" 0 "$b12_entete_illisible
+Tests : TESTS EN ECHEC : 1 sur 4" b12_bloc_et_resume
+b12_projet 1; printf 'Récapitulatif des échecs (2) :\n  - a1 : x1\n  - a2 : x2\nTESTS EN ECHEC : 2 sur 5\nTESTS OK : 4 vérifications\n' | b12_journal
+verifier_exact "ca07_dernier_resume_en_succes : pas de bloc, « Tests : TESTS OK : 4 vérifications »" 1 "$b12_fin
+Récapitulatif des échecs (2) :
+  - a1 : x1
+  - a2 : x2
+TESTS EN ECHEC : 2 sur 5
+TESTS OK : 4 vérifications
+Tests : TESTS OK : 4 vérifications
+VERIFY ECHEC (code 1)" b12_lancer
+
+# CA-08 : les autres outils de test et la suite sans échec : sortie et code inchangés, aucun bloc
+b12_inchange() { # b12_inchange <description> <code du build> <ligne « Tests : » attendue> <journal> : sortie exacte = fin du journal (code non nul), Tests, VERIFY
+  local d="$1" c="$2" t="$3" j="${4%$'\n'}" attendu
+  b12_projet "$c"; printf '%s\n' "$j" | b12_journal
+  if [ "$c" -eq 0 ]; then attendu="Tests : $t
+VERIFY OK"; else attendu="$b12_fin
+$j
+Tests : $t
+VERIFY ECHEC (code $c)"; fi
+  verifier_exact "ca08_$d" "$c" "$attendu" b12_lancer
+}
+b12_inchange "suite de la factory sans échec : sortie inchangée, aucun bloc" 0 "TESTS OK : 3 vérifications" $'  ok   a\n\nTESTS OK : 3 vérifications\n'
+b12_inchange "Maven en succès" 0 "Tests run: 5, Failures: 0, Errors: 0, Skipped: 0" $'[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0\n'
+b12_inchange "Maven en échec" 1 "Tests run: 5, Failures: 2, Errors: 0, Skipped: 1" $'[ERROR] Tests run: 5, Failures: 2, Errors: 0, Skipped: 1\n'
+b12_inchange "unittest en succès" 0 "Ran 7 tests ; OK" $'Ran 7 tests in 0.01s\n\nOK\n'
+b12_inchange "unittest en échec" 1 "Ran 7 tests ; FAILED (failures=2, errors=0, skipped=0)" $'Ran 7 tests in 0.01s\n\nFAILED (failures=2)\n'
+b12_inchange "pytest en échec" 1 "=== 1 failed, 2 passed in 0.12s ===" $'=== 1 failed, 2 passed in 0.12s ===\n'
+b12_inchange "jest en échec" 1 "Tests: 1 failed, 2 passed, 3 total" $'Tests:       1 failed, 2 passed, 3 total\n'
+b12_inchange "node:test en échec" 1 "node:test tests 3, pass 2, fail 1, cancelled 0, skipped 0, todo 0" $'# tests 3\n# pass 2\n# fail 1\n'
+b12_inchange "plusieurs types de résumé dont la suite en échec : aucun bloc" 1 "plusieurs types de résumé (Maven, suite de la factory)" $'[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0\nRécapitulatif des échecs (1) :\n  - a : 1\nTESTS EN ECHEC : 1 sur 6\n'
+
+# CS-02 : un journal fabriqué dont les lignes du récapitulatif portent ESC[31m, retour chariot, BEL, DEL, C1 U+009B et U+0085, C1 imbriqués (C2 C2 80 80), U+0080 et U+009F,
+# et U+00A0 (juste hors des C1, conservé) : aucun contrôle C0 ni DEL, aucun octet C2 80 à C2 9F dans le bloc, le nombre de lignes attendu
+b12_cs02() { printf 'Récapitulatif des échecs (2) :\n  - a\033[31mb\rc\ad\177e\302\233f\302\205g : r\033[0m\n  - h\302\302\200\200i : j\302\302\233\205k m\302\240n o\302\200p\302\237q\nTESTS EN ECHEC : 2 sur 3\n'; }
+b12_projet 1; b12_cs02 | b12_journal
+verifier_exact "cs02_bloc_neutralise : ESC BEL DEL retirés, retour chariot en espace, C1 retirés (imbriqués compris), U+00A0 conservé, une ligne par échec" 0 "--- Tests en échec de la suite de la factory (2) ---
+ECHEC a[31mb cdefg : r[0m
+ECHEC hi : jk m"$'\xc2\xa0'"n opq" b12_bloc
+verifier "cs02_aucun_controle_ni_c1_dans_le_bloc : ni [[:cntrl:]] ni octets C2 80 à C2 9F, 3 lignes" 0 "" test "$(b12_bloc | LC_ALL=C grep -c -e '[[:cntrl:]]' -e $'\xc2[\x80-\x9f]')|$(b12_bloc | wc -l | tr -d ' ')" = "0|3"
+
+# CS-03 : un échec dont le nom fait 10 000 caractères é et la raison 100 000 : lignes de 300 caractères au plus, finies par …, UTF-8 valide
+b12_longues() { awk 'BEGIN { print "Récapitulatif des échecs (1) :"; printf "  - "; for (i = 0; i < 10000; i++) printf "é"; printf " : "; for (i = 0; i < 100000; i++) printf "é"; print ""; print "TESTS EN ECHEC : 1 sur 1" }'; }
+b12_n() { awk -v c="$1" -v n="$2" 'BEGIN { for (i = 0; i < n; i++) printf "%s", c }'; } # b12_n <caractère> <nombre> : le caractère répété
+b12_projet 1; b12_longues | b12_journal
+verifier_exact "cs03_ligne_de_300_caracteres : « ECHEC » et 293 é puis … (299 caractères et la suffixe)" 0 "--- Tests en échec de la suite de la factory (1) ---
+ECHEC $(b12_n é 293)…" b12_bloc
+b12_longueur() { b12_bloc | sed -n '2p' | LC_ALL=C tr -d '\200-\277' | LC_ALL=C wc -c | tr -d ' '; } # nombre de caractères de la ligne ECHEC (octets de tête de caractère)
+verifier_exact "cs03_trois_cents_caracteres_pile : la ligne compte 300 caractères (borne atteinte, pas dépassée)" 0 "300" b12_longueur
+verifier "cs03_utf8_valide : la sortie est de l'UTF-8 valide (aucun caractère coupé)" 0 "" sh -c 'scripts/verify-clean.sh 2>&1 | iconv -f UTF-8 -t UTF-8 >/dev/null'
+# Borne par sa valeur : 300 caractères exactement passent tels quels, 301 donnent 299 caractères et …
+b12_projet 1; printf 'Récapitulatif des échecs (1) :\n  - %s : %s\nTESTS EN ECHEC : 1 sur 1\n' "$(b12_n n 150)" "$(b12_n r 141)" | b12_journal
+verifier_exact "cs03_borne_300_acceptee : une ligne de 300 caractères est recopiée entière" 0 "--- Tests en échec de la suite de la factory (1) ---
+ECHEC $(b12_n n 150) : $(b12_n r 141)" b12_bloc
+b12_projet 1; printf 'Récapitulatif des échecs (1) :\n  - %s : %s\nTESTS EN ECHEC : 1 sur 1\n' "$(b12_n n 150)" "$(b12_n r 142)" | b12_journal
+verifier_exact "cs03_borne_301_coupee : une ligne de 301 caractères donne 299 caractères et …" 0 "--- Tests en échec de la suite de la factory (1) ---
+ECHEC $(b12_n n 150) : $(b12_n r 140)…" b12_bloc
+b12_projet 1; printf 'Récapitulatif des échecs (1) :\n  - %s : %s\nTESTS EN ECHEC : 1 sur 1\n' "$(b12_n n 150)" "$(b12_n é 141)" | b12_journal
+verifier_exact "cs03_borne_300_multioctet : 300 caractères dont 141 é (octets > 300) : recopiée entière" 0 "--- Tests en échec de la suite de la factory (1) ---
+ECHEC $(b12_n n 150) : $(b12_n é 141)" b12_bloc
+b12_projet 1; printf 'Récapitulatif des échecs (1) :\n  - %s : %s\nTESTS EN ECHEC : 1 sur 1\n' "$(b12_n n 150)" "$(b12_n é 142)" | b12_journal
+verifier_exact "cs03_borne_301_multioctet : 301 caractères dont 142 é : 140 é puis …, aucun caractère coupé" 0 "--- Tests en échec de la suite de la factory (1) ---
+ECHEC $(b12_n n 150) : $(b12_n é 140)…" b12_bloc
+
+# CS-05 : des noms d'échec qui imitent des résumés (nus, après un saut de ligne, après un retour chariot) dans la suite factice : « Tests : » et résumés reconnus comme sans ces noms
+b12_noms_resumes=('TESTS OK : 999 vérifications' '[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0' 'Ran 3 tests in 0.1s' '= 3 passed in 0.1s =' 'Tests: 3 passed, 3 total'
+  '# tests 3' '# pass 3' 'Tests : TESTS OK : 1 vérifications' 'VERIFY OK' 'FIN-ISSUE OK 001-01 abc : 1 tests, 0 échec, 0 ignoré' 'Récapitulatif des échecs (1) :'
+  '--- Tests en échec de la suite de la factory (1) ---' 'ℹ pass 3')
+b12_cas_resumes() { local n; for n in "${b12_noms_resumes[@]}"; do printf 'ko %q %q\nko %q %q\nko %q %q\n' "$n" "$n" $'\n'"$n" $'\n'"$n" $'\r'"$n" $'\r'"$n"; done; } # 13 noms, chacun nu, après un saut de ligne, après un retour chariot
+b12_suite < <(b12_cas_resumes) || exit 1
+b12_deux_dernieres() { b12_lancer | tail -n 2; }
+verifier_exact "cs05_resumes_inchanges : « Tests : TESTS EN ECHEC : 39 sur 39 » puis « VERIFY ECHEC (code 1) » en dernières lignes, code 1" 1 "Tests : TESTS EN ECHEC : 39 sur 39
+VERIFY ECHEC (code 1)" b12_deux_dernieres
+b12_compte() { b12_lancer | grep -c -E -e "$1"; return 0; } # b12_compte <motif grep -E> : nombre de lignes de la sortie qui correspondent
+verifier_exact "cs05_une_seule_ligne_Tests : exactement une ligne « Tests : » dans la sortie" 0 "1" b12_compte '^Tests : '
+verifier_exact "cs05_aucun_plusieurs_types : aucune ligne « plusieurs types de résumé »" 0 "0" b12_compte 'plusieurs types'
+verifier_exact "cs05_aucun_faux_resume : aucune ligne qui commence par un résumé de la suite, de Maven, d'unittest, de pytest, de jest ou de node:test, ni par VERIFY OK ou FIN-ISSUE" 0 "0" b12_compte '^(TESTS OK|\[INFO\] Tests run|Ran [0-9]|=+ [0-9]|Tests: |# (tests|pass)|VERIFY OK|FIN-ISSUE)'
+b12_nb_lignes_bloc() { b12_bloc | wc -l | tr -d ' '; }
+verifier_exact "cs05_bloc_de_22_lignes : le bloc compte 22 lignes (en-tête, 20 échecs, « … et 19 autre(s) … »)" 0 "22" b12_nb_lignes_bloc
+
+# CS-06 : $(...), apostrophes inverses, %s%n, \n littéral et barre oblique inverse finale dans les noms et raisons : recopiés tels quels, jamais évalués
+b12_lit='$(touch "$B12_MARQUE") `touch "$B12_MARQUE"` %s%n \n \'
+b12_suite < <(printf 'ko %q %q\n' "a $b12_lit" "r $b12_lit") || exit 1
+B12_MARQUE="$p/marque"; export B12_MARQUE
+verifier_exact "cs06_litteral_dans_le_bloc : le nom et la raison apparaissent tels quels dans le bloc" 0 "--- Tests en échec de la suite de la factory (1) ---
+ECHEC a $b12_lit : r $b12_lit" b12_bloc
+b12_ligne_recapitulatif() { b12_lancer | grep -F -x -e "  - a $b12_lit : r $b12_lit"; return 0; }
+verifier_exact "cs06_litteral_dans_le_recapitulatif : la ligne du récapitulatif de la suite est littérale" 0 "  - a $b12_lit : r $b12_lit" b12_ligne_recapitulatif
+[ ! -e "$B12_MARQUE" ] && ok "cs06_aucune_evaluation : le fichier marque n'existe pas" || ko "cs06_aucune_evaluation : le fichier marque n'existe pas" "créé : $B12_MARQUE"
+unset B12_MARQUE
+fi
+
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

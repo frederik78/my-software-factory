@@ -1219,7 +1219,6 @@ couverture-prd.sh|couverture-prd.sh
 couverture-prd.sh|couverture-prd.sh : taille maximale d'une issue
 verify-clean.sh|verify-clean.sh : copie temporaire impossible
 suite.sh|run.sh : récapitulatif des échecs avant le résumé (PRD 012, issue 012-01)
-suite.sh|run.sh : lignes ok et ECHEC neutralisées, caractères C1 retirés (PRD 012, issue 012-02)
 verify-clean.sh|verify-clean.sh
 sync.sh|sync.sh et init-projet.sh
 sync.sh|sync.sh (neutre) et sync-claude.sh (Claude Code)

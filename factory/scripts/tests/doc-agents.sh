@@ -211,7 +211,7 @@ r9_garde() { # r9_garde <texte d'un AGENTS.md> : la ligne de la règle 9 y figur
   local o n8 n9; o="$(r9_orch "$1")"
   [ "$(grep -cxF -- "$r9_ligne" <<<"$o")" = 1 ] && [ "$(grep -c '^- Règle 8,' <<<"$o")" = 1 ] || return 1
   n9="$(grep -nxF -- "$r9_ligne" <<<"$o" | cut -d: -f1)"; n8="$(grep -n '^- Règle 8,' <<<"$o" | cut -d: -f1)"
-  [ "$n9" = "$((n8 + 1))" ] && [ -z "$(sed -n "$((n9 + 1))p" <<<"$o")" ] && [ "$(sed -n "$((n9 + 2))p" <<<"$o" | cut -c1-24)" = "**Séquence d'un besoin**" ]
+  [ "$n9" = "$((n8 + 1))" ] && [ -z "$(sed -n "$((n9 + 1))p" <<<"$o")" ] && case "$(sed -n "$((n9 + 2))p" <<<"$o")" in "**Séquence d'un besoin**"*) true ;; *) false ;; esac
 }
 r9_garde_modele() { r9_garde "$1" && [ "$(grep -xF -- "$r9_ligne" <<<"$1")" = "$(grep -xF -- "$r9_ligne" <<<"$r9_agents")" ]; } # le modèle : même garde, et ligne égale à celle d'AGENTS.md
 r9_mut_a() { r9_garde "$(sed -e "$1" <<<"$r9_agents")"; }      # r9_mut_a <expression sed> : la garde sur AGENTS.md muté

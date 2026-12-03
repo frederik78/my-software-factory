@@ -27,3 +27,4 @@ Un test par critère qui échoue puis réussit (RED constaté), suite verte, `sc
 
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
+- 2026-12-03 : D-147 : le volet fin-issue.sh de CS-02 à CS-06 (neutralisation C1, 300 caractères, 22 lignes pour 10 000 échecs, noms imitant des résumés, non-évaluation) est porté par cette issue : écrire les cas `cs02_` à `cs06_` pour le bloc de fin-issue.sh ; 012-02 ne couvre que le volet verify-clean.sh.

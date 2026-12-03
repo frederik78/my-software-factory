@@ -458,8 +458,8 @@ for cle in $k16_cles; do
 done
 fi
 if section "PRD 020 / issue 020-01 : noms anglais des clés, lecture des anciens noms, avertissements (CA-01, CA-02, CA-03, CA-06, CA-07, CA-09, CS-01, CS-02, CS-04)" \
-  docs/prd/001-m.md factory/scripts/config-factory.sh factory/scripts/couverture-prd.sh factory/scripts/criteres-sans-test.sh factory/scripts/lib-config.sh factory/scripts/notifier.sh \
-  scripts/config-factory.sh scripts/couverture-prd.sh scripts/criteres-sans-test.sh scripts/notifier.sh; then
+  docs/prd docs/prd/001-m.md factory/scripts/config-factory.sh factory/scripts/couverture-prd.sh factory/scripts/criteres-sans-test.sh factory/scripts/lib-config.sh factory/scripts/notifier.sh \
+  scripts/config-factory.sh scripts/couverture-prd.sh scripts/criteres-sans-test.sh scripts/migrer-config.sh scripts/notifier.sh; then
 # t20_* : cas de la table de correspondance (PRD 020, RG-01). La table ci-dessous est recopiée du PRD : source indépendante du code.
 t20_table="AGENT_MODELE AGENT_MODEL
 AGENT_EFFORT AGENT_EFFORT

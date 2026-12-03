@@ -2408,7 +2408,7 @@ pl_serie() { # pl_serie <âge en secondes:id:statut>... : un commit par évènem
 # PRD 016 / issue 016-05 : section « Pilotage » (temps de cycle, débit), lecture seule de bout en bout, volume borné.
 # Dépôts jetables ; « maintenant » est fixé par un `date` de substitution (pl_now), les dates de commit s'en déduisent : les durées et les bornes de semaine sont exactes.
 if section "dashboard.sh : section Pilotage, temps de cycle, débit, lecture seule et volume (PRD 016, issue 016-05)" \
-  backlog.md docs/issues/ factory/assets/pico.classless.min.css factory/scripts/dashboard.sh factory/scripts/etat-issues.sh factory/scripts/lib-besoins.sh \
+  backlog.md docs/issues/ docs/issues/018-01-x.md docs/issues/018-01-y.md docs/issues/018-02-x.md docs/issues/800-* docs/issues/900-01-x.md factory/assets/pico.classless.min.css factory/scripts factory/scripts/tests factory/scripts/dashboard.sh factory/scripts/etat-issues.sh factory/scripts/lib-besoins.sh \
   factory/scripts/lib-config.sh factory/scripts/lib-constats.sh factory/scripts/lib-dependances.sh factory/scripts/lib-fusion.sh factory/scripts/lib-issues.sh \
   factory/scripts/lib-preuves.sh factory/scripts/lib-verdict.sh factory/scripts/statuts.sh factory/scripts/statuts.table scripts/dashboard.sh scripts/etat-issues.sh \
   scripts/statuts.sh; then
@@ -2595,11 +2595,11 @@ fi
 fi
 # PRD 016 / issue 016-05 : documentation, version, non-régression et tests regroupés (CA-25 à CA-28).
 if section "dashboard.sh : kanban de pilotage, documentation, version, non-régression et tests regroupés (PRD 016, issue 016-05)" \
-  AGENTS.md README.md backlog.md docs/prd/016-kanban-pilotage.md factory/CHANGELOG.md factory/README.md factory/UPGRADE.md factory/VERSION factory/assets/pico.classless.min.css \
-  factory/scripts/config-factory.sh factory/scripts/dashboard.sh factory/scripts/etat-issues.sh factory/scripts/lib-besoins.sh factory/scripts/lib-config.sh \
+  AGENTS.md README.md backlog.md docs/issues/ docs/issues/017-05-x.md docs/prd/016-kanban-pilotage.md factory/CHANGELOG.md factory/README.md factory/UPGRADE.md factory/VERSION factory/assets/pico.classless.min.css \
+  factory/scripts factory/scripts/tests factory/scripts/fin-issue.sh factory/scripts/config-factory.sh factory/scripts/dashboard.sh factory/scripts/etat-issues.sh factory/scripts/lib-besoins.sh factory/scripts/lib-config.sh \
   factory/scripts/lib-constats.sh factory/scripts/lib-dependances.sh factory/scripts/lib-fusion.sh factory/scripts/lib-issues.sh factory/scripts/lib-preuves.sh \
   factory/scripts/lib-verdict.sh factory/scripts/statuts.sh factory/scripts/statuts.table factory/templates/.factory.conf factory/templates/AGENTS.md \
-  scripts/dashboard.sh scripts/etat-issues.sh scripts/statuts.sh; then
+  scripts/couverture-prd.sh scripts/criteres-sans-test.sh scripts/dashboard.sh scripts/etat-issues.sh scripts/statuts.sh; then
 # ca25 : documentation (RG-28), lue dans HEAD ; backlog.md n'est modifié par aucune branche du besoin
 pl_readme="$(lire_depot "$depot" factory/README.md)"
 pl_kanban="$(awk '/^### Kanban de pilotage/ { p = 1; print; next } /^##+ / { p = 0 } p' <<<"$pl_readme")"

@@ -3,12 +3,12 @@ id: 018-03
 titre: Installation des hooks par sync.sh et init-projet.sh, refus de --no-verify dans settings.json
 prd: docs/prd/018-fusion-sans-nouvelle-erreur.md
 besoin: F-38
-statut: En revue
+statut: Fait
 depend_de: [018-02]
 criteres: [CA-15, CA-16, CA-17, CA-18, CA-19, CA-20, CS-04, CS-07]
 branche: feat/018-03-installation-hooks-et-refus
-commits: []
-revue:
+commits: [a04b779, bcde200, 91a17ea, bbee4b8, 1251ac9, 2124b68, 96a3d57, a4cf6c5, 8ce25d6, c1b6af2, 454ef14, 1ac0635, 258ed9e, 1ef3b20, 3fad12e, 7e5e176, f6fd514, b9d3462, 017d349]
+revue: docs/reviews/018-03.md
 ---
 
 ## Objectif
@@ -38,3 +38,4 @@ Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - Ordre imposé (zone `.claude/settings.json` et son modèle) : 018-03 avant 019-03 ; elles ne partent jamais en même temps.
 
 - 2026-11-29 : D-134 (décision de l'utilisateur) : le hook installé exécute `controle-fusion.sh` et `lib-constats.sh` de `develop` (état avant fusion), pas ceux de la branche ; à livrer ici, avec un test où la branche modifie `controle-fusion.sh` sans effet sur le contrôle. D-133 : échecs de `mktemp` et `rev-parse` sous « état avant ou après illisible » (déjà livré en 018-02).
+- 2026-12-03 : FIN-ISSUE OK 018-03 017d349 : 5424 tests, 0 échec, 0 ignoré

@@ -693,13 +693,14 @@ restaurer() {
 # neutralisées par statuts.sh) ; avec $avis_a12 à 1, l'avis A12 d'un besoin visé compte aussi. Code 0 s'il y en a.
 statuts_refus() {
   local sortie ligne b motif motifs=() avis=() trouvees=""
-  case "$etape" in besoin|decision) motifs+=(" backlog : ") ;; *) constat_neutraliser "$id"; motifs+=(" issue $neutre : ") ;; esac
+  case "$etape" in besoin|decision) ;; *) constat_neutraliser "$id"; motifs+=(" issue $neutre : ") ;; esac
   for b in ${besoins_vises[@]+"${besoins_vises[@]}"}; do
     constat_neutraliser "$b"; motifs+=(" besoin $neutre : ")
     [ "$avis_a12" -eq 0 ] || avis+=(" besoin $neutre : ")
   done
   sortie="$("$dossier_scripts/statuts.sh" 2>&1)"
   while IFS= read -r ligne; do
+    case "$etape:$ligne" in besoin:"ERREUR E"[0-9][0-9]" backlog : "*|decision:"ERREUR E"[0-9][0-9]" backlog : "*) trouvees="$trouvees$ligne"$'\n' ;; esac # le backlog : l'objet est au début de la ligne
     case "$ligne" in "ERREUR "*) for motif in "${motifs[@]}"; do case "$ligne" in *"$motif"*) trouvees="$trouvees$ligne"$'\n'; break ;; esac; done ;; esac
     case "$ligne" in "AVIS A12 "*) for motif in ${avis[@]+"${avis[@]}"}; do case "$ligne" in "AVIS A12$motif"*) trouvees="$trouvees$ligne"$'\n'; break ;; esac; done ;; esac
   done <<< "$sortie"

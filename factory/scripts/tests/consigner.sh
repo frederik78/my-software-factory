@@ -523,6 +523,41 @@ verifier_exact "cs15_dépôt avec un distant : étape faite" 0 "CONSIGNE F-01 ca
 verifier_exact "cs15_dépôt avec un distant : le commit ne contient que backlog.md" 0 "docs: besoin F-01 en clarification||backlog.md|" cn_fichiers_dernier
 verifier_exact "cs15_dépôt avec un distant : aucune opération distante" 0 "absente" sh -c 'if [ -e "$0/marque-distant" ]; then echo présente; else echo absente; fi' "$racine_tmp"
 
+# Interruption pendant l'écriture (RG-18) : un signal reçu pendant statuts.sh remet backlog.md et le fichier d'issue à l'identique, sans commit
+cn_lent() { # cn_lent : dans le dépôt jetable, statuts.sh devient un script lent (marque, 2 s, puis le vrai) ; commité pour que l'arbre reste propre
+  garde_git cn_lent || return $?
+  rm -f scripts/statuts.sh
+  printf '#!/bin/sh\n: > "$MARQUE_LENT"\nsleep 2\nexec "$(dirname "$0")/../factory/scripts/statuts.sh" "$@"\n' > scripts/statuts.sh; chmod +x scripts/statuts.sh
+  gd_ add -A; gd_ commit -q -m "statuts lent"
+}
+cn_signal() { # cn_signal <signal> <arguments de consigner.sh> : lance l'étape, envoie le signal quand statuts.sh a commencé, attend la fin ; code de sortie de l'étape
+  garde_git cn_signal || return $?
+  local pid n=0
+  rm -f "$racine_tmp/marque-lent"
+  MARQUE_LENT="$racine_tmp/marque-lent" scripts/consigner.sh "${@:2}" >/dev/null 2>&1 & pid=$!
+  while [ ! -e "$racine_tmp/marque-lent" ] && [ "$n" -lt 100 ]; do sleep 0.1; n=$((n + 1)); done
+  kill "-$1" "$pid" 2>/dev/null
+  wait "$pid"; echo "code $?"
+}
+for cn_sig in TERM HUP; do
+  cn_bdepot < <(printf '%s\n' '| F-01 | B | P1 | À faire | | - |'); cn_lent; cn_avant="$(cn_betat)"
+  verifier_exact "ca39_signal $cn_sig pendant statuts.sh (étape de besoin) : l'étape s'arrête en code 1" 0 "code 1" cn_signal "$cn_sig" besoin F-01 cadrage
+  sleep 2.5
+  verifier_exact "ca39_signal $cn_sig (étape de besoin) : backlog.md, commits et arbre identiques octet pour octet" 0 "$cn_avant" cn_betat
+  cn_depot; cn_lent; cn_avant="$(cn_etat; cat backlog.md | cksum)"
+  verifier_exact "ca18_signal $cn_sig pendant statuts.sh (demarrer) : l'étape s'arrête en code 1" 0 "code 1" cn_signal "$cn_sig" demarrer 001-01 feat/001-01-x
+  sleep 2.5
+  verifier_exact "ca18_signal $cn_sig (demarrer) : fichier d'issue, backlog.md, commits et arbre identiques" 0 "$cn_avant" sh -c 'cn_etat_() { { cat docs/issues/*.md; cat docs/reviews/*.md 2>/dev/null; git rev-list --count HEAD; git status --porcelain; } | cksum; }; printf "%s\n" "$(cn_etat_)" "$(cat backlog.md | cksum)"' 
+done
+
+# Une ligne d'erreur d'un autre objet qui contient « backlog : » ne refuse pas une étape de besoin (l'objet est lu au début de la ligne)
+cn_bdepot < <(printf '%s\n' '| F-01 | B | P1 | À faire | | - |')
+printf -- '---\nid: a backlog : b\ntitre: T\nbesoin: F-01\nstatut: À faire\nbranche:\ndepend_de: []\n---\n' > docs/issues/001-01-x.md
+printf -- '---\nid: a backlog : b\ntitre: T\nbesoin: F-01\nstatut: À faire\nbranche:\ndepend_de: []\n---\n' > docs/issues/001-02-x.md
+gd_ add -A; gd_ commit -q -m "issues à identifiant en double"
+verifier "cs15_une erreur d'une autre ligne qui cite « backlog : » existe avant l'étape" 0 "ERREUR E11 fichier .* backlog : " sh -c 'scripts/statuts.sh; true'
+verifier "cs15_cette erreur ne refuse pas l'étape de besoin (objet backlog lu en début de ligne)" 0 "^CONSIGNE F-01 cadrage : En clarification" cn_cmd besoin F-01 cadrage
+
 # Usage : « - » n'est permis qu'en mode parallele, jamais pour les trois rapports ; étapes inconnues (passation, besoin, decision : issues 013-06 et 013-07) ; option inconnue
 cn_depot "En revue"; cn_avant="$(cn_etat)"
 verifier "ca22_« - » pour le rapport unique : code 64" 64 "^Usage" cn_cmd revue 001-01 1 unique -

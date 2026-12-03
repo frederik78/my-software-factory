@@ -185,7 +185,9 @@ ih_branche_controle() { garde_ecriture ih_branche_controle || return $?; cf_back
 ih_branche_lib() { garde_ecriture ih_branche_lib || return $?; cf_backlog_modifier "$cf_e06_f01" && printf '\necho "lib de la branche" >&2\n' >> factory/scripts/lib-constats.sh; } # la branche ajoute E06 et fait parler sa bibliothèque quand elle est lue
 cf_branche feat/ih-controle ih_branche_controle
 cf_branche feat/ih-lib ih_branche_lib
-cf_fusion feat/ih-controle
+ih_tmp="$racine_tmp/ih-tmp"; mkdir -p "$ih_tmp"
+TMPDIR="$ih_tmp" cf_fusion feat/ih-controle
+verifier "d134_aucune_trace : après la fusion refusée, le dossier temporaire du hook est supprimé (dossier vide)" 0 "" test -z "$(ls -A "$ih_tmp")"
 verifier "d134_etat_avant_controle : la branche remplace controle-fusion.sh par un contrôle qui accepte tout : la fusion est refusée avec le message exact (le contrôle de develop s'applique)" 0 "" \
   test "$(cf_refusee 1 <<<"$cf_e06_f01_ligne" && echo refus)" = refus
 gd_ merge --abort

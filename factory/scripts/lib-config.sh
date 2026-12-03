@@ -3,25 +3,55 @@
 # Trois niveaux, du moins au plus prioritaire :
 #   1. .factory.conf        versionné, créé par init-projet.sh (valeurs communes à l'équipe) ;
 #   2. .factory.local.conf  ignoré par git (valeurs personnelles : adresse de notification...) ;
-#   3. variable d'environnement FACTORY_<CLÉ> (ex. FACTORY_MAX_ITERATIONS_REVUE).
+#   3. variable d'environnement FACTORY_<CLÉ> (ex. FACTORY_MAX_REVIEW_ITERATIONS).
 # Un niveau qui définit une clé l'emporte, même avec une valeur vide (une variable d'environnement compte dès qu'elle est définie).
 # SÉCURITÉ : ces fichiers ne sont JAMAIS sourcés ni évalués. Ils sont lus comme des lignes « CLÉ=valeur » : seules les clés connues
 # (CONFIG_CLES) sont prises, lignes vides et commentaires (#) ignorés. Indentation et espaces autour de « = » tolérés (« CLÉ = valeur ») :
 # une ligne mal formatée ne doit pas être ignorée en silence. Valeur = ce qui suit le premier « = », sans ses espaces de bord ni le retour
 # chariot final (fichier édité sous Windows), sinon telle quelle (pas de guillemets retirés, aucune expansion de $(...), `...` ni de variable).
 # Si une clé apparaît plusieurs fois, la dernière gagne.
+# Noms (PRD 020) : chaque clé a un nom anglais ; l'ancien nom français reste lu jusqu'à la prochaine version majeure (CONFIG_CORRESPONDANCE, une seule table).
+# À chaque niveau, le nouveau nom est lu d'abord, puis l'ancien ; une valeur prise sous l'ancien nom écrit un avertissement d'une ligne (config_avertir).
 # Compatible bash 3.2 (macOS).
 
-CONFIG_CLES="AGENT_MODELE AGENT_EFFORT AGENT_MODELE_CONFORMITE AGENT_EFFORT_CONFORMITE AGENT_MODELE_QUALITE AGENT_EFFORT_QUALITE AGENT_MODELE_SECURITE AGENT_EFFORT_SECURITE MODE_REVUE MAX_ITERATIONS_REVUE MAX_CRITERES_ISSUE NETTOYAGE_APRES_FUSION BESOIN_FAIT_AUTO DEMARRAGE_AUTO NOTIFICATION_COMMANDE NOTIFICATION_DESTINATAIRE NOTIFICATION_EXPEDITEUR FIN_ISSUE_ARGUMENTS FIN_ISSUE_IGNORES_AUTORISES AGENTS_SILENCE_MINUTES AGENTS_RETRAIT_MINUTES DASHBOARD_THEME WIP_LIMIT_ISSUES_IN_PROGRESS WIP_LIMIT_ISSUES_IN_REVIEW WIP_LIMIT_NEEDS_IN_PROGRESS MAX_AGE_ISSUES_IN_PROGRESS MAX_AGE_ISSUES_IN_REVIEW MAX_AGE_NEEDS_SPECIFIED HISTORY_DAYS HISTORY_COMMITS TESTS_BASH_FONCTIONS DOSSIER_TESTS REUSE_SUITE_RESULT"
+# Table de correspondance « ANCIEN NOUVEAU », une ligne par clé livrée, définie une seule fois (PRD 020, RG-01) : l'ordre est celui de l'affichage de config-factory.sh.
+# Les clés nées en anglais (WIP_LIMIT_*, MAX_AGE_*, HISTORY_*, REUSE_SUITE_RESULT, VERSION_FILE) n'ont pas d'ancien nom : elles ne figurent pas ici.
+CONFIG_CORRESPONDANCE="AGENT_MODELE AGENT_MODEL
+AGENT_EFFORT AGENT_EFFORT
+AGENT_MODELE_CONFORMITE AGENT_MODEL_COMPLIANCE
+AGENT_EFFORT_CONFORMITE AGENT_EFFORT_COMPLIANCE
+AGENT_MODELE_QUALITE AGENT_MODEL_QUALITY
+AGENT_EFFORT_QUALITE AGENT_EFFORT_QUALITY
+AGENT_MODELE_SECURITE AGENT_MODEL_SECURITY
+AGENT_EFFORT_SECURITE AGENT_EFFORT_SECURITY
+MODE_REVUE REVIEW_MODE
+MAX_ITERATIONS_REVUE MAX_REVIEW_ITERATIONS
+MAX_CRITERES_ISSUE MAX_CRITERIA_PER_ISSUE
+NETTOYAGE_APRES_FUSION CLEANUP_AFTER_MERGE
+BESOIN_FAIT_AUTO AUTO_CLOSE_NEED
+DEMARRAGE_AUTO AUTO_START
+NOTIFICATION_COMMANDE NOTIFICATION_COMMAND
+NOTIFICATION_DESTINATAIRE NOTIFICATION_RECIPIENT
+NOTIFICATION_EXPEDITEUR NOTIFICATION_SENDER
+FIN_ISSUE_ARGUMENTS END_ISSUE_BUILD_ARGUMENTS
+FIN_ISSUE_IGNORES_AUTORISES END_ISSUE_ALLOWED_SKIPPED_TESTS
+AGENTS_SILENCE_MINUTES AGENTS_SILENCE_MINUTES
+AGENTS_RETRAIT_MINUTES AGENTS_REMOVAL_MINUTES
+DASHBOARD_THEME DASHBOARD_THEME
+TESTS_BASH_FONCTIONS BASH_TEST_FUNCTIONS
+DOSSIER_TESTS TESTS_DIR"
 
-AGENT_MODELE_DEFAUT=sonnet
+# Clés connues (noms anglais), dans l'ordre d'affichage de config-factory.sh.
+CONFIG_CLES="AGENT_MODEL AGENT_EFFORT AGENT_MODEL_COMPLIANCE AGENT_EFFORT_COMPLIANCE AGENT_MODEL_QUALITY AGENT_EFFORT_QUALITY AGENT_MODEL_SECURITY AGENT_EFFORT_SECURITY REVIEW_MODE MAX_REVIEW_ITERATIONS MAX_CRITERIA_PER_ISSUE CLEANUP_AFTER_MERGE AUTO_CLOSE_NEED AUTO_START NOTIFICATION_COMMAND NOTIFICATION_RECIPIENT NOTIFICATION_SENDER END_ISSUE_BUILD_ARGUMENTS END_ISSUE_ALLOWED_SKIPPED_TESTS AGENTS_SILENCE_MINUTES AGENTS_REMOVAL_MINUTES DASHBOARD_THEME WIP_LIMIT_ISSUES_IN_PROGRESS WIP_LIMIT_ISSUES_IN_REVIEW WIP_LIMIT_NEEDS_IN_PROGRESS MAX_AGE_ISSUES_IN_PROGRESS MAX_AGE_ISSUES_IN_REVIEW MAX_AGE_NEEDS_SPECIFIED HISTORY_DAYS HISTORY_COMMITS BASH_TEST_FUNCTIONS TESTS_DIR REUSE_SUITE_RESULT"
+
+AGENT_MODEL_DEFAUT=sonnet
 AGENT_EFFORT_DEFAUT=medium
-MODE_REVUE_DEFAUT=parallele       # unique = un seul code-reviewer ; parallele = trois relecteurs (PRD 006)
-NETTOYAGE_APRES_FUSION_DEFAUT=non # règles de l'orchestrateur (PRD 009) : oui ou non ; non = la session propose l'action, sans la faire
-BESOIN_FAIT_AUTO_DEFAUT=non
-DEMARRAGE_AUTO_DEFAUT=non
+REVIEW_MODE_DEFAUT=parallele       # unique = un seul code-reviewer ; parallele = trois relecteurs (PRD 006)
+CLEANUP_AFTER_MERGE_DEFAUT=non # règles de l'orchestrateur (PRD 009) : oui ou non ; non = la session propose l'action, sans la faire
+AUTO_CLOSE_NEED_DEFAUT=non
+AUTO_START_DEFAUT=non
 AGENTS_SILENCE_MINUTES_DEFAUT=5   # bandeau « Agents actifs » de dashboard.sh
-AGENTS_RETRAIT_MINUTES_DEFAUT=60
+AGENTS_REMOVAL_MINUTES_DEFAUT=60
 DASHBOARD_THEME_DEFAUT=clair      # thème de dashboard.sh : clair, sombre ou auto
 # Limites de travail en cours, seuils d'âge (jours) et historique lu (PRD 016, RG-01) : entiers décimaux, voir config_entier.
 WIP_LIMIT_ISSUES_IN_PROGRESS_DEFAUT=3   # 0 = sans limite
@@ -32,9 +62,12 @@ MAX_AGE_ISSUES_IN_REVIEW_DEFAUT=1
 MAX_AGE_NEEDS_SPECIFIED_DEFAUT=14
 HISTORY_DAYS_DEFAUT=90                  # 1 à 3650
 HISTORY_COMMITS_DEFAUT=1000             # 1 à 100000
-TESTS_BASH_FONCTIONS_DEFAUT="verifier verdict_cas"   # fonctions dont un appel déclare un test dans les .sh (criteres-sans-test.sh)
+BASH_TEST_FUNCTIONS_DEFAUT="verifier verdict_cas"   # fonctions dont un appel déclare un test dans les .sh (criteres-sans-test.sh)
 REUSE_SUITE_RESULT_DEFAUT=yes     # résultat gardé de verify-clean.sh (PRD 013) : yes ou no ; une autre valeur vaut no, avec un avertissement
-DOSSIER_TESTS_DEFAUT=             # dossier des tests (criteres-sans-test.sh) ; vide = détection automatique (src/test, tests, test)
+TESTS_DIR_DEFAUT=             # dossier des tests (criteres-sans-test.sh) ; vide = détection automatique (src/test, tests, test)
+# Anciens noms de défauts, encore lus par des lecteurs que l'issue 020-02 migre (sync-claude.sh, dashboard.sh) ; à retirer avec elle.
+AGENT_MODELE_DEFAUT="$AGENT_MODEL_DEFAUT"
+AGENTS_RETRAIT_MINUTES_DEFAUT="$AGENTS_REMOVAL_MINUTES_DEFAUT"
 
 # Rappel de release (PRD 019) : fichier de version de develop (chemin relatif à la racine du dépôt, lu par release-en-attente.sh). Vide = pas de rappel.
 CONFIG_CLES="$CONFIG_CLES VERSION_FILE"
@@ -58,48 +91,101 @@ config_fichier_valeur() {
   ' "$1"
 }
 
-# config_valeur <clé> <défaut> : valeur effective de la clé (variable FACTORY_<clé>, sinon .factory.local.conf, sinon .factory.conf, sinon le défaut).
-# Code 64 (message sur stderr) si la clé n'est pas une clé connue.
-config_valeur() {
-  local cle="$1" defaut="$2" variable="FACTORY_$1"
-  case " $CONFIG_CLES " in
-    *" $cle "*) ;;
-    *) echo "Clé de configuration inconnue : $cle" >&2; return 64 ;;
+# config_resoudre <nom> : range dans CONFIG_NOUVEAU le nom anglais et dans CONFIG_ANCIEN l'ancien nom français (vide si la clé n'en a pas, ou s'il est identique)
+# d'une clé connue, désignée par l'un ou l'autre de ses noms (égalité exacte : ni préfixe, ni suffixe, ni autre casse). Code 1 si le nom n'est pas celui d'une clé connue.
+config_resoudre() {
+  local ancien nouveau
+  CONFIG_NOUVEAU=""; CONFIG_ANCIEN=""
+  while read -r ancien nouveau; do
+    if [ "$1" = "$ancien" ] || [ "$1" = "$nouveau" ]; then
+      CONFIG_NOUVEAU="$nouveau"; [ "$ancien" = "$nouveau" ] || CONFIG_ANCIEN="$ancien"
+      return 0
+    fi
+  done <<< "$CONFIG_CORRESPONDANCE"
+  case " $CONFIG_CLES " in *" $1 "*) CONFIG_NOUVEAU="$1"; return 0 ;; esac
+  return 1
+}
+
+# Avertissements de transition (PRD 020, RG-05) : sur la sortie d'erreur, une ligne par ancien nom et par source au plus, par commande (CONFIG_AVERTIS les retient).
+# Jamais une valeur : seulement des noms de la table.
+CONFIG_AVERTIS=""
+# config_avertir <ancien> <nouveau> <source> <obsolete|ignoree>
+config_avertir() {
+  local marque="|$1|$3|"
+  case "$CONFIG_AVERTIS" in *"$marque"*) return 0 ;; esac
+  CONFIG_AVERTIS="$CONFIG_AVERTIS$marque"
+  case "$4" in
+    obsolete) printf 'AVERTISSEMENT : clé %s obsolète (%s) : renommez-la %s (scripts/migrer-config.sh)\n' "$1" "$3" "$2" >&2 ;;
+    ignoree) printf 'AVERTISSEMENT : clé %s ignorée (%s) : %s y est aussi définie, supprimez %s\n' "$1" "$3" "$2" "$1" >&2 ;;
   esac
-  if [ -n "${!variable+x}" ]; then printf '%s\n' "${!variable}"; return 0; fi
-  config_fichier_valeur .factory.local.conf "$cle" && return 0
-  config_fichier_valeur .factory.conf "$cle" && return 0
-  printf '%s\n' "$defaut"
+}
+
+# config_lire <clé> <défaut> : range la valeur effective de la clé dans CONFIG_VALEUR (variable FACTORY_<clé>, sinon .factory.local.conf, sinon .factory.conf, sinon le défaut).
+# La clé se désigne par son nom anglais ou son ancien nom. À chaque niveau, le nouveau nom est lu d'abord, puis l'ancien (une valeur vide présente compte) ; un niveau plus
+# prioritaire l'emporte quel que soit le nom employé. Valeur prise sous l'ancien nom, ou ancien nom présent en même temps que le nouveau au même niveau : avertissement.
+# Code 64 (message sur stderr) si la clé n'est pas une clé connue.
+config_lire() {
+  local nouveau ancien variable_n variable_o fichier v
+  config_resoudre "$1" || { echo "Clé de configuration inconnue : $1" >&2; CONFIG_VALEUR=""; return 64; }
+  nouveau="$CONFIG_NOUVEAU"; ancien="$CONFIG_ANCIEN"; variable_n="FACTORY_$nouveau"; variable_o="FACTORY_$ancien"
+  if [ -n "${!variable_n+x}" ]; then
+    CONFIG_VALEUR="${!variable_n}"
+    [ -z "$ancien" ] || [ -z "${!variable_o+x}" ] || config_avertir "$ancien" "$nouveau" "variable $variable_o" ignoree
+    return 0
+  fi
+  if [ -n "$ancien" ] && [ -n "${!variable_o+x}" ]; then
+    CONFIG_VALEUR="${!variable_o}"; config_avertir "$ancien" "$nouveau" "variable $variable_o" obsolete; return 0
+  fi
+  for fichier in .factory.local.conf .factory.conf; do
+    if v="$(config_fichier_valeur "$fichier" "$nouveau")"; then
+      CONFIG_VALEUR="$v"
+      [ -z "$ancien" ] || ! config_fichier_valeur "$fichier" "$ancien" >/dev/null || config_avertir "$ancien" "$nouveau" "$fichier" ignoree
+      return 0
+    fi
+    if [ -n "$ancien" ] && v="$(config_fichier_valeur "$fichier" "$ancien")"; then
+      CONFIG_VALEUR="$v"; config_avertir "$ancien" "$nouveau" "$fichier" obsolete; return 0
+    fi
+  done
+  CONFIG_VALEUR="$2"
+}
+
+# config_valeur <clé> <défaut> : affiche la valeur effective de la clé (voir config_lire). Les sauts de ligne finaux d'une valeur sont perdus par la substitution de commande
+# de l'appelant ; config_valeur_exacte les garde.
+config_valeur() {
+  config_lire "$1" "$2" || return $?
+  printf '%s\n' "$CONFIG_VALEUR"
 }
 
 # config_valeur_exacte <clé> <défaut> : comme config_valeur, mais range la valeur dans la variable CONFIG_VALEUR (et non sur la sortie standard) : une
 # substitution de commande retirerait les sauts de ligne finaux d'une valeur hostile (« unique » suivi d'un saut de ligne), qui doit rester invalide.
 config_valeur_exacte() {
-  local brut
-  brut="$(config_valeur "$1" "$2"; printf x)"
-  CONFIG_VALEUR="${brut%x}"; CONFIG_VALEUR="${CONFIG_VALEUR%$'\n'}" # le retour à la ligne ajouté par config_valeur
+  config_lire "$1" "$2"
 }
 
-# config_mode_revue : affiche le mode de revue (MODE_REVUE) : exactement « unique » ou « parallele » (défaut), sinon code 64.
+# config_mode_revue : affiche le mode de revue (REVIEW_MODE) : exactement « unique » ou « parallele » (défaut), sinon code 64 ; « single » et « parallel » sont lus
+# comme tels (valeurs anglaises de la table, traduction des anciennes valeurs : issue 020-02).
 # La valeur est une donnée non fiable : comparée comme texte, jamais évaluée ni recopiée dans le message (vide, casse et espaces refusés).
 config_mode_revue() {
-  config_valeur_exacte MODE_REVUE "$MODE_REVUE_DEFAUT"
+  config_valeur_exacte REVIEW_MODE "$REVIEW_MODE_DEFAUT" || return $?
   case "$CONFIG_VALEUR" in
-    unique|parallele) printf '%s\n' "$CONFIG_VALEUR" ;;
-    *) echo "MODE_REVUE invalide : unique ou parallele attendu (voir .factory.conf, .factory.local.conf, FACTORY_MODE_REVUE)." >&2; return 64 ;;
+    unique|parallele|single|parallel) printf '%s\n' "$CONFIG_VALEUR" ;;
+    *) echo "REVIEW_MODE invalide : unique ou parallele attendu (voir .factory.conf, .factory.local.conf, FACTORY_REVIEW_MODE)." >&2; return 64 ;;
   esac
 }
 
-# config_oui_non <clé> : affiche la valeur de NETTOYAGE_APRES_FUSION, BESOIN_FAIT_AUTO ou DEMARRAGE_AUTO : exactement « oui » ou « non » (défaut : non,
-# clé absente comprise), sinon code 64. Même règle que config_mode_revue : la valeur est une donnée non fiable, comparée comme texte, jamais évaluée
-# ni recopiée dans le message (vide, casse, espaces, saut de ligne et valeur multi-mots refusés). Sûr par défaut : une valeur invalide n'est jamais « oui ».
+# config_oui_non <clé> : affiche la valeur de CLEANUP_AFTER_MERGE, AUTO_CLOSE_NEED ou AUTO_START (désignées par leur nom anglais ou leur ancien nom) : exactement « oui » ou « non »
+# (défaut : non, clé absente comprise), sinon code 64 ; « yes » et « no » sont lus comme tels (issue 020-02 : traduction des anciennes valeurs). Même règle que config_mode_revue :
+# la valeur est une donnée non fiable, comparée comme texte, jamais évaluée ni recopiée dans le message (vide, casse, espaces, saut de ligne et valeur multi-mots refusés).
+# Sûr par défaut : une valeur invalide n'est jamais « oui » ni « yes ».
 config_oui_non() {
-  local defaut="${1}_DEFAUT"
-  case "$1" in NETTOYAGE_APRES_FUSION|BESOIN_FAIT_AUTO|DEMARRAGE_AUTO) ;; *) echo "Clé oui/non inconnue : $1" >&2; return 64 ;; esac
-  config_valeur_exacte "$1" "${!defaut}"
+  local defaut cle
+  config_resoudre "$1" || { echo "Clé oui/non inconnue : $1" >&2; return 64; }
+  cle="$CONFIG_NOUVEAU"; defaut="${cle}_DEFAUT"
+  case "$cle" in CLEANUP_AFTER_MERGE|AUTO_CLOSE_NEED|AUTO_START) ;; *) echo "Clé oui/non inconnue : $1" >&2; return 64 ;; esac
+  config_valeur_exacte "$cle" "${!defaut}" || return $?
   case "$CONFIG_VALEUR" in
-    oui|non) printf '%s\n' "$CONFIG_VALEUR" ;;
-    *) echo "$1 invalide : oui ou non attendu (voir .factory.conf, .factory.local.conf, FACTORY_$1)." >&2; return 64 ;;
+    oui|non|yes|no) printf '%s\n' "$CONFIG_VALEUR" ;;
+    *) echo "$cle invalide : oui ou non attendu (voir .factory.conf, .factory.local.conf, FACTORY_$cle)." >&2; return 64 ;;
   esac
 }
 
@@ -121,16 +207,16 @@ config_entier() {
   return 64
 }
 
-# config_tests_bash_fonctions : affiche les noms de fonctions de test bash (TESTS_BASH_FONCTIONS), un par ligne, validés.
+# config_tests_bash_fonctions : affiche les noms de fonctions de test bash (BASH_TEST_FUNCTIONS), un par ligne, validés.
 # La valeur est une donnée non fiable : elle n'est ni évaluée ni recopiée dans le message. Elle est validée AVANT tout usage, au caractère près
 # (aucune coupure sur les sauts de ligne ou tabulations) : 1 à 20 noms séparés par des espaces, chacun [A-Za-z_][A-Za-z0-9_]* de 64 caractères au plus.
 # Code 64 (message sur stderr) sinon ; la valeur remplace le défaut, elle ne s'y ajoute pas.
 config_tests_bash_fonctions() {
-  local LC_ALL=C brut valeur nom noms n=0 refus
-  refus="TESTS_BASH_FONCTIONS invalide : 1 à 20 noms séparés par des espaces, chacun de 64 caractères au plus parmi A-Z a-z 0-9 _ et ne commençant pas par un chiffre (voir .factory.conf, .factory.local.conf, FACTORY_TESTS_BASH_FONCTIONS)."
-  # Sentinelle « x » : la substitution de commande ne retire pas les sauts de ligne finaux de la valeur (ils la rendent invalide).
-  brut="$(config_valeur TESTS_BASH_FONCTIONS "$TESTS_BASH_FONCTIONS_DEFAUT"; printf x)" || return 64
-  valeur="${brut%x}"; valeur="${valeur%$'\n'}"
+  local LC_ALL=C valeur nom noms n=0 refus
+  refus="BASH_TEST_FUNCTIONS invalide : 1 à 20 noms séparés par des espaces, chacun de 64 caractères au plus parmi A-Z a-z 0-9 _ et ne commençant pas par un chiffre (voir .factory.conf, .factory.local.conf, FACTORY_BASH_TEST_FUNCTIONS)."
+  # config_valeur_exacte garde les sauts de ligne finaux de la valeur (ils la rendent invalide).
+  config_valeur_exacte BASH_TEST_FUNCTIONS "$BASH_TEST_FUNCTIONS_DEFAUT" || return 64
+  valeur="$CONFIG_VALEUR"
   case "$valeur" in *[!A-Za-z0-9_\ ]*) echo "$refus" >&2; return 64 ;; esac
   noms=()
   IFS=' ' read -r -a noms <<< "$valeur"
@@ -143,13 +229,20 @@ config_tests_bash_fonctions() {
   printf '%s\n' "${noms[@]}"
 }
 
-# config_dossier_tests : affiche le dossier des tests (DOSSIER_TESTS), vide si rien n'est réglé (= détection automatique, faite par l'appelant).
-# Ordre, du plus fort au plus faible : variable DOSSIER_TESTS (sans préfixe, historique ; vide = non définie), FACTORY_DOSSIER_TESTS,
-# .factory.local.conf, .factory.conf, détection. Ailleurs qu'ici une valeur vide d'une source l'emporte (config_valeur) : la variable
-# non préfixée fait exception pour qu'un usage existant (DOSSIER_TESTS= vide) ne change pas. La valeur est un chemin, jamais évalué.
+# config_dossier_tests : affiche le dossier des tests (TESTS_DIR, ancien nom DOSSIER_TESTS), vide si rien n'est réglé (= détection automatique, faite par l'appelant).
+# Ordre, du plus fort au plus faible : variable TESTS_DIR puis variable DOSSIER_TESTS (sans préfixe, historique ; vide = non définie), FACTORY_TESTS_DIR puis
+# FACTORY_DOSSIER_TESTS, .factory.local.conf, .factory.conf, détection. Ailleurs qu'ici une valeur vide d'une source l'emporte (config_valeur) : les variables
+# non préfixées font exception pour qu'un usage existant (DOSSIER_TESTS= vide) ne change pas. La valeur est un chemin, jamais évalué.
 config_dossier_tests() {
-  if [ -n "${DOSSIER_TESTS:-}" ]; then printf '%s\n' "$DOSSIER_TESTS"; return 0; fi
-  config_valeur DOSSIER_TESTS "$DOSSIER_TESTS_DEFAUT"
+  if [ -n "${TESTS_DIR:-}" ]; then
+    [ -z "${DOSSIER_TESTS:-}" ] || config_avertir DOSSIER_TESTS TESTS_DIR "variable DOSSIER_TESTS" ignoree
+    printf '%s\n' "$TESTS_DIR"; return 0
+  fi
+  if [ -n "${DOSSIER_TESTS:-}" ]; then
+    config_avertir DOSSIER_TESTS TESTS_DIR "variable DOSSIER_TESTS" obsolete
+    printf '%s\n' "$DOSSIER_TESTS"; return 0
+  fi
+  config_valeur TESTS_DIR "$TESTS_DIR_DEFAUT"
 }
 
 # Limites de travail en cours (PRD 016, RG-01 à RG-04), partagées par statuts.sh (avis A19) et dashboard.sh (titres des colonnes).

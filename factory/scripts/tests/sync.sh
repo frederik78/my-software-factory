@@ -210,6 +210,13 @@ verifier "d148_controle_absent : develop sans factory/scripts/controle-fusion.sh
 verifier "d148_aucune_trace : aucun dossier temporaire du hook ne subsiste (dossier vide)" 0 "" test -z "$(ls -A "$ih_tmp")"
 gd_ merge --abort
 
+# ih_candidat : le fichier candidat .hook-installation.* est supprimé si le chmod (ou l'écriture) échoue (chmod doublé par un script qui échoue)
+d="$(depot_sync ih-candidat)"; cd "$d" || exit 1
+ih_faux="$racine_tmp/ih-faux-bin"; mkdir -p "$ih_faux"; printf '#!/bin/sh\nexit 1\n' > "$ih_faux/chmod"; chmod 755 "$ih_faux/chmod"
+ih_sortie="$(PATH="$ih_faux:$PATH" ./factory/sync.sh 2>&1)"; ih_code=$?
+verifier "ih_candidat_nettoye : chmod en échec : l'installation échoue (code non nul), aucun hook installé et aucun fichier .hook-installation.* ne reste dans le dossier de hooks" 0 "" \
+  test "$([ "$ih_code" -ne 0 ] && echo echec)|$(ls -A .git/hooks | grep -c '^\.hook-installation\.')|$(ls .git/hooks | grep -c '^pre-\(merge-\)\{0,1\}commit$')" = "echec|0|0"
+
 # cs04 : liens symboliques vers un fichier hors du dépôt : ni les liens ni leurs cibles ne sont modifiés (empreintes identiques)
 d="$(depot_sync ih-cs04)"; cd "$d" || exit 1
 ih_cible_a="$racine_tmp/ih-cible-a"; ih_cible_b="$racine_tmp/ih-cible-b"; printf 'A\n' > "$ih_cible_a"; printf 'B\n' > "$ih_cible_b"; chmod 640 "$ih_cible_a" "$ih_cible_b"

@@ -7,7 +7,7 @@
 #  - hooks Git (PRD 018, F-38) : pre-merge-commit et pre-commit lancent le contrôle de fusion dans develop (scripts/controle-fusion.sh, version de develop avant
 #    la fusion, D-134 ; develop sans ce script : fusion refusée, D-148). Ils sont posés dans le dossier de hooks du dépôt Git commun (un seul jeu pour tous les worktrees), quel que soit le mode. Jamais écrasé ni
 #    suivi : un hook qui n'est pas celui de la factory (reconnu par sa ligne marqueur) ou un lien symbolique est conservé et signalé ; le hook de la factory est
-#    laissé tel quel s'il est identique, remplacé sinon ; core.hooksPath réglé ou hors dépôt Git : rien n'est installé, la situation est signalée. Code 0 dans tous les cas.
+#    laissé tel quel s'il est identique, remplacé sinon ; core.hooksPath réglé ou hors dépôt Git : rien n'est installé, la situation est signalée. Code 0, sauf écriture d'un hook impossible (message sur stderr, code 1, aucun fichier candidat laissé).
 # Options : --sans-claude (n'appelle jamais sync-claude.sh) ; --claude (l'appelle même sans CLAUDE.md).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -57,7 +57,8 @@ HOOK
 }
 
 installer_hooks() {
-  local hook dossier chemin candidat commun hooks_path
+  local hook dossier chemin commun hooks_path
+  candidat=""; trap '[ -z "$candidat" ] || rm -f -- "$candidat"' EXIT # le fichier candidat ne survit pas à un échec d'écriture ou de chmod
   if commun="$(git rev-parse --git-common-dir 2>/dev/null)" && [ -n "$commun" ]; then
     hooks_path="$(git config --get core.hooksPath 2>/dev/null || true)"
     dossier="$(cd "$commun" && pwd)/hooks"
@@ -78,7 +79,8 @@ installer_hooks() {
       if [ -x "$chemin" ] && cmp -s "$candidat" "$chemin"; then
         rm -f "$candidat"; echo "Hook à jour : $hook"
       else
-        chmod 755 "$candidat" && mv -f "$candidat" "$chemin"; echo "Hook installé : $hook ($chemin)"
+        if chmod 755 "$candidat" && mv -f "$candidat" "$chemin"; then echo "Hook installé : $hook ($chemin)"
+        else rm -f -- "$candidat"; echo "Hook $hook non installé : écriture impossible ($chemin)" >&2; return 1; fi
       fi
     fi
   done

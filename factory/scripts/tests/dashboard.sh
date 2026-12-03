@@ -2503,5 +2503,35 @@ verifier "ca23_borne_28_j_exact : terminée à maintenant moins 28 j : début de
 verifier "ca23_borne_28_j_moins_une_minute : terminée à maintenant moins 28 j moins une minute : hors période, non comptée" 0 "" pl_debit "0 · 0 · 0 · 0 (total 0)" $((28 * 86400 + 60))
 verifier "ca23_borne_14_j_et_7_j_exacts : à maintenant moins 14 j : semaine 3 ; à maintenant moins 7 j : semaine 4 ; maintenant : semaine 4 (borne haute incluse)" 0 "" pl_debit "0 · 0 · 1 · 2 (total 3)" $((14 * 86400)) $((7 * 86400)) 0
 verifier "ca23_date_dans_le_futur : terminée dans une minute : hors période, non comptée" 0 "" pl_debit "0 · 0 · 0 · 0 (total 0)" -60
+# ca24 : lecture seule de bout en bout : le dashboard, statuts.sh et etat-issues.sh --prochaine n'écrivent que la page (RG-25)
+pl_empreinte() { # pl_empreinte : contenu de tous les fichiers du dépôt, de .git compris (refs, index, journaux de références), et de chaque worktree lié, plus la liste des worktrees
+  local w
+  git worktree list --porcelain
+  for w in . $(git worktree list --porcelain | sed -n 's/^worktree //p' | grep -vxF "$PWD"); do (cd "$w" && find . -type f -exec cksum {} + | LC_ALL=C sort -k3); done
+  find . -name '*.lock'
+}
+pl_ca24() {
+  garde_git pl_ca24 || return $?
+  local j=86400 avant apres
+  pl_depot
+  printf '# Backlog\n## Besoins fonctionnels\n\n| ID | Besoin | Priorité | Statut | PRD | Décisions |\n|----|--------|----------|--------|-----|-----------|\n' > backlog.md
+  printf '| F-%s | B | P1 | %s | | |\n' 91 "En cours" 92 "En cours" 93 "Spécifié" 94 "En revue" >> backlog.md
+  pl_serie "$((40 * j)):018-01:En cours" "$((30 * j)):018-01:Fait" "$((25 * j)):018-02:En cours" "$((24 * j)):018-03:En cours" "$((22 * j)):018-04:En cours" "$((20 * j)):018-05:En revue" \
+    "$((12 * j)):018-06:À faire" "$((9 * j)):018-07:En cours" "$((5 * j)):018-07:Fait"
+  gd_ switch -q -c feat/018-06-x; pl_serie "$((2 * j)):018-06:En cours"; gd_ switch -q develop # En cours sur sa seule branche retenue
+  gd_ worktree add -q "$racine_tmp/pl-wt.$$" feat/018-06-x
+  printf 'modif\n' >> docs/issues/018-02-x.md # arbre de travail modifié, non commité
+  avant="$(pl_empreinte)"
+  FACTORY_WIP_LIMIT_ISSUES_IN_PROGRESS=2 FACTORY_WIP_LIMIT_ISSUES_IN_REVIEW=1 FACTORY_WIP_LIMIT_NEEDS_IN_PROGRESS=1 scripts/dashboard.sh --sortie "$racine_tmp/pl.html" > "$racine_tmp/pl.out" 2> "$racine_tmp/pl.err" || { echo "dashboard : code $?"; return 1; }
+  FACTORY_WIP_LIMIT_ISSUES_IN_PROGRESS=2 scripts/statuts.sh > /dev/null 2>&1; FACTORY_WIP_LIMIT_ISSUES_IN_PROGRESS=2 scripts/etat-issues.sh --prochaine > /dev/null 2>&1; scripts/etat-issues.sh > /dev/null 2>&1
+  apres="$(pl_empreinte)"
+  [ "$avant" = "$apres" ] || { echo "écriture dans le dépôt : $(diff <(printf '%s\n' "$avant") <(printf '%s\n' "$apres") | head -5 | tr '\n' '|')"; return 1; }
+  [ -z "$(find . "$racine_tmp/pl-wt.$$" -name '*.lock')" ] || { echo "verrou laissé"; return 1; }
+  # le cas est réel : dépassement, carte trop vieille, mesures, worktree
+  grep -q 'limite dépassée' "$racine_tmp/pl.html" && grep -q 'trop vieille' "$racine_tmp/pl.html" && grep -q 'Temps de cycle (4 semaines) : moyen 4,0 j' "$racine_tmp/pl.html" || { echo "fixtures pauvres"; return 1; }
+  [ "$(git worktree list | wc -l | tr -d ' ')" = 2 ] || { echo "worktree absent"; return 1; }
+  gd_ worktree remove --force "$racine_tmp/pl-wt.$$"
+}
+verifier "ca24_lecture_seule : le dashboard, statuts.sh et etat-issues.sh --prochaine sur un dépôt riche (dépassements, cartes vieilles, mesures, branche retenue, worktree, arbre modifié) : fichiers, refs, index, journaux, worktrees identiques avant et après, aucun verrou" 0 "" pl_ca24
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

@@ -102,6 +102,44 @@ Récapitulatif des échecs (2) :
   - e2 # pass 3 : Récapitulatif des échecs (1) : Tests: 3 passed, 3 total
 TESTS EN ECHEC : 2 sur 4" r12_cs08
 verifier "cs08_aucun_controle_ni_c1 : ni caractère de contrôle (grep [[:cntrl:]]) ni octets C2 80 à C2 9F dans la sortie de la suite" 0 "" test "$(r12_cs08 | LC_ALL=C grep -c -e '[[:cntrl:]]' -e $'\xc2[\x80-\x9f]')" = 0
+# C1 imbriqués (octets C2 C2 80 80) dans un nom de succès, un nom d'échec et une raison : un seul passage laisserait C2 80, le retrait se répète
+r12_cs08_imbrique() {
+  r12_suite <<'EOF2'
+ok $'imb\xc2\xc2\x80\x80x'
+ko $'n\xc2\xc2\x80\x80y' $'r\xc2\xc2\xc2\x80\x80\x80z'
+EOF2
+}
+verifier_exact "cs08_c1_imbriques : C2 C2 80 80 retiré en entier du nom de succès, du nom et de la raison d'échec (retrait répété)" 1 "  ok   imbx
+  ECHEC ny
+        rz
+
+Récapitulatif des échecs (1) :
+  - ny : rz
+TESTS EN ECHEC : 1 sur 2" r12_cs08_imbrique
+# Borne de longueur avant neutralisation (PRD 012, constat de revue) : neutre_borne octets au plus, coupure jamais dans un caractère multioctet, coût linéaire
+cs08_octets() { LC_ALL=C awk -v a="$1" -v n="$2" -v b="$3" -v m="$4" 'BEGIN { ORS = ""; for (i = 0; i < n; i++) printf "%s", a; for (i = 0; i < m; i++) printf "%s", b }'; }
+cs08_borne_exact() { # cs08_borne_exact <fonction> : 100 000 C2 puis 100 000 80 (200 Ko) rendus en 4 000 C2 (le texte coupé garde ses octets, C2 isolés compris) 
+  local brut; brut="$(cs08_octets $'\302' 100000 $'\200' 100000)"
+  local attendu; attendu="$(cs08_octets $'\302' 4000 x 0)"
+  if [ "$1" = neutre ]; then neutre "$brut"; [ "$neutre_texte" = "$attendu" ]; else [ "$(neutraliser "$brut")" = "$attendu" ]; fi
+}
+verifier "cs08_borne_neutraliser_texte_rendu : 200 Ko de C2 puis 80 rendus en 4 000 octets C2 exactement" 0 "" cs08_borne_exact neutraliser
+verifier "cs08_borne_neutre_texte_rendu : même rendu par neutre" 0 "" cs08_borne_exact neutre
+cs08_cout() { # moins de 2 s (secondes entières : écart d'au plus 1) pour 200 Ko de C2 80 répétés et 200 Ko de C2 puis 80
+  local debut fin brut; debut="$(date +%s)"
+  brut="$(cs08_octets $'\302\200' 100000 x 0)"; neutre "$brut"; [ -z "$neutre_texte" ] || return 1
+  brut="$(cs08_octets $'\302' 100000 $'\200' 100000)"; [ -n "$(neutraliser "$brut")" ] || return 1
+  fin="$(date +%s)"; [ $((fin - debut)) -le 1 ]
+}
+verifier "cs08_cout_borne : 200 Ko de C2 80 ou de C2 puis 80 se neutralisent en moins de 2 s" 0 "" cs08_cout
+cs08_multioctet() { # 3 000 é (6 000 octets) : 2 000 é ; a puis 3 000 é : a puis 1 999 é (3 999 octets, aucun é coupé)
+  local e2 e3; e2="$(cs08_octets é 2000 x 0)"
+  [ "$(neutraliser "$(cs08_octets é 3000 x 0)")" = "$e2" ] || return 1
+  neutre "$(cs08_octets é 3000 x 0)"; [ "$neutre_texte" = "$e2" ] || return 1
+  e3="a$(cs08_octets é 1999 x 0)"
+  [ "$(neutraliser "a$(cs08_octets é 3000 x 0)")" = "$e3" ]
+}
+verifier "cs08_borne_sans_couper_un_caractere : é coupés à 4 000 octets, jamais au milieu d'un caractère (neutraliser et neutre)" 0 "" cs08_multioctet
 fi
 
 if section "Dépôt de la factory ou projet" \

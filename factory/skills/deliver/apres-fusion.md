@@ -23,6 +23,10 @@ Lis la clé au moment où la règle s'applique, jamais au démarrage pour toutes
 - La limite des besoins `En cours` et celle des issues `En revue` restent des signaux : elles n'empêchent aucun démarrage.
 - Démarrer une issue ne pousse ni ne fusionne rien.
 
+## Après la clôture d'une issue
+Si toutes les issues du besoin sont closes, lance `scripts/statuts.sh` puis propose à l'utilisateur la transition du besoin que la table prévoit, dans `backlog.md`. Si la livraison a coûté du temps pour une raison qui se reproduira
+(outil, consigne ambiguë, rapport inutilisable), ajoute une ligne à `docs/lessons.md`.
+
 ## Issues en parallèle (facultatif, non éprouvé en situation réelle)
 Possible quand les issues sont indépendantes (aucune ne figure dans le `depend_de` de l'autre) et ne touchent pas aux mêmes zones (migrations de schéma, configuration, `AGENTS.md`, ADR, tests d'architecture).
 1. Pour chaque issue : `scripts/worktree-issue.sh creer <issue>` ; un brief par agent, avec le chemin absolu de SON dossier.

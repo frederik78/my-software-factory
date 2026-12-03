@@ -8,6 +8,8 @@
 #                                       justifié par la fusion dans la branche locale develop (E08, A13), Abandonnée (E09, A15), PRD d'une issue (A14) ;
 #                                       dépendances entre besoins (colonne « Dépend de » du backlog, repérée par son nom ; lib-besoins.sh) : dépendance inconnue du backlog,
 #                                       en cycle ou cellule de plus de 64 identifiants (E15), besoin En cours ou En revue dont une dépendance n'est pas Fait (A18, avis seulement)
+#                                       colonne dont la limite de travail en cours est dépassée (avis A19, objet « colonne <issues|besoins> <statut> », après tous les autres constats ; clés WIP_LIMIT_ISSUES_IN_PROGRESS,
+#                                       WIP_LIMIT_ISSUES_IN_REVIEW, WIP_LIMIT_NEEDS_IN_PROGRESS, 0 à 999, 0 = sans limite ; valeur refusée : code 64) ; le compte exclut les éléments en erreur (E03, E04, E05, E10, E11, E14)
 #         scripts/statuts.sh --table    affiche les statuts (dans l'ordre) et les transitions légales (de, vers, déclencheur, preuve) de chaque entité ; code 0
 # Sortie : une ligne par constat « <ERREUR|AVIS> <CODE> <objet> : <texte> » (erreurs avant avis, puis objet, puis code), puis « STATUTS : <e> erreur(s), <a> avis ».
 # Les valeurs lues dans les fichiers sont des données : jamais évaluées, neutralisées dans les messages (lib-constats.sh). 

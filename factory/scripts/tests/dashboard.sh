@@ -2592,4 +2592,108 @@ if [ -s "$racine_tmp/pl-cs04.mesure" ]; then
   echo "  mesure cs04 (appels de l'historique|appels git au total|durée en ms ; version livrée avec 100 commits, version livrée avec 5 000 commits, version d'avant F-33 et F-34 avec 5 000 commits) : $(cat "$racine_tmp/pl-cs04.mesure")"
 fi
 fi
+# PRD 016 / issue 016-05 : documentation, version, non-régression et tests regroupés (CA-25 à CA-28).
+if section "dashboard.sh : kanban de pilotage, documentation, version, non-régression et tests regroupés (PRD 016, issue 016-05)" \
+  AGENTS.md README.md backlog.md docs/prd/016-kanban-pilotage.md factory/CHANGELOG.md factory/README.md factory/UPGRADE.md factory/VERSION factory/assets/pico.classless.min.css \
+  factory/scripts/config-factory.sh factory/scripts/dashboard.sh factory/scripts/etat-issues.sh factory/scripts/lib-besoins.sh factory/scripts/lib-config.sh \
+  factory/scripts/lib-constats.sh factory/scripts/lib-dependances.sh factory/scripts/lib-fusion.sh factory/scripts/lib-issues.sh factory/scripts/lib-preuves.sh \
+  factory/scripts/lib-verdict.sh factory/scripts/statuts.sh factory/scripts/statuts.table factory/templates/.factory.conf factory/templates/AGENTS.md \
+  scripts/dashboard.sh scripts/etat-issues.sh scripts/statuts.sh; then
+# ca25 : documentation (RG-28), lue dans HEAD ; backlog.md n'est modifié par aucune branche du besoin
+pl_readme="$(lire_depot "$depot" factory/README.md)"
+pl_kanban="$(awk '/^### Kanban de pilotage/ { p = 1; print; next } /^##+ / { p = 0 } p' <<<"$pl_readme")"
+verifier "ca25_readme_sous_section : factory/README.md a une sous-section « Kanban de pilotage », une seule fois" 0 "" test "$(grep -c '^### Kanban de pilotage' <<<"$pl_readme")" = 1 -a -n "$pl_kanban"
+for pl_ligne_cle in 'WIP_LIMIT_ISSUES_IN_PROGRESS|3|0 à 999' 'WIP_LIMIT_ISSUES_IN_REVIEW|3|0 à 999' 'WIP_LIMIT_NEEDS_IN_PROGRESS|3|0 à 999' 'MAX_AGE_ISSUES_IN_PROGRESS|2|0 à 999' \
+  'MAX_AGE_ISSUES_IN_REVIEW|1|0 à 999' 'MAX_AGE_NEEDS_SPECIFIED|14|0 à 999' 'HISTORY_DAYS|90|1 à 3650' 'HISTORY_COMMITS|1000|1 à 100000'; do
+  IFS='|' read -r pl_k pl_d pl_b <<<"$pl_ligne_cle"
+  verifier "ca25_readme_cle_$pl_k : factory/README.md donne la clé, son défaut ($pl_d) et ses bornes ($pl_b)" 0 "" contient_motif "$pl_kanban" "^\| \`$pl_k\` \| $pl_d \| $pl_b \|"
+done
+for pl_m in 'AVIS A19 colonne <issues|besoins> <statut> : <compte> <issues|besoins> pour une limite de <limite>' \
+  '<CLÉ> invalide : entier entre <min> et <max> attendu (voir .factory.conf, .factory.local.conf, FACTORY_<CLÉ>).' 'le code 64' 'sans zéro initial' '`-1`, `03`' 'jamais lue comme 0 ni comme le défaut' \
+  'âge : <n> j' 'âge inconnu' 'trop vieille (seuil <s> j)' 'un seul appel Git par génération' 'au-delà de la borne : `âge inconnu`' 'limite atteinte' 'limite dépassée' \
+  'section « Pilotage »' 'Temps de cycle (4 semaines) : moyen <x> j, médian <y> j, sur <n> issue(s)' "Débit (issues passées à Fait par semaine, la plus ancienne d'abord) : <S1> · <S2> · <S3> · <S4> (total <t>)" \
+  'limite de travail en cours atteinte : <compte> issues En cours pour une limite de <limite>' 'aucune : limite de travail en cours atteinte (<compte>/<limite>)' 'Un fichier d'"'"'issue renommé repart à `âge : < 1 j`'; do
+  verifier "ca25_readme : « $pl_m »" 0 "" contient "$pl_kanban" "$pl_m"
+done
+verifier "ca25_readme_catalogue : le catalogue des messages de factory/README.md a la ligne A19 (objet colonne, texte du compte et de la limite)" 0 "" contient "$pl_readme" '| A19 | avis | `colonne <issues\|besoins> <statut>` | `<compte> <issues\|besoins> pour une limite de <limite>` |'
+pl_en_tete() { lire_depot "$depot" "factory/scripts/$1" | sed -n '1,/^set -/p'; } # pl_en_tete <script> : l'en-tête du script
+pl_ent_dashboard="$(pl_en_tete dashboard.sh)"; pl_ent_statuts="$(pl_en_tete statuts.sh)"; pl_ent_etat="$(pl_en_tete etat-issues.sh)"; pl_ent_config="$(pl_en_tete config-factory.sh)"
+for pl_m in 'Section « Pilotage »' 'Temps de cycle (4 semaines)' 'Débit (issues passées' 'aucun appel à Git de plus' 'Lecture seule de bout en bout' 'trop vieille (seuil <s> j)' 'HISTORY_DAYS' 'HISTORY_COMMITS' 'limite atteinte' 'limite dépassée'; do
+  verifier "ca25_en_tete_dashboard : « $pl_m »" 0 "" contient "$pl_ent_dashboard" "$pl_m"
+done
+for pl_m in 'A01 à A19' 'colonne dont la limite' 'A19' 'WIP_LIMIT_'; do verifier "ca25_en_tete_statuts : « $pl_m »" 0 "" contient "$pl_ent_statuts" "$pl_m"; done
+for pl_m in '--prochaine ne désigne aucune issue tant que la limite de travail en cours est atteinte' 'WIP_LIMIT_ISSUES_IN_PROGRESS' 'limite de travail en cours atteinte : <compte> issues En cours pour une limite de <limite>' 'code 1'; do
+  verifier "ca25_en_tete_etat_issues : « $pl_m »" 0 "" contient "$pl_ent_etat" "$pl_m"
+done
+for pl_k in WIP_LIMIT_ISSUES_IN_PROGRESS WIP_LIMIT_ISSUES_IN_REVIEW WIP_LIMIT_NEEDS_IN_PROGRESS MAX_AGE_ISSUES_IN_PROGRESS MAX_AGE_ISSUES_IN_REVIEW MAX_AGE_NEEDS_SPECIFIED HISTORY_DAYS HISTORY_COMMITS; do
+  verifier "ca25_en_tete_config_factory : la clé $pl_k" 0 "" contient "$pl_ent_config" "$pl_k"
+done
+verifier "ca25_en_tete_config_factory : le refus (code 64) est celui de la commande qui lit la clé" 0 "" contient "$pl_ent_config" 'le refus d'"'"'une valeur hors bornes (code 64) est le fait de la commande qui lit la clé'
+# les plages de codes citées vont jusqu'à A19 : aucune plage close à A18 ne subsiste dans les documents vivants
+for pl_f in README.md AGENTS.md factory/templates/AGENTS.md; do
+  verifier "ca25_plage_$pl_f : cite « avis A01 à A19 » et plus aucune plage à A18" 0 "" test "$(lire_depot "$depot" "$pl_f" | grep -c 'avis A01 à A19')|$(lire_depot "$depot" "$pl_f" | grep -c 'A01 à A18')" = "1|0"
+done
+verifier "ca25_plage_statuts_sh : l'en-tête cite « avis A01 à A19 » et plus aucune plage à A18" 0 "" test "$(grep -c 'avis A01 à A19' <<<"$pl_ent_statuts")|$(grep -c 'A01 à A18' <<<"$pl_ent_statuts")" = "1|0"
+# fichiers touchés par les branches du besoin (fusions « feat/016-0x-… » dans develop, plus la branche courante si c'est celle de 016-05, depuis sa base)
+pl_fichiers_016() {
+  local m b
+  for m in $(git -C "$depot" log --merges --format=%H -E --grep="^Merge branch 'feat/016-0[1-5]-"); do git -C "$depot" diff --name-only "$m^1" "$m"; done
+  case "$(git -C "$depot" symbolic-ref --short -q HEAD)" in feat/016-05-*) b="$(git -C "$depot" merge-base develop HEAD 2>/dev/null)" && git -C "$depot" diff --name-only "$b" HEAD ;; esac
+}
+if depot_git "$depot" && git -C "$depot" cat-file -e "$pl_base^{commit}" 2>/dev/null; then
+  verifier "ca25_backlog_intact : aucune branche du besoin (016-01 à 016-05) ne modifie backlog.md, propriété de l'utilisateur ($(pl_fichiers_016 | sort -u | wc -l | tr -d ' ') fichiers lus)" 0 "" test -n "$(pl_fichiers_016)" -a -z "$(pl_fichiers_016 | grep -x 'backlog.md')"
+  verifier "ca27_fin_issue_inchange : aucune branche du besoin (016-01 à 016-05) ne modifie factory/scripts/fin-issue.sh" 0 "" test -n "$(pl_fichiers_016)" -a -z "$(pl_fichiers_016 | grep -x 'factory/scripts/fin-issue.sh')"
+else
+  ok "ca25_backlog_intact : historique Git absent (copie propre) : comparaison non faite"
+  ok "ca27_fin_issue_inchange : historique Git absent (copie propre) : comparaison non faite"
+fi
+# ca26 : version suivante libre, CHANGELOG, UPGRADE (RG-29)
+pl_v="$(lire_depot "$depot" factory/VERSION | head -n1)"; pl_cl="$(lire_depot "$depot" factory/CHANGELOG.md)"; pl_up="$(lire_depot "$depot" factory/UPGRADE.md)"
+pl_entree="$(awk -v t="## $pl_v" '/^## /{p = ($0 == t)} p' <<<"$pl_cl")"
+pl_section_up="$(awk -v v="($pl_v)" 'index($0, v) && /^## / { p = 1; print; next } /^## / { p = 0 } p' <<<"$pl_up")"
+verifier "ca26_version : factory/VERSION ($pl_v) est au moins 1.32.0 (la suivante libre au moment de la livraison)" 0 "" plus_recente_ou_egale "$pl_v" "1.32.0"
+verifier "ca26_version : le CHANGELOG a une entrée $pl_v, une seule fois, à sa place (plus grande que toute version déjà livrée avant elle)" 0 "" test "$(grep -c -x "## $pl_v" <<<"$pl_cl")" = 1 -a "$(titres_de_version <<<"$pl_cl" | head -n1)" = "$pl_v"
+verifier "ca26_version : l'entrée 1.32.0 du CHANGELOG est à sa place, au-dessus de 1.31.0" 0 "" version_a_sa_place 1.32.0 "$pl_cl"
+verifier "ca26_version : la section 1.32.0 de factory/UPGRADE.md est à sa place" 0 "" version_a_sa_place 1.32.0 "$pl_up"
+for pl_m in 'F-33' 'F-34' 'PRD 016' 'A19' 'Pilotage' '`scripts/fin-issue.sh` (aucune ligne modifiée)' 'Migration : remplacer `factory/`' 'Aucune migration de données'; do
+  verifier "ca26_changelog : entrée 1.32.0 : « $pl_m »" 0 "" contient "$(awk '/^## /{p = ($0 == "## 1.32.0")} p' <<<"$pl_cl")" "$pl_m"
+done
+for pl_m in 'remplacez `factory/`' 'aucune migration de données' 'WIP_LIMIT_ISSUES_IN_PROGRESS' 'WIP_LIMIT_ISSUES_IN_REVIEW' 'WIP_LIMIT_NEEDS_IN_PROGRESS' 'MAX_AGE_ISSUES_IN_PROGRESS' 'MAX_AGE_ISSUES_IN_REVIEW' \
+  'MAX_AGE_NEEDS_SPECIFIED' 'HISTORY_DAYS' 'HISTORY_COMMITS' 'Huit clés facultatives' '**Changement de comportement**' '`scripts/etat-issues.sh --prochaine` ne désigne plus aucune issue quand 3 issues sont `En cours`' \
+  'ou à `0` pour retrouver l'"'"'ancien comportement'; do
+  verifier "ca26_upgrade : factory/UPGRADE.md, section 1.32.0 : « $pl_m »" 0 "" contient "$(awk '/^## .*\(1\.32\.0\)$/ { p = 1; print; next } /^## / { p = 0 } p' <<<"$pl_up")" "$pl_m"
+done
+# ca27 : non-régression : limites et seuils à 0, sans historique de statut puis avec : statuts.sh, etat-issues.sh (sans option et --prochaine) et dashboard (hors âge, section « Pilotage », date,
+# lignes de style du signal de dépassement : sans_controle) donnent mêmes sorties et mêmes codes que les scripts d'avant F-33 et F-34 (develop avant l'issue 016-01) ; fin-issue.sh : ca27_fin_issue_inchange
+pl_sorties() { # pl_sorties <fichier> : sorties et codes des commandes du projet courant (la page, hors date et ce qui dépend d'elle)
+  { scripts/statuts.sh; echo "code $?"; scripts/etat-issues.sh; echo "code $?"; scripts/etat-issues.sh --prochaine; echo "code $?"
+    scripts/dashboard.sh --sortie "$racine_tmp/pl-nr.html" > /dev/null 2>&1; echo "code $?"; d5_hors_section "$racine_tmp/pl-nr.html"; } > "$1" 2>&1
+}
+pl_projet_nr() { # pl_projet_nr <sans|avec> : dépôt jetable, limites et seuils à 0, trois besoins, six issues dont une Fait, une En cours, une En revue ; l'historique des statuts est commité ou non
+  garde_git pl_projet_nr || return $?
+  pl_depot
+  printf 'WIP_LIMIT_ISSUES_IN_PROGRESS=0\nWIP_LIMIT_ISSUES_IN_REVIEW=0\nWIP_LIMIT_NEEDS_IN_PROGRESS=0\nMAX_AGE_ISSUES_IN_PROGRESS=0\nMAX_AGE_ISSUES_IN_REVIEW=0\nMAX_AGE_NEEDS_SPECIFIED=0\n' > .factory.conf
+  printf '# Backlog\n## Besoins fonctionnels\n\n| ID | Besoin | Priorité | Statut | PRD | Décisions |\n|----|--------|----------|--------|-----|-----------|\n| F-91 | B1 | P1 | En cours | | |\n| F-92 | B2 | P2 | Spécifié | | D-1 |\n| F-93 | B3 | P3 | À faire | | |\n' > backlog.md
+  pl_issue 017-01 Fait; pl_issue 017-02 "En cours"; pl_issue 017-03 "En revue"; pl_issue 017-04 "À faire"; pl_issue 017-05 "À faire"; pl_issue 017-06 "À faire"
+  sed -i.bak 's/^depend_de: \[\]$/depend_de: [017-02]/' docs/issues/017-05-x.md && rm -f docs/issues/*.bak
+  if [ "$1" = avec ]; then pl_serie "$((9 * 86400)):017-02:En cours" "$((5 * 86400)):017-01:Fait" "$((1 * 86400)):017-03:En revue"; fi
+}
+if depot_git "$depot" && git -C "$depot" cat-file -e "$pl_base^{commit}" 2>/dev/null; then
+  for pl_cas in sans avec; do
+    pl_projet_nr "$pl_cas"; pl_sorties "$racine_tmp/pl-nr.apres"
+    rm -rf factory/scripts; git -C "$depot" archive "$pl_base" factory/scripts | tar -x -C . && rm -rf factory/scripts/tests
+    pl_sorties "$racine_tmp/pl-nr.avant"
+    verifier "ca27_non_regression : limites et seuils à 0, $pl_cas historique de statut : statuts.sh, etat-issues.sh (sans option et --prochaine) et dashboard (hors âge, Pilotage, date, style du signal) identiques à la version d'avant F-33 et F-34" 0 "" test "$(diff "$racine_tmp/pl-nr.avant" "$racine_tmp/pl-nr.apres" | head -c 400)|$(grep -c '^code ' "$racine_tmp/pl-nr.apres")" = "|4"
+  done
+else
+  ok "ca27_non_regression : historique Git absent (copie propre) : comparaison avec la version d'avant non faite"
+fi
+# ca28 : tests regroupés : un cas par critère, chacun dans un dépôt jetable isolé, sans réseau ; criteres-sans-test.sh répond OK pour les cinq issues du besoin
+verifier "ca28_isolement : GIT_CONFIG_GLOBAL et GIT_CONFIG_SYSTEM valent /dev/null, HOME est un dossier jetable de la suite" 0 "" d5_isole
+verifier "ca28_sans_reseau : les cas de l'issue 016-05 n'appellent ni curl, wget, ssh, nc, ni fetch, pull, push, clone ou ls-remote" 0 "" test "$(suite_sections_precedentes "$suite_plat" "dashboard.sh : section Pilotage, temps de cycle, débit, lecture seule et volume (PRD 016, issue 016-05)" "dashboard.sh : kanban de pilotage, documentation, version, non-régression et tests regroupés (PRD 016, issue 016-05)" | grep -v '^verifier "ca28_sans_reseau' | grep -c -E -e '(^|[^a-z])(curl|wget|ssh|nc)([^a-z]|$)' -e 'git (fetch|pull|push|clone|ls-remote)')" = 0
+for pl_i in 016-01 016-02 016-03 016-04 016-05; do
+  verifier "ca28_criteres_de_$pl_i : chaque critère CA/CS de l'issue a un cas de cette suite dont le nom contient son identifiant (criteres-sans-test.sh)" 0 "^OK " gf_dans "$depot" env -u DOSSIER_TESTS -u FACTORY_DOSSIER_TESTS scripts/criteres-sans-test.sh "$pl_i"
+done
+verifier "ca28_couverture_du_prd : chaque critère du PRD 016 (CA-01 à CA-28, CS-01 à CS-05 : 33) est couvert par exactement une issue (couverture-prd.sh)" 0 "OK .*33 critère" gf_dans "$depot" scripts/couverture-prd.sh docs/prd/016-kanban-pilotage.md
+fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

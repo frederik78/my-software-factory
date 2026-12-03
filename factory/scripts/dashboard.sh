@@ -42,6 +42,12 @@
 # (issues En cours MAX_AGE_ISSUES_IN_PROGRESS, issues En revue MAX_AGE_ISSUES_IN_REVIEW, besoins Spécifié MAX_AGE_NEEDS_SPECIFIED ; 0 = sans seuil) dont l'âge dépasse strictement le seuil porte « trop vieille (seuil <s> j) ».
 # Un seul appel à Git par génération (historique_lire, lib-besoins.sh) lit l'historique borné : HISTORY_DAYS jours (90) et HISTORY_COMMITS commits (1000) au plus, sur HEAD et les branches retenues, pour backlog.md et
 # docs/issues/ seuls ; ni pilote de diff ni textconv exécuté. Au-delà de la borne, ou sans changement lu : « âge inconnu », jamais signalé. Les cinq clés sont validées au démarrage (code 64, comme les limites).
+# Section « Pilotage » (PRD 016, RG-21 à RG-24 ; juste avant « Contrôle des statuts », toujours présente) : temps de cycle et débit des issues terminées sur les 28 derniers jours (4 semaines de 7 jours, la plus
+# ancienne d'abord), lus dans l'historique ci-dessus (aucun appel à Git de plus) : « Temps de cycle (4 semaines) : moyen <x> j, médian <y> j, sur <n> issue(s) » (ou « aucune issue terminée ») et « Débit (issues passées
+# à Fait par semaine, la plus ancienne d'abord) : <S1> · <S2> · <S3> · <S4> (total <t>) ». Une issue compte si son statut effectif est le dernier du cycle et si son plus ancien passage à ce statut, toutes références lues
+# confondues, tombe dans la période ; une seule fois par identifiant, jamais Abandonnée. Temps de cycle : du plus ancien passage à En cours à ce passage (sans passage lu, ou durée négative : débit seulement) ; moyenne
+# et médiane au dixième de jour le plus proche (demi arrondi vers le haut). Limites : un HISTORY_DAYS de moins de 28 jours tronque les mesures ; les dates de commit sont celles que leur auteur a déclarées.
+# Lecture seule de bout en bout (RG-25) : la page est la seule écriture. Une génération sur 300 issues, 200 besoins et 5 000 commits : voir le cas cs04 (durée et surcoût mesurés).
 #
 # Thème (clé DASHBOARD_THEME, option --theme) : clair (défaut), sombre ou auto (suit prefers-color-scheme du navigateur). Deux palettes de variables CSS (clair, sombre) ;
 # Pico suit data-theme (« dark » ou « light » ; absent en auto, où Pico lit prefers-color-scheme). L'impression reste claire dans tous les thèmes.

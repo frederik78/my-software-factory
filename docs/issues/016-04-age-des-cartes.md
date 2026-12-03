@@ -3,12 +3,12 @@ id: 016-04
 titre: Âge des cartes : historique borné, carte trop vieille, données hostiles
 prd: docs/prd/016-kanban-pilotage.md
 besoin: F-34
-statut: En revue
+statut: Fait
 depend_de: [016-02]
 criteres: [CA-15, CA-16, CA-17, CA-18, CA-19, CA-20, CS-02, CS-03, CS-05]
 branche: feat/016-04-age-des-cartes
-commits: []
-revue:
+commits: [7a3aac0, d600290, d0daecc, d7aa61f, 41e684e, 0f408d7, 1293868, 0220fcc, 2749324, fa0ac93, bd93060, 6046b80]
+revue: docs/reviews/016-04.md
 ---
 
 ## Objectif
@@ -56,3 +56,4 @@ Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-12-02 : écart de texte : CS-05 refuse « 90 » suivi d'un retour chariot dans les trois sources, CS-01 le tolère dans les fichiers (D-141) ; la validation de 016-01 est réutilisée telle quelle (refusé dans `FACTORY_<CLÉ>`, toléré dans `.factory.conf` et `.factory.local.conf`).
 - 2026-12-02 : RG-26, mesure sur le dépôt de la factory (526 commits lus sur 90 jours, 9,4 Mo de diff, `git` 0,11 s, le reste en awk) : génération de 13,7 s (develop) à 16,1 s (+2,4 s) ; appels Git avant -> après : 3 issues, 20 besoins, 0 branche, 50 commits 10 -> 11 ; 12 issues, 20 besoins, 3 branches, 50 commits 40 -> 41 ; 50 issues, 200 besoins, 10 branches, 2 000 commits 127 -> 128.
 - 2026-12-02 : D-145, décisions de l'utilisateur : un seul appel Git sur `HEAD` et toutes les branches retenues (RG-17 amendé) ; `--max-count` borne les commits qui touchent les chemins lus (RG-20 amendé) ; un fichier d'issue renommé repart à `âge : < 1 j`, gardé tel quel.
+- 2026-12-02 : FIN-ISSUE OK 016-04 6046b80 : 4813 tests, 0 échec, 0 ignoré

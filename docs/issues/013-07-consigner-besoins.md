@@ -3,7 +3,7 @@ id: 013-07
 titre: Coût des livraisons : consignation des statuts de besoin et des décisions par scripts/consigner.sh
 prd: docs/prd/013-cout-des-livraisons.md
 besoin: F-37
-statut: À faire
+statut: En cours
 depend_de: [013-04]
 criteres: [CA-39, CA-40, CA-41, CA-42, CA-43, CA-44, CA-45, CS-13, CS-14, CS-15]
 branche: feat/013-07-consigner-besoins

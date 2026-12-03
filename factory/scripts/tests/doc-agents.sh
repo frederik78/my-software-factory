@@ -227,6 +227,10 @@ verifier "ca04_mutation_ligne_de_la_regle_9_retiree_est_rejetee_agents_md" 1 "" 
 verifier "ca04_mutation_ligne_de_la_regle_9_retiree_est_rejetee_modele" 1 "" r9_mut_m '/^- Règle 9,/d'
 verifier "ca04_mutation_regle_9_avant_la_regle_8_est_rejetee_agents_md" 1 "" r9_garde "$(r9_avant_8 "$r9_agents")"
 verifier "ca04_mutation_regle_9_avant_la_regle_8_est_rejetee_modele" 1 "" r9_garde_modele "$(r9_avant_8 "$r9_modele")"
+r9_dup_ailleurs() { # r9_dup_ailleurs <texte> : la ligne de la règle 9 dupliquée après la règle 1 (pas juste après elle) ; code 2 si le texte ne change pas
+  local m; m="$(awk -v l="$r9_ligne" '{ print } /^- Règle 1,/ { print l }' <<<"$1")"; [ "$m" != "$1" ] || return 2; r9_garde "$m"
+}
+verifier "ca01_mutation_la_ligne_de_la_regle_9_dupliquee_ailleurs_est_rejetee_agents_md" 1 "" r9_dup_ailleurs "$r9_agents"
 verifier "ca04_mutation_modele_seul_9_remplace_par_10_est_rejetee" 1 "" r9_mut_m 's/^- Règle 9,/- Règle 10,/'
 verifier "ca04_mutation_sans_attendre_sa_demande_en_apres_sa_demande_est_rejetee_agents_md" 1 "" r9_mut_a 's/sans attendre sa demande/après sa demande/'
 verifier "ca04_mutation_sans_attendre_sa_demande_en_apres_sa_demande_est_rejetee_modele" 1 "" r9_mut_m 's/sans attendre sa demande/après sa demande/'
@@ -237,15 +241,18 @@ verifier "cs02_mutation_ajout_de_pousse_apres_la_fusion_confiee_est_rejetee_agen
 verifier "cs02_mutation_ajout_de_pousse_apres_la_fusion_confiee_est_rejetee_modele" 1 "" r9_mut_m "s/fusion seulement si une décision de l'utilisateur la lui confie/&, pousse/"
 # CA-05 et CS-02 : l'en-tête des règles de l'orchestrateur et les règles 1 à 8 sont identiques à develop avant la livraison (comparés au texte figé ci-dessus) ; la règle 9 est la seule ligne ajoutée.
 r9_bloc_18() { awk '/^\*\*Règles de l.orchestrateur\*\*/ { p = 1 } p && /^- Règle 9,/ { exit } p && NF' <<<"$(r9_orch "$1")"; } # r9_bloc_18 <texte> : l'en-tête et les règles jusqu'à la règle 8
+r9_garde_18() { test "$(r9_bloc_18 "$1")" = "$r9_regles18"; } # r9_garde_18 <texte> : la garde de CA-05
+verifier "ca05_mutation_d_une_regle_de_1_a_8_est_rejetee_agents_md" 1 "" r9_mut r9_garde_18 "$r9_agents" 's/^- Règle 4, nettoyage/- Règle 4, rangement/'
+verifier "ca05_mutation_d_une_regle_de_1_a_8_est_rejetee_modele" 1 "" r9_mut r9_garde_18 "$r9_modele" 's/^- Règle 4, nettoyage/- Règle 4, rangement/'
 verifier "ca05_agents_l_en_tete_et_les_regles_1_a_8_sont_identiques_a_develop" 0 "" test "$(r9_bloc_18 "$r9_agents")" = "$r9_regles18"
 verifier "ca05_modele_l_en_tete_et_les_regles_1_a_8_sont_identiques_a_develop" 0 "" test "$(r9_bloc_18 "$r9_modele")" = "$r9_regles18"
 verifier "cs02_agents_l_en_tete_dit_toujours_qu_aucune_regle_ne_donne_le_droit_de_pousser_ni_de_fusionner" 0 "" contient "$(sed -n 1p <<<"$r9_regles18")" 'aucune ne donne le droit de pousser ni de fusionner'
 verifier "cs02_agents_une_seule_ligne_de_regle_est_ajoutee_aux_neuf_regles" 0 "" test "$(grep -c '^- Règle [0-9]*,' <<<"$(r9_orch "$r9_agents")")" = 9 -a "$(grep -c '^- Règle [0-9]*,' <<<"$(r9_orch "$r9_modele")")" = 9
 # CA-06 (RG-09) : version suivante libre (1.31.0 est celle de develop avant la livraison, 1.32.0 est prise par la branche de 016-05), CHANGELOG et UPGRADE.
-r9_version=1.33.0
+r9_version=1.33.0 # la version de la livraison ; factory/VERSION peut être plus récente (RG-09)
 r9_sec() { awk -v t="$2" 'index($0, t) == 1 { p = 1; print; next } /^## / { p = 0 } p' <<<"$1"; } # r9_sec <texte> <début du titre> : la section
 r9_cl="$(r9_sec "$(lire_depot "$depot" factory/CHANGELOG.md)" "## $r9_version")"
-verifier "ca06_la_version_est_la_suivante_libre" 0 "" test "$(lire_depot "$depot" factory/VERSION)" = "$r9_version"
+verifier "ca06_la_version_est_la_suivante_libre" 0 "" plus_recente_ou_egale "$(lire_depot "$depot" factory/VERSION | head -n1)" "$r9_version"
 verifier "ca06_le_changelog_nomme_la_regle_9_a_cette_version" 0 "" contient_motif "$r9_cl" 'Règle 9.*(proactivité|proposer la suite)|(proactivité|proposer la suite).*règle 9'
 verifier "ca06_le_changelog_dit_que_la_procedure_est_dans_l_etape_6_de_la_skill_deliver" 0 "" contient "$r9_cl" "étape 6 de la skill \`deliver\`"
 r9_up_ligne="$(lire_depot "$depot" factory/UPGRADE.md | grep -n "(${r9_version})$" | head -1 | cut -d: -f1)"

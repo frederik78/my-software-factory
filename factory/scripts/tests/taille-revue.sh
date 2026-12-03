@@ -4,7 +4,7 @@
 [ "${suite_initialisee:-}" = "$$" ] || { suite_entete="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/entete.sh"; [ ! -L "$suite_entete" ] || { echo "GARDE-FOU : fichier de tests lien symbolique (lib/entete.sh) : arrêt de la suite" >&2; exit 2; }; [ -f "$suite_entete" ] && [ -r "$suite_entete" ] || { echo "GARDE-FOU : fichier de tests absent ou illisible (lib/entete.sh) : arrêt de la suite" >&2; exit 2; }; . "$suite_entete"; } # chargement : lib/entete.sh
 
 if section "taille-revue.sh (classement de la revue : réduite ou complète, PRD 013, issue 013-05)" \
-  factory/scripts/taille-revue.sh scripts/taille-revue.sh factory/scripts/lib-config.sh factory/scripts/criteres-sans-test.sh factory/skills/deliver/SKILL.md factory/skills/deliver/parallele.md 'docs/*' factory/scripts/tests/x.sh factory/scripts/lib-nouvelle.sh factory/claude/roles.conf 'factory/skills/owasp-check/*' 'factory/prompts/*' factory/skills/autre/SKILL.md scripts/criteres-sans-test.sh; then
+  factory/scripts/taille-revue.sh scripts/taille-revue.sh scripts/migrer-config.sh factory/scripts/lib-config.sh factory/scripts/criteres-sans-test.sh factory/skills/deliver/SKILL.md factory/skills/deliver/parallele.md 'docs/*' factory/scripts/tests/x.sh factory/scripts/lib-nouvelle.sh factory/claude/roles.conf 'factory/skills/owasp-check/*' 'factory/prompts/*' factory/skills/autre/SKILL.md scripts/criteres-sans-test.sh; then
 
 # tv_* : dépôts jetables (branche develop, un commit de base), on s'y place ; tv_base = la base de la plage, qui avance avec tv_avance.
 tv_depot() { # tv_depot : projet jetable avec un premier commit, tv_base = ce commit

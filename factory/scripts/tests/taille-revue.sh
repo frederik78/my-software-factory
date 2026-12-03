@@ -135,6 +135,8 @@ tv_avance; mkdir -p .github; gd_ mv docs/y.md .github/y.md; tv_commit
 verifier_exact "cs10_renommage de docs/y.md vers .github/ : complète, le nouveau chemin est sensible" 0 "REVUE COMPLETE : fichier sensible (CI) : .github/y.md" tv_classe
 tv_avance; gd_ mv docs/x.md docs/z.md; tv_commit
 verifier_exact "cs10_renommage de documentation à documentation : réduite" 0 "$reduite_dt" tv_classe
+tv_avance; tv_lignes src/main/Gros.sh 120; tv_commit; tv_avance; gd_ mv src/main/Gros.sh src/main/Renomme.sh; tv_commit
+verifier_exact "ca27_renommage sans changement d'un script de 120 lignes : aucune ligne modifiée, réduite" 0 "REVUE REDUITE : 0 lignes modifiées" tv_classe
 # noms de fichiers : saut de ligne, ESC, retour chariot, tabulation, DEL et C1 (UTF-8) lus sans interprétation, raison neutralisée sur une ligne
 tv_depot; tv_nom=$'.github/a\nb\033c\rd\te\177f\302\233g'
 tv_ajoute "$tv_nom"; tv_commit

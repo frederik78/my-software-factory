@@ -131,7 +131,8 @@ sans_age() { sed -E -e 's|<span class="detail age">[^<]*</span>||g' -e 's|<span 
 sans_controle() { # sans_controle : filtre (entrée standard) qui retire la section « Contrôle des statuts » (PRD 004, 004-05) : les non-régressions comparent la page hors cette section
   # et hors les lignes EXACTES de feuille de style du signal de dépassement (PRD 016, 016-02, CA-27 amendé : variables de couleur des deux palettes, règles .limite et limite-depassee, dont celle d'impression), seul ajout de la page quand les limites sont à 0 ; toute autre ligne portant limite-depassee reste comparée
   # et hors l'âge des cartes (PRD 016, 016-04 : les deux balises exactes « detail age » et « marqueur-vieille », et la règle de style .marqueur-vieille), qui dépend de la date du jour
-  sans_age | awk 'BEGIN { signal["--limite-depassee-fond: #b91c1c; --limite-depassee-texte: #fff;"] = 1; signal["--limite-depassee-fond: #ef4444; --limite-depassee-texte: #111827;"] = 1; signal[".colonne h3.limite-depassee { background: var(--limite-depassee-fond); color: var(--limite-depassee-texte); }"] = 1; signal["  .colonne h3.limite-depassee { background: var(--limite-depassee-fond); color: var(--limite-depassee-texte); }"] = 1; signal[".limite { font-size: .8rem; font-weight: normal; }"] = 1; signal[".marqueur-vieille { background: var(--limite-depassee-fond); color: var(--limite-depassee-texte); }"] = 1 } index($0, "<section id=\"controle-statuts\"") { on = 1 } !on && !signal[$0] { print } on && /<\/section>/ { on = 0 }'
+  # et hors la section « Pilotage » (PRD 016, 016-05, CA-27), qui dépend de la date du jour et de l'historique
+  sans_age | awk 'BEGIN { signal["--limite-depassee-fond: #b91c1c; --limite-depassee-texte: #fff;"] = 1; signal["--limite-depassee-fond: #ef4444; --limite-depassee-texte: #111827;"] = 1; signal[".colonne h3.limite-depassee { background: var(--limite-depassee-fond); color: var(--limite-depassee-texte); }"] = 1; signal["  .colonne h3.limite-depassee { background: var(--limite-depassee-fond); color: var(--limite-depassee-texte); }"] = 1; signal[".limite { font-size: .8rem; font-weight: normal; }"] = 1; signal[".marqueur-vieille { background: var(--limite-depassee-fond); color: var(--limite-depassee-texte); }"] = 1 } index($0, "<section id=\"controle-statuts\"") || index($0, "<section id=\"pilotage\"") { on = 1 } !on && !signal[$0] { print } on && /<\/section>/ { on = 0 }'
 }
 date_t() { date -r "$1" +%Y%m%d%H%M.%S 2>/dev/null || date -d "@$1" +%Y%m%d%H%M.%S; } # date_t <epoch> : format de touch -t (BSD puis GNU)
 fin_projet() { # dépôt git propre ; .factory-verify = <commande> ; un test ca10 dans src/test
@@ -657,6 +658,7 @@ controle-fusion.sh : portée, cas Git, hook pre-commit, contrôle impossible, au
 run.sh : sections, options et résumé partiel (PRD 013, issue 013-01)
 run.sh : fichiers de tests, bibliothèque et lancement seul (PRD 022, issue 022-01)
 run.sh : un fichier de tests par script, bibliothèque commune, documentation et version (PRD 022, issue 022-02)
+maj-skills.sh (comparaison des skills à mattpocock/skills)
 EOF_ORDRE
 }
 suite_sections_precedentes() { # suite_sections_precedentes <texte à plat> <titre du premier> [<titre du dernier>] : ces sections et celles qui étaient entre

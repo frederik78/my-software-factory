@@ -1459,7 +1459,7 @@ for fichier_d5 in AGENTS.md factory/templates/AGENTS.md; do
   texte_d5="$(lire_depot "$depot" "$fichier_d5")"
   commande_d5="$(grep -F -e '- `scripts/statuts.sh' <<<"$texte_d5")"
   sequence_d5="$(awk '/^\*\*Séquence d.un besoin\*\*/ { p = 1 } /^## / { p = 0 } p' <<<"$texte_d5")"
-  for motif in '[--table]' 'lecture seule' 'ne corrige rien' 'ERREUR' 'AVIS' 'E01 à E15' 'A01 à A18' 'STATUTS : <e> erreur(s), <a> avis' 'code 1' 'Abandonnée' 'hors cycle' 'factory/scripts/statuts.table'; do
+  for motif in '[--table]' 'lecture seule' 'ne corrige rien' 'ERREUR' 'AVIS' 'E01 à E15' 'A01 à A19' 'STATUTS : <e> erreur(s), <a> avis' 'code 1' 'Abandonnée' 'hors cycle' 'factory/scripts/statuts.table'; do
     verifier "ca34_$fichier_d5 : commande scripts/statuts.sh : « $motif »" 0 "" contient "$commande_d5" "$motif"
   done
   verifier "ca34_$fichier_d5 : la commande du dashboard cite la section « Contrôle des statuts »" 0 "" contient "$(grep -F -e '- `scripts/dashboard.sh' <<<"$texte_d5")" 'Contrôle des statuts'
@@ -1482,9 +1482,9 @@ for script_d5 in statuts.sh statuts.table lib-constats.sh lib-preuves.sh lib-dep
   verifier "ca34_factory/README.md : le script « scripts/$script_d5 » est décrit" 0 "" contient "$readme_d5" "scripts/$script_d5"
 done
 verifier "ca34_factory/README.md : chaque script de factory/scripts/*.sh figure dans le guide (aucun script non décrit)" 0 "" test -z "$(for f in "$factory"/scripts/*.sh; do b="$(basename "$f")"; contient "$readme_d5" "scripts/$b" || echo "$b"; done)"
-verifier "ca34_factory/README.md : le nombre de scripts annoncé (« Vingt-sept scripts ») est celui de factory/scripts/*.sh plus run.sh, init-projet.sh, sync.sh, sync-claude.sh et hook-agents-claude.sh ($(ls "$factory"/scripts/*.sh | wc -l | tr -d ' ') + 5)" 0 "" test "$(( $(ls "$factory"/scripts/*.sh | wc -l) + 5 ))|$(contient "$readme_d5" 'Vingt-sept scripts, en trois groupes : mise en place (3), contrôle et suivi d'"'"'une livraison (14), outils internes (10)' && echo annonce)" = "27|annonce"
+verifier "ca34_factory/README.md : le nombre de scripts annoncé (« Vingt-huit scripts ») est celui de factory/scripts/*.sh plus run.sh, init-projet.sh, sync.sh, sync-claude.sh et hook-agents-claude.sh ($(ls "$factory"/scripts/*.sh | wc -l | tr -d ' ') + 5)" 0 "" test "$(( $(ls "$factory"/scripts/*.sh | wc -l) + 5 ))|$(contient "$readme_d5" 'Vingt-huit scripts, en trois groupes : mise en place (3), contrôle et suivi d'"'"'une livraison (14), outils internes (11)' && echo annonce)" = "28|annonce"
 statuts_d5="$(lire_depot "$depot" factory/scripts/statuts.sh | sed -n '1,/^set -/p')"
-for motif in 'lecture seule' 'Abandonnée' 'E01 à E15' 'A01 à A18' 'Contrôle des statuts' 'dashboard.sh' 'Code de sortie' 'statuts.table' 'README'; do
+for motif in 'lecture seule' 'Abandonnée' 'E01 à E15' 'A01 à A19' 'Contrôle des statuts' 'dashboard.sh' 'Code de sortie' 'statuts.table' 'README'; do
   verifier "ca34_en-tête de statuts.sh : « $motif »" 0 "" contient "$statuts_d5" "$motif"
 done
 issues_readme_d5="$(lire_depot "$depot" docs/issues/README.md)"

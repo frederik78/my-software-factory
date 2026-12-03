@@ -3,7 +3,7 @@ id: 013-05
 titre: Coût des livraisons : taille-revue.sh et revue réduite
 prd: docs/prd/013-cout-des-livraisons.md
 besoin: F-26
-statut: En cours
+statut: En revue
 depend_de: [013-03]
 criteres: [CA-26, CA-27, CA-28, CA-29, CA-30, CS-10]
 branche: feat/013-05-revue-proportionnee

@@ -3,7 +3,7 @@ id: 020-01
 titre: Noms de clés en anglais, lecture des anciens noms avec avertissement, affichage par config-factory.sh
 prd: docs/prd/020-parametres-en-anglais.md
 besoin: F-41
-statut: En cours
+statut: En revue
 depend_de: []
 criteres: [CA-01, CA-02, CA-03, CA-06, CA-07, CA-09, CS-01, CS-02, CS-04]
 branche: feat/020-01-noms-anglais-et-transition

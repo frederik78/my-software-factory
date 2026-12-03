@@ -3,12 +3,12 @@ id: 013-07
 titre: Coût des livraisons : consignation des statuts de besoin et des décisions par scripts/consigner.sh
 prd: docs/prd/013-cout-des-livraisons.md
 besoin: F-37
-statut: En revue
+statut: Fait
 depend_de: [013-04]
 criteres: [CA-39, CA-40, CA-41, CA-42, CA-43, CA-44, CA-45, CS-13, CS-14, CS-15]
 branche: feat/013-07-consigner-besoins
-commits: []
-revue:
+commits: [32b90ef, 2f5129f, 3e63736, eb2707a, 305d4af, 59440e7, 09b3896, 0732a95, a76df3b, 7daf3e6, 15e24c1, 5bb57ad, cf85349, feafc54]
+revue: docs/reviews/013-07.md
 ---
 
 ## Objectif
@@ -40,3 +40,4 @@ Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-28 : dépend de 013-04 (même script, règles de RG-18) ; Q-06 option A (décision de l'utilisateur) : `demarrer` de la première issue et `cloturer` de la dernière écrivent aussi le statut du besoin (`En cours`, `En revue`) dans le même commit, jamais `Fait` ni `Abandonnée` (RG-39, CA-41).
 - 2026-11-28 : Q-07 option C (décision de l'utilisateur) : livrée juste après 013-04 ; 013-06 dépend d'elle et reste la seule issue qui écrit la version.
 - 2026-11-28 : D-89 : F-32 (garde-fou d'écriture des tests) se livre avant les issues 013 ; ne pas démarrer cette issue avant sa clôture.
+- 2026-12-02 : FIN-ISSUE OK 013-07 feafc54 : 4836 tests, 0 échec, 0 ignoré

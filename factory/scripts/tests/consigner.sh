@@ -345,7 +345,7 @@ docs: besoin F-01 en clarification||backlog.md|" cn_bfichiers
 verifier_exact "ca39_cadrage : seule la cellule Statut de la ligne F-01 change (une ligne changée, le reste de la ligne identique)" 0 '-| F-01 | Premier besoin \| avec barre | P1 | À faire | | - |
 +| F-01 | Premier besoin \| avec barre | P1 | En clarification | | - |' cn_bdiff
 cn_avant="$(cn_betat)"
-verifier_exact "ca39_PRD absent : l'erreur E06 est recopiée, code 1" 1 "CONSIGNATION ECHEC : ERREUR E06 besoin F-01 : statut Spécifié sans PRD valide (fichier absent : docs/prd/002-y.md)" cn_cmd besoin F-01 specifie docs/prd/002-y.md
+verifier "ca39_PRD absent : l'erreur E06 est recopiée, code 1" 1 "^CONSIGNATION ECHEC : ERREUR E06 besoin F-01 : statut Spécifié sans PRD valide \(fichier absent : docs/prd/002-y\.md\)$" cn_cmd besoin F-01 specifie docs/prd/002-y.md
 verifier_exact "ca39_PRD absent : backlog.md identique octet pour octet, aucun commit, arbre propre" 0 "$cn_avant" cn_betat
 verifier_exact "ca39_specifie : dernière ligne CONSIGNE" 0 "CONSIGNE F-01 specifie : Spécifié (SHA)" cn_derniere besoin F-01 specifie docs/prd/001-x.md
 verifier_exact "ca39_specifie : un seul commit, qui ne contient que backlog.md" 0 "2
@@ -380,7 +380,7 @@ cn_marque() { if [ -e marque ]; then echo présente; else echo absente; fi; }
 # CA-41 : demarrer de la première issue écrit aussi le besoin En cours, cloturer de la dernière le passe En revue, dans le même commit ; jamais Fait
 cn_depot; gd_ checkout -q develop; pr_besoin "Spécifié"; gd_ commit -qam "besoin Spécifié"; gd_ checkout -q -B feat/001-01-x
 cn_fin_ok2="$(printf 'FIN-ISSUE OK 001-02 abc1234 : 10 tests, 0 échec, 0 ignoré\n' | cn_rapport finok2)"
-verifier_exact "ca41_le premier demarrer : dernière ligne finissant par « ; besoin F-01 : En cours »" 0 "CONSIGNE 001-01 demarrer : En cours (SHA) ; besoin F-01 : En cours" cn_derniere demarrer 001-01 feat/001-01-x
+verifier "ca41_le premier demarrer : dernière ligne finissant par « ; besoin F-01 : En cours »" 0 "^CONSIGNE 001-01 demarrer : En cours \([0-9a-f]+\) ; besoin F-01 : En cours$" cn_cmd demarrer 001-01 feat/001-01-x
 verifier_exact "ca41_le premier demarrer : un seul commit, qui contient backlog.md et le fichier d'issue" 0 "1|docs: issue 001-01 en cours||backlog.md|docs/issues/001-01-x.md|" sh -c 'printf "%s|" "$(git rev-list --count develop..HEAD)"; git log -1 --name-only --format=%s | tr "\n" "|"'
 verifier_exact "ca41_le besoin est En cours dans backlog.md" 0 "| F-01 | B | P1 | En cours | \`docs/prd/p.md\` |  |" grep -F "| F-01 |" backlog.md
 gd_ checkout -q -b feat/001-02-x
@@ -392,7 +392,7 @@ verifier_exact "ca41_le premier cloturer : dernière ligne sans suffixe (l'autre
 docs: issue 001-01 fait||docs/issues/001-01-x.md|" sh -c 'scripts/consigner.sh cloturer 001-01 "$0" | tail -n 1 | sed -E "s/\([0-9a-f]{7,}\)/(SHA)/"; git log -1 --name-only --format=%s | tr "\n" "|"' "$cn_fin_ok"
 gd_ checkout -q feat/001-02-x
 mkdir -p docs/reviews; cn_cmd en-revue 001-02 >/dev/null; cn_cmd revue 001-02 1 unique "$cn_r1" >/dev/null
-verifier_exact "ca41_le dernier cloturer : dernière ligne finissant par « ; besoin F-01 : En revue »" 0 "CONSIGNE 001-02 cloturer : Fait (SHA) ; besoin F-01 : En revue" cn_derniere cloturer 001-02 "$cn_fin_ok2"
+verifier "ca41_le dernier cloturer : dernière ligne finissant par « ; besoin F-01 : En revue »" 0 "^CONSIGNE 001-02 cloturer : Fait \([0-9a-f]+\) ; besoin F-01 : En revue$" cn_cmd cloturer 001-02 "$cn_fin_ok2"
 verifier_exact "ca41_le dernier cloturer : un seul commit, qui contient backlog.md et le fichier d'issue" 0 "docs: issue 001-02 fait||backlog.md|docs/issues/001-02-x.md|" cn_fichiers_dernier
 verifier_exact "ca41_statuts.sh ne signale aucune erreur après le dernier cloturer" 0 "0" cn_erreurs_statuts
 gd_ checkout -q develop; gd_ merge -q --no-ff -m "fusion 1" feat/001-01-x; gd_ merge -q --no-ff -m "fusion 2" feat/001-02-x
@@ -403,8 +403,8 @@ cn_depot "En cours"; st_backlog < <(printf '%s\n' '| F-01 | B | P1 | Spécifié 
 verifier_exact "ca42_en-cours avec une issue En cours : dernière ligne CONSIGNE" 0 "CONSIGNE F-01 en-cours : En cours (SHA)" cn_derniere besoin F-01 en-cours
 verifier_exact "ca42_en-cours : un commit qui ne contient que backlog.md" 0 "docs: besoin F-01 en cours||backlog.md|" cn_fichiers_dernier
 cn_avant="$(cn_betat)"
-verifier_exact "ca42_en-revue alors qu'une issue n'est pas Fait : avis A12 recopié, code 1" 1 "CONSIGNATION ECHEC : AVIS A12 besoin F-01 : statut En revue en avance : toutes les issues ne sont pas Fait" cn_cmd besoin F-01 en-revue
-verifier_exact "ca42_en-cours sans issue démarrée : avis A12 recopié, code 1" 1 "CONSIGNATION ECHEC : AVIS A12 besoin F-02 : statut En cours en avance : aucune issue démarrée" cn_cmd besoin F-02 en-cours
+verifier "ca42_en-revue alors qu'une issue n'est pas Fait : avis A12 recopié, code 1" 1 "^CONSIGNATION ECHEC : AVIS A12 besoin F-01 : statut En revue en avance : toutes les issues ne sont pas Fait$" cn_cmd besoin F-01 en-revue
+verifier "ca42_en-cours sans issue démarrée : avis A12 recopié, code 1" 1 "^CONSIGNATION ECHEC : AVIS A12 besoin F-02 : statut En cours en avance : aucune issue démarrée$" cn_cmd besoin F-02 en-cours
 verifier_exact "ca42_refus A12 : backlog.md, commits et arbre identiques octet pour octet" 0 "$cn_avant" cn_betat
 
 # CA-43 : fait écrit le statut sans lire BESOIN_FAIT_AUTO ; branche non fusionnée : E08 recopiée ; le noyau du skill deliver dit qui décide
@@ -472,7 +472,7 @@ verifier_exact "cs13_raison d'abandon hostile : seules les cellules Statut et D�
 verifier_exact "cs13_après l'abandon : aucune erreur de statuts.sh" 0 "0" cn_erreurs_statuts
 cn_avant="$(cn_betat)"
 cn_long="$(head -c 2001 /dev/zero | tr '\0' a)"
-verifier_exact "cs13_texte de 2 001 caractères : refus, code 1" 1 "CONSIGNATION ECHEC : texte trop long" cn_cmd decision "$cn_long" F-37
+verifier "cs13_texte de 2 001 caractères : refus, code 1" 1 "^CONSIGNATION ECHEC : texte trop long$" cn_cmd decision "$cn_long" F-37
 verifier_exact "cs13_raison de 2 001 caractères : refus" 1 "CONSIGNATION ECHEC : texte trop long" cn_cmd besoin F-37 abandonner "$cn_long"
 verifier_exact "cs13_texte trop long : rien écrit ni commité" 0 "$cn_avant" cn_betat
 verifier_exact "cs13_texte de 2 000 caractères : accepté (borne)" 0 "CONSIGNE D-111 decision : F-37 (SHA)" cn_derniere decision "${cn_long%a}" F-37
@@ -492,10 +492,10 @@ verifier_exact "cs14_besoin F-01 cadrage : seule la cellule Statut de la ligne F
 +| F-01 | | Besoin \| Fait \| F-02 | P1 | - | En clarification | - |
 1	1	backlog.md' sh -c 'scripts/consigner.sh besoin F-01 cadrage >/dev/null; git diff -U0 HEAD~1 HEAD -- backlog.md | grep "^[-+]|"; git diff --numstat HEAD~1 HEAD'
 cn_cs14 '| F-01 | | Copie | P1 | - | À faire | - |'; cn_avant="$(cn_betat)"
-verifier_exact "cs14_ligne F-01 en double : refus avant écriture" 1 "CONSIGNATION ECHEC : identifiant de besoin en double" cn_cmd besoin F-01 cadrage
+verifier "cs14_ligne F-01 en double : refus avant écriture" 1 "^CONSIGNATION ECHEC : identifiant de besoin en double$" cn_cmd besoin F-01 cadrage
 verifier_exact "cs14_en double : backlog.md, commits et arbre identiques" 0 "$cn_avant" cn_betat
 cn_cs14 ""; sed -i.sauve 's/ | - | À faire | - |$/ | - | À faire |/' backlog.md; rm -f backlog.md.sauve; gd_ commit -qam "ligne F-01 illisible"; cn_avant="$(cn_betat)"
-verifier_exact "cs14_ligne F-01 avec une cellule de moins que l'en-tête : refus avant écriture" 1 "CONSIGNATION ECHEC : ligne du besoin illisible" cn_cmd besoin F-01 cadrage
+verifier "cs14_ligne F-01 avec une cellule de moins que l'en-tête : refus avant écriture" 1 "^CONSIGNATION ECHEC : ligne du besoin illisible$" cn_cmd besoin F-01 cadrage
 verifier_exact "cs14_illisible : backlog.md, commits et arbre identiques" 0 "$cn_avant" cn_betat
 
 # CS-15 : branche protégée, autre fichier modifié, identifiants et chemin de PRD hostiles, dépôt avec un distant

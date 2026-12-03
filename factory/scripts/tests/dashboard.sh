@@ -2118,6 +2118,7 @@ verifier "ca16_colonnes_du_backlog_dans_un_autre_ordre : même résultat" 0 "" a
 verifier "ca16_cinq_heures : un changement il y a 5 heures donne « âge : < 1 j »" 0 "" ag_ca16 N $((5 * 3600)) $((5 * 3600)) "âge : < 1 j" "âge : < 1 j"
 # ca17 : l'âge d'une issue dont le statut vient de sa branche retenue est lu sur cette branche ; une branche non retenue et un commit de fusion ne sont pas lus
 ag_ca17() { # ag_ca17 <base|copie|fusion>
+  garde_git ag_ca17 || return $?
   rat_depot
   ag_besoins N "F-99|En cours|"; ag_issue 016-902 "À faire"; ag_commit $((6 * 86400)) "création"
   gd_ switch -q -c feat/016-902-x; ag_issue 016-902 "En cours"; ag_commit 216000 "passage à En cours sur la branche"
@@ -2133,6 +2134,7 @@ verifier "ca17_age_lu_sur_la_branche : issue À faire au dossier courant, En cou
 verifier "ca17_branche_non_retenue : la même transition copiée sur une branche plus récente non retenue n'est pas lue" 0 "" ag_ca17 copie
 verifier "ca17_commit_de_fusion : un commit de fusion (plus récent) ne donne pas l'âge, la transition du commit fusionné oui" 0 "" ag_ca17 fusion
 ag_ca17_fusion_seule() { # le changement n'apparaît que dans le commit de fusion (résolution à la main) : jamais lu
+  garde_git ag_ca17_fusion_seule || return $?
   rat_depot
   ag_besoins N "F-99|En cours|"; ag_issue 016-902 "À faire"; ag_commit $((6 * 86400)) "création"
   gd_ switch -q -c lateral; ag_issue 016-902 "À faire" "[autre]"; ag_commit $((5 * 86400)) "autre champ sur la branche"
@@ -2214,7 +2216,7 @@ ag_commits() { # ag_commits <n> <âge en secondes du premier> <pas en secondes> 
   {
     while [ "$k" -lt "$1" ]; do
       k=$((k + 1))
-      printf 'commit refs/heads/develop\ncommitter t <t@t> %s +0000\ndata 1\nc\n' "$((ag_now - $2 + (k - 1) * $3))"
+      printf 'commit refs/heads/develop\ncommitter t <t@t> %s +0000\ndata 1\nm\n' "$((ag_now - $2 + (k - 1) * $3))"
       [ "$k" -gt 1 ] || printf 'from refs/heads/develop^0\n'
       printf 'M 100644 inline docs/issues/900-01-x.md\ndata %s\n%s\n' "$((38 + ${#k}))" "$(printf -- '---\nid: 900-01\nstatut: Fait\n---\nrang %s' "$k")"
     done
@@ -2271,6 +2273,7 @@ ag_ca20_commits() { # un changement au-delà du 1 000e commit récent n'est pas 
 verifier "ca20_commits : changement au-delà du 1000e commit récent = inconnu et sans signal ; lisible avec HISTORY_COMMITS=5000 et 1101, inconnu avec 1100" 0 "" ag_ca20_commits
 # cs02 : identifiants, statuts d'une version ancienne et nom de branche hostiles : rien n'entre brut dans la page, aucune classe ni couleur ne vient d'une valeur lue
 ag_cs02() {
+  garde_git ag_cs02 || return $?
   local img='<img src=x onerror=alert(1)>' scr='"><script>alert(1)</script>' amp="&amp;'" cls='x" class="signal' h br b="$racine_tmp/ag.html" classes
   rat_depot
   ag_besoins N "$img|À faire|" "$scr|À faire|" "$amp|À faire|" "$cls|À faire|" "F-98|$scr|"
@@ -2298,6 +2301,7 @@ ag_cs02() {
 verifier "cs02_valeurs_hostiles : identifiants, statuts d'anciennes versions et nom de branche : aucune balise ni attribut brut, cinq caractères échappés, classes d'une liste fixe, aucun attribut style" 0 "" ag_cs02
 # cs03 : pilote de diff externe, textconv, versions illisibles, dates extrêmes : rien n'est exécuté, la génération réussit
 ag_cs03() {
+  garde_git ag_cs03 || return $?
   local lourd
   rat_depot
   git config diff.hostile.command 'touch marque; true'; git config diff.hostile.textconv 'touch marque; cat'

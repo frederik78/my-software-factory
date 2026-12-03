@@ -3,12 +3,12 @@ id: 013-05
 titre: Coût des livraisons : taille-revue.sh et revue réduite
 prd: docs/prd/013-cout-des-livraisons.md
 besoin: F-26
-statut: En revue
+statut: Fait
 depend_de: [013-03]
 criteres: [CA-26, CA-27, CA-28, CA-29, CA-30, CS-10]
 branche: feat/013-05-revue-proportionnee
-commits: []
-revue:
+commits: [928594b, d8c9f30, 206d5c7, 292ad6e, 3a22f65, c371fd0, fd9a8d3, f3462df, 8b64f70]
+revue: docs/reviews/013-05.md
 ---
 
 ## Objectif
@@ -34,3 +34,4 @@ Un test par critère, RED constaté puis GREEN (dépôts jetables pour le script
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-28 : D-89 : F-32 (garde-fou d'écriture des tests) se livre avant les issues 013 ; ne pas démarrer cette issue avant sa clôture.
 - 2026-11-28 : dépend de 013-03 (modifie le noyau et l'annexe parallèle) ; Q-04 (option A) : tout `.md` est de la documentation sauf la liste sensible, seuil de 50 lignes pour tout type d'issue ; D-84 reste valable hors tour final (limite d'itérations, garde de texte vers F-23).
+- 2026-12-03 : FIN-ISSUE OK 013-05 8b64f70 : 5275 tests, 0 échec, 0 ignoré

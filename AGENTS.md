@@ -13,8 +13,10 @@ Package racine : `<...>`.
 ## Commandes (toujours via le wrapper du build)
 - `<commande de tests>` : tests
 - `<commande de vérification complète>` : tests (dont tests d'architecture) + analyse statique de sécurité ; c'est exactement ce que lance la CI
-- `scripts/verify-clean.sh` : la même vérification dans une copie propre du dépôt, hors IDE (à utiliser par les agents et chaque fois qu'un IDE est ouvert)
+- `scripts/verify-clean.sh [--sans-reutilisation]` : la même vérification dans une copie propre du dépôt, hors IDE (à utiliser par les agents et chaque fois qu'un IDE est ouvert) ; réutilise le résultat vert du même commit (clé `REUSE_SUITE_RESULT`, défaut `yes`)
 - `scripts/fin-issue.sh <issue> [-- <arguments de build>]` : contrôle de fin d'issue, après le dernier commit de code : arbre propre, build en copie propre, critères, tests ignorés ; dernière ligne `FIN-ISSUE OK …` ou `FIN-ISSUE ECHEC : …`
+- `scripts/consigner.sh <étape> …` : consigne une étape de livraison en un seul commit (`demarrer`, `en-revue`, `revue`, `cloturer`, `passation`), la transition d'un besoin (`besoin <id> <transition>`) ou une décision (`decision`) ; lance `scripts/statuts.sh` et refuse sans rien écrire s'il signale une erreur
+- `scripts/taille-revue.sh <base>` : classe la plage `<base>..HEAD` en `REVUE REDUITE` ou `REVUE COMPLETE` (un seul relecteur ou les trois), en lecture seule
 - `scripts/criteres-sans-test.sh <issue>` : critères CA/CS d'une issue qu'aucune déclaration de test ne nomme (un commentaire ou une chaîne ne compte pas)
   Un test bash se déclare par une ligne qui commence par `verifier "ca10_x" …` (ou `verdict_cas "…"`) : le titre entre guillemets contient l'identifiant du critère. Deux clés (`.factory.conf`) : `DOSSIER_TESTS` (dossier des tests, relatif ; défaut : détection de `src/test`, `tests`, `test`) et `TESTS_BASH_FONCTIONS` (noms des fonctions de test ; défaut : `verifier verdict_cas`, remplacé par la valeur réglée). Ordre de priorité : variable (`DOSSIER_TESTS`), `FACTORY_<CLÉ>` (`FACTORY_DOSSIER_TESTS`, `FACTORY_TESTS_BASH_FONCTIONS`), `.factory.local.conf`, `.factory.conf`, défaut.
 - `scripts/couverture-prd.sh <prd>` : chaque critère du PRD est couvert par exactement une issue
@@ -25,7 +27,7 @@ Package racine : `<...>`.
 - `scripts/config-factory.sh [--max-iterations|--nettoyage-apres-fusion|--besoin-fait-auto|--demarrage-auto]` : configuration effective de la factory (`.factory.conf`, `.factory.local.conf` non versionné, variables `FACTORY_*`)
 - `scripts/notifier.sh --sujet <s> [--corps-fichier <f>] | --test` : courriel par la commande configurée (issue bloquée en revue)
 - `scripts/maj-skills.sh [--source <dossier>]` : compare `factory/skills/` à mattpocock/skills (clone jetable), liste les skills absents et les écarts (les écarts voulus sont dans `factory/skills/SOURCES.md`) ; en lecture seule
-- `factory/scripts/tests/run.sh` : tests des scripts de la factory, un fichier de tests par script (`factory/scripts/tests/<script>.sh`, lancé seul : résumé partiel `TESTS PARTIELS …`), bibliothèque commune dans `factory/scripts/tests/lib/`
+- `factory/scripts/tests/run.sh [--section <texte>]... | --touchees <base> | --lister-sections` : tests des scripts de la factory (sans option, la suite complète ; avec une option, des sections et un résumé partiel `TESTS PARTIELS …`), un fichier de tests par script (`factory/scripts/tests/<script>.sh`, lancé seul : résumé partiel `TESTS PARTIELS …`), bibliothèque commune dans `factory/scripts/tests/lib/`
 - `./factory/sync.sh` : recrée les alias de skills (`.agents/skills`) ; avec `CLAUDE.md` (le seul dossier `.claude/` ne suffit pas), appelle `factory/sync-claude.sh` (propre à Claude Code : `.claude/skills` et enveloppes d'agents). Options `--claude`, `--sans-claude`
 
 Ne jamais appeler directement un outil propre à un fournisseur dans le code applicatif.

@@ -32,15 +32,16 @@ Six annexes dans le dossier de ce skill, sans en-tête de skill : lis chacune se
    (à défaut de `develop` : `origin/develop`, `origin/HEAD`, `main`, `master`). Si elle est créée depuis la branche d'une issue dont elle dépend et qui n'est pas fusionnée (branches empilées) : `<base>` = la pointe de cette
    branche (`git rev-parse HEAD` au démarrage), sinon la revue relirait les commits de l'issue précédente.
    Correctif urgent (`hotfix/<slug>`) : `<base>` = `git merge-base HEAD main`.
-5. Applique la transition de démarrage de l'issue (déclencheur « /deliver démarre l'issue » dans la table, `scripts/statuts.sh --table`) : `scripts/consigner.sh demarrer <id> <branche>` écrit le statut d'arrivée et `branche:`, lance `scripts/statuts.sh` (section « Contrôle des statuts » : une erreur visant l'issue ou son besoin remet tout à l'identique, sans commit : arrête-toi) et fait le commit (`docs: issue <id> en cours`) : c'est toi qui tiens les fichiers d'issue et de revue, les agents n'y touchent pas, et
+5. Applique la transition de démarrage de l'issue (déclencheur « /deliver démarre l'issue » dans la table, `scripts/statuts.sh --table`) : `scripts/consigner.sh demarrer <id> <branche>` écrit le statut d'arrivée et `branche:`, lance `scripts/statuts.sh` (section « Contrôle des statuts » : une erreur visant l'issue ou son besoin remet tout à l'identique, sans commit : arrête-toi) et fait le commit (`docs: issue <id> en cours`, et le besoin `Spécifié` passe `En cours`) : les fichiers d'issue et de revue sont les tiens, les agents n'y touchent pas ;
    l'arbre doit être propre avant de lancer le développeur.
 6. Lis le **mode de revue** : `scripts/config-factory.sh --mode-revue` (`unique` ou `parallele`). Code 64 (valeur invalide) : arrête-toi et dis-le à l'utilisateur, sans recopier la valeur. Le mode vaut pour toute la livraison de l'issue : `unique` garde l'étape 3 et l'étape 4 telles quelles ci-dessous ; `parallele` remplace le lancement et la lecture de l'étape 3 par l'étape 3 bis.
 
 ## Contrôle des statuts
 `scripts/statuts.sh` contrôle l'état courant des statuts de besoin (`backlog.md`) et d'issue (`docs/issues/`) : il est en lecture seule et ne corrige rien. Les statuts, leur ordre et les transitions légales sont dans la table
 (`scripts/statuts.sh --table`, source unique `factory/scripts/statuts.table`) : ne les recopie pas, renvoie à elle.
-Lance-le à **chaque changement de statut** d'une issue (au début, au passage en revue, au retour en corrections, à la clôture) et à chaque proposition de changement de statut de besoin : écris le nouveau statut dans le fichier, lance le contrôle,
-puis commite seulement si le passage est permis.
+Lance-le à **chaque changement de statut** d'une issue (au début, au passage en revue, au retour en corrections, à la clôture) et à chaque proposition de changement de statut de besoin : `scripts/consigner.sh` écrit le nouveau statut, lance le contrôle,
+puis commite seulement si le passage est permis. Les transitions de besoin et les décisions passent par `scripts/consigner.sh besoin` et `decision` :
+`fait` seulement sur décision de l'utilisateur ou si `scripts/config-factory.sh --besoin-fait-auto` rend `oui` ; `abandonner <raison>` seulement sur décision de l'utilisateur.
 - Une erreur (`ERREUR …`, code de sortie 1) qui vise l'issue traitée ou son besoin arrête le passage : ne commite pas ce statut, remets le précédent et remonte l'erreur à la session (à l'utilisateur, dans la conversation).
 - Les autres constats (erreurs d'autres objets, avis) n'arrêtent rien : reporte-les dans ton compte rendu (étape 6).
 - **Règle 3 : clôture des besoins après fusion** (clé `BESOIN_FAIT_AUTO`, lue comme le dit la section « Après une fusion demandée : règles à clé (3, 4 et 5) ») : après chaque fusion demandée par l'utilisateur, lance `scripts/statuts.sh` ; tout besoin signalé « en retard : toutes les issues sont Fait et fusionnées dans develop (attendu : Fait) »
@@ -69,7 +70,7 @@ et remplis chaque champ à partir de l'issue (ne le résume pas de mémoire). Il
   sans test = retour au developer (ou, si le critère est couvert par un test dont le nom ne suit pas la convention, renomme-le).
 
 ## 3. Relire
-Avant la **première** relecture : applique la transition de mise en revue (déclencheur « le developer a livré » de la table) : `scripts/consigner.sh en-revue <id>` (commit `docs: issue <id> en revue` ; une erreur de `scripts/statuts.sh` visant l'issue ou son besoin remet tout à l'identique : arrête-toi), arbre propre avant de lancer le relecteur ; le dashboard montre alors l'issue en revue. Les relectures suivantes (étape 4) ne changent pas le statut tant que les corrections ne sont pas reparties.
+Avant la **première** relecture : applique la transition de mise en revue (déclencheur « le developer a livré » de la table) : `scripts/consigner.sh en-revue <id>` (commit `docs: issue <id> en revue` ; une erreur de `scripts/statuts.sh` visant l'issue ou son besoin remet tout à l'identique : arrête-toi), arbre propre avant de lancer le relecteur. Les relectures suivantes (étape 4) ne changent pas le statut tant que les corrections ne sont pas reparties.
 Le reste de cette étape décrit le mode `unique`. En mode `parallele`, la mise en revue ci-dessus est la même, puis suis l'étape 3 bis à la place du reste de l'étape 3.
 Lance le sous-agent `code-reviewer` avec le modèle `factory/prompts/briefs/reviewer.md` : l'issue, la plage de commits, les points de la revue précédente à
 confirmer, les points d'attention propres à l'issue, `scripts/verify-clean.sh` pour le build, **lecture seule**, et le format de rapport du reviewer.
@@ -104,9 +105,9 @@ Pour chaque constat, décide :
   corrections vérifiées (étape 2), applique de nouveau la transition de mise en revue (`scripts/consigner.sh en-revue <id>`, `docs: issue <id> en revue`) et relance le reviewer sur les nouveaux commits.
 - **Il faut trancher** (changement de contrat externe ou de comportement visible, écart au PRD, nouvelle dépendance ou licence, choix entre
   deux conceptions, compromis sécurité/ergonomie) : pose la question à l'utilisateur avec ta recommandation, puis continue. Un constat qui touche un sujet de la section « Sujets à remonter à l'utilisateur » d'`AGENTS.md` (liste citée par renvoi, jamais recopiée ici)
-  ou qui contredit une décision déjà prise par l'utilisateur n'est jamais renvoyé d'office au developer : il va à l'utilisateur, et le relecteur ne les classe jamais MINEUR (règle existante, inchangée).
+  ou qui contredit une décision déjà prise par l'utilisateur n'est jamais renvoyé d'office au developer : il va à l'utilisateur, et le relecteur ne les classe jamais MINEUR.
 - **MINEUR / SUGGESTION** : ne les corrige pas d'office. Consigne-les dans les Notes de l'issue ; propose à l'utilisateur ceux qui sont rapides.
-  **Un mineur qui se répète** dans l'issue suivante (essai de la factory : une assertion de message trop faible, signalée en mineur à l'issue 1, est revenue à l'issue 2) devient IMPORTANT :
+  **Un mineur qui se répète** dans l'issue suivante devient IMPORTANT :
   corrige-le à la source en ajoutant la règle à `factory/prompts/developer.md`, pas seulement dans le code.
 - **Décision laissée au développeur** (comportement non fixé par le PRD, ex. valeur refusée, borne, type accepté) : ne bloque pas la livraison. Inscris-la dans les Notes de l'issue sous « Décisions en attente de
   l'utilisateur » avec ta recommandation ; elle sera tranchée avec le PRD à la clôture.
@@ -125,7 +126,7 @@ Pour chaque constat, décide :
      (notification non configurée) ou 4 (échec de la commande d'envoi), dis-le aussi, avec son message : l'utilisateur n'a pas reçu de courriel.
   Fichier temporaire du corps de la notification : créé par `mktemp` (permissions restreintes), jamais dans le dépôt ; tu le supprimes dans tous les cas : après `notifier.sh`, et aussi quand `notifier.sh` rend 3 ou 4, et quand tu remontes le blocage.
 
-**Risque de sécurité reporté** (ou dit « non exploitable aujourd'hui », « provisoire ») : décision de l'utilisateur, jamais du relecteur. La décision est consignée au backlog, et la dépendance dans `depend_de` de toute issue exposant ce risque, pour qu'elle ne parte pas avant sa correction.
+**Risque de sécurité reporté** (ou dit « non exploitable aujourd'hui », « provisoire ») : décision de l'utilisateur, jamais du relecteur. La décision est consignée par `consigner.sh decision`, et la dépendance dans `depend_de` de toute issue exposant ce risque, pour qu'elle ne parte pas avant sa correction.
 
 **Revue de branche finale** (`/code-review`) : le brief ne contient pas la liste des mineurs connus ; le relecteur ne garde que les décisions de l'utilisateur à respecter.
 
@@ -142,9 +143,8 @@ L'issue n'est close (transition de clôture de la table, `scripts/statuts.sh --t
 - [ ] documentation à jour (AGENTS.md, ADR, `docs/deploiement.md`) pour ce que l'issue a changé ; les passages devenus faux du PRD et du
   `backlog.md` (propriété de l'utilisateur) sont **listés**, pas modifiés.
 
-`cloturer` écrit statut, `revue:`, `commits:` et la ligne FIN-ISSUE OK (recueil modifié compris : un commit) ; ajoute ensuite les écarts et points mineurs ouverts. Si toutes les issues du besoin sont closes, lance `scripts/statuts.sh` puis propose
-à l'utilisateur la transition du besoin que la table prévoit, dans `backlog.md`. Ne merge ni ne pousse jamais ; la fusion se fait par l'utilisateur avec
-`git merge --no-ff` (pour identifier clairement les branches mergées). Si la livraison a coûté du temps pour une raison qui se reproduira
+`cloturer` écrit statut, `revue:`, `commits:` et la ligne FIN-ISSUE OK (recueil modifié compris : un commit), et `En revue` au besoin si c'est sa dernière issue ; ajoute ensuite les écarts et points mineurs ouverts.
+Ne merge ni ne pousse jamais ; la fusion se fait par l'utilisateur avec `git merge --no-ff`. Si la livraison a coûté du temps pour une raison qui se reproduira
 (outil, consigne ambiguë, rapport inutilisable), ajoute une ligne à `docs/lessons.md`.
 
 ## 6. Rendre compte (court)

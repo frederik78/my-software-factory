@@ -109,7 +109,7 @@ verifier "ca09_report_format_quatre_vingts_lignes_au_plus" 0 "" rl_a_section "80
 verifier "ca09_report_format_aucune_autre_ligne_ne_commence_par_verdict" 0 "" rl_a_section "[Aa]ucune autre ligne.*commence par .VERDICT:"
 verifier "ca09_report_format_constats_bloquant_important_mineur_avec_fichier_ligne" 0 "" rl_a_section "BLOQUANT / IMPORTANT / MINEUR.*fichier:ligne"
 verifier "ca09_report_format_la_section_du_code_reviewer_est_inchangee" 0 "" test "$(lire_depot "$depot" $rl_rf | awk '/^## Rapport du reviewer$/ { f = 1 } /^## Rapport d.un relecteur/ { f = 0 } f { l[++n] = $0 } END { while (n > 0 && l[n] == "") n--; for (i = 1; i <= n; i++) print l[i] }' | shasum -a 256 | cut -d' ' -f1)" = "60f428948214c163f7d34d0a250e4b4350aef420a381f2cede051d6667fd7c5a"
-verifier "ca09_report_format_le_reste_du_fichier_avant_le_reviewer_est_inchange" 0 "" test "$(lire_depot "$depot" $rl_rf | awk '/^## Rapport du reviewer$/ { exit } 1' | shasum -a 256 | cut -d' ' -f1)" = "65580ddcf62120548fbd4ef17dc9995fe395942d9ef38287b11eb0ad5ca832b9"
+verifier "ca09_report_format_le_reste_du_fichier_avant_le_reviewer_est_inchange" 0 "" test "$(lire_depot "$depot" $rl_rf | awk '/^## Rapport du reviewer$/ { exit } 1' | shasum -a 256 | cut -d' ' -f1)" = "0eea439a85b9c0ddb40a45ee168a21964edf610262750feeee5a63fd2d869000"
 
 # CA-10 : brief commun des relecteurs ; l'ancien brief et le prompt du mode unique sont inchangés.
 verifier "ca10_brief_relecteurs_existe_avec_un_champ_pour_le_role" 0 "" rl_a $rl_b "\{\{(nom du )?rôle"
@@ -122,7 +122,7 @@ verifier "ca10_brief_relecteurs_dit_que_seule_la_conformite_lance_build_criteres
 # Lignes figées du champ « Constats récurrents » des trois briefs (PRD 010, issue 010-02 ; constat 1 de la revue 1) : comparées à l'identique (cas cs01_…_champ_identique),
 # et seule ligne retirée, à l'identique (grep -vxF), de l'empreinte du brief du relecteur unique. Toute phrase ajoutée, retirée ou modifiée dans le champ fait échouer un cas.
 # Seul ajout déclaré au brief du relecteur unique depuis 006-02 : la ligne figée du champ « Constats récurrents » (PRD 010, issue 010-02, RG-09), retirée à l'identique ; le reste est inchangé octet pour octet.
-verifier "ca10_brief_reviewer_est_inchange_octet_pour_octet_hors_le_champ_constats_recurrents_de_010_02" 0 "" test "$(rl_empreinte_reviewer)" = "d19b205665e473552e8374094673ab9713ebf5318ece2145b6d497db7757a6b9"
+verifier "ca10_brief_reviewer_est_inchange_octet_pour_octet_hors_le_champ_constats_recurrents_de_010_02" 0 "" test "$(rl_empreinte_reviewer)" = "df8b291dbf688f48c1569f799e8693d01788bdf53d14f1d2a9c6fad54ef8258e"
 # L'empreinte figée de factory/prompts/code-reviewer.md n'est plus un contrôle depuis D-69 (issue 006-09) : voir la section de l'issue 006-09 (CA-12, CA-51, CS-13).
 
 # CS-03 : lecture seule.

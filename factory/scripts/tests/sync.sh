@@ -199,6 +199,17 @@ gd_ merge --abort
 d="$(depot_sync ih-hooks-nuls)"; cd "$d" || exit 1; ih_lancer
 verifier "d134_hors_develop : le hook installé, lancé hors de la branche develop, ne fait rien : code 0 sans sortie" 0 "" test -z "$(cd "$d" && .git/hooks/pre-commit 2>&1)"
 
+# d148 : develop sans controle-fusion.sh, hook installé : la fusion est refusée (code 1) par un message d'une ligne, sans trace ; le hook ne passe plus en silence
+ih_depot_cf; ./factory/sync.sh >/dev/null 2>&1
+cf_branche feat/ih-absent cf_backlog_modifier "$cf_e06_f01"
+cf_develop gd_ rm -q factory/scripts/controle-fusion.sh
+ih_absent_ligne='STATUTS FUSION REFUSÉE : contrôle absent de develop (factory/scripts/controle-fusion.sh), la fusion n'"'"'est pas contrôlée'
+TMPDIR="$ih_tmp" cf_fusion feat/ih-absent
+verifier "d148_controle_absent : develop sans factory/scripts/controle-fusion.sh, hook installé : fusion refusée (code 1, HEAD inchangé), le message d'une ligne « contrôle absent de develop … la fusion n'est pas contrôlée » (la seule ligne du hook, Git écrit ensuite la sienne)" 0 "" \
+  test "$cf_code|$([ "$cf_apres" = "$cf_avant" ] && echo inchange)|$(grep -cxF -- "$ih_absent_ligne" <<<"$cf_err")|$(grep -c '^STATUTS' <<<"$cf_err")|$(grep -c '' <<<"$cf_err")" = "1|inchange|1|1|2"
+verifier "d148_aucune_trace : aucun dossier temporaire du hook ne subsiste (dossier vide)" 0 "" test -z "$(ls -A "$ih_tmp")"
+gd_ merge --abort
+
 # cs04 : liens symboliques vers un fichier hors du dépôt : ni les liens ni leurs cibles ne sont modifiés (empreintes identiques)
 d="$(depot_sync ih-cs04)"; cd "$d" || exit 1
 ih_cible_a="$racine_tmp/ih-cible-a"; ih_cible_b="$racine_tmp/ih-cible-b"; printf 'A\n' > "$ih_cible_a"; printf 'B\n' > "$ih_cible_b"; chmod 640 "$ih_cible_a" "$ih_cible_b"

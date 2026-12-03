@@ -5,7 +5,7 @@
 #    (lien .claude/skills, enveloppes d'agents, suivi de progression), qui est propre à Claude Code et utilisable seul.
 #    Le seul dossier .claude/ ne suffit pas : init-projet.sh le crée (settings.json) et d'autres outils peuvent en avoir un.
 #  - hooks Git (PRD 018, F-38) : pre-merge-commit et pre-commit lancent le contrôle de fusion dans develop (scripts/controle-fusion.sh, version de develop avant
-#    la fusion, D-134). Ils sont posés dans le dossier de hooks du dépôt Git commun (un seul jeu pour tous les worktrees), quel que soit le mode. Jamais écrasé ni
+#    la fusion, D-134 ; develop sans ce script : fusion refusée, D-148). Ils sont posés dans le dossier de hooks du dépôt Git commun (un seul jeu pour tous les worktrees), quel que soit le mode. Jamais écrasé ni
 #    suivi : un hook qui n'est pas celui de la factory (reconnu par sa ligne marqueur) ou un lien symbolique est conservé et signalé ; le hook de la factory est
 #    laissé tel quel s'il est identique, remplacé sinon ; core.hooksPath réglé ou hors dépôt Git : rien n'est installé, la situation est signalée. Code 0 dans tous les cas.
 # Options : --sans-claude (n'appelle jamais sync-claude.sh) ; --claude (l'appelle même sans CLAUDE.md).
@@ -37,9 +37,10 @@ hook_texte() { # le texte du hook (le même pour les deux), ligne marqueur en de
   printf '#!/bin/sh\n%s\n' "$MARQUEUR"
   cat <<'HOOK'
 # Lance le contrôle de fusion de la factory sur develop (scripts/controle-fusion.sh), dans la version de develop AVANT la fusion : le contrôle et sa
-# bibliothèque sont lus dans HEAD, jamais dans la branche fusionnée (D-134). Hors branche develop, ou si HEAD n'a pas ce script : rien, code 0.
+# bibliothèque sont lus dans HEAD, jamais dans la branche fusionnée (D-134). Hors branche develop : rien, code 0 ; si HEAD n'a pas ce script : refus d'une ligne, code 1 (D-148).
 [ "$(git symbolic-ref -q HEAD)" = refs/heads/develop ] || exit 0
-git cat-file -e HEAD:factory/scripts/controle-fusion.sh 2>/dev/null || exit 0
+git cat-file -e HEAD:factory/scripts/controle-fusion.sh 2>/dev/null \
+  || { printf '%s\n' "STATUTS FUSION REFUSÉE : contrôle absent de develop (factory/scripts/controle-fusion.sh), la fusion n'est pas contrôlée" >&2; exit 1; }
 refuser() {
   printf 'STATUTS FUSION REFUSÉE : contrôle impossible (%s)\n' "$1" >&2
   printf '%s\n' 'La fusion est en suspens : corrigez puis concluez par git commit, ou annulez par git merge --abort.' \

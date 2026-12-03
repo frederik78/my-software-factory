@@ -388,7 +388,7 @@ if section "skill deliver : proposer la suite, règle 9 (PRD 015, issue 015-01)"
 # Paragraphe de l'étape 6 tel que dans develop avant la livraison (CA-05), puis les sept lignes de la section 2.2 du PRD 015 (CA-03), puis les « Interdits » d'avant (CS-02).
 IFS= read -r -d '' r9s_paragraphe <<'EOF' || true
 Une réponse de 15 lignes au plus : issue livrée, commits, **preuve avant / après en une ligne par critère** (l'utilisateur relit la preuve, pas le code ligne à ligne), résultat de `verify-clean.sh` (nombres), verdict de la revue (et nombre d'itérations), décisions que tu as prises
-seul, **décisions en attente de l'utilisateur** (celles à inscrire au PRD), points ouverts, étape suivante conseillée (`scripts/etat-issues.sh --prochaine`). Le détail est dans `docs/reviews/` et l'issue.
+seul, **décisions en attente de l'utilisateur** (celles à inscrire au PRD), points ouverts, étape suivante conseillée (`scripts/etat-issues.sh --prochaine`).
 EOF
 r9s_paragraphe="${r9s_paragraphe%$'\n'}"
 IFS= read -r -d '' r9s_lignes <<'EOF' || true

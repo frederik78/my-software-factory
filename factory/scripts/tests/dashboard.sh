@@ -2453,6 +2453,7 @@ pl_ca22() { # pl_ca22 : les cinq cas du critère, un dépôt
 }
 verifier "ca22_cinq_cas : Fait il y a 29 j non comptée ; Fait sans En cours lu comptée au débit seulement ; Abandonnée non comptée ; Fait sur sa branche non fusionnée comptée ; Fait réécrite sur une autre branche comptée une fois (la plus ancienne)" 0 "" pl_ca22
 pl_ca22_doublon() { # deux fichiers d'issue de même identifiant, tous deux Fait : une seule issue comptée
+  garde_git pl_ca22_doublon || return $?
   pl_depot; pl_serie "$((3 * 86400)):018-01:En cours" "$((2 * 86400)):018-01:Fait"
   pl_issue 018-01 Fait; sed 's/^titre: .*/titre: copie/' docs/issues/018-01-x.md > docs/issues/018-01-y.md; pl_commit 3600 "copie du fichier"
   pl_page
@@ -2483,6 +2484,7 @@ pl_ca22_aucune() {
 }
 verifier "ca22_aucune_issue_terminée : « aucune issue terminée », débit 0 · 0 · 0 · 0 (total 0), section Pilotage juste avant « Contrôle des statuts » même sans issue terminée" 0 "" pl_ca22_aucune
 pl_ca22_sans_historique() { # dépôt sans commit : la section est là
+  garde_git pl_ca22_sans_historique || return $?
   local d; d="$(nouveau_projet)"; cd "$d" || return 1
   git init -q -b develop .; printf '# Backlog\n' > backlog.md
   pl_page

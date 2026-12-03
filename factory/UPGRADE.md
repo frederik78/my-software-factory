@@ -13,6 +13,9 @@ quelle version il a été initialisé ; `factory/VERSION` donne celle du dossier
    reprendre à la main ce qui vous intéresse : `AGENTS.md`, `.claude/settings.json`, `docs/agents/*`, et pour la stack du projet `diff -r factory/stacks/<stack>/.github .github` (CI, Dependabot).
 5. Lancer `factory/scripts/tests/run.sh`, puis `scripts/verify-clean.sh`.
 
+## Règle 9 de l'orchestrateur : proposer la suite sans attendre (1.33.0)
+Remplacez `factory/` : aucune donnée migrée, aucun nouveau lien dans `scripts/`, aucun réglage. À faire à la main : recopiez la ligne de la règle 9 de `factory/templates/AGENTS.md` dans le `AGENTS.md` du projet, juste après la règle 8 (section « Orchestration », liste « Règles de l'orchestrateur », avant « Séquence d'un besoin »). La procédure est dans l'étape 6 de la skill `deliver`, que le remplacement de `factory/` met à jour ; un projet qui a modifié cette skill reporte à la main les sept lignes ajoutées à la fin de l'étape 6. Sans la ligne dans `AGENTS.md`, la procédure de la skill s'applique quand même, mais la règle n'est pas annoncée parmi les règles de l'orchestrateur.
+
 ## Un fichier de tests par script dans la suite de la factory (1.31.0)
 Remplacez `factory/` : aucune migration de données, aucun nouveau lien dans `scripts/`, aucun réglage. Seule la suite `factory/scripts/tests/` change : `run.sh` charge la bibliothèque `lib/` (en-tête, fonctions communes, fin) puis un fichier de tests par script testé, chacun lançable seul (`bash factory/scripts/tests/<fichier>.sh`, résumé partiel `TESTS PARTIELS …`).
 À faire à la main : un cas ajouté localement à `factory/scripts/tests/run.sh` se déplace dans le fichier de tests de son script (ou dans un nouveau fichier de tests ajouté à la liste de chargement de `run.sh`), car le remplacement de `factory/` écrase `run.sh`.

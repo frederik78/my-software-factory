@@ -3,7 +3,7 @@ id: 018-03
 titre: Installation des hooks par sync.sh et init-projet.sh, refus de --no-verify dans settings.json
 prd: docs/prd/018-fusion-sans-nouvelle-erreur.md
 besoin: F-38
-statut: À faire
+statut: En cours
 depend_de: [018-02]
 criteres: [CA-15, CA-16, CA-17, CA-18, CA-19, CA-20, CS-04, CS-07]
 branche: feat/018-03-installation-hooks-et-refus

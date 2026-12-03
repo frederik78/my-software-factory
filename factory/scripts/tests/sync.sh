@@ -227,6 +227,14 @@ verifier "cs04_liens_symboliques : liens vers un fichier hors du dépôt : liens
   test "$ih_code|$([ "$ih_avant" = "$(ih_empreintes)" ] && echo identiques)|$(ih_conserve_ligne pre-merge-commit && ih_conserve_ligne pre-commit && echo signales)" = "0|identiques|signales"
 verifier "cs04_liens_symboliques : le cas est réel, les empreintes comparées portent bien sur deux liens et deux cibles" 0 "" test "$ih_avant" = "$ih_cible_a|$ih_cible_b|$(cksum < "$ih_cible_a")|$(cksum < "$ih_cible_b")|-rw-r----- -rw-r----- |2"
 
+# cs04 (suite) : lien symbolique vers un fichier qui CONTIENT la ligne marqueur : ce n'est pas un hook de la factory, le lien et sa cible restent inchangés et le lien est signalé
+d="$(depot_sync ih-cs04-marqueur)"; cd "$d" || exit 1
+ih_cible_m="$racine_tmp/ih-cible-marqueur"; printf '#!/bin/sh\n%s\necho cible\n' "$ih_marqueur" > "$ih_cible_m"; chmod 750 "$ih_cible_m"
+mkdir -p .git/hooks; ln -s "$ih_cible_m" .git/hooks/pre-commit
+ih_avant="$(readlink .git/hooks/pre-commit)|$(cksum < "$ih_cible_m")|$(ls -ld "$ih_cible_m" | cut -c1-10)"; ih_lancer
+verifier "cs04_lien_vers_marqueur : lien vers un fichier portant la ligne marqueur : lien (reste un lien) et cible inchangés, lien signalé « existant conservé », pre-merge-commit installé, code 0" 0 "" \
+  test "$ih_code|$([ -L .git/hooks/pre-commit ] && echo lien)|$([ "$ih_avant" = "$(readlink .git/hooks/pre-commit)|$(cksum < "$ih_cible_m")|$(ls -ld "$ih_cible_m" | cut -c1-10)" ] && echo identiques)|$(ih_conserve_ligne pre-commit && echo signale)|$(ih_installe pre-merge-commit && echo installe)" = "0|lien|identiques|signale|installe"
+
 # cs07 : les quatre règles de refus de RG-20 à l'identique dans .claude/settings.json et son modèle, les règles d'avant inchangées, JSON valide ; --sans-claude ne crée rien sous .claude/
 ih_deny() { # ih_deny : les règles de refus du fichier, une par ligne (JSON lu sur l'entrée standard) ; 2 sans python3 ni jq
   if command -v python3 >/dev/null 2>&1; then python3 -I -c 'import json,sys; print("\n".join(json.load(sys.stdin)["permissions"]["deny"]))'

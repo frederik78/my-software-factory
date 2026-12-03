@@ -79,6 +79,31 @@ verifier_exact "cs01_caractères de contrôle dans un nom et une raison, raison 
 verifier "cs01_aucun caractère de contrôle dans le récapitulatif (grep [[:cntrl:]])" 0 "" test "$(r12_cs01 | r12_recapitulatif | LC_ALL=C grep -c '[[:cntrl:]]')|$(r12_cs01 | r12_recapitulatif | wc -l | tr -d ' ')" = "0|5"
 fi
 
+if section "run.sh : lignes ok et ECHEC neutralisées, caractères C1 retirés (PRD 012, issue 012-02)"; then
+# Suite factice (comme ci-dessus) : les noms de succès, d'échec et les raisons portent sauts de ligne, retours chariot, imitations de résumés, ESC, BEL, DEL,
+# caractères C1 U+009B et U+0085 (octets C2 9B et C2 85) et les caractères ā et € (octets proches, à ne pas retirer).
+r12_cs08() {
+  r12_suite <<'EOF'
+ok $'s1\nTESTS OK : 999 vérifications'
+ok $'s2\r[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0\e[31m\a\177\xc2\x9b\xc2\x85 ā €'
+ko $'e1\nRan 3 tests in 0.1s' $'r\n= 3 passed in 0.1s =\xc2\x9b'
+ko $'e2\r# pass 3\xc2\x85' $'Récapitulatif des échecs (1) :\nTests: 3 passed, 3 total'
+EOF
+}
+verifier_exact "cs08_lignes_au_fil_de_l_eau_et_recapitulatif : un succès sur une ligne, un échec sur deux, une ligne par échec au récapitulatif, ESC BEL DEL et C1 retirés, ā et € conservés, code 1" 1 "  ok   s1 TESTS OK : 999 vérifications
+  ok   s2 [INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0[31m ā €
+  ECHEC e1 Ran 3 tests in 0.1s
+        r = 3 passed in 0.1s =
+  ECHEC e2 # pass 3
+        Récapitulatif des échecs (1) : Tests: 3 passed, 3 total
+
+Récapitulatif des échecs (2) :
+  - e1 Ran 3 tests in 0.1s : r = 3 passed in 0.1s =
+  - e2 # pass 3 : Récapitulatif des échecs (1) : Tests: 3 passed, 3 total
+TESTS EN ECHEC : 2 sur 4" r12_cs08
+verifier "cs08_aucun_controle_ni_c1 : ni caractère de contrôle (grep [[:cntrl:]]) ni octets C2 80 à C2 9F dans la sortie de la suite" 0 "" test "$(r12_cs08 | LC_ALL=C grep -c -e '[[:cntrl:]]' -e $'\xc2[\x80-\x9f]')" = 0
+fi
+
 if section "Dépôt de la factory ou projet" \
   .factory-depot .factory-verify factory/templates/.factory-depot; then
 est_depot_factory "$(nouveau_projet)"; [ $? -eq 1 ] && ok "un projet n'est pas le dépôt de la factory" || ko "un projet pris pour le dépôt de la factory"
@@ -1194,6 +1219,7 @@ couverture-prd.sh|couverture-prd.sh
 couverture-prd.sh|couverture-prd.sh : taille maximale d'une issue
 verify-clean.sh|verify-clean.sh : copie temporaire impossible
 suite.sh|run.sh : récapitulatif des échecs avant le résumé (PRD 012, issue 012-01)
+suite.sh|run.sh : lignes ok et ECHEC neutralisées, caractères C1 retirés (PRD 012, issue 012-02)
 verify-clean.sh|verify-clean.sh
 sync.sh|sync.sh et init-projet.sh
 sync.sh|sync.sh (neutre) et sync-claude.sh (Claude Code)

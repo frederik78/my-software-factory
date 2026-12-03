@@ -2382,4 +2382,126 @@ ag_cs05_autres_scripts() { # statuts.sh et etat-issues.sh --prochaine ne lisent 
 }
 verifier "cs05_autres_scripts : statuts.sh et etat-issues.sh --prochaine ne lisent pas HISTORY_DAYS ni HISTORY_COMMITS : sortie et code identiques avec des valeurs hostiles" 0 "" ag_cs05_autres_scripts
 fi
+# PRD 016 / issue 016-05 : section « Pilotage » (temps de cycle, débit), lecture seule de bout en bout, volume borné.
+# Dépôts jetables ; « maintenant » est fixé par un `date` de substitution (pl_now), les dates de commit s'en déduisent : les durées et les bornes de semaine sont exactes.
+if section "dashboard.sh : section Pilotage, temps de cycle, débit, lecture seule et volume (PRD 016, issue 016-05)" \
+  backlog.md docs/issues/ factory/assets/pico.classless.min.css factory/scripts/dashboard.sh factory/scripts/etat-issues.sh factory/scripts/lib-besoins.sh \
+  factory/scripts/lib-config.sh factory/scripts/lib-constats.sh factory/scripts/lib-dependances.sh factory/scripts/lib-fusion.sh factory/scripts/lib-issues.sh \
+  factory/scripts/lib-preuves.sh factory/scripts/lib-verdict.sh factory/scripts/statuts.sh factory/scripts/statuts.table scripts/dashboard.sh scripts/etat-issues.sh \
+  scripts/statuts.sh; then
+pl_now="$(date +%s)"; pl_date_reel="$(command -v date)"; mkdir -p "$racine_tmp/pl-date"
+printf '#!/bin/sh\n[ "$*" = "+%%s" ] && { echo "$PL_NOW"; exit 0; }\nexec "%s" "$@"\n' "$pl_date_reel" > "$racine_tmp/pl-date/date"; chmod +x "$racine_tmp/pl-date/date"
+pl_page() { PATH="$racine_tmp/pl-date:$PATH" PL_NOW="$pl_now" scripts/dashboard.sh --sortie "$racine_tmp/pl.html" > "$racine_tmp/pl.out" 2> "$racine_tmp/pl.err"; pl_code=$?; }
+pl_commit() { # pl_commit <secondes avant maintenant> [message] : valide tout, avec cette date de commit
+  garde_ecriture pl_commit || return $?
+  local d="$((pl_now - $1)) +0000"
+  gd_ add -A; GIT_AUTHOR_DATE="$d" GIT_COMMITTER_DATE="$d" gd_ commit -qm "${2:-c}" --allow-empty
+}
+pl_issue() { # pl_issue <id> <statut> : docs/issues/<id>-x.md
+  garde_ecriture pl_issue || return $?
+  printf -- '---\nid: %s\ntitre: T%s\nbesoin: F-99\nstatut: %s\nbranche:\ndepend_de: []\ncommits: []\n---\n\n## Objectif\nO.\n' "$1" "$1" "$2" > "docs/issues/$1-x.md"
+}
+pl_depot() { # pl_depot : dépôt jetable, un besoin, aucune issue ; on s'y place
+  garde_ecriture pl_depot || return $?
+  rat_depot
+  printf '# Backlog\n## Besoins fonctionnels\n\n| ID | Besoin | Priorité | Statut | PRD | Décisions |\n|----|--------|----------|--------|-----|-----------|\n| F-99 | B | P1 | En cours | | |\n' > backlog.md
+}
+pl_serie() { # pl_serie <âge en secondes:id:statut>... : un commit par évènement, du plus ancien au plus récent (un changement de statut par commit)
+  local a id st
+  while IFS=: read -r a id st; do pl_issue "$id" "$st"; pl_commit "$a" "$id $st"; done < <(printf '%s\n' "$@" | sort -t: -k1,1nr)
+}
+pl_cycles() { # pl_cycles <âge de fin en secondes> <durée de cycle en secondes>... : une issue par durée, de En cours à Fait, toutes terminées à cet âge
+  local fin="$1" k=0 ev=() d id; shift
+  for d in "$@"; do k=$((k + 1)); id="$(printf '018-%02d' "$k")"; ev+=("$((fin + d)):$id:En cours" "$fin:$id:Fait"); done
+  pl_serie "${ev[@]}"
+}
+pl_ligne() { # pl_ligne <début du texte> : la ligne (paragraphe) de la page qui commence par ce texte, sans balise
+  grep -F "<p>$1" "$racine_tmp/pl.html" | sed -e 's/^<p>//' -e 's/<\/p>$//'
+}
+pl_attendu() { # pl_attendu <début> <ligne attendue> : la page est écrite sans erreur et la ligne est exactement celle-là, une seule fois
+  [ "$pl_code" -eq 0 ] && [ ! -s "$racine_tmp/pl.err" ] || { echo "code $pl_code : $(head -c 200 "$racine_tmp/pl.err")"; return 1; }
+  [ "$(pl_ligne "$1" | wc -l | tr -d ' ')" = 1 ] && [ "$(pl_ligne "$1")" = "$2" ] || { echo "ligne « $(pl_ligne "$1" | tr '\n' '|') » au lieu de « $2 »"; return 1; }
+}
+# ca21 : temps de cycle moyen et médian, au dixième de jour, demi arrondi vers le haut, virgule décimale
+pl_ca21() { # pl_ca21 <ligne attendue> <durées en secondes>...
+  local attendu="$1"; shift
+  pl_depot; pl_cycles $((3 * 86400)) "$@"; pl_page
+  pl_attendu "Temps de cycle" "$attendu"
+}
+verifier "ca21_cinq_issues : durées 1,0 j, 2,0 j, 2,5 j, 4,0 j et 10,0 j : moyen 3,9 j, médian 2,5 j, sur 5 issue(s)" 0 "" pl_ca21 "Temps de cycle (4 semaines) : moyen 3,9 j, médian 2,5 j, sur 5 issue(s)" 86400 172800 216000 345600 864000
+verifier "ca21_quatre_issues : durées 1, 2, 3 et 5 jours : moyen 2,8 j (2,75 arrondi vers le haut), médian 2,5 j (moyenne des deux valeurs du milieu)" 0 "" pl_ca21 "Temps de cycle (4 semaines) : moyen 2,8 j, médian 2,5 j, sur 4 issue(s)" 86400 172800 259200 432000
+verifier "ca21_demi_arrondi_vers_le_haut : durées 2,2 j et 2,3 j (moyenne 2,25 j) : moyen 2,3 j" 0 "" pl_ca21 "Temps de cycle (4 semaines) : moyen 2,3 j, médian 2,3 j, sur 2 issue(s)" 190080 198720
+verifier "ca21_une_issue : une seule durée de 2,5 j : moyen 2,5 j, médian 2,5 j, sur 1 issue(s)" 0 "" pl_ca21 "Temps de cycle (4 semaines) : moyen 2,5 j, médian 2,5 j, sur 1 issue(s)" 216000
+verifier "ca21_trois_issues_médiane_du_milieu : durées 10, 1 et 4 jours (non triées) : moyen 5,0 j, médian 4,0 j" 0 "" pl_ca21 "Temps de cycle (4 semaines) : moyen 5,0 j, médian 4,0 j, sur 3 issue(s)" 864000 86400 345600
+# ca22 : qui est compté, qui est exclu du temps de cycle ; section présente sans historique
+pl_ca22() { # pl_ca22 : les cinq cas du critère, un dépôt
+  garde_git pl_ca22 || return $?
+  local j=86400
+  pl_depot
+  pl_serie "$((31 * j)):018-01:En cours" "$((29 * j)):018-01:Fait" "$((12 * j)):018-04:À faire" "$((12 * j)):018-05:En cours" "$((11 * j)):018-03:En cours"
+  gd_ switch -q -c feat/018-04-x
+  pl_serie "$((10 * j)):018-04:En cours" "$((2 * j)):018-04:Fait" # issue Fait sur sa branche non fusionnée, À faire dans le dossier courant
+  gd_ switch -q develop; gd_ switch -q -c feat/018-05-x
+  pl_serie "$((9 * j)):018-05:Fait" # même transition vers Fait réécrite sur une autre branche (la plus ancienne)
+  gd_ switch -q develop
+  pl_serie "$((5 * j)):018-02:Fait" "$((4 * j)):018-03:Abandonnée" "$((3 * j)):018-05:Fait"
+  pl_page
+  pl_attendu "Temps de cycle" "Temps de cycle (4 semaines) : moyen 5,5 j, médian 5,5 j, sur 2 issue(s)" || return 1
+  pl_attendu "Débit" "Débit (issues passées à Fait par semaine, la plus ancienne d'abord) : 0 · 0 · 1 · 2 (total 3)"
+}
+verifier "ca22_cinq_cas : Fait il y a 29 j non comptée ; Fait sans En cours lu comptée au débit seulement ; Abandonnée non comptée ; Fait sur sa branche non fusionnée comptée ; Fait réécrite sur une autre branche comptée une fois (la plus ancienne)" 0 "" pl_ca22
+pl_ca22_doublon() { # deux fichiers d'issue de même identifiant, tous deux Fait : une seule issue comptée
+  pl_depot; pl_serie "$((3 * 86400)):018-01:En cours" "$((2 * 86400)):018-01:Fait"
+  pl_issue 018-01 Fait; sed 's/^titre: .*/titre: copie/' docs/issues/018-01-x.md > docs/issues/018-01-y.md; pl_commit 3600 "copie du fichier"
+  pl_page
+  [ "$(grep -c '<strong>018-01</strong>' "$racine_tmp/pl.html")" -ge 2 ] || { echo "le cas n'est pas réel : une seule carte 018-01"; return 1; }
+  pl_attendu "Temps de cycle" "Temps de cycle (4 semaines) : moyen 1,0 j, médian 1,0 j, sur 1 issue(s)" || return 1
+  pl_attendu "Débit" "Débit (issues passées à Fait par semaine, la plus ancienne d'abord) : 0 · 0 · 0 · 1 (total 1)"
+}
+verifier "ca22_identifiant_en_double : deux fichiers d'issue de même identifiant à Fait : comptés une seule fois" 0 "" pl_ca22_doublon
+pl_ca22_duree_negative() { # le passage à En cours (lu) est postérieur au passage à Fait : durée négative, comptée au débit, exclue du temps de cycle
+  garde_git pl_ca22_duree_negative || return $?
+  pl_depot; pl_serie "$((5 * 86400)):018-01:Fait"
+  gd_ branch feat/018-01-x
+  pl_serie "$((2 * 86400)):018-01:En cours"
+  pl_page
+  [ "$(colonne_de 018-01 "$racine_tmp/pl.html")" = "Fait" ] || { echo "statut effectif : $(colonne_de 018-01 "$racine_tmp/pl.html")"; return 1; }
+  pl_attendu "Temps de cycle" "Temps de cycle (4 semaines) : aucune issue terminée" || return 1
+  pl_attendu "Débit" "Débit (issues passées à Fait par semaine, la plus ancienne d'abord) : 0 · 0 · 0 · 1 (total 1)"
+}
+verifier "ca22_duree_negative : passage à En cours lu après le passage à Fait : comptée au débit, exclue du temps de cycle" 0 "" pl_ca22_duree_negative
+pl_ca22_aucune() {
+  pl_depot; pl_issue 018-01 "En cours"; pl_commit $((2 * 86400)) "une issue en cours"; pl_page
+  pl_attendu "Temps de cycle" "Temps de cycle (4 semaines) : aucune issue terminée" || return 1
+  pl_attendu "Débit" "Débit (issues passées à Fait par semaine, la plus ancienne d'abord) : 0 · 0 · 0 · 0 (total 0)" || return 1
+  # la section est juste avant « Contrôle des statuts », présente même sans historique
+  [ "$(grep -n -e '<section id="pilotage">' -e '<section id="controle-statuts">' "$racine_tmp/pl.html" | sed 's/^\([0-9]*\):.*id="\([a-z-]*\)".*/\2/' | tr '\n' ' ')" = "pilotage controle-statuts " ] || { echo "ordre des sections"; return 1; }
+  [ "$(awk '/<section id="pilotage">/ { s = 1; next } s && /<\/section>/ { exit } s' "$racine_tmp/pl.html" | grep -c '<h2>Pilotage</h2>')" = 1 ] || { echo "titre de la section"; return 1; }
+  [ "$(awk '/<section id="pilotage">/ { s = 1 } s && /<\/section>/ { getline; print; exit }' "$racine_tmp/pl.html")" = '<section id="controle-statuts">' ] || { echo "la section n'est pas juste avant le contrôle des statuts"; return 1; }
+}
+verifier "ca22_aucune_issue_terminée : « aucune issue terminée », débit 0 · 0 · 0 · 0 (total 0), section Pilotage juste avant « Contrôle des statuts » même sans issue terminée" 0 "" pl_ca22_aucune
+pl_ca22_sans_historique() { # dépôt sans commit : la section est là
+  local d; d="$(nouveau_projet)"; cd "$d" || return 1
+  git init -q -b develop .; printf '# Backlog\n' > backlog.md
+  pl_page
+  pl_attendu "Temps de cycle" "Temps de cycle (4 semaines) : aucune issue terminée" && pl_attendu "Débit" "Débit (issues passées à Fait par semaine, la plus ancienne d'abord) : 0 · 0 · 0 · 0 (total 0)"
+}
+verifier "ca22_depot_sans_commit : la section Pilotage est présente, « aucune issue terminée » et débit à 0, code 0" 0 "" pl_ca22_sans_historique
+# ca23 : les quatre semaines de 7 jours, la plus ancienne d'abord ; bornes à la minute
+pl_debit() { # pl_debit <ligne attendue> <âge en secondes>... : une issue Fait par âge, créée directement à Fait
+  local attendu="$1" ev=() k=0 a; shift
+  pl_depot
+  for a in "$@"; do k=$((k + 1)); ev+=("$a:$(printf '018-%02d' "$k"):Fait"); done
+  pl_serie "${ev[@]}"; pl_page
+  pl_attendu "Débit" "Débit (issues passées à Fait par semaine, la plus ancienne d'abord) : $attendu"
+}
+verifier "ca23_quatre_semaines : terminées il y a 27, 20, 15, 8 j, 7 j moins une minute, 3 j 1 h et 1 j : débit 1 · 2 · 1 · 3 (total 7)" 0 "" pl_debit "1 · 2 · 1 · 3 (total 7)" $((27 * 86400)) $((20 * 86400)) $((15 * 86400)) $((8 * 86400)) $((7 * 86400 - 60)) $((3 * 86400 + 3600)) 86400
+verifier "ca23_borne_28_j_plus_une_minute : terminée à maintenant moins 28 j plus une minute : semaine 1" 0 "" pl_debit "1 · 0 · 0 · 0 (total 1)" $((28 * 86400 - 60))
+verifier "ca23_borne_21_j_plus_une_minute : terminée à maintenant moins 21 j plus une minute : semaine 2" 0 "" pl_debit "0 · 1 · 0 · 0 (total 1)" $((21 * 86400 - 60))
+verifier "ca23_borne_21_j_moins_une_minute : terminée à maintenant moins 21 j moins une minute : semaine 1" 0 "" pl_debit "1 · 0 · 0 · 0 (total 1)" $((21 * 86400 + 60))
+verifier "ca23_borne_28_j_exact : terminée à maintenant moins 28 j : début de la période, semaine 1" 0 "" pl_debit "1 · 0 · 0 · 0 (total 1)" $((28 * 86400))
+verifier "ca23_borne_28_j_moins_une_minute : terminée à maintenant moins 28 j moins une minute : hors période, non comptée" 0 "" pl_debit "0 · 0 · 0 · 0 (total 0)" $((28 * 86400 + 60))
+verifier "ca23_borne_14_j_et_7_j_exacts : à maintenant moins 14 j : semaine 3 ; à maintenant moins 7 j : semaine 4 ; maintenant : semaine 4 (borne haute incluse)" 0 "" pl_debit "0 · 0 · 1 · 2 (total 3)" $((14 * 86400)) $((7 * 86400)) 0
+verifier "ca23_date_dans_le_futur : terminée dans une minute : hors période, non comptée" 0 "" pl_debit "0 · 0 · 0 · 0 (total 0)" -60
+fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

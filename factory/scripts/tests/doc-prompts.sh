@@ -249,7 +249,7 @@ verifier "cs13_mutation_consigne_de_modifier_le_depot_est_rejetee" 1 "" cr_sans_
 fi
 # PRD 013, issue 013-06 : briefs courts (extrait du PRD, critères au texte exact), passation, tests ciblés, plages des tours (RG-29, RG-30, RG-32, RG-33).
 if section "briefs courts : extrait du PRD, passation, vérification et plages des tours (PRD 013, issue 013-06)" \
-  factory/prompts/briefs/developer.md factory/prompts/briefs/reviewer.md factory/prompts/briefs/relecteurs.md factory/prompts/report-format.md factory/prompts/developer.md; then
+  factory/prompts/briefs/developer.md factory/prompts/briefs/reviewer.md factory/prompts/briefs/relecteurs.md factory/prompts/report-format.md factory/prompts/developer.md AGENTS.md; then
 b6_dev=factory/prompts/briefs/developer.md; b6_rev=factory/prompts/briefs/reviewer.md; b6_rel=factory/prompts/briefs/relecteurs.md; b6_rf=factory/prompts/report-format.md; b6_dp=factory/prompts/developer.md
 b6_dit() { lire_depot "$depot" "$1" | grep_entier -F -- "$2"; } # b6_dit <chemin> <phrase exacte> : une ligne du fichier la contient
 b6_nb() { lire_depot "$depot" "$1" | grep -cF -- "$2"; } # nombre de lignes qui contiennent la phrase

@@ -282,7 +282,7 @@ verifier "ca07_criteres_sans_test_ne_rend_aucun_critere_pour_l_issue_015_01_et_n
 fi
 # PRD 013, issue 013-06 (demande de l'utilisateur du 2026-11-28, décision D-86) : la règle de fusion dit D-86 en entier dans AGENTS.md et son modèle, à chaque endroit qui disait « seul l'utilisateur fusionne ».
 if section "fusion dans develop par la session : décision D-86 (documentation, issue 013-06)" \
-  AGENTS.md factory/templates/AGENTS.md backlog.md; then
+  AGENTS.md factory/templates/AGENTS.md backlog.md scripts/fin-issue.sh docs/ factory/skills/deliver/SKILL.md; then
 d86_p1="**INTERDIT** aux agents : pousser, réécrire l'historique (\`git push\`, \`reset --hard\`, \`clean\`, \`branch -D\`, \`checkout --\`, \`restore\`) ; fusionner dans \`main\` ; lire ou copier les fichiers de secrets. Seul l'utilisateur pousse et fusionne dans \`main\`."
 d86_p2="Fusion dans \`develop\` (décision D-86 de l'utilisateur) : seule la session fusionne, en local (\`git merge --no-ff\`, jamais de push), (1) une branche d'issue dont la revue est APPROUVÉ et dont \`scripts/fin-issue.sh\` rend \`FIN-ISSUE OK\`, (2) une branche \`docs/…\` dès sa relecture, sans attendre une demande par branche ; avant la fusion, la suite complète tourne avec l'historique Git, directement dans le worktree ; après, \`develop\` est vérifié et le worktree nettoyé (règle 4). Aucun autre agent ne fusionne."
 d86_p3="y revient par PR (base = \`develop\`), fusionnée par la session aux seules conditions de D-86 (règle « INTERDIT » ci-dessus) et jamais dans \`main\`."

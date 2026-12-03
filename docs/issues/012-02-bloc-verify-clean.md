@@ -3,7 +3,7 @@ id: 012-02
 titre: Échecs identifiables : bloc de verify-clean.sh
 prd: docs/prd/012-echecs-identifiables.md
 besoin: F-17
-statut: À faire
+statut: En cours
 depend_de: [012-01]
 criteres: [CA-04, CA-05, CA-06, CA-07, CA-08, CS-02, CS-03, CS-04, CS-05, CS-06, CS-08]
 criteres_justification: Onze critères : CS-08 (D-80) porte sur les lignes « ECHEC » et « ok » de la suite que le bloc lit et rend CS-05 tenable ; le livrer dans une autre issue laisserait CS-05 sans garantie.

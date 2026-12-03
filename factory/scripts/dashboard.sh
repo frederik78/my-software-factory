@@ -42,6 +42,12 @@
 # (issues En cours MAX_AGE_ISSUES_IN_PROGRESS, issues En revue MAX_AGE_ISSUES_IN_REVIEW, besoins Spécifié MAX_AGE_NEEDS_SPECIFIED ; 0 = sans seuil) dont l'âge dépasse strictement le seuil porte « trop vieille (seuil <s> j) ».
 # Un seul appel à Git par génération (historique_lire, lib-besoins.sh) lit l'historique borné : HISTORY_DAYS jours (90) et HISTORY_COMMITS commits (1000) au plus, sur HEAD et les branches retenues, pour backlog.md et
 # docs/issues/ seuls ; ni pilote de diff ni textconv exécuté. Au-delà de la borne, ou sans changement lu : « âge inconnu », jamais signalé. Les cinq clés sont validées au démarrage (code 64, comme les limites).
+# Section « Pilotage » (PRD 016, RG-21 à RG-24 ; juste avant « Contrôle des statuts », toujours présente) : temps de cycle et débit des issues terminées sur les 28 derniers jours (4 semaines de 7 jours, la plus
+# ancienne d'abord), lus dans l'historique ci-dessus (aucun appel à Git de plus) : « Temps de cycle (4 semaines) : moyen <x> j, médian <y> j, sur <n> issue(s) » (ou « aucune issue terminée ») et « Débit (issues passées
+# à Fait par semaine, la plus ancienne d'abord) : <S1> · <S2> · <S3> · <S4> (total <t>) ». Une issue compte si son statut effectif est le dernier du cycle et si son plus ancien passage à ce statut, toutes références lues
+# confondues, tombe dans la période ; une seule fois par identifiant, jamais Abandonnée. Temps de cycle : du plus ancien passage à En cours à ce passage (sans passage lu, ou durée négative : débit seulement) ; moyenne
+# et médiane au dixième de jour le plus proche (demi arrondi vers le haut). Limites : un HISTORY_DAYS de moins de 28 jours tronque les mesures ; les dates de commit sont celles que leur auteur a déclarées.
+# Lecture seule de bout en bout (RG-25) : la page est la seule écriture. Une génération sur 300 issues, 200 besoins et 5 000 commits : voir le cas cs04 (durée et surcoût mesurés).
 #
 # Thème (clé DASHBOARD_THEME, option --theme) : clair (défaut), sombre ou auto (suit prefers-color-scheme du navigateur). Deux palettes de variables CSS (clair, sombre) ;
 # Pico suit data-theme (« dark » ou « light » ; absent en auto, où Pico lit prefers-color-scheme). L'impression reste claire dans tous les thèmes.
@@ -297,7 +303,7 @@ age_carte() {
   if ! historique_chercher "$cle" "$2"; then texte="âge inconnu"
   elif [ "$h_valeur" != "$3" ]; then texte="âge : &lt; 1 j (statut non commité)"
   else
-    secondes=$((maintenant - h_dernier)); [ "$secondes" -ge 0 ] || secondes=0
+    secondes=$((maintenant - h_dernier)) # négatif (date de commit dans le futur) : « < 1 j » et jamais trop vieille
     if [ "$secondes" -lt 86400 ]; then texte="âge : &lt; 1 j"; else texte="âge : $((secondes / 86400)) j"; fi
     ! colonne_seuil "$entite" "$3" || [ "$seuil" -eq 0 ] || [ "$secondes" -le $((seuil * 86400)) ] || vieille=1
   fi
@@ -560,6 +566,46 @@ encart_autres_travaux() { # encart_autres_travaux <lignes de issues_dossier> : w
   printf '</section>\n'
 }
 
+# Pilotage (PRD 016, RG-21 à RG-24) : temps de cycle et débit des issues terminées sur les 28 derniers jours (4 semaines de 7 jours, la plus ancienne d'abord), lus dans l'historique de generer
+# (historique_lire : aucun appel à Git de plus, RG-26). Une issue compte si son statut effectif est le dernier du cycle des issues et si la date de son plus ancien passage à ce statut, toutes références
+# lues confondues, tombe entre maintenant moins 28 jours et maintenant ; un identifiant ne compte qu'une fois. Temps de cycle = cette date moins celle du plus ancien passage au premier statut en travail
+# (une issue sans tel passage lu, ou de durée négative, est comptée au débit seulement). Moyenne et médiane en jours, au dixième le plus proche (demi arrondi vers le haut), virgule décimale.
+# Rien de lu n'entre dans la page : seuls des entiers calculés ici sont écrits.
+pilotage() { # pilotage <maintenant> : section « Pilotage »
+  local maintenant="$1" derniere=$((${#statuts_issues[@]} - 1)) debut vus=$'\n' k id semaine duree n=0 total=0 somme=0 s1=0 s2=0 s3=0 s4=0 durees=() tries milieu moyen mediane
+  debut=$((maintenant - 28 * 86400))
+  for k in "${!ids_issues[@]}"; do
+    id="${ids_issues[$k]}"
+    [ "${statuts_effectifs[$k]}" = "${statuts_issues[$derniere]}" ] || continue
+    case "$vus" in *$'\n'"$id"$'\n'*) continue ;; esac
+    vus="$vus$id"$'\n'
+    historique_chercher i "$id" || continue
+    case "$h_premier_fin" in ''|*[!0-9]*) continue ;; esac
+    [ "$h_premier_fin" -ge "$debut" ] && [ "$h_premier_fin" -le "$maintenant" ] || continue
+    semaine=$(( (h_premier_fin - debut) / (7 * 86400) )); [ "$semaine" -le 3 ] || semaine=3
+    case "$semaine" in 0) s1=$((s1 + 1)) ;; 1) s2=$((s2 + 1)) ;; 2) s3=$((s3 + 1)) ;; *) s4=$((s4 + 1)) ;; esac
+    total=$((total + 1))
+    case "$h_premier_travail" in ''|*[!0-9]*) continue ;; esac
+    duree=$((h_premier_fin - h_premier_travail)); [ "$duree" -ge 0 ] || continue
+    durees+=("$duree"); somme=$((somme + duree)); n=$((n + 1))
+  done
+  printf '<section id="pilotage">\n<h2>Pilotage</h2>\n'
+  if [ "$n" -eq 0 ]; then
+    printf '<p>Temps de cycle (4 semaines) : aucune issue terminée</p>\n'
+  else
+    tries=($(printf '%s\n' "${durees[@]}" | sort -n)); milieu=$((n / 2))
+    moyen="$(dixiemes_de_jour "$somme" $((n * 8640)))"
+    if [ $((n % 2)) -eq 1 ]; then mediane="$(dixiemes_de_jour "${tries[$milieu]}" 8640)"
+    else mediane="$(dixiemes_de_jour $((tries[milieu - 1] + tries[milieu])) 17280)"; fi
+    printf '<p>Temps de cycle (4 semaines) : moyen %s j, médian %s j, sur %s issue(s)</p>\n' "$moyen" "$mediane" "$n"
+  fi
+  printf '<p>Débit (issues passées à Fait par semaine, la plus ancienne d'"'"'abord) : %s · %s · %s · %s (total %s)</p>\n</section>\n' "$s1" "$s2" "$s3" "$s4" "$total"
+}
+dixiemes_de_jour() { # dixiemes_de_jour <secondes> <dénominateur en dixièmes de jour> : le quotient en jours au dixième le plus proche (demi arrondi vers le haut), virgule décimale
+  local t=$(( (2 * $1 + $2) / (2 * $2) ))
+  printf '%s,%s' $((t / 10)) $((t % 10))
+}
+
 # Contrôle des statuts (PRD 004, RG-26) : scripts/statuts.sh est exécuté une fois par génération, son code de sortie est ignoré (1 = erreurs trouvées, la page ne change pas de code).
 # Le résultat n'est affiché que s'il a la forme du contrat de statuts.sh : lignes « ERREUR … » / « AVIS … » puis récapitulatif en dernière ligne, rien d'autre ; sinon (script absent ou non exécutable,
 # usage, plantage, sortie inattendue) la section dit « Contrôle indisponible », sans chemin ni détail brut (la sortie d'erreur est jetée). Chaque ligne est échappée HTML avant d'être écrite.
@@ -724,6 +770,7 @@ $(kanban besoin "$b" "$RANG_STATUT_BESOIN" 8 carte_besoin "${statuts_besoins[@]}
 $(kanban issue "$i" "$RANG_STATUT_ISSUE" 10 carte_issue "${statuts_issues[@]}")
 </section>
 $(encart_autres_travaux "$i")
+$(pilotage "$maintenant")
 $(controle_statuts)
 </main>
 </body>

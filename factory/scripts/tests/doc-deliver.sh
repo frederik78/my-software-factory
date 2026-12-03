@@ -384,7 +384,7 @@ verifier "ca13_la ligne de la règle 5 est identique dans AGENTS.md et son modè
 fi
 # PRD 015, issue 015-01 : l'étape 6 de la skill deliver se termine par la procédure de la règle 9 (D-85 : lignes figées à l'identique, mutations rejetées).
 if section "skill deliver : proposer la suite, règle 9 (PRD 015, issue 015-01)" \
-  factory/skills/deliver/SKILL.md scripts/etat-issues.sh scripts/statuts.sh scripts/fin-issue.sh scripts/verify-clean.sh; then
+  factory/skills/deliver/SKILL.md scripts/etat-issues.sh scripts/statuts.sh scripts/fin-issue.sh scripts/verify-clean.sh scripts/worktree-issue.sh; then
 # Paragraphe de l'étape 6 tel que dans develop avant la livraison (CA-05), puis les sept lignes de la section 2.2 du PRD 015 (CA-03), puis les « Interdits » d'avant (CS-02).
 IFS= read -r -d '' r9s_paragraphe <<'EOF' || true
 Une réponse de 15 lignes au plus : issue livrée, commits, **preuve avant / après en une ligne par critère** (l'utilisateur relit la preuve, pas le code ligne à ligne), résultat de `verify-clean.sh` (nombres), verdict de la revue (et nombre d'itérations), décisions que tu as prises

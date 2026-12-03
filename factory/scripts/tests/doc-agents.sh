@@ -185,7 +185,7 @@ done
 fi
 # PRD 015, issue 015-01 : règle 9 (proactivité de l'orchestrateur) dans AGENTS.md et son modèle, version (D-85 : lignes figées à l'identique, mutations rejetées).
 if section "règle 9 : proactivité de l'orchestrateur (PRD 015, issue 015-01)" \
-  AGENTS.md factory/templates/AGENTS.md factory/skills/deliver/SKILL.md factory/VERSION factory/CHANGELOG.md factory/UPGRADE.md scripts/criteres-sans-test.sh \
+  AGENTS.md factory/templates/AGENTS.md factory/skills/deliver/SKILL.md factory/VERSION factory/CHANGELOG.md factory/UPGRADE.md scripts/criteres-sans-test.sh scripts/worktree-issue.sh \
   factory/scripts/tests/doc-agents.sh factory/scripts/tests/doc-deliver.sh docs/issues/015-01-orchestrateur-proactif.md; then
 # Textes figés (PRD 015, sections 2.1 et 2.2, et état de develop avant la livraison pour les règles 1 à 8, l'en-tête, le paragraphe de l'étape 6 et les « Interdits »).
 IFS= read -r -d '' r9_ligne <<'EOF' || true

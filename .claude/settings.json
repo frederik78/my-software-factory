@@ -7,6 +7,10 @@
       "Bash(git branch -D *)",
       "Bash(git checkout -- *)",
       "Bash(git restore *)",
+      "Bash(git merge *--no-verify*)",
+      "Bash(git commit *--no-verify*)",
+      "Bash(git commit -n*)",
+      "Bash(git commit * -n*)",
       "Read(./.env)",
       "Read(./.env.*)",
       "Read(./secrets/**)"

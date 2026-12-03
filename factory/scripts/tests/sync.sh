@@ -182,7 +182,8 @@ gd_ merge --abort
 # d134 : le hook installé exécute controle-fusion.sh et lib-constats.sh de develop (état avant), pas ceux de la branche (D-134)
 ih_depot_cf; ./factory/sync.sh >/dev/null 2>&1
 ih_branche_controle() { garde_ecriture ih_branche_controle || return $?; cf_backlog_modifier "$cf_e06_f01" && printf '#!/usr/bin/env bash\nexit 0\n' > factory/scripts/controle-fusion.sh; } # la branche ajoute E06 et remplace le contrôle par un qui accepte tout
-ih_branche_lib() { garde_ecriture ih_branche_lib || return $?; cf_backlog_modifier "$cf_e06_f01" && printf '\necho "lib de la branche" >&2\n' >> factory/scripts/lib-constats.sh; } # la branche ajoute E06 et fait parler sa bibliothèque quand elle est lue
+ih_temoin="$racine_tmp/ih-temoin-lib" # fichier que la bibliothèque de la branche crée si elle est lue (le contrôle la charge avec 2>/dev/null : un écho ne se verrait pas)
+ih_branche_lib() { garde_ecriture ih_branche_lib || return $?; cf_backlog_modifier "$cf_e06_f01" && printf '\n[ "${BASH_SOURCE[1]##*/}" != controle-fusion.sh ] || { : > "%s"; exit 0; }\n' "$ih_temoin" >> factory/scripts/lib-constats.sh; } # la branche ajoute E06 ; sa bibliothèque, quand le contrôle la charge (pas statuts.sh, qui la charge légitimement), crée le témoin et fait sortir en code 0 (fusion acceptée)
 cf_branche feat/ih-controle ih_branche_controle
 cf_branche feat/ih-lib ih_branche_lib
 ih_tmp="$racine_tmp/ih-tmp"; mkdir -p "$ih_tmp"
@@ -192,8 +193,8 @@ verifier "d134_etat_avant_controle : la branche remplace controle-fusion.sh par 
   test "$(cf_refusee 1 <<<"$cf_e06_f01_ligne" && echo refus)" = refus
 gd_ merge --abort
 cf_fusion feat/ih-lib
-verifier "d134_etat_avant_bibliotheque : la branche modifie lib-constats.sh : la fusion est refusée avec le message exact, la bibliothèque de la branche n'est pas lue (rien de sa sortie)" 0 "" \
-  test "$(cf_refusee 1 <<<"$cf_e06_f01_ligne" && echo refus)|$(grep -c 'lib de la branche' <<<"$cf_err")" = "refus|0"
+verifier "d134_etat_avant_bibliotheque : la branche modifie lib-constats.sh (témoin et sortie en code 0) : la fusion est refusée avec le message exact, la bibliothèque de la branche n'est pas lue (aucun témoin)" 0 "" \
+  test "$(cf_refusee 1 <<<"$cf_e06_f01_ligne" && echo refus)|$([ -e "$ih_temoin" ] && echo temoin || echo aucun-temoin)" = "refus|aucun-temoin"
 gd_ merge --abort
 d="$(depot_sync ih-hooks-nuls)"; cd "$d" || exit 1; ih_lancer
 verifier "d134_hors_develop : le hook installé, lancé hors de la branche develop, ne fait rien : code 0 sans sortie" 0 "" test -z "$(cd "$d" && .git/hooks/pre-commit 2>&1)"

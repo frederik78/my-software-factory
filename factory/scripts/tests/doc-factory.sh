@@ -132,7 +132,8 @@ fi
 if section "coût des livraisons : documentation et version (PRD 013, issue 013-06)" \
   factory/VERSION factory/CHANGELOG.md factory/UPGRADE.md factory/README.md AGENTS.md factory/templates/AGENTS.md factory/templates/.factory.conf \
   factory/scripts/tests/run.sh factory/scripts/verify-clean.sh factory/scripts/fin-issue.sh factory/scripts/taille-revue.sh factory/scripts/consigner.sh \
-  factory/scripts/criteres-sans-test.sh scripts/criteres-sans-test.sh docs/issues/ docs/prd/ factory/scripts/tests/lib/communs.sh; then
+  factory/scripts/criteres-sans-test.sh scripts/criteres-sans-test.sh docs/issues/ docs/prd/ factory/scripts/tests/lib/communs.sh \
+  scripts/consigner.sh scripts/taille-revue.sh scripts/verify-clean.sh; then
 cl_v=1.34.0 # la version suivante libre au départ de l'issue 013-06 (1.33.0 est celle de develop)
 cl_ligne() { lire_depot "$depot" "$1" | grep_entier -F -- "$2"; } # cl_ligne <chemin> <phrase exacte> : une ligne du fichier la contient
 cl_sec() { lire_depot "$depot" "$1" | awk -v t="$2" 'index($0, t) == 1 { p = 1; print; next } /^## / { p = 0 } p'; } # la section dont le titre commence par <t>

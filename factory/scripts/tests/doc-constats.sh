@@ -336,7 +336,7 @@ fi
 # Tests de texte (RG-18) : comme pour 010-02, la formulation exacte attendue est ancrée (grep -F) dans l'étape 5 de la skill, une version inversée est
 # absente, et une mutation de l'étape (copie jetable dans un tube : consigne inversée, reformulée ou retirée) fait échouer le cas.
 if section "constats récurrents (PRD 010, issue 010-03) : écriture par la session, documentation, version et non-régression" \
-  AGENTS.md backlog.md docs/ docs/backlog.md docs/constats-recurrents.md docs/deploiement.md docs/issues/ docs/lessons.md docs/reviews/ \
+  scripts/consigner.sh AGENTS.md backlog.md docs/ docs/backlog.md docs/constats-recurrents.md docs/deploiement.md docs/issues/ docs/lessons.md docs/reviews/ \
   docs/reviews/003-01.md factory/ factory/CHANGELOG.md factory/README.md factory/UPGRADE.md factory/VERSION factory/assets/pico.classless.min.css \
   factory/prompts/briefs/developer.md factory/prompts/briefs/relecteurs.md factory/prompts/briefs/reviewer.md factory/prompts/code-reviewer \
   factory/prompts/code-reviewer-qualite.md factory/prompts/code-reviewer.md factory/prompts/report-format.md factory/scripts/criteres-sans-test.sh \

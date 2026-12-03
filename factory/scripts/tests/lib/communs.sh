@@ -658,6 +658,7 @@ controle-fusion.sh : portée, cas Git, hook pre-commit, contrôle impossible, au
 run.sh : sections, options et résumé partiel (PRD 013, issue 013-01)
 run.sh : fichiers de tests, bibliothèque et lancement seul (PRD 022, issue 022-01)
 run.sh : un fichier de tests par script, bibliothèque commune, documentation et version (PRD 022, issue 022-02)
+maj-skills.sh (comparaison des skills à mattpocock/skills)
 EOF_ORDRE
 }
 suite_sections_precedentes() { # suite_sections_precedentes <texte à plat> <titre du premier> [<titre du dernier>] : ces sections et celles qui étaient entre

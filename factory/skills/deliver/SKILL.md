@@ -5,8 +5,7 @@ description: Livre une issue de bout en bout (développement TDD, revue, correct
 # Livrer une issue
 
 Tu es l'orchestrateur (rôle de la session principale, voir la section « Orchestration » d'`AGENTS.md`). Tu ne codes pas toi-même : tu lances les rôles `developer` et `code-reviewer`
-(sous-agents), tu **vérifies** ce qu'ils annoncent, et tu décides de la suite. Tu n'es pas obligé d'attendre l'utilisateur entre deux étapes :
-la boucle ci-dessous est autorisée par la demande de livrer l'issue.
+(sous-agents), tu **vérifies** ce qu'ils annoncent, et tu décides de la suite, sans attendre l'utilisateur entre deux étapes.
 
 ## Annexes (lecture conditionnelle)
 Six annexes dans le dossier de ce skill, sans en-tête de skill : lis chacune seulement quand sa condition est vraie ; sinon, ne la lis pas.
@@ -32,15 +31,16 @@ Six annexes dans le dossier de ce skill, sans en-tête de skill : lis chacune se
    (à défaut de `develop` : `origin/develop`, `origin/HEAD`, `main`, `master`). Si elle est créée depuis la branche d'une issue dont elle dépend et qui n'est pas fusionnée (branches empilées) : `<base>` = la pointe de cette
    branche (`git rev-parse HEAD` au démarrage), sinon la revue relirait les commits de l'issue précédente.
    Correctif urgent (`hotfix/<slug>`) : `<base>` = `git merge-base HEAD main`.
-5. Applique la transition de démarrage de l'issue (déclencheur « /deliver démarre l'issue » dans la table, `scripts/statuts.sh --table`) : `scripts/consigner.sh demarrer <id> <branche>` écrit le statut d'arrivée et `branche:`, lance `scripts/statuts.sh` (section « Contrôle des statuts » : une erreur visant l'issue ou son besoin remet tout à l'identique, sans commit : arrête-toi) et fait le commit (`docs: issue <id> en cours`) : c'est toi qui tiens les fichiers d'issue et de revue, les agents n'y touchent pas, et
+5. Applique la transition de démarrage de l'issue (déclencheur « /deliver démarre l'issue » dans la table, `scripts/statuts.sh --table`) : `scripts/consigner.sh demarrer <id> <branche>` écrit le statut d'arrivée et `branche:`, lance `scripts/statuts.sh` (section « Contrôle des statuts » : une erreur visant l'issue ou son besoin remet tout à l'identique, sans commit : arrête-toi) et fait le commit (`docs: issue <id> en cours`, avec le backlog pour la première issue) : les agents ne touchent pas aux fichiers d'issue et de revue ;
    l'arbre doit être propre avant de lancer le développeur.
 6. Lis le **mode de revue** : `scripts/config-factory.sh --mode-revue` (`unique` ou `parallele`). Code 64 (valeur invalide) : arrête-toi et dis-le à l'utilisateur, sans recopier la valeur. Le mode vaut pour toute la livraison de l'issue : `unique` garde l'étape 3 et l'étape 4 telles quelles ci-dessous ; `parallele` remplace le lancement et la lecture de l'étape 3 par l'étape 3 bis.
 
 ## Contrôle des statuts
 `scripts/statuts.sh` contrôle l'état courant des statuts de besoin (`backlog.md`) et d'issue (`docs/issues/`) : il est en lecture seule et ne corrige rien. Les statuts, leur ordre et les transitions légales sont dans la table
 (`scripts/statuts.sh --table`, source unique `factory/scripts/statuts.table`) : ne les recopie pas, renvoie à elle.
-Lance-le à **chaque changement de statut** d'une issue (au début, au passage en revue, au retour en corrections, à la clôture) et à chaque proposition de changement de statut de besoin : écris le nouveau statut dans le fichier, lance le contrôle,
-puis commite seulement si le passage est permis.
+Lance-le à **chaque changement de statut** d'une issue (au début, au passage en revue, au retour en corrections, à la clôture) et à chaque proposition de changement de statut de besoin : `scripts/consigner.sh` écrit le nouveau statut, lance le contrôle,
+puis commite seulement si le passage est permis. Les transitions de besoin et les décisions passent par `scripts/consigner.sh besoin` et `decision` :
+`fait` seulement sur décision de l'utilisateur ou si `scripts/config-factory.sh --besoin-fait-auto` rend `oui` ; `abandonner <raison>` seulement sur décision de l'utilisateur.
 - Une erreur (`ERREUR …`, code de sortie 1) qui vise l'issue traitée ou son besoin arrête le passage : ne commite pas ce statut, remets le précédent et remonte l'erreur à la session (à l'utilisateur, dans la conversation).
 - Les autres constats (erreurs d'autres objets, avis) n'arrêtent rien : reporte-les dans ton compte rendu (étape 6).
 - **Règle 3 : clôture des besoins après fusion** (clé `BESOIN_FAIT_AUTO`, lue comme le dit la section « Après une fusion demandée : règles à clé (3, 4 et 5) ») : après chaque fusion demandée par l'utilisateur, lance `scripts/statuts.sh` ; tout besoin signalé « en retard : toutes les issues sont Fait et fusionnées dans develop (attendu : Fait) »
@@ -142,14 +142,13 @@ L'issue n'est close (transition de clôture de la table, `scripts/statuts.sh --t
 - [ ] documentation à jour (AGENTS.md, ADR, `docs/deploiement.md`) pour ce que l'issue a changé ; les passages devenus faux du PRD et du
   `backlog.md` (propriété de l'utilisateur) sont **listés**, pas modifiés.
 
-`cloturer` écrit statut, `revue:`, `commits:` et la ligne FIN-ISSUE OK (recueil modifié compris : un commit) ; ajoute ensuite les écarts et points mineurs ouverts. Si toutes les issues du besoin sont closes, lance `scripts/statuts.sh` puis propose
-à l'utilisateur la transition du besoin que la table prévoit, dans `backlog.md`. Ne merge ni ne pousse jamais ; la fusion se fait par l'utilisateur avec
-`git merge --no-ff` (pour identifier clairement les branches mergées). Si la livraison a coûté du temps pour une raison qui se reproduira
+`cloturer` écrit statut, `revue:`, `commits:` et la ligne FIN-ISSUE OK (recueil modifié compris : un commit), et `En revue` au besoin si c'est sa dernière issue ; ajoute ensuite les écarts et points mineurs ouverts.
+Ne merge ni ne pousse jamais ; la fusion se fait par l'utilisateur avec `git merge --no-ff`. Si la livraison a coûté du temps pour une raison qui se reproduira
 (outil, consigne ambiguë, rapport inutilisable), ajoute une ligne à `docs/lessons.md`.
 
 ## 6. Rendre compte (court)
 Une réponse de 15 lignes au plus : issue livrée, commits, **preuve avant / après en une ligne par critère** (l'utilisateur relit la preuve, pas le code ligne à ligne), résultat de `verify-clean.sh` (nombres), verdict de la revue (et nombre d'itérations), décisions que tu as prises
-seul, **décisions en attente de l'utilisateur** (celles à inscrire au PRD), points ouverts, étape suivante conseillée (`scripts/etat-issues.sh --prochaine`). Le détail est dans `docs/reviews/` et l'issue.
+seul, **décisions en attente de l'utilisateur** (celles à inscrire au PRD), points ouverts, étape suivante conseillée (`scripts/etat-issues.sh --prochaine`).
 
 ## Interdits
 - Croire un rapport sans le recouper avec le dépôt.

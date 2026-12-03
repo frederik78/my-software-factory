@@ -130,13 +130,14 @@ Détail : `skills/deliver/SKILL.md`. Les décisions que le PRD ne fixait pas son
 | `scripts/config-factory.sh [--max-iterations]` | Configuration effective de la factory (`.factory.conf`, `.factory.local.conf`, variables `FACTORY_*`) ; `--max-iterations` : limite des revues |
 | `scripts/verdict-revue.sh [--] <fichier>` | Verdict d'un rapport de revue (`APPROUVÉ`, `CHANGEMENTS DEMANDÉS` ou `INCONNU`), lu sur sa première ligne `VERDICT: …` (1.23.0) |
 | `scripts/notifier.sh --sujet S [--corps-fichier F] \| --test` | Courriel par la commande configurée (issue bloquée après `MAX_ITERATIONS_REVUE` revues, carte « pour l'humain » en tête du corps) ; `--test` : message d'essai |
+| `scripts/maj-skills.sh [--source D]` | Compare `factory/skills/` à mattpocock/skills (clone jetable, ou dossier local avec `--source`) : lignes `ABSENT <skill>` et `ECART <skill>`, puis `SKILLS : <a> absent(s), <e> écart(s)` ; lecture seule |
 | `factory/scripts/tests/run.sh` | Tests des scripts de la factory (lancer pour le nombre courant) |
 | `./factory/sync.sh [--claude\|--sans-claude]` | Recrée le lien `.agents/skills` (neutre) puis, si le projet a un `CLAUDE.md` (le seul dossier `.claude/` ne suffit pas), appelle `sync-claude.sh` |
 | `./factory/sync-claude.sh` | Propre à Claude Code : lien `.claude/skills`, agents générés depuis les en-têtes de `factory/prompts/`, hooks des agents actifs (`factory/hook-agents-claude.sh`) dans `.claude/settings.local.json` |
 | `./factory/init-projet.sh [--sans-claude]` | Initialise un projet (sans rien écraser) ; `--sans-claude` : ni `CLAUDE.md` ni `.claude/` |
 
 ### Détail des scripts
-Vingt-sept scripts, en trois groupes : mise en place (3), contrôle et suivi d'une livraison (14), outils internes (10). Les `scripts/*.sh` à la racine d'un projet sont des liens vers `factory/scripts/` : la source est unique.
+Vingt-huit scripts, en trois groupes : mise en place (3), contrôle et suivi d'une livraison (14), outils internes (11). Les `scripts/*.sh` à la racine d'un projet sont des liens vers `factory/scripts/` : la source est unique.
 
 **Mise en place (vous les lancez)**
 
@@ -164,6 +165,7 @@ Vingt-sept scripts, en trois groupes : mise en place (3), contrôle et suivi d'u
 | `scripts/config-factory.sh` | « Quelle configuration s'applique ? » Sans option : `CLÉ=valeur` pour chaque clé connue (rien d'autre) ; `--max-iterations` : la limite des revues (`/deliver` la lit au départ) | Valeurs ; code 64 si `MAX_ITERATIONS_REVUE` n'est pas un entier >= 1 |
 | `scripts/verdict-revue.sh [--] <fichier>` | « Ce rapport de revue approuve-t-il ? » Lit la **première ligne** du fichier (le rapport d'une seule itération, avant son ajout à `docs/reviews/<issue>.md`) : exactement `VERDICT: APPROUVÉ` ou `VERDICT: CHANGEMENTS DEMANDÉS`, et écrit sur la sortie standard une seule ligne : `APPROUVÉ`, `CHANGEMENTS DEMANDÉS` ou `INCONNU`. Lecture stricte, en échec sûr : ligne absente (ancienne revue), en double, pas en première ligne, valeur autre que les deux (`PASS`, vide, `APPROUVÉ SOUS RÉSERVE`), accents omis, fichier vide, absent ou illisible, première ligne de plus de 200 octets ou fichier de plus de 1 Mio = `INCONNU`. Tolérés : la casse, les espaces ou tabulations de bord et autour des deux-points, une fin de ligne CRLF. Le fichier est une donnée non fiable (jamais exécuté, jamais recopié dans les messages) ; lecture seule, aucun fichier temporaire ; un chemin commençant par `-` s'écrit après `--` ou `./`. La section `## Verdict` du rapport n'est pas lue | Code 0 valeur valide, 1 `INCONNU` (explication d'une ligne sur la sortie d'erreur), 64 usage |
 | `scripts/notifier.sh` | « Comment prévenir l'utilisateur d'une issue bloquée ? » Construit le message (From si renseigné, To, Subject encodé RFC 2047 s'il n'est pas ASCII, corps) et le passe sur l'entrée standard de `NOTIFICATION_COMMANDE`, destinataire en dernier argument ; `--test` envoie un essai. Le corps que `/deliver` lui passe commence par la carte « pour l'humain » (1.23.0) ; `notifier.sh` ne la connaît pas, il envoie le corps tel quel | Code 0 envoyé, 3 non configuré, 4 échec de la commande, 64 usage |
+| `scripts/maj-skills.sh` | « Les skills copiés de mattpocock/skills sont-ils à jour ? » Clone l'amont dans un dossier jetable, liste les skills absents de `factory/skills/` (hors ceux retirés, voir `factory/skills/SOURCES.md`) et ceux dont la copie diffère ; ne copie rien : la mise à jour et la note dans `SOURCES.md` restent manuelles | Code 0, 1 clone impossible, 64 usage |
 
 **Outils internes**
 

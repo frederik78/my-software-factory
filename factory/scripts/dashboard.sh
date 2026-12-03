@@ -37,6 +37,11 @@
 # Colonnes limitées (PRD 016, RG-09 à RG-11) : issues En cours, issues En revue, besoins En cours ; clés WIP_LIMIT_… lues par limites_lire (lib-config.sh) au début de chaque génération, y compris
 # en --boucle (une génération par tour) : une valeur refusée = code 64, ligne de RG-02 sur la sortie d'erreur, aucune page écrite (la page précédente reste). Le titre d'une colonne de limite non nulle
 # affiche « compte/limite » ; à la limite, le texte « limite atteinte » ; au-delà, le texte « limite dépassée » et la classe limite-depassee (couleur de signal des palettes). Un dépassement reste un signal.
+# Âge des cartes (PRD 016, RG-16 à RG-20, RG-26, RG-27) : chaque carte affiche depuis combien de jours elle est dans sa colonne (« âge : <n> j », « âge : < 1 j », « âge inconnu »), d'après le dernier commit,
+# hors fusion, qui a changé son statut (champ « statut » de l'issue, cellule « Statut » du besoin) ; un statut modifié sans commit donne « âge : < 1 j (statut non commité) ». Une carte d'une colonne à seuil
+# (issues En cours MAX_AGE_ISSUES_IN_PROGRESS, issues En revue MAX_AGE_ISSUES_IN_REVIEW, besoins Spécifié MAX_AGE_NEEDS_SPECIFIED ; 0 = sans seuil) dont l'âge dépasse strictement le seuil porte « trop vieille (seuil <s> j) ».
+# Un seul appel à Git par génération (historique_lire, lib-besoins.sh) lit l'historique borné : HISTORY_DAYS jours (90) et HISTORY_COMMITS commits (1000) au plus, sur HEAD et les branches retenues, pour backlog.md et
+# docs/issues/ seuls ; ni pilote de diff ni textconv exécuté. Au-delà de la borne, ou sans changement lu : « âge inconnu », jamais signalé. Les cinq clés sont validées au démarrage (code 64, comme les limites).
 #
 # Thème (clé DASHBOARD_THEME, option --theme) : clair (défaut), sombre ou auto (suit prefers-color-scheme du navigateur). Deux palettes de variables CSS (clair, sombre) ;
 # Pico suit data-theme (« dark » ou « light » ; absent en auto, où Pico lit prefers-color-scheme). L'impression reste claire dans tous les thèmes.
@@ -46,7 +51,7 @@
 #   --attente  délai de rafraîchissement automatique de la page (défaut : 30)
 #   --boucle   régénère le fichier toutes les <secondes> jusqu'à Ctrl-C (sinon une seule génération)
 #   --theme    clair, sombre ou auto (défaut : DASHBOARD_THEME de la configuration, sinon clair)
-# Code de sortie : 0 ; 64 si les arguments, le thème ou une clé de limite sont invalides ou si le dossier de --sortie n'existe pas (il n'est pas créé) ;
+# Code de sortie : 0 ; 64 si les arguments, le thème ou une clé de limite, de seuil d'âge ou de borne de l'historique sont invalides ou si le dossier de --sortie n'existe pas (il n'est pas créé) ;
 # 1 si une bibliothèque (lib-*.sh) est absente ou illisible, ou si la page ne peut pas être écrite (aucune page n'est alors écrite).
 # Avec --boucle : 64 au démarrage, puis 130, 143 ou 129 sur INT, TERM ou HUP ; une génération en erreur n'arrête jamais la boucle.
 set -uo pipefail
@@ -90,6 +95,7 @@ minutes() { # minutes <clé> <défaut> : valeur de la clé, entier entre 1 et 99
 silence_minutes="$(minutes AGENTS_SILENCE_MINUTES "$AGENTS_SILENCE_MINUTES_DEFAUT")" || exit 64
 retrait_minutes="$(minutes AGENTS_RETRAIT_MINUTES "$AGENTS_RETRAIT_MINUTES_DEFAUT")" || exit 64
 limites_lire # limites de travail en cours (lib-config.sh) : une clé refusée arrête le script (code 64, aucune page écrite), à chaque génération comme au démarrage de --boucle
+ages_lire # seuils d'âge et bornes de l'historique (lib-config.sh, PRD 016, RG-01) : même règle de refus, avant tout appel à Git
 [ -n "$theme" ] || theme="$(config_valeur DASHBOARD_THEME "$DASHBOARD_THEME_DEFAUT")" || exit 64
 case "$theme" in
   clair) html_theme=' data-theme="light"'; color_scheme="light" ;;
@@ -282,11 +288,28 @@ liens_dependances() {
     printf '<span class="detail">dépend de %s (%s)</span>' "$(echappe "$neutre")" "$(echappe "$statut")"
   done
 }
+# age_carte <issue|besoin> <identifiant> <statut de la carte> : « âge » de la carte, lu dans l'historique de generer (RG-17), et, au-delà du seuil de sa colonne, « trop vieille (seuil <s> j) » (RG-19).
+# Âge = maintenant moins la date du plus récent changement de statut ; statut courant différent de celui que pose ce changement : « statut non commité » ; aucun changement lu : « âge inconnu »,
+# jamais signalé. Date dans le futur : « < 1 j » (« &lt; » dans la page). Le seuil et l'âge sont des entiers validés (ages_lire, historique_lire) : rien de lu n'entre dans la page, la classe est fixe.
+age_carte() {
+  local entite="$1" cle texte secondes vieille=""
+  case "$entite" in issue) cle=i ;; *) cle=b ;; esac
+  if ! historique_chercher "$cle" "$2"; then texte="âge inconnu"
+  elif [ "$h_valeur" != "$3" ]; then texte="âge : &lt; 1 j (statut non commité)"
+  else
+    secondes=$((maintenant - h_dernier)); [ "$secondes" -ge 0 ] || secondes=0
+    if [ "$secondes" -lt 86400 ]; then texte="âge : &lt; 1 j"; else texte="âge : $((secondes / 86400)) j"; fi
+    ! colonne_seuil "$entite" "$3" || [ "$seuil" -eq 0 ] || [ "$secondes" -le $((seuil * 86400)) ] || vieille=1
+  fi
+  printf '<span class="detail age">%s</span>' "$texte"
+  [ -z "$vieille" ] || printf '<span class="marqueur marqueur-vieille">trop vieille (seuil %s j)</span>' "$seuil"
+}
 carte_besoin() { # carte_besoin <ligne de besoins_backlog>
   local id libelle priorite statut prd decisions dependances avancement motif
   IFS="$sep" read -r id libelle priorite statut prd decisions dependances _ <<< "$1"
   { IFS= read -r avancement; IFS= read -r motif; } < <(avancement_besoin "$id" "$statut")
   printf '<div class="carte"><strong>%s</strong> <span class="titre">%s</span>' "$(echappe "$id")" "$(echappe "$libelle")"
+  age_carte besoin "$id" "$statut"
   [ -z "$priorite" ] || printf '<span class="detail">%s</span>' "$(echappe "$priorite")"
   [ -z "$avancement" ] || printf '<span class="detail">%s</span>' "$(echappe "$avancement")"
   [ -z "$motif" ] || printf '<span class="detail">à vérifier : %s</span>' "$(echappe "$motif")"
@@ -353,6 +376,7 @@ carte_issue() { # carte_issue <ligne de issues_dossier>
     empilee*) marques="$marques<span class=\"marqueur marqueur-empilee\">empilée sur $(echappe "${dependances#empilee }")</span>" ;;
   esac
   printf '<div class="carte%s"><strong>%s</strong> <span class="titre">%s</span>%s' "$etats" "$(echappe "$id")" "$(echappe "$titre")" "$marques"
+  age_carte issue "$id" "$statut"
   [ -z "$objectif" ] || printf '<span class="detail desc">%s</span>' "$(echappe "$objectif")"
   [ -z "$besoin" ] || printf '<span class="detail">%s</span>' "$(echappe "$besoin")"
   [ -z "$deps" ] || printf '<span class="detail">dépend de : %s</span>' "$(echappe "$deps")"
@@ -628,6 +652,12 @@ generer() { # page complète sur la sortie standard
     [ -n "$id" ] || continue
     ids_issues+=("$id"); statuts_effectifs+=("$statut_effectif"); statuts_lus+=("$statut_local"); branches_retenues+=("$retenue"); besoins_issues+=("$besoin_issue")
   done <<< "$i"
+  refs_retenues=() # branches retenues des issues, sans doublon : lues avec HEAD par le seul appel Git de l'âge des cartes (RG-20, RG-26)
+  for id in ${branches_retenues[@]+"${branches_retenues[@]}"}; do
+    [ -z "$id" ] || parmi "refs/heads/$id" ${refs_retenues[@]+"${refs_retenues[@]}"} || refs_retenues+=("refs/heads/$id")
+  done
+  historique=$'\n\n'
+  [ -z "$git_commun" ] || historique_lire "$maintenant" "$historique_jours" "$historique_commits" "En cours" "${statuts_issues[$((${#statuts_issues[@]} - 1))]}" ${refs_retenues[@]+"${refs_retenues[@]}"}
   prochaine="$(prochaine_issue "$i")"; prochaine_limite=""
   prochaine_limitee # limite des issues En cours atteinte : aucune issue prête (RG-13)
   cat <<HTML
@@ -658,6 +688,7 @@ section ul { padding-left: 0; list-style: none; } section li { margin: 0; paddin
 .carte.prochaine { border-left-color: var(--prochaine); } .carte.bloquee { border-left-color: var(--bloquee); }
 .marqueur { display: inline-block; margin-left: .3rem; padding: 0 .4rem; border-radius: .6rem; font-size: .75rem; color: var(--marqueur-texte); }
 .marqueur-prochaine { background: var(--prochaine); } .marqueur-bloquee { background: var(--bloquee); } .marqueur-empilee { background: var(--empilee); }
+.marqueur-vieille { background: var(--limite-depassee-fond); color: var(--limite-depassee-texte); }
 .detail.desc { color: var(--texte); margin-top: .2rem; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; } .detail.desc:hover { -webkit-line-clamp: unset; }
 .detail { display: block; font-size: .85rem; color: var(--discret); }
 .vide { margin: .5rem; text-align: center; color: var(--vide); }

@@ -451,3 +451,143 @@ besoins_coherence() {
     esac
   done < <(besoins_agreger)
 }
+
+# --- Historique des statuts : âge des cartes et dates de passage (PRD 016, RG-16 à RG-20, RG-26, RG-27) ---------------------------------------------------
+# Un seul appel à Git par génération lit les changements de statut des issues (champ « statut » de l'en-tête de docs/issues/<fichier>.md) et des besoins (cellule « Statut » de
+# backlog.md, colonne repérée par son nom comme au dashboard) : commits hors fusion des HISTORY_DAYS derniers jours, HISTORY_COMMITS au plus, sur HEAD et les branches retenues
+# données en argument, pour les seuls chemins backlog.md et docs/issues/. Rien n'est exécuté : ni pilote de diff externe ni textconv (--no-ext-diff, --no-textconv), ni signature,
+# ni option tirée d'une valeur lue ; les bornes ne viennent que de valeurs validées (ages_lire). Chaque version est lue en entier (contexte illimité) : une version illisible
+# (fichier binaire ou à NUL, en-tête non fermé) ne produit aucun changement ; une date de commit illisible (hors 1 à l'an 9999) fait ignorer le commit. Les messages de commit ne sont jamais lus.
+# Résultat dans $historique : une ligne par élément ayant au moins un changement lu, précédée et suivie d'un saut de ligne, champs séparés par HISTORIQUE_SEP :
+#   <i|b><identifiant> <date du plus récent changement> <valeur posée par ce changement> <date du plus ancien changement vers le premier statut en travail> <idem vers le dernier statut du cycle>
+# (les deux dernières dates sont vides sans tel changement : elles sont lues par la section « Pilotage », issue 016-05). « i » = issue (identifiant de son en-tête), « b » = besoin.
+HISTORIQUE_SEP=$'\037'
+historique=$'\n\n'
+h_dernier=""; h_valeur=""; h_premier_travail=""; h_premier_fin=""
+
+# historique_lire <maintenant> <jours> <commits> <premier statut en travail> <dernier statut du cycle des issues> [refs/heads/<nom>...] : remplit $historique (vide si Git échoue : dépôt sans commit).
+historique_lire() {
+  local depuis jours="$2" commits="$3" en_travail="$4" fin="$5"
+  historique=$'\n\n'
+  case "$1$jours$commits" in ''|*[!0-9]*) return 0 ;; esac
+  depuis=$(($1 - jours * 86400)); [ "$depuis" -ge 1 ] || depuis=1
+  shift 5
+  historique=$'\n'"$(git --no-pager --no-optional-locks -c core.quotePath=false -c diff.suppressBlankEmpty=false -c log.showSignature=false \
+    log -p --no-merges --no-color --no-ext-diff --no-textconv --no-renames --relative --unified=100000 --src-prefix=a/ --dst-prefix=b/ \
+    --format=%x01%ct --since="$depuis" --max-count="$commits" --end-of-options HEAD ${1+"$@"} -- backlog.md docs/issues/ 2>/dev/null | LC_ALL=C awk -v SEP="$HISTORIQUE_SEP" -v ec="$en_travail" -v fin="$fin" '
+    function nettoyer(t) { gsub(/[\036\037]/, "\357\277\275", t); return t }
+    function chemin_de(l) { l = substr(l, 5); sub(/\t.*$/, "", l); if (l == "/dev/null") return l; return substr(l, 3) }
+    function valeur(l, cle,   v) { v = substr(l, length(cle) + 2); sub(/^[[:space:]]+/, "", v); gsub(/^["\047]|["\047]$/, "", v); sub(/[[:space:]]+$/, "", v); return v }
+    function ouvrir() { no = 0; nn = 0; split("", O); split("", N); cmin = ""; cplus = ""; dans = 0; binaire = 0; hunks = 0; h_old = -1; h_new = -1; ouvert = 1 }
+    function emettre(cle, v,   c) {
+      cle = nettoyer(cle); v = nettoyer(v); c = ct + 0
+      if (!(cle in dernier)) { nk++; ordre[nk] = cle; dernier[cle] = -1 }
+      if (c > dernier[cle]) { dernier[cle] = c; dernier_ct[cle] = ct; dernier_v[cle] = v }
+      if (v == ec && (!(cle in pec) || c < pec[cle])) { pec[cle] = c; pec_ct[cle] = ct }
+      if (v == fin && (!(cle in pfin) || c < pfin[cle])) { pfin[cle] = c; pfin_ct[cle] = ct }
+    }
+    # En-tête YAML d une version (lignes L[1..n]) : lisible s il s ouvre à la ligne 1 et se ferme par une ligne --- ; e_id et e_st lus comme issue_champ (lib-issues.sh)
+    function entete(L, n,   i, l, fermee, id_pris, st_pris) {
+      e_etat = "I"; e_id = ""; e_st = ""; e_a = 0
+      if (n < 1 || L[1] != "---") return
+      for (i = 2; i <= n; i++) {
+        l = L[i]
+        if (l == "---") { fermee = 1; break }
+        if (!id_pris && index(l, "id:") == 1) { id_pris = 1; e_id = valeur(l, "id") }
+        if (!st_pris && index(l, "statut:") == 1) { st_pris = 1; e_a = 1; e_st = valeur(l, "statut") }
+      }
+      if (fermee) e_etat = "L"
+    }
+    function issue(   n_id, n_st) {
+      entete(N, nn)
+      if (e_etat != "L" || e_id == "" || !e_a) return
+      n_id = e_id; n_st = e_st
+      if (cmin == "/dev/null") { emettre("i" n_id, n_st); return }
+      entete(O, no)
+      if (e_etat != "L") return
+      if (!e_a || e_st != n_st) emettre("i" n_id, n_st)
+    }
+    # Cellules de la ligne l dans cl[2..ncl] (séparateurs du flux neutralisés, « \| » littéral, espaces de bord retirés), comme besoins_backlog (dashboard.sh)
+    function cellules(l,   k) {
+      gsub(/[\036\037]/, "\357\277\275", l); gsub(/\\\|/, "\001", l); sub(/[[:space:]]+$/, "", l); sub(/\|$/, "", l)
+      ncl = split(l, cl, "|")
+      for (k = 2; k <= ncl; k++) { gsub(/^[[:space:]]+|[[:space:]]+$/, "", cl[k]); gsub(/\001/, "|", cl[k]) }
+    }
+    function colonne(nom, defaut,   k, r) { r = defaut; for (k = 2; k <= ncl; k++) if (cl[k] == nom) r = k; return r }
+    function positions_historiques() { cid = 2; clib = 3; cst = 5 }
+    function ligne_donnee(   id) {
+      id = cl[cid]
+      if (id ~ /^[-: ]+$/ || id == "" || cl[clib] == "") return
+      if (!(id in TAB)) TAB[id] = cl[cst]
+    }
+    function vider() { if (attente == "") return; cellules(attente); attente = ""; positions_historiques(); ligne_donnee() }
+    # Tableau des besoins d une version : en-tête = première ligne d un tableau de la section « Besoins fonctionnels » si elle a une cellule « ID » et qu une ligne de séparation la suit ;
+    # sinon positions historiques (ID, Besoin, Priorité, Statut, PRD : 1re à 5e colonne). TAB[identifiant] = statut de la première ligne de cet identifiant.
+    function tableau_besoins(L, n,   i, l, actif, tableau, separation) {
+      split("", TAB); actif = 0; tableau = 0; attente = ""
+      for (i = 1; i <= n; i++) {
+        l = L[i]
+        if (l ~ /^## /) { vider(); actif = (l ~ /^## Besoins fonctionnels/); tableau = 0; continue }
+        if (l !~ /^\|/) { vider(); tableau = 0; continue }
+        if (!actif) continue
+        if (attente != "") {
+          separation = (l ~ /^\|[[:space:]]*:?-+:?[[:space:]]*(\|[[:space:]]*:?-+:?[[:space:]]*)*\|?[[:space:]]*$/)
+          if (separation) { cellules(attente); attente = ""; cid = colonne("ID", 2); clib = colonne("Besoin", 3); cst = colonne("Statut", 5); continue }
+          vider()
+        }
+        if (!tableau) {
+          tableau = 1; positions_historiques(); cellules(l)
+          if (colonne("ID", 0)) { attente = l; continue }
+          ligne_donnee(); continue
+        }
+        cellules(l); ligne_donnee()
+      }
+      vider()
+    }
+    function besoins(   id) {
+      tableau_besoins(N, nn); split("", NS); for (id in TAB) NS[id] = TAB[id]
+      split("", OS)
+      if (cmin != "/dev/null") { tableau_besoins(O, no); for (id in TAB) OS[id] = TAB[id] }
+      for (id in NS) if (!(id in OS) || OS[id] != NS[id]) emettre("b" id, NS[id])
+    }
+    function fin_fichier(   p) {
+      if (!ouvert) return
+      ouvert = 0
+      if (!ctok || binaire || hunks != 1 || h_old > 1 || h_new > 1) return
+      p = (cplus != "/dev/null" ? cplus : cmin)
+      if (p == "backlog.md") besoins()
+      else if (p ~ /^docs\/issues\/[0-9][^\/]*\.md$/ && cplus != "/dev/null") issue()
+    }
+    /^\001/ { fin_fichier(); ct = substr($0, 2); ctok = (ct ~ /^[0-9]+$/ && length(ct) <= 12 && ct + 0 >= 1 && ct + 0 <= 253402300799); next }
+    /^diff --git / { fin_fichier(); ouvrir(); next }
+    !ouvert { next }
+    index($0, "@@ ") == 1 {
+      hunks++
+      if (hunks == 1) { h = $0; sub(/^@@ -/, "", h); a = h; sub(/[ ,].*$/, "", a); sub(/^[^+]*\+/, "", h); sub(/[ ,].*$/, "", h); h_old = a + 0; h_new = h + 0 }
+      dans = 1; next
+    }
+    !dans {
+      if (index($0, "--- ") == 1) cmin = chemin_de($0)
+      else if (index($0, "+++ ") == 1) cplus = chemin_de($0)
+      else if (index($0, "Binary files ") == 1 || $0 == "GIT binary patch") binaire = 1
+      next
+    }
+    { c = substr($0, 1, 1); t = substr($0, 2) }
+    c == " " { no++; O[no] = t; nn++; N[nn] = t; next }
+    c == "-" { no++; O[no] = t; next }
+    c == "+" { nn++; N[nn] = t; next }
+    END {
+      fin_fichier()
+      for (k = 1; k <= nk; k++) { cle = ordre[k]; print cle SEP dernier_ct[cle] SEP dernier_v[cle] SEP ((cle in pec) ? pec_ct[cle] : "") SEP ((cle in pfin) ? pfin_ct[cle] : "") }
+    }')"$'\n'
+}
+
+# historique_chercher <i|b> <identifiant> : met dans h_dernier (date du plus récent changement de statut), h_valeur (valeur qu'il pose), h_premier_travail et h_premier_fin la ligne de
+# l'élément ; code 1 (rien lu) sans changement dans l'historique lu. La clé est cherchée comme du texte, jamais comme un motif.
+historique_chercher() {
+  local cle="$1$2" reste
+  cle="${cle//$'\036'/$'\357\277\275'}"; cle="${cle//$'\037'/$'\357\277\275'}"
+  case "$historique" in *$'\n'"$cle$HISTORIQUE_SEP"*) ;; *) return 1 ;; esac
+  reste="${historique#*$'\n'"$cle$HISTORIQUE_SEP"}"; reste="${reste%%$'\n'*}"
+  IFS="$HISTORIQUE_SEP" read -r h_dernier h_valeur h_premier_travail h_premier_fin <<< "$reste"
+}

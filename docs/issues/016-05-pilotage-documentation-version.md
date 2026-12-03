@@ -49,3 +49,6 @@ Un test par critère, RED constaté puis GREEN.
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-28 : livrée après les issues P1 (014, 015-01, 013).
 - 2026-11-28 : la version est la suivante libre au moment de la livraison, ou un fragment de note si F-25 est livré avant (RG-29).
+- 2026-12-02 : mesure CS-04 (cas `cs04_volume`, 300 issues, 200 besoins, 5 000 commits dans la fenêtre, bornes par défaut, machine de développement) : génération 63,6 s avec 5 000 commits et 69,9 s avec 100 commits (le temps est dominé par les appels Git par issue d'avant ce besoin, F-10 et F-21) ; version d'avant F-33 et F-34 sur le même dépôt : 62,9 s ; surcoût mesuré : environ +0,8 s et +1 appel Git (308 contre 307), le même nombre d'appels avec 100 et 5 000 commits. Dépôt de la factory (016-04) : +2,4 s.
+- 2026-12-02 : écart du texte de CA-23 : les six dates citées (27, 20, 15, 8 jours, 7 jours moins une minute, 3 jours et 1 heure) donnent `1 · 2 · 1 · 2 (total 6)` d'après RG-21, pas `1 · 2 · 1 · 3 (total 7)` ; le cas `ca23_quatre_semaines` ajoute une septième issue terminée il y a 1 jour pour obtenir le résultat du PRD. À corriger dans le PRD.
+- 2026-12-02 : version 1.32.0 (la suivante libre : `develop` et la branche de 013-07 sont à 1.31.0).

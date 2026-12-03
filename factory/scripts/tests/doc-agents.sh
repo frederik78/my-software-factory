@@ -194,7 +194,7 @@ EOF
 r9_ligne="${r9_ligne%$'\n'}"
 # Les règles 1 à 8 et leur en-tête, tels que dans develop avant la livraison (CA-05, CS-02).
 IFS= read -r -d '' r9_regles18 <<'EOF' || true
-**Règles de l'orchestrateur** (procédure détaillée de chacune : `factory/skills/deliver/SKILL.md` ; aucune ne donne le droit de pousser ni de fusionner)
+**Règles de l'orchestrateur** (procédure détaillée de chacune : `factory/skills/deliver/SKILL.md` ; aucune ne donne le droit de pousser, ni de fusionner hors des conditions de D-86)
 - Règle 1, constats sérieux : un BLOQUANT ou IMPORTANT sans choix de conception repart au developer sans consulter l'utilisateur ; un choix de conception, un sujet de « Sujets à remonter à l'utilisateur » ou une décision déjà prise par l'utilisateur se décide avec lui (`factory/skills/deliver/SKILL.md`, étape 4).
 - Règle 2, worktrees : un worktree par issue (`scripts/worktree-issue.sh creer`), en dossier frère dans un conteneur unique (structure bare) ; la conversion d'un dépôt se fait sur demande explicite, jamais pendant une livraison (`factory/skills/deliver/SKILL.md`, étape 0).
 - Règle 3, besoin clos : clé `BESOIN_FAIT_AUTO` (défaut `non`) ; la clôture après fusion est l'étape 6 ci-dessous, appliquée seulement avec `oui`, sinon proposée à l'utilisateur (`factory/skills/deliver/SKILL.md`).
@@ -246,7 +246,7 @@ verifier "ca05_mutation_d_une_regle_de_1_a_8_est_rejetee_agents_md" 1 "" r9_mut 
 verifier "ca05_mutation_d_une_regle_de_1_a_8_est_rejetee_modele" 1 "" r9_mut r9_garde_18 "$r9_modele" 's/^- Règle 4, nettoyage/- Règle 4, rangement/'
 verifier "ca05_agents_l_en_tete_et_les_regles_1_a_8_sont_identiques_a_develop" 0 "" test "$(r9_bloc_18 "$r9_agents")" = "$r9_regles18"
 verifier "ca05_modele_l_en_tete_et_les_regles_1_a_8_sont_identiques_a_develop" 0 "" test "$(r9_bloc_18 "$r9_modele")" = "$r9_regles18"
-verifier "cs02_agents_l_en_tete_dit_toujours_qu_aucune_regle_ne_donne_le_droit_de_pousser_ni_de_fusionner" 0 "" contient "$(sed -n 1p <<<"$r9_regles18")" 'aucune ne donne le droit de pousser ni de fusionner'
+verifier "cs02_agents_l_en_tete_dit_toujours_qu_aucune_regle_ne_donne_le_droit_de_pousser_ni_de_fusionner" 0 "" contient "$(sed -n 1p <<<"$r9_regles18")" 'aucune ne donne le droit de pousser, ni de fusionner hors des conditions de D-86'
 verifier "cs02_agents_une_seule_ligne_de_regle_est_ajoutee_aux_neuf_regles" 0 "" test "$(grep -c '^- Règle [0-9]*,' <<<"$(r9_orch "$r9_agents")")" = 9 -a "$(grep -c '^- Règle [0-9]*,' <<<"$(r9_orch "$r9_modele")")" = 9
 # CA-06 (RG-09) : version suivante libre (1.31.0 est celle de develop avant la livraison, 1.32.0 est prise par la branche de 016-05), CHANGELOG et UPGRADE.
 r9_version=1.33.0 # la version de la livraison ; factory/VERSION peut être plus récente (RG-09)

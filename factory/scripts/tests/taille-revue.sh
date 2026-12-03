@@ -23,6 +23,8 @@ tv_ajoute() { garde_ecriture tv_ajoute || return $?; tv_dossier "$1"; printf 'aj
 tv_dossier() { case "$1" in */*) mkdir -p -- "${1%/*}" ;; esac; } # tv_dossier <chemin> : crée le dossier du fichier (le nom peut contenir un saut de ligne : pas de dirname, qui le perd)
 tv_binaire() { garde_ecriture tv_binaire || return $?; tv_dossier "$1"; printf 'a\000b\n' > "$1"; } # tv_binaire <chemin> : un fichier binaire (octet nul)
 tv_classe() { scripts/taille-revue.sh "$tv_base"; }
+tv_stdout() { "$@" 2>/dev/null; } # tv_stdout <commande> : la seule sortie standard (l'avertissement de transition des anciens noms de clés est sur la sortie d'erreur)
+tv_stderr() { "$@" 2>&1 >/dev/null; } # tv_stderr <commande> : la seule sortie d'erreur
 reduite_dt="REVUE REDUITE : documentation et tests seulement"
 
 # CA-26 : documentation et tests seulement (500 lignes) : réduite, quel que soit le nombre de lignes
@@ -93,14 +95,21 @@ verifier_exact "ca28_un fichier sensible et 3 lignes de script (sous le seuil) :
 # CA-29 : DOSSIER_TESTS résolu comme criteres-sans-test.sh (variable, FACTORY_, .factory.local.conf, .factory.conf, détection)
 tv_depot; rmdir src/test; mkdir qa other; printf 'DOSSIER_TESTS=qa\n' > .factory.conf; tv_commit; tv_avance
 tv_lignes qa/check.sh 80; tv_commit
-verifier_exact "ca29_DOSSIER_TESTS réglé dans .factory.conf : le dossier qa/ est le dossier des tests" 0 "$reduite_dt" tv_classe
-verifier_exact "ca29_la variable DOSSIER_TESTS l'emporte sur .factory.conf (qa/ n'est plus un dossier de tests)" 0 "REVUE COMPLETE : 80 lignes modifiées" env DOSSIER_TESTS=other scripts/taille-revue.sh "$tv_base"
-verifier_exact "ca29_FACTORY_DOSSIER_TESTS l'emporte sur .factory.conf" 0 "REVUE COMPLETE : 80 lignes modifiées" env FACTORY_DOSSIER_TESTS=other scripts/taille-revue.sh "$tv_base"
-verifier_exact "ca29_la variable DOSSIER_TESTS vide est ignorée (comme criteres-sans-test.sh) : .factory.conf s'applique" 0 "$reduite_dt" env DOSSIER_TESTS= scripts/taille-revue.sh "$tv_base"
+verifier_exact "ca29_DOSSIER_TESTS réglé dans .factory.conf : le dossier qa/ est le dossier des tests" 0 "$reduite_dt" tv_stdout tv_classe
+verifier_exact "ca29_la variable DOSSIER_TESTS l'emporte sur .factory.conf (qa/ n'est plus un dossier de tests)" 0 "REVUE COMPLETE : 80 lignes modifiées" tv_stdout env DOSSIER_TESTS=other scripts/taille-revue.sh "$tv_base"
+verifier_exact "ca29_FACTORY_DOSSIER_TESTS l'emporte sur .factory.conf" 0 "REVUE COMPLETE : 80 lignes modifiées" tv_stdout env FACTORY_DOSSIER_TESTS=other scripts/taille-revue.sh "$tv_base"
+verifier_exact "ca29_la variable DOSSIER_TESTS vide est ignorée (comme criteres-sans-test.sh) : .factory.conf s'applique" 0 "$reduite_dt" tv_stdout env DOSSIER_TESTS= scripts/taille-revue.sh "$tv_base"
 printf 'DOSSIER_TESTS=other\n' > .factory.local.conf
-verifier_exact "ca29_.factory.local.conf l'emporte sur .factory.conf" 0 "REVUE COMPLETE : 80 lignes modifiées" tv_classe
+verifier_exact "ca29_.factory.local.conf l'emporte sur .factory.conf" 0 "REVUE COMPLETE : 80 lignes modifiées" tv_stdout tv_classe
 rm -f .factory.local.conf
-verifier_exact "ca29_la variable DOSSIER_TESTS=qa désigne le dossier même sans .factory.conf réglé sur lui" 0 "$reduite_dt" env DOSSIER_TESTS=qa scripts/taille-revue.sh "$tv_base"
+verifier_exact "ca29_la variable DOSSIER_TESTS=qa désigne le dossier même sans .factory.conf réglé sur lui" 0 "$reduite_dt" tv_stdout env DOSSIER_TESTS=qa scripts/taille-revue.sh "$tv_base"
+verifier_exact "ca29_ancien nom DOSSIER_TESTS dans .factory.conf : avertissement de transition sur la sortie d'erreur (RG-05)" 0 "AVERTISSEMENT : clé DOSSIER_TESTS obsolète (.factory.conf) : renommez-la TESTS_DIR (scripts/migrer-config.sh)" tv_stderr tv_classe
+tv_depot; rmdir src/test; mkdir qa other; printf 'TESTS_DIR=qa\n' > .factory.conf; tv_commit; tv_avance
+tv_lignes qa/check.sh 80; tv_commit
+verifier_exact "ca29_nouveau nom TESTS_DIR réglé dans .factory.conf : le dossier qa/ est le dossier des tests, sans avertissement" 0 "$reduite_dt" tv_classe
+verifier_exact "ca29_TESTS_DIR dans .factory.conf : aucune sortie d'erreur" 0 "" tv_stderr tv_classe
+verifier_exact "ca29_la variable TESTS_DIR l'emporte sur .factory.conf (qa/ n'est plus un dossier de tests)" 0 "REVUE COMPLETE : 80 lignes modifiées" env TESTS_DIR=other scripts/taille-revue.sh "$tv_base"
+verifier_exact "ca29_la variable TESTS_DIR=qa désigne le dossier, sans avertissement" 0 "$reduite_dt" env TESTS_DIR=qa scripts/taille-revue.sh "$tv_base"
 verifier "ca29_un dossier configuré absent : code 64, sans repli" 64 "" env DOSSIER_TESTS=absent scripts/taille-revue.sh "$tv_base"
 verifier "ca29_un chemin absolu configuré : code 64" 64 "" env DOSSIER_TESTS=/tmp scripts/taille-revue.sh "$tv_base"
 verifier "ca29_un chemin qui remonte configuré : code 64" 64 "" env DOSSIER_TESTS=../x scripts/taille-revue.sh "$tv_base"

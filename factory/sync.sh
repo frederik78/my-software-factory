@@ -73,14 +73,15 @@ installer_hooks() {
     elif [ -L "$chemin" ] || { [ -e "$chemin" ] && ! { [ -f "$chemin" ] && grep -qxF -- "$MARQUEUR" "$chemin"; }; }; then
       echo "Hook $hook existant conservé, contrôle de fusion non installé : $chemin ; pour l'activer, ajoutez-y l'appel de scripts/controle-fusion.sh"
     else
-      mkdir -p "$dossier"
-      candidat="$(mktemp "$dossier/.hook-installation.XXXXXX")"
-      hook_texte > "$candidat"
-      if [ -x "$chemin" ] && cmp -s "$candidat" "$chemin"; then
-        rm -f "$candidat"; echo "Hook à jour : $hook"
-      else
-        if chmod 755 "$candidat" && mv -f "$candidat" "$chemin"; then echo "Hook installé : $hook ($chemin)"
+      candidat=""
+      if mkdir -p "$dossier" 2>/dev/null && candidat="$(mktemp "$dossier/.hook-installation.XXXXXX" 2>/dev/null)" && hook_texte > "$candidat" 2>/dev/null; then
+        if [ -x "$chemin" ] && cmp -s "$candidat" "$chemin"; then
+          rm -f "$candidat"; echo "Hook à jour : $hook"
+        elif chmod 755 "$candidat" && mv -f "$candidat" "$chemin"; then echo "Hook installé : $hook ($chemin)"
         else rm -f -- "$candidat"; echo "Hook $hook non installé : écriture impossible ($chemin)" >&2; fi
+      else
+        [ -z "$candidat" ] || rm -f -- "$candidat"; candidat=""
+        echo "Hook $hook non installé : écriture impossible ($chemin)" >&2
       fi
     fi
   done

@@ -219,6 +219,15 @@ ih_err="$(cat "$racine_tmp/ih-candidat.err")"
 verifier "ih_candidat_nettoye : chmod en échec sur le premier hook : code 0, message exact sur stderr, pas de « Hook installé » pour lui, aucun fichier .hook-installation.* ne reste, l'autre hook est installé et les alias de skills sont créés" 0 "" \
   test "$ih_code|$ih_err|$(grep -c 'Hook installé : pre-merge-commit' <<<"$ih_sortie")|$(ls -A .git/hooks | grep -c '^\.hook-installation\.')|$(ls .git/hooks | grep -c '^pre-merge-commit$')|$(ls .git/hooks | grep -c '^pre-commit$')|$(grep -c 'Hook installé : pre-commit' <<<"$ih_sortie")|$([ -L .agents/skills ] && echo alias)" = "0|Hook pre-merge-commit non installé : écriture impossible ($(cd .git && pwd)/hooks/pre-merge-commit)|0|0|0|1|1|alias"
 
+# ih_dossier_ferme : dossier de hooks non inscriptible (mktemp échoue) : code 0, message exact pour CHAQUE hook, aucun fichier .hook-installation.*, le reste de sync.sh a tourné (droits restaurés aussitôt, avant toute assertion)
+d="$(depot_sync ih-dossier-ferme)"; cd "$d" || exit 1
+mkdir -p .git/hooks; chmod 555 .git/hooks
+ih_sortie="$(./factory/sync.sh 2>"$racine_tmp/ih-ferme.err")"; ih_code=$?
+chmod 755 .git/hooks; ih_err="$(cat "$racine_tmp/ih-ferme.err")"
+verifier "ih_dossier_ferme : dossier de hooks non inscriptible : code 0, message exact pour chaque hook sur stderr (rien d'autre), aucun hook ni fichier .hook-installation.*, alias de skills créés" 0 "" \
+  test "$ih_code|$ih_err|$(ls -A .git/hooks | grep -c '^\.hook-installation\.')|$(ls .git/hooks | grep -c '^pre-\(merge-\)\{0,1\}commit$')|$(grep -c 'Hook installé' <<<"$ih_sortie")|$([ -L .agents/skills ] && echo alias)" = "0|Hook pre-merge-commit non installé : écriture impossible ($(cd .git && pwd)/hooks/pre-merge-commit)
+Hook pre-commit non installé : écriture impossible ($(cd .git && pwd)/hooks/pre-commit)|0|0|0|alias"
+
 # cs04 : liens symboliques vers un fichier hors du dépôt : ni les liens ni leurs cibles ne sont modifiés (empreintes identiques)
 d="$(depot_sync ih-cs04)"; cd "$d" || exit 1
 ih_cible_a="$racine_tmp/ih-cible-a"; ih_cible_b="$racine_tmp/ih-cible-b"; printf 'A\n' > "$ih_cible_a"; printf 'B\n' > "$ih_cible_b"; chmod 640 "$ih_cible_a" "$ih_cible_b"

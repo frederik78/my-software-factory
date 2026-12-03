@@ -4,7 +4,7 @@
 [ "${suite_initialisee:-}" = "$$" ] || { suite_entete="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/entete.sh"; [ ! -L "$suite_entete" ] || { echo "GARDE-FOU : fichier de tests lien symbolique (lib/entete.sh) : arrêt de la suite" >&2; exit 2; }; [ -f "$suite_entete" ] && [ -r "$suite_entete" ] || { echo "GARDE-FOU : fichier de tests absent ou illisible (lib/entete.sh) : arrêt de la suite" >&2; exit 2; }; . "$suite_entete"; } # chargement : lib/entete.sh
 
 if section "taille-revue.sh (classement de la revue : réduite ou complète, PRD 013, issue 013-05)" \
-  factory/scripts/taille-revue.sh scripts/taille-revue.sh factory/scripts/lib-config.sh factory/scripts/criteres-sans-test.sh factory/skills/deliver/SKILL.md factory/skills/deliver/parallele.md; then
+  factory/scripts/taille-revue.sh scripts/taille-revue.sh factory/scripts/lib-config.sh factory/scripts/criteres-sans-test.sh factory/skills/deliver/SKILL.md factory/skills/deliver/parallele.md 'docs/*' factory/scripts/tests/x.sh factory/scripts/lib-nouvelle.sh factory/claude/roles.conf 'factory/skills/owasp-check/*' 'factory/prompts/*' factory/skills/autre/SKILL.md scripts/criteres-sans-test.sh; then
 
 # tv_* : dépôts jetables (branche develop, un commit de base), on s'y place ; tv_base = la base de la plage, qui avance avec tv_avance.
 tv_depot() { # tv_depot : projet jetable avec un premier commit, tv_base = ce commit
@@ -167,7 +167,7 @@ verifier "ca30_taille_revue_sh_a_chaque_tour_avant_de_lancer_les_relecteurs" 0 "
 verifier "ca30_la_session_lit_le_diff_pour_une_entree_externe" 0 "" tv_e 'Lis toi-même le diff (moins de 50 lignes)'
 verifier "ca30_entree_externe_option_argument_cle_variable_lecture_appel_reseau_dans_le_doute_complete" 0 "" tv_e 'ajoute une option, un argument, une clé, une variable lue, une lecture de fichier ou un appel réseau, ou dans le doute, la revue reste complète'
 verifier "ca30_le_rapport_du_developer_n_est_jamais_une_preuve_de_classement" 0 "" tv_e "Le rapport du developer n'est jamais une preuve de classement."
-verifier "ca30_revue_reduite_le_seul_code_reviewer_a_la_place_des_trois_relecteurs" 0 "" tv_e '`REVUE REDUITE` : lance le seul `code-reviewer` (brief `factory/prompts/briefs/reviewer.md`) à la place des trois relecteurs'
+verifier "ca30_revue_reduite_le_seul_code_reviewer_a_la_place_des_trois_relecteurs" 0 "" tv_e '**`REVUE REDUITE`** : lance le seul `code-reviewer` (brief `factory/prompts/briefs/reviewer.md`) à la place des trois relecteurs'
 verifier "ca30_revue_reduite_fichier_de_revue_au_format_du_mode_unique" 0 "" tv_e 'fichier de revue au format du mode `unique`'
 verifier "ca30_le_classement_ne_redescend_pas" 0 "" tv_e "Le classement ne redescend pas : une issue passée en \`REVUE COMPLETE\` le reste jusqu'à la fin de sa livraison."
 verifier "ca30_mode_unique_inchange" 0 "" tv_e 'Mode `unique` : rien de ce qui suit ne s'"'"'applique ; le mode `unique` reste inchangé'

@@ -1768,14 +1768,14 @@ verifier "ca19_catalogue : factory/README.md donne A18 avec son texte exact de R
 verifier "ca19_colonne_controle : factory/README.md, section du contrôle : la colonne « Dépend de » (repérée par son nom) donne E15 et A18" 0 "" test -n "$(grep -F 'La colonne « Dépend de »' <<<"$dd_rd" | grep -F 'repérée par son nom' | grep -F 'E15' | grep -F 'A18')"
 verifier "ca19_colonne_carte : factory/README.md, guide du dashboard : ligne « dépend de <id> (<statut>) » sur la carte, colonnes lues par leur nom, description « Décisions »" 0 "" test -n "$(grep -F '`scripts/dashboard.sh`' <<<"$dd_rd" | grep -F '`dépend de <id> (<statut>)`' | grep -F 'lues par leur nom' | grep -F 'jamais « Dépend de »')"
 dd_st="$(lire_depot "$depot" factory/scripts/statuts.sh | sed -n '1,/^set -/p')"; dd_db="$(lire_depot "$depot" factory/scripts/dashboard.sh | sed -n '1,/^set -/p')"
-for dd_m in 'Dépend de' 'E15' 'A18' 'E01 à E15' 'A01 à A18'; do
+for dd_m in 'Dépend de' 'E15' 'A18' 'E01 à E15' 'A01 à A19'; do
   verifier "ca19_en-tête de statuts.sh : « $dd_m »" 0 "" contient "$dd_st" "$dd_m"
 done
 for dd_m in 'dépend de <id> (<statut>)' 'lues par leur nom' 'jamais la colonne « Dépend de »' 'E15' 'A18' 'inconnu'; do
   verifier "ca19_en-tête de dashboard.sh : « $dd_m »" 0 "" contient "$dd_db" "$dd_m"
 done
 for dd_f in AGENTS.md factory/templates/AGENTS.md; do
-  verifier "ca19_plages : $dd_f, commande scripts/statuts.sh : « erreurs E01 à E15, avis A01 à A18 »" 0 "" contient "$(lire_depot "$depot" "$dd_f" | grep -F -e '- `scripts/statuts.sh')" "(erreurs E01 à E15, avis A01 à A18)"
+  verifier "ca19_plages : $dd_f, commande scripts/statuts.sh : « erreurs E01 à E15, avis A01 à A19 »" 0 "" contient "$(lire_depot "$depot" "$dd_f" | grep -F -e '- `scripts/statuts.sh')" "(erreurs E01 à E15, avis A01 à A19)"
 done
 # backlog.md est la propriété de l'utilisateur : aucun commit de cette livraison (message terminé par « (011-03) ») ne le modifie ; la phrase « pas encore contrôlé » est proposée, pas changée.
 dd_commits() { git -C "$depot" log --no-merges --format=%H -E --grep='\(011-03\)$' "$@"; }
@@ -2533,5 +2533,63 @@ pl_ca24() {
   gd_ worktree remove --force "$racine_tmp/pl-wt.$$"
 }
 verifier "ca24_lecture_seule : le dashboard, statuts.sh et etat-issues.sh --prochaine sur un dépôt riche (dépassements, cartes vieilles, mesures, branche retenue, worktree, arbre modifié) : fichiers, refs, index, journaux, worktrees identiques avant et après, aucun verrou" 0 "" pl_ca24
+# cs04 : volume (300 issues, 200 besoins, 5 000 commits dans la fenêtre) : un seul appel de lecture de l'historique, 1 000 commits lus, coût mesuré et consigné
+pl_base=2a0d25f9e280f89217e6062ee684746c9203aa2b # develop juste avant l'issue 016-01 : « version précédente » de la mesure de surcoût (cs04) et de la non-régression (ca27)
+pl_volume_flux() { # pl_volume_flux <commits> : flux fast-import ; les commits modifient tous docs/issues/900-01-x.md, le premier crée 300 issues et 200 besoins, un sur 25 réécrit le backlog
+  local n="$1" k=0 i
+  local pos1=$((n - 1000)) pos2=$((n - 999)); [ "$pos1" -ge 2 ] || pos1=2; [ "$pos2" -ge 3 ] || pos2=3 # 800-001 passe à En cours au 1 001e commit le plus récent, 800-002 au 1 000e
+  while [ "$k" -lt "$n" ]; do
+    k=$((k + 1))
+    printf 'commit refs/heads/develop\ncommitter t <t@t> %s +0000\ndata <<M\nm\nM\n' "$((pl_now - 2592000 + (k - 1) * 400))"
+    [ "$k" -gt 1 ] || printf 'from refs/heads/develop^0\n'
+    printf 'M 100644 inline docs/issues/900-01-x.md\ndata <<E\n---\nid: 900-01\nstatut: Fait\n---\nrang %s\nE\n' "$k"
+    if [ "$k" -eq 1 ]; then
+      i=0; while [ "$i" -lt 300 ]; do i=$((i + 1)); printf 'M 100644 inline docs/issues/800-%03d-x.md\ndata <<E\n---\nid: 800-%03d\ntitre: T%s\nbesoin: F-001\nstatut: À faire\nbranche:\ndepend_de: []\ncommits: []\n---\n\n## Objectif\nO.\nE\n' "$i" "$i" "$i"; done
+    fi
+    [ "$k" -ne "$pos1" ] || printf 'M 100644 inline docs/issues/800-001-x.md\ndata <<E\n---\nid: 800-001\ntitre: T1\nbesoin: F-001\nstatut: En cours\nbranche:\ndepend_de: []\ncommits: []\n---\n\n## Objectif\nO.\nE\n'
+    [ "$k" -ne "$pos2" ] || printf 'M 100644 inline docs/issues/800-002-x.md\ndata <<E\n---\nid: 800-002\ntitre: T2\nbesoin: F-001\nstatut: En cours\nbranche:\ndepend_de: []\ncommits: []\n---\n\n## Objectif\nO.\nE\n'
+    if [ "$k" -eq 1 ] || [ $((k % 25)) -eq 0 ]; then
+      printf 'M 100644 inline backlog.md\ndata <<E\n# Backlog\n## Besoins fonctionnels\n\n| ID | Besoin | Priorité | Statut | PRD | Décisions |\n|----|--------|----------|--------|-----|-----------|\n'
+      i=0; while [ "$i" -lt 200 ]; do i=$((i + 1)); printf '| F-%03d | B%s | P1 | À faire | | décision %s |\n' "$i" "$i" "$k"; done
+      printf 'E\n'
+    fi
+  done
+}
+pl_volume_depot() { # pl_volume_depot <commits> : dépôt jetable de 300 issues, 200 besoins et ce nombre de commits dans la fenêtre ; on s'y place
+  garde_git pl_volume_depot || return $?
+  rat_depot; printf 'init\n' > init.txt; pl_commit $((40 * 86400)) "init"
+  pl_volume_flux "$1" | git fast-import --quiet && git read-tree --reset -u HEAD
+}
+pl_volume_generer() { # pl_volume_generer <commits> : génère la page ; écrit « appels de l'historique|appels au total|millisecondes » (compteur de git en tête de PATH, date fixée)
+  local t0 t1
+  mkdir -p "$racine_tmp/pl-git"; printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s"\nexec "%s" "$@"\n' "$racine_tmp/pl-git.log" "$(command -v git)" > "$racine_tmp/pl-git/git"; chmod +x "$racine_tmp/pl-git/git"
+  : > "$racine_tmp/pl-git.log"
+  t0="$(perl -MTime::HiRes=time -e 'printf "%d", time * 1000')"
+  PATH="$racine_tmp/pl-git:$racine_tmp/pl-date:$PATH" PL_NOW="$pl_now" perl -e 'alarm 280; exec @ARGV' scripts/dashboard.sh --sortie "$racine_tmp/pl.html" > "$racine_tmp/pl.out" 2> "$racine_tmp/pl.err" || { echo "code $? : $(head -c 200 "$racine_tmp/pl.err")" >&2; return 1; }
+  t1="$(perl -MTime::HiRes=time -e 'printf "%d", time * 1000')"
+  printf '%s|%s|%s' "$(grep -c -e '--unified=100000' "$racine_tmp/pl-git.log")" "$(wc -l < "$racine_tmp/pl-git.log" | tr -d ' ')" "$((t1 - t0))"
+}
+pl_cs04() {
+  local r100 r5000 r_avant age1 age2
+  pl_volume_depot 100 && r100="$(pl_volume_generer 100)" || return 1
+  pl_volume_depot 5000 && r5000="$(pl_volume_generer 5000)" || return 1
+  [ "${r100%%|*}" = 1 ] && [ "${r5000%%|*}" = 1 ] || { echo "appels de l'historique : $r100 puis $r5000"; return 1; }
+  [ "$(printf '%s' "$r100" | cut -d'|' -f2)" = "$(printf '%s' "$r5000" | cut -d'|' -f2)" ] || { echo "nombre d'appels git : $r100 avec 100 commits, $r5000 avec 5000"; return 1; }
+  [ "$(grep -c 'class="carte' "$racine_tmp/pl.html")" -ge 500 ] || { echo "cartes : $(grep -c 'class="carte' "$racine_tmp/pl.html") au lieu d'au moins 500"; return 1; }
+  # seuls 1 000 commits sont lus : le changement du 1 001e commit le plus récent est inconnu, celui du 1 000e est lu (commit 4 001 sur 5 000 : 2 592 000 s moins 4 000 pas de 400 s, soit 992 000 s, 11 j)
+  age1="$(carte_de 800-001 "$racine_tmp/pl.html" | grep -o '<span class="detail age">[^<]*</span>' | sed 's/<[^>]*>//g')"; age2="$(carte_de 800-002 "$racine_tmp/pl.html" | grep -o '<span class="detail age">[^<]*</span>' | sed 's/<[^>]*>//g')"
+  [ "$age1" = "âge inconnu" ] && [ "$age2" = "âge : 11 j" ] || { echo "âges : « $age1 » et « $age2 »"; return 1; }
+  # surcoût : la même génération (même dépôt de 5 000 commits) avec les scripts d'avant F-33 et F-34 (develop avant l'issue 016-01), si l'historique Git est là
+  r_avant=""
+  if depot_git "$depot" && git -C "$depot" cat-file -e "$pl_base^{commit}" 2>/dev/null; then
+    rm -rf factory/scripts; git -C "$depot" archive "$pl_base" factory/scripts | tar -x -C . && rm -rf factory/scripts/tests
+    r_avant="$(pl_volume_generer 5000)" || return 1
+  fi
+  printf '%s %s %s\n' "$r100" "$r5000" "$r_avant" > "$racine_tmp/pl-cs04.mesure"
+}
+verifier "cs04_volume : 300 issues, 200 besoins, 5 000 commits : génération sans échec, un seul appel de lecture de l'historique, même nombre d'appels git qu'avec 100 commits, 1 000 commits lus (le 1 001e inconnu, le 1 000e lu)" 0 "" pl_cs04
+if [ -s "$racine_tmp/pl-cs04.mesure" ]; then
+  echo "  mesure cs04 (appels de l'historique|appels git au total|durée en ms ; version livrée avec 100 commits, version livrée avec 5 000 commits, version d'avant F-33 et F-34 avec 5 000 commits) : $(cat "$racine_tmp/pl-cs04.mesure")"
+fi
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

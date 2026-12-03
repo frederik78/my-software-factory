@@ -2518,6 +2518,7 @@ pl_ca24() {
   garde_git pl_ca24 || return $?
   local j=86400 avant apres
   pl_depot
+  gd_ config gc.auto 0; gd_ config maintenance.auto false # pas de compactage automatique de Git pendant le cas : il supprimerait des objets libres sous le find de pl_empreinte
   printf '# Backlog\n## Besoins fonctionnels\n\n| ID | Besoin | Priorité | Statut | PRD | Décisions |\n|----|--------|----------|--------|-----|-----------|\n' > backlog.md
   printf '| F-%s | B | P1 | %s | | |\n' 91 "En cours" 92 "En cours" 93 "Spécifié" 94 "En revue" >> backlog.md
   pl_serie "$((40 * j)):018-01:En cours" "$((30 * j)):018-01:Fait" "$((25 * j)):018-02:En cours" "$((24 * j)):018-03:En cours" "$((22 * j)):018-04:En cours" "$((20 * j)):018-05:En revue" \

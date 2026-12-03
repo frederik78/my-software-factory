@@ -27,10 +27,7 @@ Sept annexes dans le dossier de ce skill, sans en-tête de skill : lis chacune s
    travail non terminée, ne la quitte pas sans lui demander. `git status` doit être propre ; sinon signale les fichiers et demande quoi en faire.
    **Jamais de travail sur `main` ni sur `develop`** (la PR a pour base `develop`). Chaque issue se réalise dans son propre worktree : crée-le comme le dit l'annexe « Worktrees et correctif urgent » (ci-dessus), et donne son chemin absolu dans le brief. Après la fusion par l'utilisateur, le nettoyage suit la règle 4
    (`scripts/worktree-issue.sh nettoyer <issue> --branche`, section « Après une fusion demandée : règles à clé (3, 4 et 5) »).
-4. Fixe la **base** (borne de `git log <base>..HEAD` pour toute la livraison). Si la branche est créée depuis `develop` : `<base>` = `git merge-base HEAD develop`
-   (à défaut de `develop` : `origin/develop`, `origin/HEAD`, `main`, `master`). Si elle est créée depuis la branche d'une issue dont elle dépend et qui n'est pas fusionnée (branches empilées) : `<base>` = la pointe de cette
-   branche (`git rev-parse HEAD` au démarrage), sinon la revue relirait les commits de l'issue précédente.
-   Correctif urgent (`hotfix/<slug>`) : `<base>` = `git merge-base HEAD main`.
+4. Fixe la **base** (borne de `git log <base>..HEAD` pour toute la livraison) comme le dit l'annexe « Worktrees et correctif urgent ».
 5. Applique la transition de démarrage de l'issue (déclencheur « /deliver démarre l'issue » dans la table, `scripts/statuts.sh --table`) : `scripts/consigner.sh demarrer <id> <branche>` écrit le statut d'arrivée et `branche:`, lance `scripts/statuts.sh` (section « Contrôle des statuts » : une erreur visant l'issue ou son besoin remet tout à l'identique, sans commit : arrête-toi) et fait le commit (`docs: issue <id> en cours`, avec le backlog pour la première issue) : les agents ne touchent pas aux fichiers d'issue et de revue ;
    l'arbre doit être propre avant de lancer le développeur.
 6. Lis le **mode de revue** : `scripts/config-factory.sh --mode-revue` (`unique` ou `parallele`). Code 64 (valeur invalide) : arrête-toi et dis-le à l'utilisateur, sans recopier la valeur. Le mode vaut pour toute la livraison de l'issue : `unique` garde l'étape 3 et l'étape 4 telles quelles ci-dessous ; `parallele` remplace le lancement et la lecture de l'étape 3 par l'étape 3 bis.

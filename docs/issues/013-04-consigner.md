@@ -39,3 +39,4 @@ Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-28 : D-89 : F-32 (garde-fou d'écriture des tests) se livre avant les issues 013 ; ne pas démarrer cette issue avant sa clôture.
 - 2026-11-28 : 10 critères, à la limite indicative ; le découpage du PRD (section 9) les garde ensemble.
 - 2026-11-28 : dépend de 013-03 (modifie le noyau du skill) ; Q-05 (option A) : statuts et fusion des doublons décidés par la session, jamais par le script.
+- 2026-12-02 : décision de l'utilisateur : une ligne `VERDICT:` citée plus bas dans un rapport est recopiée préfixée de `> ` sans rendre le rapport INCONNU (comportement de `consigner.sh` gardé, CS-08). `factory/README.md` modifié (« Vingt-sept scripts ») car le test ca34 de `statuts.sh` l'impose.

@@ -706,3 +706,24 @@ gr_recontrole() { # gr_recontrole <fichier> : recalcule la dernière ligne (empr
 gr_sans_controle() { # gr_sans_controle <texte> : vrai si le texte n'a aucun caractère de contrôle (hors saut de ligne) ni octet C1
   [ "$(printf '%s' "$1" | LC_ALL=C tr -d '\n' | LC_ALL=C tr -d '\000-\037\177' | wc -c | tr -d ' ')" = "$(printf '%s' "$1" | LC_ALL=C tr -d '\n' | wc -c | tr -d ' ')" ] && ! printf '%s' "$1" | LC_ALL=C grep -q $'\xc2[\x80-\x9f]'
 }
+# Bloc des tests en échec de verify-clean.sh (PRD 012, issue 012-02) : projets jetables et lectures communes aux sections de verify-clean.sh
+b12_projet() { # b12_projet <code> : projet jetable (on s'y place) dont le build écrit journal.txt puis rend ce code ; sans résultat gardé (013-02)
+  garde_git b12_projet || return $?
+  p="$(nouveau_projet)"; cd "$p" || exit 1
+  git init -q .; printf 'cat journal.txt; exit %s\n' "$1" > .factory-verify
+  FACTORY_REUSE_SUITE_RESULT=no; export FACTORY_REUSE_SUITE_RESULT
+}
+b12_journal() { garde_ecriture b12_journal "$p" || return $?; cat > "$p/journal.txt"; } # b12_journal : le journal du build, lu sur l'entrée standard
+b12_suite() { # b12_suite : projet jetable dont le build est une suite factice ; ses cas sont lus sur l'entrée standard
+  garde_git b12_suite || return $?
+  p="$(nouveau_projet)"; cd "$p" || exit 1
+  git init -q .; printf 'env -u FACTORY_TESTS_EN_COURS bash factory/scripts/tests/run.sh\n' > .factory-verify
+  FACTORY_REUSE_SUITE_RESULT=no; export FACTORY_REUSE_SUITE_RESULT
+  suite_factice_ecrire b12_suite "$p" || return 1
+}
+b12_lancer() { scripts/verify-clean.sh 2>&1; } # sortie et code de verify-clean.sh
+b12_bloc_et_resume() { scripts/verify-clean.sh 2>&1 | LC_ALL=C sed -n '/^--- Tests en échec de la suite de la factory/,/^Tests : /p'; return 0; } # le bloc et la ligne « Tests : »
+b12_bloc() { b12_bloc_et_resume | sed '$d'; return 0; } # le bloc seul
+b12_fin='--- Fin du journal du build (60 dernières lignes) ---'
+b12_entete_illisible='--- Tests en échec de la suite de la factory : récapitulatif absent ou illisible ---'
+b12_n() { awk -v c="$1" -v n="$2" 'BEGIN { for (i = 0; i < n; i++) printf "%s", c }'; } # b12_n <caractère> <nombre> : le caractère répété

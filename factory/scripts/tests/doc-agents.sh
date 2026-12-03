@@ -280,4 +280,26 @@ r9_criteres() { # le contrôle de traçabilité dans un projet jetable (dépôt 
 }
 verifier "ca07_criteres_sans_test_ne_rend_aucun_critere_pour_l_issue_015_01_et_n_ecrit_rien" 0 "^OK " r9_criteres
 fi
+# PRD 013, issue 013-06 (demande de l'utilisateur du 2026-11-28, décision D-86) : la règle de fusion dit D-86 en entier dans AGENTS.md et son modèle, à chaque endroit qui disait « seul l'utilisateur fusionne ».
+if section "fusion dans develop par la session : décision D-86 (documentation, issue 013-06)" \
+  AGENTS.md factory/templates/AGENTS.md backlog.md; then
+d86_p1="**INTERDIT** aux agents : pousser, réécrire l'historique (\`git push\`, \`reset --hard\`, \`clean\`, \`branch -D\`, \`checkout --\`, \`restore\`) ; fusionner dans \`main\` ; lire ou copier les fichiers de secrets. Seul l'utilisateur pousse et fusionne dans \`main\`."
+d86_p2="Fusion dans \`develop\` (décision D-86 de l'utilisateur) : seule la session fusionne, en local (\`git merge --no-ff\`, jamais de push), (1) une branche d'issue dont la revue est APPROUVÉ et dont \`scripts/fin-issue.sh\` rend \`FIN-ISSUE OK\`, (2) une branche \`docs/…\` dès sa relecture, sans attendre une demande par branche ; avant la fusion, la suite complète tourne avec l'historique Git, directement dans le worktree ; après, \`develop\` est vérifié et le worktree nettoyé (règle 4). Aucun autre agent ne fusionne."
+d86_p3="y revient par PR (base = \`develop\`), fusionnée par la session aux seules conditions de D-86 (règle « INTERDIT » ci-dessus) et jamais dans \`main\`."
+d86_p4="- Une branche et une PR par issue (\`feat/<prd>-<nn>-<slug>\`, base = \`develop\`) ; la session fusionne avec \`git merge --no-ff\` aux seules conditions de D-86 (règle « INTERDIT »), l'utilisateur fusionne dans \`main\`."
+d86_p5="- Une branche et une PR par issue (base = \`develop\`) ; developer et relecteurs ne poussent ni ne fusionnent, la session ne pousse jamais et fusionne avec \`git merge --no-ff\` aux seules conditions de D-86 (règle « INTERDIT »), l'utilisateur fusionne dans \`main\`."
+d86_p6="**Règles de l'orchestrateur** (procédure détaillée de chacune : \`factory/skills/deliver/SKILL.md\` ; aucune ne donne le droit de pousser, ni de fusionner hors des conditions de D-86)"
+d86_nb() { lire_depot "$depot" "$1" | grep -cF -- "$2"; } # nombre de lignes du fichier qui contiennent la phrase
+d86_decision="$(lire_depot "$depot" backlog.md | grep -F '| D-86 |')"
+verifier "d86_le_backlog_dit_toujours_la_decision_d86_que_les_deux_fichiers_reprennent" 0 "" contient "$d86_decision" "la session fusionne dans \`develop\` toute branche dont la revue est APPROUVÉ et \`fin-issue.sh\` à \`FIN-ISSUE OK\` (une branche \`docs/…\` : dès sa relecture), sans attendre une demande par branche ; avant la fusion, la suite complète tourne avec l'historique Git dans le worktree ; après, \`develop\` est vérifié et le worktree nettoyé"
+for d86_f in AGENTS.md factory/templates/AGENTS.md; do
+  d86_i=1
+  for d86_p in "$d86_p1" "$d86_p2" "$d86_p3" "$d86_p4" "$d86_p5" "$d86_p6"; do
+    verifier "d86_${d86_f##*/}_phrase_$d86_i : la règle de fusion de D-86 est écrite une seule fois" 0 "" test "$(d86_nb "$d86_f" "$d86_p")" = 1
+    d86_i=$((d86_i + 1))
+  done
+  verifier "d86_${d86_f##*/}_plus_aucune_phrase_ne_dit_que_seul_l_utilisateur_fusionne_dans_develop" 0 "" test "$(d86_nb "$d86_f" "l'utilisateur fusionne avec \`git merge --no-ff\`")" = 0 -a "$(d86_nb "$d86_f" "un agent ne fusionne que sur demande explicite")" = 0 -a "$(d86_nb "$d86_f" "aucune ne donne le droit de pousser ni de fusionner)")" = 0
+  verifier "d86_${d86_f##*/}_pousser_fusionner_dans_main_et_lire_les_secrets_restent_interdits" 0 "" test "$(d86_nb "$d86_f" "jamais de push")" -ge 1 -a "$(d86_nb "$d86_f" "fusionner dans \`main\` ; lire ou copier les fichiers de secrets")" = 1
+done
+fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

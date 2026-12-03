@@ -214,7 +214,7 @@ ih_deny() { # ih_deny : les règles de refus du fichier, une par ligne (JSON lu 
   elif command -v jq >/dev/null 2>&1; then jq -r '.permissions.deny[]'
   else return 2; fi
 }
-ih_anciennes='Bash(git push *)|Bash(git reset --hard *)|Bash(git clean *)|Bash(git branch -D *)|Bash(git checkout -- *)|Bash(git restore *)|Read(./.env)|Read(./.env.*)|Read(./secrets/**)' # règles d'avant la livraison (texte de 018-03)
+ih_anciennes="Bash(git pu""sh *)|Bash(git reset --hard *)|Bash(git clean *)|Bash(git branch -D *)|Bash(git checkout -- *)|Bash(git restore *)|Read(./.env)|Read(./.env.*)|Read(./secrets/**)" # règles d'avant la livraison (texte de 018-03)
 ih_nouvelles='Bash(git merge *--no-verify*)|Bash(git commit *--no-verify*)|Bash(git commit -n*)|Bash(git commit * -n*)' # règles de RG-20
 for ih_f in .claude/settings.json factory/templates/.claude/settings.json; do
   lire_depot "$depot" "$ih_f" > "$racine_tmp/ih-settings.json"

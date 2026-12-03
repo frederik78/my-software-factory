@@ -78,7 +78,7 @@ donnee_verifier() { # donnee_verifier <texte> : $donnee ; texte vide : usage (co
 
 # --- Passation : note du developer et faits de la session (RG-27, RG-30, RG-31) -------------------------------------------------------------------------------
 PASSATION_LIGNES_MAX=40; PASSATION_LIGNE_CARACTERES_MAX=300
-passation_titres=("Fait :" "Décisions :" "Pièges :" "Fichiers et tests clés :" "Reste à faire :")
+IFS=';' read -r -a passation_titres <<< "Fait :;Décisions :;Pièges :;Fichiers et tests clés :;Reste à faire :" # les cinq rubriques de RG-27, dans l'ordre
 # passation_preparer <contexte|consigne> <texte> : met dans $passation_corps les lignes neutralisées ; texte vide, ou rubrique dans des faits : usage (code 64) ; tout autre refus : CONSIGNATION ECHEC (rien n'est écrit).
 passation_preparer() {
   local CONSTAT_VALEUR_MAX=100000000 sous="$1" texte="$2" ligne t i n=0 vide=1 rang=0 titre trouve

@@ -47,7 +47,7 @@ Une issue suit le cycle **À faire → En cours → En revue → Fait**, avec un
 ## Démarrage rapide
 
 **Premier besoin, pas à pas** (détail : [`factory/README.md`](factory/README.md), sections 3 à 5 et exemple de session en section 15) :
-1. Ouvrir le projet dans Claude Code, puis lancer `./factory/sync.sh` (une fois par clone).
+1. **Projet neuf** : copier `factory/` dans votre dépôt, puis `./factory/init-projet.sh --nom "Mon projet" --stack java-maven` (ou `python`, `node`, `aucune`) ; il crée `backlog.md`, `AGENTS.md`, `GLOSSARY.md` et `docs/` sans rien écraser. **Dépôt déjà initialisé** : `./factory/sync.sh` (une fois par clone). Dans les deux cas, ouvrir ensuite le projet dans Claude Code.
 2. Ajouter votre idée dans [`backlog.md`](backlog.md), puis la cadrer : `/grill-with-docs` pose les questions, vous répondez ; une décision structurante donne un ADR à valider avant tout code.
 3. Faire écrire le PRD (agent `spec-writer`), le relire et le valider ; les questions éventuelles vous sont relayées par la session.
 4. Découper en issues avec `/to-tickets`, puis `scripts/couverture-prd.sh <prd>` doit rendre `OK`.

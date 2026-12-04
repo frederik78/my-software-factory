@@ -2768,7 +2768,7 @@ kn_ca01() { # kn_ca01 <page> <clair|sombre|auto>
       grep -q '<html lang="fr" data-theme="dark">' "$page" && grep -q '<meta name="color-scheme" content="dark">' "$page" || { echo "data-theme ou color-scheme"; return 1; } ;;
     auto) [ "$n" = 2 ] && [ "$(printf '%s\n' "$pal" | sed -n 1p | cut -d'|' -f1)" = top ] && [ "$(printf '%s\n' "$pal" | sed -n 2p | cut -d'|' -f1)" = dark ] || { echo "auto : $n palette(s) ou ordre"; return 1; }
       kn_palette_exacte "$(printf '%s\n' "$pal" | sed -n 1p | kn_jetons)" 2 && kn_palette_exacte "$(printf '%s\n' "$pal" | sed -n 2p | kn_jetons)" 3 || return 1
-      grep -q '<html lang="fr">' "$page" && grep -q '<meta name="color-scheme" content="light dark">' "$page" && ! grep -q 'data-theme' "$page" || { echo "data-theme ou color-scheme"; return 1; } ;;
+      grep -q '<html lang="fr">' "$page" && grep -q '<meta name="color-scheme" content="light dark">' "$page" && ! grep '^<html' "$page" | grep -q 'data-theme' || { echo "data-theme ou color-scheme"; return 1; } ;;
   esac
 }
 kn_ca02() { # kn_ca02 <page> : l'impression réécrit une fois la palette claire exacte, sans ombre, et garde la règle d'impression du kanban

@@ -744,6 +744,7 @@ li.constat-avis { color: var(--texte); border-left: 3px solid var(--st-clarifica
 .marqueur-vieille { background: var(--limite-depassee-fond); color: var(--limite-depassee-texte); }
 .detail { display: block; width: fit-content; max-width: 100%; margin-top: .25rem; padding: .1rem .5rem; border-radius: .3rem; font-size: .8rem; background: var(--pastille); color: var(--pastille-texte); }
 .detail.signal { background: var(--pastille2); color: var(--pastille2-texte); }
+/* .detail.desc : la couleur de cette ligne est reprise par .carte .detail.desc (--discret), plus spécifique ; la ligne reste lue par une garde de 003 */
 .detail.desc { color: var(--texte); margin-top: .2rem; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; } .detail.desc:hover { -webkit-line-clamp: unset; }
 .carte .detail.desc { width: auto; padding: .3rem 0 0; background: none; color: var(--discret); border-top: 1px dashed var(--trait); border-radius: 0; }
 .vide { margin: .5rem; padding: .5rem; text-align: center; font-size: .85rem; color: var(--discret); border: 1px dashed var(--trait); border-radius: .4rem; }

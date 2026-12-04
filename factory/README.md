@@ -20,7 +20,7 @@ Les rôles de chacun :
 | Qui | Fait | Ne fait jamais |
 |---|---|---|
 | **Vous** | Cadrage, validation de l'ADR et du PRD, décisions de fond, fusion dans `main`, push | |
-| **Session principale** (Claude Code) | Joue l'orchestrateur (section « Orchestration » d'`AGENTS.md`) : lance les agents, recoupe leurs rapports avec le dépôt, décide des corrections | Coder elle-même, pousser, fusionner |
+| **Session principale** (Claude Code) | Joue l'orchestrateur (section « Orchestration » d'`AGENTS.md`) : lance les agents, recoupe leurs rapports avec le dépôt, décide des corrections | Coder elle-même, pousser, fusionner dans `main` |
 | **`spec-writer`** | Rédige le PRD (comportement, contrats, critères, sécurité) | Coder, vous interviewer |
 | **`developer`** | Code en TDD, commits atomiques, rapport | Pousser, fusionner |
 | **`code-reviewer`** | Relit en lecture seule, avec la checklist OWASP, mutations des tests | Modifier le code |

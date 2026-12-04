@@ -2702,4 +2702,326 @@ for pl_i in 016-01 016-02 016-03 016-04 016-05; do
 done
 verifier "ca28_couverture_du_prd : chaque critère du PRD 016 (CA-01 à CA-28, CS-01 à CS-05 : 33) est couvert par exactement une issue (couverture-prd.sh)" 0 "OK .*33 critère" gf_dans "$depot" scripts/couverture-prd.sh docs/prd/016-kanban-pilotage.md
 fi
+
+# PRD 017 / issue 017-01 : style « kanban néon » du dashboard (deux palettes, police facultative, forme par statut, contraste et focus mesurés), HTML inchangé.
+# Les valeurs sont lues dans la page générée, jamais dans le script ; « maintenant » est fixé par le `date` de substitution de 016-05 (pl_now). La référence (D-106) est le commit de develop d'avant
+# la livraison, extrait par git archive : les gardes CA-01, CA-02 et CA-04 à CA-07 doivent l'échouer (preuve avant / après), CA-03 compare son HTML à celui de la page livrée.
+kn_base="454fb5714ee2635e364c4e4d8f18da6efb222c23"
+kn_import='@import url("https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&display=swap");'
+kn_pile='"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace'
+kn_retirees="vide bord bord-doux bord-gauche ombre-a ombre-b ombre-c st-texte agent-actif agent-sans-nouvelles"
+kn_table() { # kn_table : nom|claire|sombre, les 23 variables de RG-04 (valeurs du PRD, section 2.2)
+  cat <<'EOF'
+fond|#f4f3f8|#07060f
+colonne|#ffffff|#0c0b1a
+carte|#fbfaff|#0f0e22
+texte|#1c1830|#e9e6ff
+discret|#5b5675|#a39fc4
+accent|#6d28d9|#b794ff
+trait|#e2def0|#26234a
+st-afaire|#9d4edd|#c026d3
+st-clarification|#b7791f|#eab308
+st-specifie|#2563eb|#3b82f6
+st-encours|#15803d|#22c55e
+st-enrevue|#c2410c|#f97316
+st-fait|#0f766e|#14b8a6
+pastille|#ede9fe|#2e1065
+pastille-texte|#5b21b6|#d8b4fe
+pastille2|#ccfbf1|#134e4a
+pastille2-texte|#0f766e|#5eead4
+alerte|#b91c1c|#f87171
+st-inconnu|#5b5675|#a39fc4
+prochaine|#2563eb|#2563eb
+bloquee|#dc2626|#dc2626
+empilee|#7c3aed|#7c3aed
+marqueur-texte|#fff|#fff
+EOF
+}
+kn_feuille() { awk '/^<style>$/ { n++; next } /^<\/style>$/ { if (n == 2) exit; next } n == 2'; } # kn_feuille < page : la feuille propre au dashboard (le second élément <style>)
+kn_styles() { awk '/^<style>$/ { s = 1; next } /^<\/style>$/ { s = 0; next } s'; } # kn_styles < page : le contenu des deux éléments <style>
+kn_sans_styles() { awk '/^<style>$/ { s = 1; print; next } /^<\/style>$/ { s = 0 } !s' | grep -v '^<p>Généré le '; } # kn_sans_styles < page : la page sans le contenu des <style> ni la ligne « Généré le » (CA-03)
+kn_hors_print() { awk '/^@media print \{$/ { skip = 1; d = 0 } skip { d += gsub(/\{/, "{") - gsub(/\}/, "}"); if (d <= 0) skip = 0; next } { print }'; }
+kn_print() { awk '/^@media print \{$/ { on = 1; d = 0 } on { d += gsub(/\{/, "{") - gsub(/\}/, "}"); print; if (d <= 0) on = 0 }'; }
+kn_palettes() { # kn_palettes < feuille hors impression : une ligne « top|… » ou « dark|… » par bloc :root, les déclarations à la suite
+  awk '/^:root \{$/ { on = 1; t = ""; next } on && /^\}$/ { print (dark ? "dark" : "top") "|" t; on = 0; next } on { t = t " " $0; next }
+       /^@media \(prefers-color-scheme: dark\) \{$/ { dark = 1; next } dark && /^\}$/ { dark = 0; next }'
+}
+kn_jetons() { sed 's/^[a-z]*|//' | grep -o -e '--[a-z0-9-]*: [^;]*;'; } # kn_jetons < ligne de palette : « --nom: valeur; » par ligne
+kn_palette_exacte() { # kn_palette_exacte <jetons> <colonne 2 claire | 3 sombre> : les 23 variables, valeur exacte, une fois chacune ; aucune des 10 retirées
+  local ligne nom val n
+  while IFS='|' read -r nom _ _; do
+    val="$(kn_table | awk -F'|' -v n="$nom" -v c="$2" '$1 == n { print $c }')"
+    [ "$(printf '%s\n' "$1" | grep -c -x -F -e "--$nom: $val;")" = 1 ] && [ "$(printf '%s\n' "$1" | grep -c -e "^--$nom: ")" = 1 ] || { echo "variable --$nom ($val) absente, en double ou d'une autre valeur"; return 1; }
+  done < <(kn_table)
+  for nom in $kn_retirees; do ! printf '%s\n' "$1" | grep -q -e "^--$nom: " || { echo "variable retirée --$nom présente"; return 1; }; done
+}
+kn_ca01() { # kn_ca01 <page> <clair|sombre|auto>
+  local page="$1" theme="$2" css pal n
+  css="$(kn_feuille < "$page" | kn_hors_print)"; pal="$(printf '%s\n' "$css" | kn_palettes)"; n="$(printf '%s\n' "$pal" | grep -c .)"
+  case "$theme" in
+    clair) [ "$n" = 1 ] && printf '%s\n' "$pal" | grep -q '^top|' && ! printf '%s\n' "$css" | grep -q 'prefers-color-scheme' || { echo "clair : $n palette(s)"; return 1; }
+      kn_palette_exacte "$(printf '%s\n' "$pal" | kn_jetons)" 2 || return 1
+      grep -q '<html lang="fr" data-theme="light">' "$page" && grep -q '<meta name="color-scheme" content="light">' "$page" || { echo "data-theme ou color-scheme"; return 1; } ;;
+    sombre) [ "$n" = 1 ] && printf '%s\n' "$pal" | grep -q '^top|' && ! printf '%s\n' "$css" | grep -q 'prefers-color-scheme' || { echo "sombre : $n palette(s)"; return 1; }
+      kn_palette_exacte "$(printf '%s\n' "$pal" | kn_jetons)" 3 || return 1
+      grep -q '<html lang="fr" data-theme="dark">' "$page" && grep -q '<meta name="color-scheme" content="dark">' "$page" || { echo "data-theme ou color-scheme"; return 1; } ;;
+    auto) [ "$n" = 2 ] && [ "$(printf '%s\n' "$pal" | sed -n 1p | cut -d'|' -f1)" = top ] && [ "$(printf '%s\n' "$pal" | sed -n 2p | cut -d'|' -f1)" = dark ] || { echo "auto : $n palette(s) ou ordre"; return 1; }
+      kn_palette_exacte "$(printf '%s\n' "$pal" | sed -n 1p | kn_jetons)" 2 && kn_palette_exacte "$(printf '%s\n' "$pal" | sed -n 2p | kn_jetons)" 3 || return 1
+      grep -q '<html lang="fr">' "$page" && grep -q '<meta name="color-scheme" content="light dark">' "$page" && ! grep -q 'data-theme' "$page" || { echo "data-theme ou color-scheme"; return 1; } ;;
+  esac
+}
+kn_ca02() { # kn_ca02 <page> : l'impression réécrit une fois la palette claire exacte, sans ombre, et garde la règle d'impression du kanban
+  local imp; imp="$(kn_feuille < "$1" | kn_print)"
+  [ -n "$imp" ] || { echo "pas de @media print"; return 1; }
+  kn_palette_exacte "$(printf '%s\n' "$imp" | kn_jetons)" 2 || return 1
+  ! printf '%s\n' "$imp" | grep -qi 'shadow' || { echo "ombre à l'impression"; return 1; }
+  printf '%s\n' "$imp" | grep -q -F '.kanban { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); overflow: visible; max-height: none; }' || { echo "règle d'impression du kanban absente"; return 1; }
+}
+kn_ca04() { # kn_ca04 <page>
+  local f; f="$(kn_feuille < "$1")"
+  [ "$(printf '%s\n' "$f" | grep -v '^[[:space:]]*$' | sed -n 1p)" = "$kn_import" ] || { echo "première règle : $(printf '%s\n' "$f" | sed -n 1p)"; return 1; }
+  printf '%s\n' "$f" | grep -q -F "font-family: $kn_pile;" && printf '%s\n' "$f" | grep -F "font-family: $kn_pile;" | grep -q '^body {' || { echo "police du corps"; return 1; }
+  ! printf '%s\n' "$f" | grep -qi '@font-face' || { echo "@font-face"; return 1; }
+}
+kn_contient() { local t="$1" m; shift; for m in "$@"; do printf '%s\n' "$t" | grep -q -F -e "$m" || { echo "absent : $m"; return 1; }; done; } # kn_contient <texte> <motif>... : chaque motif figure dans le texte
+kn_ca05() { # kn_ca05 <page>
+  local f s v l reste
+  f="$(kn_feuille < "$1" | kn_hors_print)"
+  for s in afaire clarification specifie encours enrevue fait inconnu; do
+    printf '%s\n' "$f" | grep -F -e ".statut-$s" | grep -F -e ".colonne:has(> .statut-$s)" | grep -q -F -e "--c: var(--st-$s);" || { echo "teinte de statut-$s"; return 1; }
+  done
+  printf '%s\n' "$f" | grep -F '.colonne {' | grep -q -F 'var(--colonne)' || { echo "fond de colonne"; return 1; }
+  printf '%s\n' "$f" | grep -F ':has(' | grep -F 'border-color' | grep -q -F 'var(--c)' || { echo "bordure de colonne teintée"; return 1; }
+  printf '%s\n' "$f" | grep -F '.colonne h3 {' | grep -F 'text-transform: uppercase' | grep -F 'var(--c)' | grep -q -F 'var(--texte)' || { echo "titre de colonne"; return 1; }
+  while IFS='|' read -r sel vars; do
+    l="$(printf '%s\n' "$f" | grep -F -e "$sel" | head -n 1)"
+    [ -n "$l" ] || { echo "règle absente : $sel"; return 1; }
+    for v in $vars; do printf '%s' "$l" | grep -q -F "var(--$v)" || { echo "$sel n'utilise pas --$v"; return 1; }; done
+  done <<'EOF'
+.detail {|pastille pastille-texte
+.detail.signal {|pastille2 pastille2-texte
+.carte .detail.desc {|discret trait
+.carte strong {|accent
+.carte {|carte trait
+#agents-actifs,|colonne trait
+li.agent-actif::before {|st-encours
+li.agent-sans-nouvelles::before {|st-clarification
+li.agent-sans-nouvelles {|discret
+li.constat-erreur {|alerte
+li.constat-avis {|texte st-clarification
+.vide {|discret trait
+.etiquette {|texte
+EOF
+  for s in '#agents-actifs' '#en-cours' '#autres-travaux' '#pilotage' '#controle-statuts'; do
+    printf '%s\n' "$f" | grep -F -e "$s" | grep -q -F 'var(--colonne)' || { echo "rubrique $s sans bloc"; return 1; }
+  done
+  ! printf '%s\n' "$f" | grep -F -e '#besoins' -e '#issues' | grep -q -F 'var(--colonne)' || { echo "#besoins ou #issues en bloc"; return 1; }
+  # aucune couleur littérale hors des palettes (blocs :root) et de l'@import
+  reste="$(printf '%s\n' "$f" | awk '/^:root \{$/ { on = 1; next } on && /^\}$/ { on = 0; next } !on' | grep -v -F '@import')"
+  ! printf '%s\n' "$reste" | grep -q -E -i -e '#[0-9a-f]{3,8}([^0-9a-z_-]|$)' -e 'rgba?\(' -e 'hsla?\(' -e '(^|[^a-z-])(white|black|red|green|blue|gray|grey|orange|yellow|purple|violet|teal|pink|brown|cyan|magenta|navy|silver|gold|transparent|currentcolor)([^a-z-]|$)' || { printf '%s\n' "$reste" | grep -E -i -e '#[0-9a-f]{3,8}([^0-9a-z_-]|$)' -e 'rgba?\(' -e 'hsla?\(' | head -n 2; echo "couleur littérale hors des palettes"; return 1; }
+}
+kn_ratio() { # kn_ratio <#couleur> <#couleur> : rapport de contraste WCAG 2.1 (luminance relative sRGB), quatre décimales
+  awk -v a="$1" -v b="$2" '
+    function hex(c,  i, v) { v = 0; c = tolower(c); for (i = 1; i <= length(c); i++) v = v * 16 + index("0123456789abcdef", substr(c, i, 1)) - 1; return v }
+    function plein(h) { sub(/^#/, "", h); if (length(h) == 3) h = substr(h,1,1) substr(h,1,1) substr(h,2,1) substr(h,2,1) substr(h,3,1) substr(h,3,1); return h }
+    function lin(v) { v = v / 255; return v <= 0.03928 ? v / 12.92 : exp(2.4 * log((v + 0.055) / 1.055)) }
+    function lum(h) { h = plein(h); return 0.2126 * lin(hex(substr(h,1,2))) + 0.7152 * lin(hex(substr(h,3,2))) + 0.0722 * lin(hex(substr(h,5,2))) }
+    BEGIN { x = lum(a); y = lum(b); if (x < y) { t = x; x = y; y = t } printf "%.4f\n", (x + 0.05) / (y + 0.05) }'
+}
+kn_melange() { # kn_melange <teinte> <fond> : 14 % de la teinte + 86 % du fond, canal par canal (arrondi à l'entier le plus proche)
+  awk -v a="$1" -v b="$2" '
+    function hex(c,  i, v) { v = 0; c = tolower(c); for (i = 1; i <= length(c); i++) v = v * 16 + index("0123456789abcdef", substr(c, i, 1)) - 1; return v }
+    function plein(h) { sub(/^#/, "", h); if (length(h) == 3) h = substr(h,1,1) substr(h,1,1) substr(h,2,1) substr(h,2,1) substr(h,3,1) substr(h,3,1); return h }
+    function can(h, i) { return hex(substr(plein(h), i, 2)) }
+    function mel(i) { return int(0.14 * can(a, i) + 0.86 * can(b, i) + 0.5) }
+    BEGIN { printf "#%02x%02x%02x\n", mel(1), mel(3), mel(5) }'
+}
+kn_au_moins() { awk -v r="$1" -v s="$2" 'BEGIN { exit !(r + 0 >= s + 0) }'; } # kn_au_moins <rapport> <seuil>
+kn_valeur() { printf '%s\n' "$1" | sed -n "s/^--$2: \\(.*\\);\$/\\1/p"; } # kn_valeur <jetons> <nom>
+kn_rapports() { # kn_rapports <jetons d'une palette> <nom de palette> : « palette|couple|rapport|seuil|ok » par couple de RG-07 et 3:1 pour --accent sur --fond
+  local j="$1" pal="$2" fg bg s col
+  _r() { local r; r="$(kn_ratio "$3" "$4")"; if kn_au_moins "$r" "$5"; then echo "$pal|$1 sur $2|$r|$5|ok"; else echo "$pal|$1 sur $2|$r|$5|ECHEC"; fi; }
+  for fg in texte discret accent alerte; do for bg in fond colonne carte; do _r "--$fg" "--$bg" "$(kn_valeur "$j" $fg)" "$(kn_valeur "$j" $bg)" 4.5; done; done
+  _r --pastille-texte --pastille "$(kn_valeur "$j" pastille-texte)" "$(kn_valeur "$j" pastille)" 4.5
+  _r --pastille2-texte --pastille2 "$(kn_valeur "$j" pastille2-texte)" "$(kn_valeur "$j" pastille2)" 4.5
+  for bg in prochaine bloquee empilee; do _r --marqueur-texte "--$bg" "$(kn_valeur "$j" marqueur-texte)" "$(kn_valeur "$j" $bg)" 4.5; done
+  for s in afaire clarification specifie encours enrevue fait inconnu; do
+    col="$(kn_melange "$(kn_valeur "$j" st-$s)" "$(kn_valeur "$j" colonne)")"; _r --texte "en-tête --st-$s ($col)" "$(kn_valeur "$j" texte)" "$col" 4.5
+  done
+  _r --limite-depassee-texte --limite-depassee-fond "$(kn_valeur "$j" limite-depassee-texte)" "$(kn_valeur "$j" limite-depassee-fond)" 4.5
+  _r --accent "--fond (3:1)" "$(kn_valeur "$j" accent)" "$(kn_valeur "$j" fond)" 3
+}
+kn_ca06() { # kn_ca06 <page auto> : tous les rapports de RG-07 atteignent le seuil, aucune teinte --st-* n'est une couleur de texte
+  local page="$1" pal i rap
+  pal="$(kn_feuille < "$page" | kn_hors_print | kn_palettes)"
+  [ "$(printf '%s\n' "$pal" | grep -c .)" = 2 ] || { echo "deux palettes attendues"; return 1; }
+  for i in 1 2; do
+    rap="$(kn_rapports "$(printf '%s\n' "$pal" | sed -n "${i}p" | kn_jetons)" "palette $i")"
+    [ "$(printf '%s\n' "$rap" | grep -c '|ok$')" -ge 20 ] || { echo "rapports trop peu nombreux"; return 1; }
+    ! printf '%s\n' "$rap" | grep -q 'ECHEC$' || { printf '%s\n' "$rap" | grep 'ECHEC$' | head -n 3; return 1; }
+  done
+  ! kn_feuille < "$page" | grep -q -E '(^|[^-a-z])color: *var\(--st-' || { echo "teinte --st-* en couleur de texte"; return 1; }
+}
+kn_mutant() { # kn_mutant <page> <sortie> <sed> : copie de la page modifiée ; échoue si rien n'a changé
+  sed -e "$3" "$1" > "$2" && ! cmp -s "$1" "$2"
+}
+kn_ca07() { # kn_ca07 <page>
+  local f; f="$(kn_feuille < "$1")"
+  printf '%s\n' "$f" | grep -F ':focus-visible' | grep -q -F 'outline: 2px solid var(--accent)' || { echo "règle :focus-visible"; return 1; }
+  printf '%s\n' "$f" | grep -F ':focus-visible' | grep -q -F 'outline-offset: 2px' || { echo "décalage du contour"; return 1; }
+  ! printf '%s\n' "$f" | grep -q -E 'outline: *(none|0)([^.0-9a-z]|$)' || { echo "contour retiré"; return 1; }
+}
+kn_ca03_comparer() { # kn_ca03_comparer <thème> : page livrée et page de la référence identiques hors <style> et « Généré le »
+  [ -s "$racine_tmp/kn-nouveau-$1.html" ] && [ -s "$racine_tmp/kn-ref-$1.html" ] || { echo "page absente"; return 1; }
+  diff <(kn_sans_styles < "$racine_tmp/kn-nouveau-$1.html") <(kn_sans_styles < "$racine_tmp/kn-ref-$1.html") | head -c 600
+  [ -z "$(diff <(kn_sans_styles < "$racine_tmp/kn-nouveau-$1.html") <(kn_sans_styles < "$racine_tmp/kn-ref-$1.html") | head -c 1)" ]
+}
+kn_cs01() { # kn_cs01 <page> : aucune ressource externe sauf l'@import de RG-05
+  local p="$1" url; url="${kn_import#*(\"}"; url="${url%\")*}"
+  ! grep -q -E -i '<link|<script|<img|<iframe|@font-face' "$p" || return 1
+  [ "$(grep -o -i '@import' "$p" | wc -l | tr -d ' ')" = 1 ] && [ "$(grep -o -i 'url(' "$p" | wc -l | tr -d ' ')" = 1 ] || return 1
+  grep -q -F "$kn_import" "$p" || return 1
+  [ "$(grep -o -i 'https\{0,1\}://' "$p" | wc -l | tr -d ' ')" = 1 ] && [ "$(grep -o -F "$url" "$p" | wc -l | tr -d ' ')" = 1 ] || return 1
+  [ "$(grep -o -E -i '//[a-z0-9.-]+' "$p" | sort -u | tr '\n' ' ')" = "//fonts.googleapis.com " ] || return 1
+}
+kn_inserer() { awk -v e="$3" '/^<\/head>$/ { print e } { print }' "$1" > "$2"; } # kn_inserer <page> <sortie> <texte> : le texte juste avant </head>
+kn_projet() { # kn_projet : projet jetable riche (tous les statuts, marqueurs, signaux Git, agents, constats) ; on s'y place
+  garde_ecriture kn_projet || return $?
+  rat_depot
+  printf 'WIP_LIMIT_ISSUES_IN_PROGRESS=1\nWIP_LIMIT_ISSUES_IN_REVIEW=0\nWIP_LIMIT_NEEDS_IN_PROGRESS=0\nMAX_AGE_ISSUES_IN_PROGRESS=1\nMAX_AGE_ISSUES_IN_REVIEW=0\nMAX_AGE_NEEDS_SPECIFIED=0\n' > .factory.conf
+  av_backlog "F-01=À faire" "F-02=En clarification" "F-03=Spécifié" "F-04=En cours" "F-05=En revue" "F-06=Fait" "F-07=Zorglub"
+  issue_b 017-91 "À faire" ""; issue_b 017-92 "À faire" "" "017-93"; issue_b 017-93 "En cours" "feat/017-93-x"; issue_b 017-94 "En cours" "feat/017-94-x"
+  issue_b 017-95 "En revue" ""; issue_b 017-96 "Fait" ""; issue_b 017-97 "Inconnu" ""; issue_b 017-98 "À faire" "" "017-99"; issue_b 017-99 "En cours" "feat/017-99-x"
+  rat_commit
+  sur_branche feat/017-99-x 017-99 "Fait" "feat/017-99-x"
+  gd_ branch feat/017-93-x; gd_ worktree add -q "$racine_tmp/kn-wt-93" feat/017-93-x; printf 'x\n' > "$racine_tmp/kn-wt-93/non-suivi.txt"
+  gd_ worktree add -q -b feat/autre-x "$racine_tmp/kn-wt-autre"
+  { printf 'debut\t%s\tA1\tdeveloper\t\n' "$((pl_now - 120))"; printf 'description\t%s\tA1\tIssue 017-93\n' "$pl_now"
+    printf 'debut\t%s\tA2\tcode-reviewer\t\n' "$((pl_now - 3000))"; printf 'description\t%s\tA2\tRelecture\n' "$pl_now"; } > "$(git rev-parse --git-common-dir)/factory-agents.log"
+}
+kn_page() { # kn_page <thème> <sortie> : page du projet courant, à l'instant fixé
+  PATH="$racine_tmp/pl-date:$PATH" PL_NOW="$pl_now" scripts/dashboard.sh --theme "$1" --sortie "$2" > "$racine_tmp/kn.out" 2> "$racine_tmp/kn.err" || { head -c 300 "$racine_tmp/kn.err"; return 1; }
+}
+kn_reel() { # kn_reel : la page du projet de fixtures contient chaque élément que CA-03 demande
+  local f="$racine_tmp/kn-nouveau-auto.html" c
+  for c in 'class="statut-afaire' 'class="statut-clarification' 'class="statut-specifie' 'class="statut-encours' 'class="statut-enrevue' 'class="statut-fait' 'class="statut-inconnu' 'marqueur-prochaine' 'marqueur-bloquee' 'marqueur-empilee' \
+    'class="agent-actif"' 'class="agent-sans-nouvelles"' 'class="detail signal"' 'limite-depassee' '<section id="autres-travaux">' '<section id="pilotage">' 'class="constat-erreur"' 'class="constat-avis"' '<section id="controle-statuts">'; do
+    grep -q -F "$c" "$f" || { echo "absent de la page : $c"; return 1; }
+  done
+  awk '/<section id="autres-travaux">/ { s = 1 } s && /<li>/ { n++ } END { exit !(n >= 1) }' "$f" || { echo "autres travaux vides"; return 1; }
+}
+kn_non() { ! "$@"; } # kn_non <commande...> : vrai si la commande échoue (une garde qui doit refuser)
+
+if section "dashboard.sh : style kanban néon, palettes, police, forme et accessibilité (PRD 017, issue 017-01)" \
+  backlog.md docs/issues docs/issues/ docs/issues/017-01-style-kanban-neon.md docs/prd/017-style-kanban-neon.md factory/CHANGELOG.md factory/README.md factory/UPGRADE.md factory/VERSION \
+  factory/assets/pico.classless.min.css factory/scripts factory/scripts/tests factory/scripts/criteres-sans-test.sh factory/scripts/dashboard.sh factory/scripts/etat-issues.sh factory/scripts/lib-besoins.sh \
+  factory/scripts/lib-config.sh factory/scripts/lib-constats.sh factory/scripts/lib-dependances.sh factory/scripts/lib-fusion.sh factory/scripts/lib-issues.sh factory/scripts/lib-preuves.sh \
+  factory/scripts/lib-verdict.sh factory/scripts/statuts.sh factory/scripts/statuts.table scripts/criteres-sans-test.sh scripts/dashboard.sh scripts/statuts.sh; then
+kn_statut_avant="$(git -C "$depot" status --porcelain 2>/dev/null)"
+kn_projet || exit 1
+for kn_t in clair sombre auto; do kn_page "$kn_t" "$racine_tmp/kn-nouveau-$kn_t.html" || { echo "génération $kn_t en échec"; exit 1; }; done
+verifier "ca03_le_cas_est_réel : la page des fixtures a un statut inconnu, les marqueurs, les agents, les signaux Git, les autres travaux, Pilotage et les deux niveaux de constat" 0 "" kn_reel
+# La référence : scripts et feuille Pico du commit d'avant, extraits par git archive dans le projet des fixtures (comme les non-régressions du PRD 011 et 016) ; les pages d'avant servent à CA-03 et aux gardes qui doivent échouer.
+if depot_git "$depot" && git -C "$depot" cat-file -e "$kn_base^{commit}" 2>/dev/null; then
+  cp -R factory/scripts "$racine_tmp/kn-scripts-livres"
+  rm -rf factory/scripts factory/assets; git -C "$depot" archive "$kn_base" factory/scripts factory/assets | tar -x -C . && rm -rf factory/scripts/tests
+  for kn_t in clair sombre auto; do kn_page "$kn_t" "$racine_tmp/kn-ref-$kn_t.html" || { echo "génération de la référence $kn_t en échec"; exit 1; }; done
+  rm -rf factory/scripts; cp -R "$racine_tmp/kn-scripts-livres" factory/scripts; kn_ref=1
+else kn_ref=""; fi
+for kn_t in clair sombre auto; do
+  if [ -n "$kn_ref" ]; then verifier "ca03_html_inchangé_thème_$kn_t : la page livrée et celle de la référence sont identiques octet pour octet hors <style> et « Généré le » (diff vide)" 0 "" kn_ca03_comparer "$kn_t"
+  else ok "ca03_html_inchangé_thème_$kn_t : historique Git absent (copie propre) : comparaison avec la référence non faite"; fi
+done
+for kn_t in clair sombre auto; do
+  verifier "ca01_palettes_thème_$kn_t : les 23 variables de RG-04 exactes, une fois chacune, aucune des 10 retirées, data-theme et color-scheme d'avant" 0 "" kn_ca01 "$racine_tmp/kn-nouveau-$kn_t.html" "$kn_t"
+  verifier "ca02_impression_thème_$kn_t : @media print réécrit une fois la palette claire exacte, sans ombre, et garde la règle d'impression du kanban" 0 "" kn_ca02 "$racine_tmp/kn-nouveau-$kn_t.html"
+done
+verifier "ca04_police : l'@import de RG-05 est la première règle, la pile du corps est exacte, aucun @font-face" 0 "" kn_ca04 "$racine_tmp/kn-nouveau-auto.html"
+verifier "ca05_forme : teinte par statut, colonne, titre, détails, rubriques, agents et constats utilisent les variables de RG-06 ; aucune couleur littérale hors des palettes" 0 "" kn_ca05 "$racine_tmp/kn-nouveau-auto.html"
+verifier "ca06_contraste : chaque rapport de RG-07 (et 3:1 pour --accent sur --fond) atteint son seuil dans les deux palettes ; aucune teinte --st-* n'est une couleur de texte" 0 "" kn_ca06 "$racine_tmp/kn-nouveau-auto.html"
+kn_mutant "$racine_tmp/kn-nouveau-auto.html" "$racine_tmp/kn-m1.html" 's/--discret: #5b5675;/--discret: #9ca3af;/g'
+verifier "ca06_mutation_discret : avec --discret clair à #9ca3af la garde de contraste échoue" 0 "" kn_non kn_ca06 "$racine_tmp/kn-m1.html"
+kn_mutant "$racine_tmp/kn-nouveau-auto.html" "$racine_tmp/kn-m2.html" '/constat-avis/s/color: var(--texte)/color: var(--st-clarification)/'
+verifier "ca06_mutation_avis : avec .constat-avis en color: var(--st-clarification) la garde de teinte en texte échoue" 0 "" kn_non kn_ca06 "$racine_tmp/kn-m2.html"
+verifier "ca07_focus : :focus-visible donne outline: 2px solid var(--accent) et outline-offset: 2px, aucun outline: none ni outline: 0" 0 "" kn_ca07 "$racine_tmp/kn-nouveau-auto.html"
+kn_mutant "$racine_tmp/kn-nouveau-auto.html" "$racine_tmp/kn-m3.html" 's/^:focus-visible {.*$/:focus-visible { outline: none; }/'
+verifier "ca07_mutation : une règle qui retire le contour fait échouer la garde de focus" 0 "" kn_non kn_ca07 "$racine_tmp/kn-m3.html"
+if [ -n "$kn_ref" ]; then
+  # Preuve avant : la référence échoue les gardes de palette, d'impression, de police, de forme, de contraste et de focus (RED constaté à la livraison)
+  verifier "ca01_la_référence_échoue : la garde de palettes refuse la page d'avant, thème clair" 0 "" kn_non kn_ca01 "$racine_tmp/kn-ref-clair.html" clair
+  verifier "ca01_la_référence_échoue_sombre : idem pour le thème sombre" 0 "" kn_non kn_ca01 "$racine_tmp/kn-ref-sombre.html" sombre
+  verifier "ca01_la_référence_échoue_auto : idem pour le thème auto" 0 "" kn_non kn_ca01 "$racine_tmp/kn-ref-auto.html" auto
+  verifier "ca02_la_référence_échoue : la garde d'impression refuse la page d'avant, dans les trois thèmes" 0 "" test "$(for kn_t in clair sombre auto; do kn_ca02 "$racine_tmp/kn-ref-$kn_t.html" > /dev/null 2>&1 && echo accepté; done | wc -l | tr -d ' ')" = 0
+  verifier "ca04_la_référence_échoue : la garde de police refuse la page d'avant" 0 "" kn_non kn_ca04 "$racine_tmp/kn-ref-auto.html"
+  verifier "ca05_la_référence_échoue : la garde de forme refuse la page d'avant" 0 "" kn_non kn_ca05 "$racine_tmp/kn-ref-auto.html"
+  verifier "ca06_la_référence_échoue : la garde de contraste refuse la page d'avant" 0 "" kn_non kn_ca06 "$racine_tmp/kn-ref-auto.html"
+  verifier "ca07_la_référence_échoue : la garde de focus refuse la page d'avant" 0 "" kn_non kn_ca07 "$racine_tmp/kn-ref-auto.html"
+fi
+for kn_t in clair sombre auto; do
+  verifier "cs01_ressources_thème_$kn_t : ni <link, <script, <img, <iframe ni @font-face ; un seul @import et un seul url( (RG-05) ; aucun autre hôte que fonts.googleapis.com" 0 "" kn_cs01 "$racine_tmp/kn-nouveau-$kn_t.html"
+done
+kn_inserer "$racine_tmp/kn-nouveau-auto.html" "$racine_tmp/kn-c1.html" '<style>@import url(https://exemple.invalid/x.css);</style>'
+kn_inserer "$racine_tmp/kn-nouveau-auto.html" "$racine_tmp/kn-c2.html" '<link rel="stylesheet" href="https://fonts.googleapis.com/x">'
+kn_inserer "$racine_tmp/kn-nouveau-auto.html" "$racine_tmp/kn-c3.html" '<style>body { background: url(https://fonts.gstatic.com/x.png); }</style>'
+verifier "cs01_mutation_import : un second @import vers un autre hôte fait échouer la garde" 0 "" kn_non kn_cs01 "$racine_tmp/kn-c1.html"
+verifier "cs01_mutation_link : un <link rel=\"stylesheet\"> vers Google fait échouer la garde" 0 "" kn_non kn_cs01 "$racine_tmp/kn-c2.html"
+verifier "cs01_mutation_image_de_fond : une image de fond url(https://fonts.gstatic.com/…) fait échouer la garde" 0 "" kn_non kn_cs01 "$racine_tmp/kn-c3.html"
+if [ -n "$kn_ref" ]; then verifier "cs01_la_référence_échoue : la garde refuse la page d'avant (aucun @import)" 0 "" kn_non kn_cs01 "$racine_tmp/kn-ref-auto.html"; fi
+# cs02 : valeurs hostiles dans un titre de besoin, un titre d'issue, un nom de branche et une description d'agent
+kn_hostile() { # kn_hostile <valeur ou vide> <sortie> : un besoin, une issue, un agent portant la valeur ; page à l'instant fixé
+  garde_ecriture kn_hostile || return $?
+  rat_depot
+  printf '# Backlog\n## Besoins fonctionnels\n\n| ID | Besoin | Priorité | Statut | PRD | Décisions |\n|----|--------|----------|--------|-----|-----------|\n| F-01 | Besoin %s | P1 | En cours | | |\n' "$1" > backlog.md
+  printf -- '---\nid: 017-91\ntitre: Titre %s\nbesoin: F-01\nstatut: En cours\nbranche: feat/b %s\ndepend_de: []\n---\n' "$1" "$1" > docs/issues/017-91-x.md
+  rat_commit
+  printf 'debut\t%s\tA1\tdeveloper\t\ndescription\t%s\tA1\tDesc %s\n' "$((pl_now - 60))" "$pl_now" "$1" > "$(git rev-parse --git-common-dir)/factory-agents.log"
+  kn_page auto "$2"
+}
+kn_cs02() { # kn_cs02 <valeur> <forme échappée attendue> [nombre de lignes qui la portent, 4 par défaut : le chargeur de l'en-tête retire l'apostrophe finale d'un titre d'issue]
+  local v="$1" e="$2" propre="$racine_tmp/kn-h-propre.html" h="$racine_tmp/kn-h.html"
+  kn_hostile "" "$propre" && kn_hostile "$v" "$h" || return 1
+  [ "$(grep -c -F -e "$e" "$h")" -ge "${3:-4}" ] || { echo "forme échappée présente sur moins de ${3:-4} lignes"; return 1; }
+  if [ "$v" != "$e" ]; then ! grep -q -F -e "$v" "$h" || { echo "valeur brute dans la page"; return 1; }; fi
+  [ "$(grep -c -E '<img|<script' "$h")" = 0 ] || { echo "balise issue d'une valeur"; return 1; }
+  ! grep -q -F 'x" class="statut-fait' "$h" || { echo "classe issue d'une valeur"; return 1; }
+  [ "$(kn_styles < "$propre" | cksum)" = "$(kn_styles < "$h" | cksum)" ] || { echo "feuille de style différente"; return 1; }
+}
+verifier "cs02_hostile_balise_img : <img src=x onerror=alert(1)> échappé partout, aucune balise, feuille identique" 0 "" kn_cs02 '<img src=x onerror=alert(1)>' '&lt;img src=x onerror=alert(1)&gt;'
+verifier "cs02_hostile_fermeture_style : </style><script>alert(1)</script> échappé partout, aucune balise, feuille identique" 0 "" kn_cs02 '</style><script>alert(1)</script>' '&lt;/style&gt;&lt;script&gt;alert(1)&lt;/script&gt;'
+verifier "cs02_hostile_classe : x\" class=\"statut-fait échappé partout, aucune classe issue de la valeur, feuille identique" 0 "" kn_cs02 'x" class="statut-fait' 'x&quot; class=&quot;statut-fait'
+verifier "cs02_hostile_url : https://exemple.invalid/ présent tel quel, sans balise, feuille identique" 0 "" kn_cs02 'https://exemple.invalid/' 'https://exemple.invalid/'
+verifier "cs02_hostile_esperluette : &amp;' échappé partout (&amp;amp;&#39;), feuille identique" 0 "" kn_cs02 "&amp;'" '&amp;amp;&#39;' 2
+# cs03 : thème refusé, code 64, message d'avant, aucune page écrite
+kn_cs03() { # kn_cs03 <opt|env> <valeur>
+  garde_ecriture kn_cs03 || return $?
+  rat_depot; rm -f "$racine_tmp/kn-cs03.html"
+  if [ "$1" = opt ]; then scripts/dashboard.sh --theme "$2" --sortie "$racine_tmp/kn-cs03.html" > "$racine_tmp/kn.out" 2> "$racine_tmp/kn.err"; else FACTORY_DASHBOARD_THEME="$2" scripts/dashboard.sh --sortie "$racine_tmp/kn-cs03.html" > "$racine_tmp/kn.out" 2> "$racine_tmp/kn.err"; fi
+  local code=$?
+  [ "$code" = 64 ] || { echo "code $code au lieu de 64"; return 1; }
+  [ "$(cat "$racine_tmp/kn.err")" = "DASHBOARD_THEME invalide : clair, sombre ou auto attendu (voir .factory.conf, .factory.local.conf, FACTORY_DASHBOARD_THEME, --theme)." ] || { echo "message : $(head -c 200 "$racine_tmp/kn.err")"; return 1; }
+  [ ! -e "$racine_tmp/kn-cs03.html" ] && [ ! -s "$racine_tmp/kn.out" ] || { echo "page écrite ou sortie standard non vide"; return 1; }
+}
+verifier "cs03_theme_option_hostile : --theme 'sombre;}</style><script>' : code 64, message d'avant, aucune page" 0 "" kn_cs03 opt 'sombre;}</style><script>'
+verifier "cs03_theme_option_dark : --theme dark : code 64, message d'avant, aucune page" 0 "" kn_cs03 opt dark
+verifier "cs03_theme_configuration_hostile : DASHBOARD_THEME 'sombre;}</style><script>' : code 64, message d'avant, aucune page" 0 "" kn_cs03 env 'sombre;}</style><script>'
+verifier "cs03_theme_configuration_dark : DASHBOARD_THEME dark : code 64, message d'avant, aucune page" 0 "" kn_cs03 env dark
+verifier "cs03_theme_configuration_vide : DASHBOARD_THEME vide : code 64, message d'avant, aucune page" 0 "" kn_cs03 env ''
+# ca09 : documentation et version (RG-09)
+kn_phrase='une seule ressource externe, facultative : la feuille de police Google Fonts (fonts.googleapis.com, fonts.gstatic.com) ; sans réseau, police locale'
+kn_avert="chaque ouverture et chaque rafraîchissement de la page envoie une requête à Google (adresse IP du poste, en-têtes du navigateur) ; c'est un choix de l'utilisateur de la factory (F-36, Q-01)"
+kn_v="$(lire_depot "$depot" factory/VERSION | head -n1)"; kn_cl="$(lire_depot "$depot" factory/CHANGELOG.md)"; kn_up="$(lire_depot "$depot" factory/UPGRADE.md)"
+kn_entete="$(lire_depot "$depot" factory/scripts/dashboard.sh | sed -n '1,70p' | grep '^#')"; kn_readme="$(lire_depot "$depot" factory/README.md)"
+kn_cl_v="$(printf '%s\n' "$kn_cl" | awk -v t="## $kn_v" '$0 == t { p = 1; next } /^## / { p = 0 } p')"
+kn_up_v="$(printf '%s\n' "$kn_up" | awk -v v="($kn_v)" 'index($0, v) && /^## / { p = 1; print; next } /^## / { p = 0 } p')"
+verifier "ca09_entete_du_script : style kanban néon, deux palettes, impression claire, une seule ressource externe facultative (Google Fonts)" 0 "" kn_contient "$kn_entete" 'kanban néon' 'deux palettes' 'impression' "$kn_phrase"
+verifier "ca09_entete_sans_ancienne_phrase : l'en-tête ne dit plus « aucune ressource externe »" 0 "" kn_non kn_contient "$kn_entete" 'aucune ressource externe'
+verifier "ca09_readme : la section du dashboard dit le style kanban néon et la seule ressource externe facultative" 0 "" kn_contient "$kn_readme" 'kanban néon' "$kn_phrase"
+verifier "ca09_readme_sans_ancienne_phrase : le README ne dit plus « aucune ressource externe »" 0 "" kn_non kn_contient "$kn_readme" 'aucune ressource externe'
+verifier "ca09_version : factory/VERSION ($kn_v) est supérieure à 1.34.0, au-dessus de toute version déjà livrée du CHANGELOG, et en tête de celui-ci" 0 "" bash -c 'plus_grande() { [ "$1" != "$2" ] && [ "$(printf "%s\n%s\n" "$1" "$2" | sort -t. -k1,1n -k2,2n -k3,3n | tail -n1)" = "$1" ]; }; plus_grande "$1" 1.34.0 && [ "$(printf "%s\n" "$2" | sed -n "s/^## //p" | sed -n 1p)" = "$1" ] && [ "$(printf "%s\n" "$2" | sed -n "s/^## \([0-9][0-9.]*\)\$/\1/p" | sort -t. -k1,1n -k2,2n -k3,3n | tail -n1)" = "$1" ]' _ "$kn_v" "$kn_cl"
+verifier "ca09_changelog : la section de la version cite F-36, le style kanban néon, la seule ressource externe et la migration" 0 "" kn_contient "$kn_cl_v" 'F-36' 'kanban néon' 'Google Fonts' 'Migration'
+verifier "ca09_upgrade : la section de la version dit remplacer factory/, aucune clé ni donnée à migrer, l'aspect changé et l'avertissement sur la requête à Google, mot pour mot" 0 "" kn_contient "$kn_up_v" 'Remplacez `factory/`' 'aucune clé' 'aspect' "$kn_avert"
+# ca10 : la suite porte les critères, aucun critère sans test, le dépôt de travail n'est pas modifié par la section
+verifier "ca10_criteres : criteres-sans-test.sh 017-01 ne rend aucun critère" 0 "^OK " gf_dans "$depot" env -u TESTS_DIR -u FACTORY_TESTS_DIR scripts/criteres-sans-test.sh 017-01
+verifier "ca10_depot_inchange : git status --porcelain du dépôt de travail est le même avant et après les cas de cette section" 0 "" test "$kn_statut_avant" = "$(git -C "$depot" status --porcelain 2>/dev/null)"
+fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

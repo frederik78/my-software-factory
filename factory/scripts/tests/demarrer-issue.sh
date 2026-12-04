@@ -7,7 +7,7 @@ if section "demarrer-issue.sh (démarrage d'une issue : dossier de travail, stat
   factory/scripts/etat-issues.sh scripts/etat-issues.sh factory/scripts/statuts.sh scripts/statuts.sh factory/scripts/statuts.table factory/scripts/lib-issues.sh \
   factory/scripts/lib-constats.sh factory/scripts/lib-verdict.sh factory/scripts/lib-preuves.sh factory/scripts/lib-dependances.sh factory/scripts/lib-fusion.sh \
   factory/scripts/lib-besoins.sh factory/scripts/lib-config.sh factory/scripts/config-factory.sh scripts/config-factory.sh factory/scripts/verdict-revue.sh scripts/verdict-revue.sh \
-  docs/issues/ docs/prd/ docs/prd/p.md docs/reviews backlog.md docs/issues/001-01-x.md docs/issues/001-02-x.md docs/issues/001-03-x.md; then
+  docs/issues/ docs/prd docs/prd/ docs/prd/p.md docs/reviews backlog.md docs/issues/001-01-x.md docs/issues/001-02-x.md docs/issues/001-03-x.md; then
 # dm_* : dépôts jetables en structure bare (dossier Git commun, dossier de develop, dossiers d'issues frères), sous le dossier temporaire de la suite seulement.
 dm_base() { # dm_base <statut du besoin F-01> : projet source (develop, backlog, PRD) ; les issues s'écrivent ensuite par pr_issue
   garde_git dm_base || return $?
@@ -64,7 +64,7 @@ verifier_exact "ca08_aucune erreur de statuts.sh sur la branche de la seconde is
 dm_base "En cours"
 pr_issue 001-01 "En revue" "" "[]" ""; pr_issue 001-02 "À faire" "" "[]" "" "001-01"; pr_issue 001-03 "À faire" "" "[]" ""; pr_issue 001-04 "À faire" "" "[]" "" "001-05"; pr_issue 001-05 "Fait" "" "[]" ""
 gd_ add -A; gd_ commit -q -m "base"
-gd_ checkout -q -b feat/001-01-x; sed -i.bak 's/^statut: En revue/statut: Fait/' docs/issues/001-01-x.md; rm -f docs/issues/001-01-x.md.bak; gd_ commit -qam "001-01 fait sur sa branche"; gd_ checkout -q develop
+gd_ checkout -q -b feat/001-01-x; pr_issue 001-01 "Fait" "" "[]" ""; gd_ commit -qam "001-01 fait sur sa branche"; gd_ checkout -q develop
 dm_pret; dm_avant="$(dm_etat)"
 verifier_exact "ca09_précondition : la dépendance est Fait sur sa branche et En revue dans develop" 0 "Fait/En revue" sh -c 'printf "%s/%s\n" "$(git show feat/001-01-x:docs/issues/001-01-x.md | sed -n "s/^statut: //p")" "$(sed -n "s/^statut: //p" docs/issues/001-01-x.md)"'
 verifier "ca09_dépendance En revue : refus issue non démarrable, code 1" 1 "^DEMARRAGE REFUSÉ 001-02 : issue non démarrable \(.*001-01.*En revue" dm_cmd 001-02

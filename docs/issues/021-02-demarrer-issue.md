@@ -3,12 +3,12 @@ id: 021-02
 titre: Procédures de deliver en scripts : demarrer-issue.sh
 prd: docs/prd/021-procedures-deliver-en-scripts.md
 besoin: F-42
-statut: En revue
+statut: Fait
 depend_de: [013-07]
 criteres: [CA-08, CA-09, CA-10, CS-03]
 branche: feat/021-02-demarrer-issue
-commits: []
-revue:
+commits: [cb920cb, b5a014f, 93bd59c, 57ffb93, a8edfee, de23c42, 38e4d06, 4a1c6ff]
+revue: docs/reviews/021-02.md
 ---
 
 ## Objectif
@@ -28,3 +28,4 @@ Un test par critère, RED constaté puis GREEN, dans des dépôts jetables en st
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-29 : D-125 (3) : une issue dont une dépendance n'est pas `Fait` et fusionnée est refusée.
 - 2026-11-29 : peut partir en parallèle de 021-01 (scripts distincts) ; leurs suites complètes ne tournent jamais en même temps.
+- 2026-12-04 : FIN-ISSUE OK 021-02 3078e8c : 5722 tests, 0 échec, 0 ignoré (clôture écrite à la main : consigner.sh cloturer refuse après la fusion, develop..HEAD est vide).

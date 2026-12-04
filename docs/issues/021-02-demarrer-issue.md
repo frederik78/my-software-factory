@@ -3,7 +3,7 @@ id: 021-02
 titre: Procédures de deliver en scripts : demarrer-issue.sh
 prd: docs/prd/021-procedures-deliver-en-scripts.md
 besoin: F-42
-statut: À faire
+statut: En revue
 depend_de: [013-07]
 criteres: [CA-08, CA-09, CA-10, CS-03]
 branche: feat/021-02-demarrer-issue

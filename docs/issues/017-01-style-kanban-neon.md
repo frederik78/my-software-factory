@@ -42,3 +42,5 @@ Un test par critère : sur la référence (SHA de `develop` avant la livraison, 
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-28 : livrée après 016-02, 016-04 et 016-05 (mêmes fichiers) ; maquette de référence docs/maquettes/f36-kanban-neon.html.
 - 2026-11-28 : Q-01 (b), police Google Fonts facultative par `@import` (validé par l'utilisateur) ; Q-02 (a), valeurs sûres pour les couleurs absentes de la maquette.
+- 2026-12-04 : écarts au PRD tranchés par l'utilisateur : CA-08 complété (gardes de tests adaptées au-delà de la liste) et CS-03 complété (`--theme ''` = option non fournie), PRD 017 amendé ; l'asset `factory/assets/pico.classless.min.css` a perdu deux URL de ses commentaires de tête (CS-01 sur la page réelle), à refaire à chaque mise à jour de Pico.
+- 2026-12-04 : décision : la police locale (JetBrains Mono, SIL OFL 1.1, woff2 inline) fera un besoin séparé qui amende CA-04, CS-01, RG-05 et RG-09.

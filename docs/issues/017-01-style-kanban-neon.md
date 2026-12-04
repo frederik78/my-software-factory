@@ -3,7 +3,7 @@ id: 017-01
 titre: Style kanban néon du dashboard : palettes sombre et claire, police, forme, accessibilité
 prd: docs/prd/017-style-kanban-neon.md
 besoin: F-36
-statut: À faire
+statut: En cours
 depend_de: [016-02, 016-04, 016-05]
 criteres: [CA-01, CA-02, CA-03, CA-04, CA-05, CA-06, CA-07, CA-08, CA-09, CA-10, CS-01, CS-02, CS-03]
 criteres_justification: 13 critères pour un seul livrable, la feuille de style de la page ; tous lisent la page générée, et découper livrerait un style à moitié (PRD 017, section 9).

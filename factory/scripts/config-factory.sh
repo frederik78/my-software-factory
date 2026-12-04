@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Configuration effective de la factory pour ce projet (lue par lib-config.sh : .factory.conf, .factory.local.conf, variables FACTORY_*).
 #
-# Usage : scripts/config-factory.sh                    (affiche « CLÉ=valeur » pour chaque clé connue, rien d'autre)
-#         scripts/config-factory.sh --max-iterations   (nombre maximal d'itérations développeur <-> relecteur ; 3 par défaut)
-#         scripts/config-factory.sh --mode-revue       (mode de revue : unique ou parallele, parallele par défaut)
-#         scripts/config-factory.sh --max-criteres     (nombre de critères au-delà duquel couverture-prd.sh signale une issue ; 10 par défaut)
-#         scripts/config-factory.sh --nettoyage-apres-fusion   (règle 4 de l'orchestrateur : oui ou non, non par défaut)
-#         scripts/config-factory.sh --besoin-fait-auto         (règle 3 : oui ou non, non par défaut)
-#         scripts/config-factory.sh --demarrage-auto           (règle 5 : oui ou non, non par défaut)
+# Usage : scripts/config-factory.sh                    (affiche « CLÉ=valeur » pour chaque clé connue, sous son nom anglais, dans l'ordre de la table de correspondance, rien d'autre)
+#         scripts/config-factory.sh --correspondance   (une ligne « ANCIEN NOUVEAU » par clé renommée, dans l'ordre de la table : PRD 020, RG-01 et RG-06)
+#         scripts/config-factory.sh --max-iterations   (MAX_REVIEW_ITERATIONS : nombre maximal d'itérations développeur <-> relecteur ; 3 par défaut)
+#         scripts/config-factory.sh --mode-revue       (REVIEW_MODE : mode de revue, unique ou parallele, parallele par défaut)
+#         scripts/config-factory.sh --max-criteres     (MAX_CRITERIA_PER_ISSUE : nombre de critères au-delà duquel couverture-prd.sh signale une issue ; 10 par défaut)
+#         scripts/config-factory.sh --nettoyage-apres-fusion   (CLEANUP_AFTER_MERGE, règle 4 de l'orchestrateur : oui ou non, non par défaut)
+#         scripts/config-factory.sh --besoin-fait-auto         (AUTO_CLOSE_NEED, règle 3 : oui ou non, non par défaut)
+#         scripts/config-factory.sh --demarrage-auto           (AUTO_START, règle 5 : oui ou non, non par défaut)
+#         Un ancien nom de clé (colonne de gauche de --correspondance) est encore lu, avec un avertissement d'une ligne sur la sortie d'erreur (lib-config.sh).
 #         La liste sans option comprend les huit clés du kanban de pilotage (PRD 016) : WIP_LIMIT_ISSUES_IN_PROGRESS, WIP_LIMIT_ISSUES_IN_REVIEW, WIP_LIMIT_NEEDS_IN_PROGRESS (défaut 3, 0 à 999, 0 = sans limite),
 #         MAX_AGE_ISSUES_IN_PROGRESS (2), MAX_AGE_ISSUES_IN_REVIEW (1), MAX_AGE_NEEDS_SPECIFIED (14) (0 à 999, 0 = sans seuil), HISTORY_DAYS (90, 1 à 3650) et HISTORY_COMMITS (1000, 1 à 100000) ;
 #         la valeur est affichée telle qu'elle est lue : le refus d'une valeur hors bornes (code 64) est le fait de la commande qui lit la clé (statuts.sh, etat-issues.sh --prochaine, dashboard.sh).
@@ -25,16 +27,16 @@ MAX_ITERATIONS_DEFAUT=3
 MAX_CRITERES_DEFAUT=10
 defaut() { # defaut <clé> : valeur par défaut d'une clé connue
   case "$1" in
-    MAX_ITERATIONS_REVUE) echo "$MAX_ITERATIONS_DEFAUT" ;;
-    MAX_CRITERES_ISSUE) echo "$MAX_CRITERES_DEFAUT" ;;
-    AGENT_MODELE) echo "$AGENT_MODELE_DEFAUT" ;;
+    MAX_REVIEW_ITERATIONS) echo "$MAX_ITERATIONS_DEFAUT" ;;
+    MAX_CRITERIA_PER_ISSUE) echo "$MAX_CRITERES_DEFAUT" ;;
+    AGENT_MODEL) echo "$AGENT_MODEL_DEFAUT" ;;
     AGENT_EFFORT) echo "$AGENT_EFFORT_DEFAUT" ;;
-    MODE_REVUE) echo "$MODE_REVUE_DEFAUT" ;;
-    NETTOYAGE_APRES_FUSION) echo "$NETTOYAGE_APRES_FUSION_DEFAUT" ;;
-    BESOIN_FAIT_AUTO) echo "$BESOIN_FAIT_AUTO_DEFAUT" ;;
-    DEMARRAGE_AUTO) echo "$DEMARRAGE_AUTO_DEFAUT" ;;
+    REVIEW_MODE) echo "$REVIEW_MODE_DEFAUT" ;;
+    CLEANUP_AFTER_MERGE) echo "$CLEANUP_AFTER_MERGE_DEFAUT" ;;
+    AUTO_CLOSE_NEED) echo "$AUTO_CLOSE_NEED_DEFAUT" ;;
+    AUTO_START) echo "$AUTO_START_DEFAUT" ;;
     AGENTS_SILENCE_MINUTES) echo "$AGENTS_SILENCE_MINUTES_DEFAUT" ;;
-    AGENTS_RETRAIT_MINUTES) echo "$AGENTS_RETRAIT_MINUTES_DEFAUT" ;;
+    AGENTS_REMOVAL_MINUTES) echo "$AGENTS_REMOVAL_MINUTES_DEFAUT" ;;
     DASHBOARD_THEME) echo "$DASHBOARD_THEME_DEFAUT" ;;
     WIP_LIMIT_ISSUES_IN_PROGRESS) echo "$WIP_LIMIT_ISSUES_IN_PROGRESS_DEFAUT" ;;
     WIP_LIMIT_ISSUES_IN_REVIEW) echo "$WIP_LIMIT_ISSUES_IN_REVIEW_DEFAUT" ;;
@@ -44,13 +46,13 @@ defaut() { # defaut <clé> : valeur par défaut d'une clé connue
     MAX_AGE_NEEDS_SPECIFIED) echo "$MAX_AGE_NEEDS_SPECIFIED_DEFAUT" ;;
     HISTORY_DAYS) echo "$HISTORY_DAYS_DEFAUT" ;;
     HISTORY_COMMITS) echo "$HISTORY_COMMITS_DEFAUT" ;;
-    TESTS_BASH_FONCTIONS) echo "$TESTS_BASH_FONCTIONS_DEFAUT" ;;
+    BASH_TEST_FUNCTIONS) echo "$BASH_TEST_FUNCTIONS_DEFAUT" ;;
     REUSE_SUITE_RESULT) echo "$REUSE_SUITE_RESULT_DEFAUT" ;;
     *) echo "" ;;
   esac
 }
 
-usage() { echo "Usage : $0 [--max-iterations | --max-criteres | --mode-revue | --nettoyage-apres-fusion | --besoin-fait-auto | --demarrage-auto]" >&2; exit 64; }
+usage() { echo "Usage : $0 [--correspondance | --max-iterations | --max-criteres | --mode-revue | --nettoyage-apres-fusion | --besoin-fait-auto | --demarrage-auto]" >&2; exit 64; }
 limite() { # limite <clé> : valeur de la clé, entier >= 1, sinon code 64
   local valeur
   valeur="$(config_valeur "$1" "$(defaut "$1")")"
@@ -63,14 +65,15 @@ limite() { # limite <clé> : valeur de la clé, entier >= 1, sinon code 64
 case "${1:-}" in
   "")
     for cle in $CONFIG_CLES; do
-      if [ "$cle" = DOSSIER_TESTS ]; then valeur="$(config_dossier_tests)"; else valeur="$(config_valeur "$cle" "$(defaut "$cle")")"; fi
+      if [ "$cle" = TESTS_DIR ]; then valeur="$(config_dossier_tests)"; else valeur="$(config_valeur "$cle" "$(defaut "$cle")")"; fi
       printf '%s=%s\n' "$cle" "$valeur"
     done ;;
-  --max-iterations) [ $# -eq 1 ] || usage; limite MAX_ITERATIONS_REVUE ;;
-  --max-criteres) [ $# -eq 1 ] || usage; limite MAX_CRITERES_ISSUE ;;
+  --correspondance) [ $# -eq 1 ] || usage; printf '%s\n' "$CONFIG_CORRESPONDANCE" | awk '$1 != $2' ;;
+  --max-iterations) [ $# -eq 1 ] || usage; limite MAX_REVIEW_ITERATIONS ;;
+  --max-criteres) [ $# -eq 1 ] || usage; limite MAX_CRITERIA_PER_ISSUE ;;
   --mode-revue) [ $# -eq 1 ] || usage; config_mode_revue ;;
-  --nettoyage-apres-fusion) [ $# -eq 1 ] || usage; config_oui_non NETTOYAGE_APRES_FUSION ;;
-  --besoin-fait-auto) [ $# -eq 1 ] || usage; config_oui_non BESOIN_FAIT_AUTO ;;
-  --demarrage-auto) [ $# -eq 1 ] || usage; config_oui_non DEMARRAGE_AUTO ;;
+  --nettoyage-apres-fusion) [ $# -eq 1 ] || usage; config_oui_non CLEANUP_AFTER_MERGE ;;
+  --besoin-fait-auto) [ $# -eq 1 ] || usage; config_oui_non AUTO_CLOSE_NEED ;;
+  --demarrage-auto) [ $# -eq 1 ] || usage; config_oui_non AUTO_START ;;
   *) usage ;;
 esac

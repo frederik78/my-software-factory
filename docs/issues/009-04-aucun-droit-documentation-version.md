@@ -27,3 +27,4 @@ Un test par critère qui échoue puis réussit (RED constaté), suite verte, `sc
 
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
+- 2026-12-03 : D-149 : « aucun droit nouveau » (RG 3, CA-14) s'entend par rapport à D-86 : la session fusionne dans `develop` sous les conditions de D-86 (013-06 l'écrit dans `AGENTS.md` et son modèle) ; le garde-statuts et la preuve « aucun droit nouveau » de cette issue vérifient que les règles 3, 4 et 5 n'ajoutent aucun droit de plus que D-86 (jamais de push, jamais dans `main`), sans exiger que seul l'utilisateur fusionne.

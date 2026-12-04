@@ -3,12 +3,12 @@ id: 013-06
 titre: Coût des livraisons : developer repris, passation, briefs courts, tours de revue, ordre des commits, documentation et version
 prd: docs/prd/013-cout-des-livraisons.md
 besoin: F-28
-statut: À faire
+statut: Fait
 depend_de: [013-02, 013-04, 013-05, 013-07]
 criteres: [CA-31, CA-32, CA-33, CA-34, CA-35, CA-36, CA-37, CS-11, CS-12]
 branche: feat/013-06-developer-repris-briefs-version
-commits: []
-revue:
+commits: [cc72b40, d1073b6, e1f8ebe, fb92696, 914ea76, 183665a, c511d87, 27a8515, 96cf8c8, c5ebefd, 77c23ae, b10f5da, 6c957ef, eb77b0b, 103f68a, 538bd78, ee364b5, a1b417b, ebfc1e1, 99fc45a, afbc71c, c6adb84, d7ff49a, b10b356, f190a90, 3612de9, 4bc274e, 3ed511d, 0dafaf4, 422fe20, cc0094c, 6ac6a73, 5d7fbfb]
+revue: docs/reviews/013-06.md
 ---
 
 ## Objectif
@@ -41,3 +41,7 @@ Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-28 : demande de l'utilisateur (hors critères du PRD) : la règle de fusion dit D-86 en entier, dans `AGENTS.md` et dans `factory/templates/AGENTS.md`, à chaque endroit qui dit aujourd'hui que seul l'utilisateur fusionne (ligne « **INTERDIT** aux agents… », Modèle de branches, Tests, Principes, « aucune ne donne le droit… de fusionner ») : la session fusionne dans `develop` (1) une branche d'issue dont la revue est APPROUVÉ et `fin-issue.sh` à `FIN-ISSUE OK`, (2) une branche `docs/…` dès sa relecture ; avant la fusion, la suite complète tourne avec l'historique ; pousser, réécrire l'historique, fusionner dans `main` et lire les secrets restent interdits (décision de l'utilisateur du 2026-11-28).
 - 2026-11-28 : mesure M5 relevée par la session à la clôture du besoin (`docs/lessons.md`), hors de cette issue.
 - 2026-11-28 : amendement D-108 (F-37), Q-07 option C (décision de l'utilisateur) : dépend aussi de 013-07, livrée juste après 013-04 ; CA-37 étendu à CA-45 et CS-15 ; CHANGELOG à huit besoins.
+- 2026-12-03 : CA-37, tests existants modifiés (modifications voulues, justifiées) : golden `ca12-deliver-etapes-3-4-unique.txt` (deux lignes de l'étape 4 : mise en revue avant la vérification, RG-14) ; empreintes du brief du reviewer (`doc-deliver.sh` ca12, `doc-prompts.sh` ca10) et du début de `report-format.md` (ca09) : champs « Extrait du PRD » et « Plage de commits », section « Vérification » ; empreinte du corps de `developer.md` (`doc-roles.sh` ca44, point 9 : ni suite complète ni `fin-issue.sh`) ; garde du recueil (`doc-constats.sh` cs04 : la ligne de sortie de consigne de l'annexe est une ligne attendue, elle décrit un manquement) ; en-tête des règles de l'orchestrateur (`doc-agents.sh` ca05 et cs02 : « ni de fusionner hors des conditions de D-86 ») ; `ca22_étape inconnue` de `consigner.sh` (l'étape `passation` existe : l'étape inconnue devient `suspendre`).
+- 2026-12-03 : huitième annexe `reprise-tours.md` (lue aux étapes 2 à 5) : noyau 25 891 octets pour un plafond de 25 941 (ca15 inchangé) ; étape 1 (tests ciblés), étape 2 (mise en revue avant la vérification) et étape 4 (reprise, ordre) du noyau changées.
+- 2026-12-03 : M3 sur l'issue 012-02 : 83 678 -> 51 552 octets (61,6 %) ; la cible indicative de la moitié n'est pas atteinte (`AGENTS.md` et `report-format.md` pèsent 28 Ko, lus en entier).
+- 2026-12-03 : FIN-ISSUE OK 013-06 5d7fbfb : 5679 tests, 0 échec, 0 ignoré

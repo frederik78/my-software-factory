@@ -30,3 +30,4 @@ Gardes de texte RED avant (lignes absentes) puis GREEN ; mutations appliquées s
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - Ordre imposé (zone `AGENTS.md`, son modèle et skill `deliver`) : 015-01, puis 018-04, puis 019-03 ; elles ne partent jamais en même temps.
+- 2026-12-03 : D-148 : la limite écrite de RG-20 (documentation de cette issue) liste les contournements de `--no-verify` que les quatre règles ne couvrent pas : option abrégée (`--no-ver`), option groupée (`-an`), `git -c core.hooksPath=…`, `git config core.hooksPath`, `chmod -x` ou suppression du hook ; aucune règle de permission en plus. Le hook refuse aussi quand `develop` n'a pas `controle-fusion.sh` (RG-08 amendé) : à documenter.

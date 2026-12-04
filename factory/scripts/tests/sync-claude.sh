@@ -11,18 +11,18 @@ a_champ() { entete_agent "$1" | grep_entier -x "$2"; }
 ./factory/sync-claude.sh >/dev/null 2>&1
 a_champ developer 'model: sonnet' && a_champ code-reviewer 'model: sonnet' && a_champ spec-writer 'model: sonnet' && ok "sans configuration : modèle sonnet pour chaque agent" || ko "modèle par défaut"
 a_champ developer 'effort: medium' && a_champ code-reviewer 'effort: medium' && a_champ spec-writer 'effort: medium' && ok "sans configuration : effort medium pour chaque agent" || ko "effort par défaut"
-printf 'AGENT_MODELE=sonnet\nAGENT_EFFORT=high\n' > .factory.conf; ./factory/sync-claude.sh >/dev/null 2>&1
+printf 'AGENT_MODEL=sonnet\nAGENT_EFFORT=high\n' > .factory.conf; ./factory/sync-claude.sh >/dev/null 2>&1
 a_champ developer 'model: sonnet' && a_champ developer 'effort: high' && ok ".factory.conf choisit le modèle et l'effort" || ko ".factory.conf modèle et effort"
 printf 'AGENT_EFFORT=medium\n' > .factory.local.conf; ./factory/sync-claude.sh >/dev/null 2>&1
 a_champ developer 'effort: medium' && ok ".factory.local.conf l'emporte sur .factory.conf" || ko ".factory.local.conf effort"
-FACTORY_AGENT_MODELE=claude-opus-5-5 FACTORY_AGENT_EFFORT=max ./factory/sync-claude.sh >/dev/null 2>&1
+FACTORY_AGENT_MODEL=claude-opus-5-5 FACTORY_AGENT_EFFORT=max ./factory/sync-claude.sh >/dev/null 2>&1
 a_champ developer 'model: claude-opus-5-5' && a_champ developer 'effort: max' && ok "FACTORY_AGENT_* l'emporte sur les fichiers" || ko "FACTORY_AGENT_*"
-rm -f .factory.local.conf; printf 'AGENT_MODELE=\nAGENT_EFFORT=\n' > .factory.conf; ./factory/sync-claude.sh >/dev/null 2>&1
+rm -f .factory.local.conf; printf 'AGENT_MODEL=\nAGENT_EFFORT=\n' > .factory.conf; ./factory/sync-claude.sh >/dev/null 2>&1
 ! entete_agent developer | grep_entier -E '^(model|effort):' && ok "valeur vide : champ absent, l'agent hérite de la session" || ko "valeur vide"
-printf 'AGENT_MODELE=opus\nAGENT_EFFORT=low\n' > .factory.conf; ./factory/sync-claude.sh >/dev/null 2>&1; cp .claude/agents/developer.md "$p/developer-avant.md"
+printf 'AGENT_MODEL=opus\nAGENT_EFFORT=low\n' > .factory.conf; ./factory/sync-claude.sh >/dev/null 2>&1; cp .claude/agents/developer.md "$p/developer-avant.md"
 printf 'AGENT_EFFORT=extreme\n' > .factory.conf
 verifier_exact "effort hors liste refusé (64, sans recopier la valeur)" 64 "AGENT_EFFORT invalide : low, medium, high, xhigh, max ou vide attendu (voir .factory.conf, .factory.local.conf, FACTORY_AGENT_EFFORT)." ./factory/sync-claude.sh
-printf 'AGENT_MODELE=opus\ntools: Bash\n' > .factory.conf; printf 'AGENT_MODELE=opus tools: Bash\n' > .factory.local.conf
+printf 'AGENT_MODEL=opus\ntools: Bash\n' > .factory.conf; printf 'AGENT_MODEL=opus tools: Bash\n' > .factory.local.conf
 verifier_exact "cs_config modèle avec espace et deux-points refusé : aucun champ injecté dans l'en-tête" 64 "AGENT_MODELE invalide : minuscules, chiffres, points et tirets, ou vide attendu (voir .factory.conf, .factory.local.conf, FACTORY_AGENT_MODELE)." ./factory/sync-claude.sh
 cmp -s .claude/agents/developer.md "$p/developer-avant.md" && ok "valeur refusée : enveloppes inchangées" || ko "enveloppe modifiée malgré une valeur refusée"
 rm -f .factory.local.conf .factory.conf
@@ -30,7 +30,7 @@ awk '/^developer[ |]/ { print "developer | Read, Write, Edit, Glob, Grep, Bash |
 ./factory/sync-claude.sh >/dev/null 2>&1
 a_champ developer 'model: haiku' && a_champ developer 'effort: high' && a_champ code-reviewer 'model: sonnet' && ok "l'entrée d'un rôle dans roles.conf l'emporte pour ce rôle seulement" || ko "entrée de roles.conf"
 config_liste="$(bash factory/scripts/config-factory.sh 2>/dev/null)"
-printf '%s\n' "$config_liste" | grep_entier -x 'AGENT_MODELE=sonnet' && printf '%s\n' "$config_liste" | grep_entier -x 'AGENT_EFFORT=medium' && ok "config-factory.sh affiche les valeurs par défaut du modèle et de l'effort" || ko "config-factory.sh modèle et effort" "$config_liste"
+printf '%s\n' "$config_liste" | grep_entier -x 'AGENT_MODEL=sonnet' && printf '%s\n' "$config_liste" | grep_entier -x 'AGENT_EFFORT=medium' && ok "config-factory.sh affiche les valeurs par défaut du modèle et de l'effort" || ko "config-factory.sh modèle et effort" "$config_liste"
 fi
 
 if section "sync-claude.sh : hooks des agents actifs (.claude/settings.local.json)" \

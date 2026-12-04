@@ -223,7 +223,7 @@ p="$(nouveau_projet)"; cd "$p" || exit 1
 issue_id "$p" 002-01 "En cours" docs/prd/002-m.md "[CA-10]" "[]"
 issue_id "$p" 002-02 "En cours" docs/prd/002-m.md "[CA-10, CS-01]" "[]"
 # verdict_cas <description> <code attendu> <fichier de tests> [issue] : le contenu du fichier vient de l'entrée standard.
-# Attention : ce helper porte le nom d'une fonction de test reconnue par défaut (TESTS_BASH_FONCTIONS) ; ses appels ci-dessous sont donc des déclarations
+# Attention : ce helper porte le nom d'une fonction de test reconnue par défaut (BASH_TEST_FUNCTIONS) ; ses appels ci-dessous sont donc des déclarations
 # de test pour le contrôle lui-même. Voulu (le dépôt se contrôle avec ses propres cas) ; sa ligne de définition n'est pas reconnue (pas de guillemet après le nom).
 verdict_cas() {
   local iss="${4:-002-01}"
@@ -434,23 +434,23 @@ p="$(nouveau_projet)"; cd "$p" || exit 1
 issue_id "$p" 002-01 "En cours" docs/prd/002-m.md "[CA-10]" "[]"
 mkdir -p src/test
 # Message attendu, écrit en littéral (source indépendante du code) ; la valeur refusée n'y est jamais recopiée.
-invalide_f="TESTS_BASH_FONCTIONS invalide : 1 à 20 noms séparés par des espaces, chacun de 64 caractères au plus parmi A-Z a-z 0-9 _ et ne commençant pas par un chiffre (voir .factory.conf, .factory.local.conf, FACTORY_TESTS_BASH_FONCTIONS)."
+invalide_f="BASH_TEST_FUNCTIONS invalide : 1 à 20 noms séparés par des espaces, chacun de 64 caractères au plus parmi A-Z a-z 0-9 _ et ne commençant pas par un chiffre (voir .factory.conf, .factory.local.conf, FACTORY_BASH_TEST_FUNCTIONS)."
 printf 'cas "ca10_x" 0\n' > src/test/t.sh
-verifier "ca03_TESTS_BASH_FONCTIONS=cas : la ligne cas couvre CA-10" 0 "^OK " env FACTORY_TESTS_BASH_FONCTIONS=cas scripts/criteres-sans-test.sh 002-01
+verifier "ca03_BASH_TEST_FUNCTIONS=cas : la ligne cas couvre CA-10" 0 "^OK " env FACTORY_BASH_TEST_FUNCTIONS=cas scripts/criteres-sans-test.sh 002-01
 printf 'verifier "ca10_x" 0\n' > src/test/t.sh
-verifier "ca03_la liste remplace le défaut : verifier ne couvre plus (MANQUE)" 1 "^MANQUE " env FACTORY_TESTS_BASH_FONCTIONS=cas scripts/criteres-sans-test.sh 002-01
+verifier "ca03_la liste remplace le défaut : verifier ne couvre plus (MANQUE)" 1 "^MANQUE " env FACTORY_BASH_TEST_FUNCTIONS=cas scripts/criteres-sans-test.sh 002-01
 verifier "ca03_sans clé : défaut inchangé" 0 "^OK " scripts/criteres-sans-test.sh 002-01
 
 # Valeur refusée : code 64, message exact, et l'erreur précède toute lecture des tests (le dossier de tests absent n'est pas signalé).
 refuse_f() { # refuse_f <description> <valeur>
-  verifier_exact "$1" 64 "$invalide_f" env FACTORY_TESTS_BASH_FONCTIONS="$2" DOSSIER_TESTS=absent scripts/criteres-sans-test.sh 002-01
+  verifier_exact "$1" 64 "$invalide_f" env FACTORY_BASH_TEST_FUNCTIONS="$2" TESTS_DIR=absent scripts/criteres-sans-test.sh 002-01
 }
 # Les cas ci-dessous passent par refuse_f (message exact) ; une déclaration `verifier` littérale par critère le rend visible du contrôle des critères.
-verifier "ca14_liste vide : code 64 et message TESTS_BASH_FONCTIONS invalide" 64 "^TESTS_BASH_FONCTIONS invalide" env FACTORY_TESTS_BASH_FONCTIONS= DOSSIER_TESTS=absent scripts/criteres-sans-test.sh 002-01
+verifier "ca14_liste vide : code 64 et message BASH_TEST_FUNCTIONS invalide" 64 "^BASH_TEST_FUNCTIONS invalide" env FACTORY_BASH_TEST_FUNCTIONS= TESTS_DIR=absent scripts/criteres-sans-test.sh 002-01
 refuse_f "ca14_liste vide refusée" ""
 refuse_f "ca14_espaces seuls refusés" "   "
 for v in a-b a.b 1a -a 'a;b' '$(x)' 'a*' "$(printf 'a%.0s' $(seq 65))" "$(printf 'n%s ' $(seq 21))"; do refuse_f "ca14_valeur refusée : ${v:0:20}" "$v"; done
-accepte_f() { printf 'cas "ca10_x" 0\n' > src/test/t.sh; verifier "$1" 0 "^OK " env FACTORY_TESTS_BASH_FONCTIONS="$2" scripts/criteres-sans-test.sh 002-01; }
+accepte_f() { printf 'cas "ca10_x" 0\n' > src/test/t.sh; verifier "$1" 0 "^OK " env FACTORY_BASH_TEST_FUNCTIONS="$2" scripts/criteres-sans-test.sh 002-01; }
 printf 'cas "ca10_x" 0\n' > src/test/t.sh
 accepte_f "ca14_borne : nom de 64 caractères accepté" "cas $(printf 'a%.0s' $(seq 64))"
 accepte_f "ca14_borne : 20 noms acceptés" "cas $(printf 'n%s ' $(seq 19))"
@@ -458,17 +458,17 @@ accepte_f "ca14_espaces multiples et de bord tolérés" "  cas   verifier "
 
 # Priorité : variable > .factory.local.conf > .factory.conf > défaut.
 rm -f .factory.conf .factory.local.conf
-printf 'TESTS_BASH_FONCTIONS=confv\n' > .factory.conf
+printf 'BASH_TEST_FUNCTIONS=confv\n' > .factory.conf
 printf 'confv "ca10_x" 0\n' > src/test/t.sh
 verifier "ca15_.factory.conf lu" 0 "^OK " scripts/criteres-sans-test.sh 002-01
-printf 'TESTS_BASH_FONCTIONS=conflocal\n' > .factory.local.conf
+printf 'BASH_TEST_FUNCTIONS=conflocal\n' > .factory.local.conf
 verifier "ca15_.factory.local.conf l'emporte sur .factory.conf" 1 "^MANQUE " scripts/criteres-sans-test.sh 002-01
 printf 'conflocal "ca10_x" 0\n' > src/test/t.sh
 verifier "ca15_.factory.local.conf lu" 0 "^OK " scripts/criteres-sans-test.sh 002-01
 printf 'cvar "ca10_x" 0\n' > src/test/t.sh
-verifier "ca15_la variable l'emporte sur les deux fichiers" 0 "^OK " env FACTORY_TESTS_BASH_FONCTIONS=cvar scripts/criteres-sans-test.sh 002-01
-verifier_exact "ca15_variable vide : l'emporte aussi, donc refusée" 64 "$invalide_f" env FACTORY_TESTS_BASH_FONCTIONS= scripts/criteres-sans-test.sh 002-01
-rm -f .factory.local.conf; printf 'TESTS_BASH_FONCTIONS=\n' > .factory.conf
+verifier "ca15_la variable l'emporte sur les deux fichiers" 0 "^OK " env FACTORY_BASH_TEST_FUNCTIONS=cvar scripts/criteres-sans-test.sh 002-01
+verifier_exact "ca15_variable vide : l'emporte aussi, donc refusée" 64 "$invalide_f" env FACTORY_BASH_TEST_FUNCTIONS= scripts/criteres-sans-test.sh 002-01
+rm -f .factory.local.conf; printf 'BASH_TEST_FUNCTIONS=\n' > .factory.conf
 verifier_exact "ca15_valeur vide dans .factory.conf : refusée" 64 "$invalide_f" scripts/criteres-sans-test.sh 002-01
 rm -f .factory.conf
 
@@ -477,31 +477,31 @@ printf 'verifier "ca10_x" 0\n' > src/test/t.sh
 for v in 'verifier;touch marque' '$(touch marque)' '`touch marque`' '.*' 'a|b' 'a b;c' '-x' "$(printf 'verifier\ntouch marque')" "$(printf 'verifier\ttouch')" 'é'; do
   refuse_f "cs02_valeur hostile refusée : $(printf '%s' "$v" | tr '\n\t' '  ')" "$v"
 done
-verifier "cs02_valeur « verifier;touch marque » : code 64, message TESTS_BASH_FONCTIONS invalide" 64 "^TESTS_BASH_FONCTIONS invalide" env FACTORY_TESTS_BASH_FONCTIONS='verifier;touch marque' scripts/criteres-sans-test.sh 002-01
+verifier "cs02_valeur « verifier;touch marque » : code 64, message BASH_TEST_FUNCTIONS invalide" 64 "^BASH_TEST_FUNCTIONS invalide" env FACTORY_BASH_TEST_FUNCTIONS='verifier;touch marque' scripts/criteres-sans-test.sh 002-01
 [ ! -e marque ] && ok "cs02_aucune commande de la valeur exécutée (pas de fichier marque)" || ko "cs02_fichier marque créé" "marque existe"
 # Le motif .* est refusé comme les autres (liste ci-dessus) : code 64 et message seul, aucune ligne OK ni MANQUE, donc jamais un critère couvert.
-verifier_exact "cs02_valeur avec saut de ligne final refusée (rien n'est rogné)" 64 "$invalide_f" env FACTORY_TESTS_BASH_FONCTIONS="$(printf 'verifier\n.')" scripts/criteres-sans-test.sh 002-01
+verifier_exact "cs02_valeur avec saut de ligne final refusée (rien n'est rogné)" 64 "$invalide_f" env FACTORY_BASH_TEST_FUNCTIONS="$(printf 'verifier\n.')" scripts/criteres-sans-test.sh 002-01
 
 # Fichier de configuration : jamais sourcé ni évalué, clés inconnues ignorées.
-printf 'AUTRE=`touch marque`\nDOSSIER_TESTS=\nTESTS_BASH_FONCTIONS=verifier\n' > .factory.conf
+printf 'AUTRE=`touch marque`\nTESTS_DIR=\nBASH_TEST_FUNCTIONS=verifier\n' > .factory.conf
 verifier "cs04_.factory.conf hostile : lu sans exécution, clés inconnues ignorées" 0 "^OK " scripts/criteres-sans-test.sh 002-01
-printf 'DOSSIER_TESTS=$(touch marque)\n' > .factory.conf
-verifier_exact "cs04_DOSSIER_TESTS=\$(touch marque) : lu comme un chemin introuvable (64), jamais évalué" 64 'Dossier de tests introuvable : $(touch marque)' scripts/criteres-sans-test.sh 002-01
+printf 'TESTS_DIR=$(touch marque)\n' > .factory.conf
+verifier_exact "cs04_TESTS_DIR=\$(touch marque) : lu comme un chemin introuvable (64), jamais évalué" 64 'Dossier de tests introuvable : $(touch marque)' scripts/criteres-sans-test.sh 002-01
 [ ! -e marque ] && ok "cs04_aucune commande du fichier exécutée (pas de fichier marque)" || ko "cs04_fichier marque créé" "marque existe"
-printf 'TESTS_BASH_FONCTIONS=$(touch marque)\n' > .factory.conf
+printf 'BASH_TEST_FUNCTIONS=$(touch marque)\n' > .factory.conf
 verifier_exact "cs04_valeur de la clé elle-même : refusée, jamais évaluée" 64 "$invalide_f" scripts/criteres-sans-test.sh 002-01
-printf 'TESTS_BASH_FONCTIONS=verifier;touch marque\n' > .factory.local.conf
+printf 'BASH_TEST_FUNCTIONS=verifier;touch marque\n' > .factory.local.conf
 verifier_exact "cs04_idem dans .factory.local.conf (point-virgule)" 64 "$invalide_f" scripts/criteres-sans-test.sh 002-01
 [ ! -e marque ] && ok "cs04_toujours pas de fichier marque" || ko "cs04_fichier marque créé" "marque existe"
 rm -f .factory.conf .factory.local.conf
 
 # Caractères de contrôle : le message tient sur une seule ligne, sans séquence d'échappement ni retour chariot.
 esc_f="$(printf 'ver\033[31mifier\r\rFAUX')"
-sortie_f="$(env FACTORY_TESTS_BASH_FONCTIONS="$esc_f" scripts/criteres-sans-test.sh 002-01 2>&1 >/dev/null)"
+sortie_f="$(env FACTORY_BASH_TEST_FUNCTIONS="$esc_f" scripts/criteres-sans-test.sh 002-01 2>&1 >/dev/null)"
 [ "$sortie_f" = "$invalide_f" ] && [ "$(printf '%s\n' "$sortie_f" | wc -l | tr -d ' ')" = 1 ] && ok "cs06_séquence d'échappement et retours chariot : message exact sur une ligne" || ko "cs06_message" "$(printf '%s' "$sortie_f" | od -c | head -3)"
-verifier "cs06_valeur avec séquence d'échappement : message sans caractère de contrôle, sur une ligne" 64 "^TESTS_BASH_FONCTIONS invalide[^[:cntrl:]]*$" env FACTORY_TESTS_BASH_FONCTIONS="$esc_f" scripts/criteres-sans-test.sh 002-01
+verifier "cs06_valeur avec séquence d'échappement : message sans caractère de contrôle, sur une ligne" 64 "^BASH_TEST_FUNCTIONS invalide[^[:cntrl:]]*$" env FACTORY_BASH_TEST_FUNCTIONS="$esc_f" scripts/criteres-sans-test.sh 002-01
 printf '%s' "$sortie_f" | LC_ALL=C grep -q "[[:cntrl:]]" && ko "cs06_caractère de contrôle brut dans le message" "$(printf '%s' "$sortie_f" | od -c | head -3)" || ok "cs06_aucun caractère de contrôle brut dans le message"
-sortie_f="$(printf 'TESTS_BASH_FONCTIONS=ab\033[31mc\r\n' > .factory.conf; scripts/criteres-sans-test.sh 002-01 2>&1 >/dev/null)"
+sortie_f="$(printf 'BASH_TEST_FUNCTIONS=ab\033[31mc\r\n' > .factory.conf; scripts/criteres-sans-test.sh 002-01 2>&1 >/dev/null)"
 [ "$sortie_f" = "$invalide_f" ] && ok "cs06_séquence d'échappement dans .factory.conf : message exact" || ko "cs06_fichier" "$(printf '%s' "$sortie_f" | od -c | head -3)"
 rm -f .factory.conf
 fi
@@ -519,24 +519,24 @@ manque_f() { # manque_f <critère lu> : ligne attendue quand seul ce critère es
   printf 'MANQUE 002-11-x.md: 4/5 sans test :%s' "$lus"
 }
 rm -f .factory.conf .factory.local.conf
-printf 'DOSSIER_TESTS=dd\n' > .factory.conf
-verifier "ca10_DOSSIER_TESTS dans .factory.conf : ce dossier est lu (pas src/test)" 1 "^$(manque_f CA-13)$" env scripts/criteres-sans-test.sh 002-11
+printf 'TESTS_DIR=dd\n' > .factory.conf
+verifier "ca10_TESTS_DIR dans .factory.conf : ce dossier est lu (pas src/test)" 1 "^$(manque_f CA-13)$" env scripts/criteres-sans-test.sh 002-11
 # Les cinq sources sont toutes renseignées ; on retire la plus forte une à une.
-printf 'DOSSIER_TESTS=dc\n' > .factory.local.conf
-verifier "ca11_cinq sources : la variable DOSSIER_TESTS l'emporte" 1 "^$(manque_f CA-10)$" env DOSSIER_TESTS=da FACTORY_DOSSIER_TESTS=db scripts/criteres-sans-test.sh 002-11
-verifier "ca11_sans la variable : FACTORY_DOSSIER_TESTS l'emporte" 1 "^$(manque_f CA-11)$" env FACTORY_DOSSIER_TESTS=db scripts/criteres-sans-test.sh 002-11
-verifier "ca11_sans FACTORY_DOSSIER_TESTS : .factory.local.conf l'emporte" 1 "^$(manque_f CA-12)$" env scripts/criteres-sans-test.sh 002-11
+printf 'TESTS_DIR=dc\n' > .factory.local.conf
+verifier "ca11_cinq sources : la variable TESTS_DIR l'emporte" 1 "^$(manque_f CA-10)$" env TESTS_DIR=da FACTORY_TESTS_DIR=db scripts/criteres-sans-test.sh 002-11
+verifier "ca11_sans la variable : FACTORY_TESTS_DIR l'emporte" 1 "^$(manque_f CA-11)$" env FACTORY_TESTS_DIR=db scripts/criteres-sans-test.sh 002-11
+verifier "ca11_sans FACTORY_TESTS_DIR : .factory.local.conf l'emporte" 1 "^$(manque_f CA-12)$" env scripts/criteres-sans-test.sh 002-11
 rm -f .factory.local.conf
 verifier "ca11_sans .factory.local.conf : .factory.conf l'emporte" 1 "^$(manque_f CA-13)$" env scripts/criteres-sans-test.sh 002-11
 rm -f .factory.conf
 verifier "ca11_sans .factory.conf : détection automatique (src/test)" 1 "^$(manque_f CA-14)$" env scripts/criteres-sans-test.sh 002-11
-printf 'DOSSIER_TESTS=dd\n' > .factory.conf; printf 'DOSSIER_TESTS=dc\n' > .factory.local.conf
-verifier "ca11_variable DOSSIER_TESTS vide = non définie : la source suivante s'applique" 1 "^$(manque_f CA-11)$" env DOSSIER_TESTS= FACTORY_DOSSIER_TESTS=db scripts/criteres-sans-test.sh 002-11
-verifier "ca11_FACTORY_DOSSIER_TESTS vide (définie) : détection, pas la valeur des fichiers" 1 "^$(manque_f CA-14)$" env FACTORY_DOSSIER_TESTS= scripts/criteres-sans-test.sh 002-11
-printf 'DOSSIER_TESTS=\n' > .factory.local.conf
-verifier "ca11_DOSSIER_TESTS= vide dans .factory.local.conf : détection, pas .factory.conf" 1 "^$(manque_f CA-14)$" env scripts/criteres-sans-test.sh 002-11
-printf 'DOSSIER_TESTS=\n' > .factory.conf; rm -f .factory.local.conf
-verifier "ca11_DOSSIER_TESTS= vide dans .factory.conf : détection, pas d'erreur" 1 "^$(manque_f CA-14)$" env scripts/criteres-sans-test.sh 002-11
+printf 'TESTS_DIR=dd\n' > .factory.conf; printf 'TESTS_DIR=dc\n' > .factory.local.conf
+verifier "ca11_variable TESTS_DIR vide = non définie : la source suivante s'applique" 1 "^$(manque_f CA-11)$" env TESTS_DIR= FACTORY_TESTS_DIR=db scripts/criteres-sans-test.sh 002-11
+verifier "ca11_FACTORY_TESTS_DIR vide (définie) : détection, pas la valeur des fichiers" 1 "^$(manque_f CA-14)$" env FACTORY_TESTS_DIR= scripts/criteres-sans-test.sh 002-11
+printf 'TESTS_DIR=\n' > .factory.local.conf
+verifier "ca11_TESTS_DIR= vide dans .factory.local.conf : détection, pas .factory.conf" 1 "^$(manque_f CA-14)$" env scripts/criteres-sans-test.sh 002-11
+printf 'TESTS_DIR=\n' > .factory.conf; rm -f .factory.local.conf
+verifier "ca11_TESTS_DIR= vide dans .factory.conf : détection, pas d'erreur" 1 "^$(manque_f CA-14)$" env scripts/criteres-sans-test.sh 002-11
 rm -f .factory.conf
 
 # Détection automatique inchangée : src/test, puis tests, puis test.
@@ -550,48 +550,48 @@ verifier "ca12_sans configuration : test en dernier" 1 "^$(manque_f CA-11)$" env
 
 # Dossier configuré absent : introuvable, code 64, jamais de repli sur la détection (test existe ici).
 absent_f="Dossier de tests introuvable : absent"
-verifier "ca13_variable DOSSIER_TESTS vers un dossier absent : 64, sans repli" 64 "^$absent_f$" env DOSSIER_TESTS=absent scripts/criteres-sans-test.sh 002-11
-verifier "ca13_FACTORY_DOSSIER_TESTS vers un dossier absent : 64, sans repli" 64 "^$absent_f$" env FACTORY_DOSSIER_TESTS=absent scripts/criteres-sans-test.sh 002-11
-printf 'DOSSIER_TESTS=absent\n' > .factory.local.conf
+verifier "ca13_variable TESTS_DIR vers un dossier absent : 64, sans repli" 64 "^$absent_f$" env TESTS_DIR=absent scripts/criteres-sans-test.sh 002-11
+verifier "ca13_FACTORY_TESTS_DIR vers un dossier absent : 64, sans repli" 64 "^$absent_f$" env FACTORY_TESTS_DIR=absent scripts/criteres-sans-test.sh 002-11
+printf 'TESTS_DIR=absent\n' > .factory.local.conf
 verifier "ca13_.factory.local.conf vers un dossier absent : 64, sans repli" 64 "^$absent_f$" scripts/criteres-sans-test.sh 002-11
-rm -f .factory.local.conf; printf 'DOSSIER_TESTS=absent\n' > .factory.conf
+rm -f .factory.local.conf; printf 'TESTS_DIR=absent\n' > .factory.conf
 verifier "ca13_.factory.conf vers un dossier absent : 64, sans repli" 64 "^$absent_f$" scripts/criteres-sans-test.sh 002-11
 rm -f .factory.conf
 
 # La valeur est un chemin, jamais une option : absente, elle est introuvable (64) ; présente, elle est lue comme un dossier.
 for v in -n --help -- 'a b' '-n x' '--version' '$(touch marque)'; do
   motif_v="^Dossier de tests introuvable : $(printf '%s' "$v" | sed 's/[][\.*^$(){}?+|/]/\\&/g')$"
-  verifier "cs03_valeur « $v » absente : lue comme un chemin, introuvable (64)" 64 "$motif_v" env DOSSIER_TESTS="$v" scripts/criteres-sans-test.sh 002-11
-  printf 'DOSSIER_TESTS=%s\n' "$v" > .factory.conf
+  verifier "cs03_valeur « $v » absente : lue comme un chemin, introuvable (64)" 64 "$motif_v" env TESTS_DIR="$v" scripts/criteres-sans-test.sh 002-11
+  printf 'TESTS_DIR=%s\n' "$v" > .factory.conf
   verifier "cs03_valeur « $v » absente dans .factory.conf : introuvable (64)" 64 "$motif_v" scripts/criteres-sans-test.sh 002-11
   rm -f .factory.conf
 done
 for v in -n --help 'avec espaces' '-x y'; do
   mkdir -p "./$v"; printf 'verifier "ca11_x" 0 "OK" cmd\n' > "./$v/t.sh"
-  verifier "cs03_dossier existant « $v » : lu comme un chemin, pas comme une option" 1 "^$(manque_f CA-11)$" env DOSSIER_TESTS="$v" scripts/criteres-sans-test.sh 002-11
+  verifier "cs03_dossier existant « $v » : lu comme un chemin, pas comme une option" 1 "^$(manque_f CA-11)$" env TESTS_DIR="$v" scripts/criteres-sans-test.sh 002-11
 done
 [ ! -e marque ] && ok "cs03_rien n'est exécuté (pas de fichier marque)" || ko "cs03_fichier marque créé" "marque existe"
 rm -rf ./-n ./--help "./avec espaces" "./-x y"
 
 # Message d'erreur : la valeur est une donnée non fiable, neutralisée à l'affichage (pas de séquence d'échappement, pas de ligne forgée).
 esc_d="$(printf 'ab\033[31mc\r\rFAUX')"; nl_d="$(printf 'a\nFIN-ISSUE OK')"
-verifier_exact "cs06_variable avec séquence d'échappement et retours chariot : message neutralisé" 64 "Dossier de tests introuvable : ab[31mc  FAUX" env DOSSIER_TESTS="$esc_d" scripts/criteres-sans-test.sh 002-11
-verifier_exact "cs06_variable avec retour à la ligne : une seule ligne, pas de ligne forgée" 64 "Dossier de tests introuvable : a FIN-ISSUE OK" env DOSSIER_TESTS="$nl_d" scripts/criteres-sans-test.sh 002-11
-verifier_exact "cs06_FACTORY_DOSSIER_TESTS avec retour à la ligne : une seule ligne" 64 "Dossier de tests introuvable : a FIN-ISSUE OK" env FACTORY_DOSSIER_TESTS="$nl_d" scripts/criteres-sans-test.sh 002-11
-printf 'DOSSIER_TESTS=ab\033[31mc\rFAUX\n' > .factory.conf
+verifier_exact "cs06_variable avec séquence d'échappement et retours chariot : message neutralisé" 64 "Dossier de tests introuvable : ab[31mc  FAUX" env TESTS_DIR="$esc_d" scripts/criteres-sans-test.sh 002-11
+verifier_exact "cs06_variable avec retour à la ligne : une seule ligne, pas de ligne forgée" 64 "Dossier de tests introuvable : a FIN-ISSUE OK" env TESTS_DIR="$nl_d" scripts/criteres-sans-test.sh 002-11
+verifier_exact "cs06_FACTORY_TESTS_DIR avec retour à la ligne : une seule ligne" 64 "Dossier de tests introuvable : a FIN-ISSUE OK" env FACTORY_TESTS_DIR="$nl_d" scripts/criteres-sans-test.sh 002-11
+printf 'TESTS_DIR=ab\033[31mc\rFAUX\n' > .factory.conf
 verifier_exact "cs06_.factory.conf avec séquence d'échappement et retour chariot : message neutralisé" 64 "Dossier de tests introuvable : ab[31mc FAUX" scripts/criteres-sans-test.sh 002-11
-printf 'DOSSIER_TESTS=a\tFIN-ISSUE OK\r\n' > .factory.conf
+printf 'TESTS_DIR=a\tFIN-ISSUE OK\r\n' > .factory.conf
 verifier_exact "cs06_.factory.conf avec tabulation : message neutralisé" 64 "Dossier de tests introuvable : a FIN-ISSUE OK" scripts/criteres-sans-test.sh 002-11
 rm -f .factory.conf
-verifier "cs06_aucune ligne du message ne commence par FIN-ISSUE" 0 "" sh -c '! DOSSIER_TESTS="$1" scripts/criteres-sans-test.sh 002-11 2>&1 | grep -q "^FIN-ISSUE"' sh "$nl_d"
+verifier "cs06_aucune ligne du message ne commence par FIN-ISSUE" 0 "" sh -c '! TESTS_DIR="$1" scripts/criteres-sans-test.sh 002-11 2>&1 | grep -q "^FIN-ISSUE"' sh "$nl_d"
 
 # Affichage de la configuration (CA-16) : les deux clés, et le modèle les documente.
 p="$(nouveau_projet)"; cd "$p" || exit 1
-verifier_exact "ca16_config-factory affiche DOSSIER_TESTS= (vide par défaut)" 0 "DOSSIER_TESTS=" sh -c 'scripts/config-factory.sh | grep "^DOSSIER_TESTS="'
-verifier_exact "ca16_config-factory affiche TESTS_BASH_FONCTIONS=verifier verdict_cas" 0 "TESTS_BASH_FONCTIONS=verifier verdict_cas" sh -c 'scripts/config-factory.sh | grep "^TESTS_BASH_FONCTIONS="'
-printf 'DOSSIER_TESTS=factory/scripts/tests\n' > .factory.conf
-verifier_exact "ca16_config-factory affiche la valeur réglée de DOSSIER_TESTS" 0 "DOSSIER_TESTS=factory/scripts/tests" sh -c 'scripts/config-factory.sh | grep "^DOSSIER_TESTS="'
-verifier_exact "ca16_FACTORY_DOSSIER_TESTS vide l'emporte sur .factory.conf (affichage)" 0 "DOSSIER_TESTS=" sh -c 'FACTORY_DOSSIER_TESTS= scripts/config-factory.sh | grep "^DOSSIER_TESTS="'
+verifier_exact "ca16_config-factory affiche TESTS_DIR= (vide par défaut)" 0 "TESTS_DIR=" sh -c 'scripts/config-factory.sh | grep "^TESTS_DIR="'
+verifier_exact "ca16_config-factory affiche BASH_TEST_FUNCTIONS=verifier verdict_cas" 0 "BASH_TEST_FUNCTIONS=verifier verdict_cas" sh -c 'scripts/config-factory.sh | grep "^BASH_TEST_FUNCTIONS="'
+printf 'TESTS_DIR=factory/scripts/tests\n' > .factory.conf
+verifier_exact "ca16_config-factory affiche la valeur réglée de TESTS_DIR" 0 "TESTS_DIR=factory/scripts/tests" sh -c 'scripts/config-factory.sh | grep "^TESTS_DIR="'
+verifier_exact "ca16_FACTORY_TESTS_DIR vide l'emporte sur .factory.conf (affichage)" 0 "TESTS_DIR=" sh -c 'FACTORY_TESTS_DIR= scripts/config-factory.sh | grep "^TESTS_DIR="'
 rm -f .factory.conf
 verifier "ca16_le modèle .factory.conf documente DOSSIER_TESTS" 0 "" grep -Eq '^DOSSIER_TESTS=' "$factory/templates/.factory.conf"
 verifier "ca16_le modèle .factory.conf documente TESTS_BASH_FONCTIONS" 0 "" grep -Eq '^TESTS_BASH_FONCTIONS=verifier verdict_cas$' "$factory/templates/.factory.conf"
@@ -602,6 +602,6 @@ if section "ce dépôt : dossier de tests bash" \
   factory/scripts/tests scripts/criteres-sans-test.sh; then
 cd "$depot" || exit 1
 lire_depot "$depot" .factory.conf | grep_entier -x 'DOSSIER_TESTS=factory/scripts/tests' && ok "ca21_.factory.conf règle DOSSIER_TESTS=factory/scripts/tests" || ko "ca21_.factory.conf ne règle pas DOSSIER_TESTS=factory/scripts/tests"
-verifier "ca21_criteres-sans-test.sh sur une issue de ce dépôt = OK" 0 "^OK " env -u DOSSIER_TESTS -u FACTORY_DOSSIER_TESTS scripts/criteres-sans-test.sh 002-05
+verifier "ca21_criteres-sans-test.sh sur une issue de ce dépôt = OK" 0 "^OK " env -u TESTS_DIR -u FACTORY_TESTS_DIR -u DOSSIER_TESTS -u FACTORY_DOSSIER_TESTS scripts/criteres-sans-test.sh 002-05
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

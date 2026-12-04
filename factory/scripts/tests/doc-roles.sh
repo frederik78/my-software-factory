@@ -63,7 +63,7 @@ verifier "ca43_lignes_vides_commentaires_indentes_et_blancs_de_bord_enveloppes_i
 # empreinte), sauf la seule ligne de l'exception déclarée de RG-38 (D-76) : celle qui demandait une ligne `VERDICT:` en fin de rapport.
 rc8_entete_cles() { lire_depot "$depot" "$1" | awk 'NR == 1 && $0 != "---" { exit } NR > 1 && $0 == "---" { exit } NR > 1 { sub(/:.*/, ""); print }' | tr '\n' ' '; }
 rc8_corps() { lire_depot "$depot" "$1" | awk 'f >= 2 { print } /^---$/ { f++ }' | shasum -a 256 | cut -d' ' -f1; }
-for rc8_r in spec-writer:6c61c28464717ddb3dfd908107fbd2d9cbdc3ff0292898af664a43dd80c8db78 developer:e0ac8afdcba927b0951ee52acb647fb2ef3e1892af4dbefa59492a48154bfd44 code-reviewer-conformite:091eafc8599ac900a9da92110afdbad09f95bd0e3207cdc4a25b46c2792152f4 code-reviewer-qualite:f9c817e72546083e406f1e2813642f67bb33344a4b026cfa43aee3a1c92d53a6 code-reviewer-securite:82f011e8aec83b77aa058d26d5af458a730c77e0c21d7990ae962e9a8b31fc71; do
+for rc8_r in spec-writer:6c61c28464717ddb3dfd908107fbd2d9cbdc3ff0292898af664a43dd80c8db78 developer:6dd845f2c05067f5bce546c57bf1a29e8ba594b342122901ae5e4eff6e551d89 code-reviewer-conformite:091eafc8599ac900a9da92110afdbad09f95bd0e3207cdc4a25b46c2792152f4 code-reviewer-qualite:f9c817e72546083e406f1e2813642f67bb33344a4b026cfa43aee3a1c92d53a6 code-reviewer-securite:82f011e8aec83b77aa058d26d5af458a730c77e0c21d7990ae962e9a8b31fc71; do
   verifier "ca44_${rc8_r%%:*}_en_tete_limite_a_name_description_skills" 0 "" test "$(rc8_entete_cles "factory/prompts/${rc8_r%%:*}.md")" = "name description skills "
   verifier "ca44_${rc8_r%%:*}_corps_du_prompt_inchange_depuis_avant_d60" 0 "" test "$(rc8_corps "factory/prompts/${rc8_r%%:*}.md")" = "${rc8_r#*:}"
 done
@@ -88,12 +88,12 @@ verifier "ca45_cles_d_outils_en_configuration_sans_effet_suivi_absent" 0 "" rc8_
 mkdir -p "$HOME/.claude/plugins"; echo '{"plugins":{"savvy-progress@x":[]}}' > "$HOME/.claude/plugins/installed_plugins.json"
 verifier "ca45_cles_d_outils_en_configuration_sans_effet_suivi_present" 0 "" rc8_ca45_outils ", mcp__savvy-progress__step"
 rm -f "$HOME/.claude/plugins/installed_plugins.json" .factory.local.conf
-rc8_entree developer 'developer | Read, Write, Edit, Glob, Grep, Bash | x | high'; printf 'AGENT_MODELE=y\nAGENT_EFFORT=low\n' > .factory.conf
+rc8_entree developer 'developer | Read, Write, Edit, Glob, Grep, Bash | x | high'; printf 'AGENT_MODEL=y\nAGENT_EFFORT=low\n' > .factory.conf
 rc8_ca45() { ./factory/sync-claude.sh >/dev/null 2>&1 && "$@"; }
 verifier "ca45_entree_developer_x_high_l_emporte_sur_agent_modele_y_et_agent_effort_low" 0 "" rc8_ca45 eval 'rc8_champ developer "model: x" && rc8_champ developer "effort: high"'
 rc8_entree developer 'developer | Read, Write, Edit, Glob, Grep, Bash | | '
 verifier "ca45_entree_developer_vide_agent_modele_y_et_agent_effort_low" 0 "" rc8_ca45 eval 'rc8_champ developer "model: y" && rc8_champ developer "effort: low"'
-printf 'AGENT_MODELE=\nAGENT_EFFORT=\n' > .factory.conf
+printf 'AGENT_MODEL=\nAGENT_EFFORT=\n' > .factory.conf
 verifier "ca45_entree_vide_et_agent_modele_agent_effort_vides_ni_model_ni_effort" 0 "" rc8_ca45 eval 'rc8_sans_champ developer model && rc8_sans_champ developer effort'
 rm -f .factory.conf
 
@@ -138,7 +138,7 @@ rc8_ca47() { # rc8_ca47 <liste d'outils> <suffixe attendu> : les quatre rôles d
 rc8_ecriture='Read, Write, Glob, Edit, MultiEdit, NotebookEdit, Agent, Task, Grep, Bash'
 rc8_casse="$(printf ' Read ,\twrite , Glob,  EDIT ,multiEdit\t, NOTEBOOKEDIT , agent ,\tTASK\t,Grep,Bash ')"
 for rc8_mode in unique parallele; do
-  printf 'MODE_REVUE=%s\n' "$rc8_mode" > .factory.conf
+  printf 'REVIEW_MODE=%s\n' "$rc8_mode" > .factory.conf
   verifier "ca47_mode_${rc8_mode}_quatre_roles_de_revue_declarant_les_six_outils_retires_enveloppes_read_glob_grep_bash" 0 "" rc8_ca47 "$rc8_ecriture" ""
   verifier "ca47_mode_${rc8_mode}_quatre_roles_de_revue_casse_melangee_et_blancs_enveloppes_read_glob_grep_bash" 0 "" rc8_ca47 "$rc8_casse" ""
 done
@@ -182,9 +182,9 @@ ca48_sorties() {
     for suivi in absent present; do
       rm -rf .claude/agents; rm -f .factory.conf .factory.local.conf
       case "$cfg" in
-        haiku-low) printf 'AGENT_MODELE=haiku\nAGENT_EFFORT=low\n' > .factory.conf ;;
-        vides) printf 'AGENT_MODELE=\nAGENT_EFFORT=\n' > .factory.conf ;;
-        six-cles) printf 'AGENT_MODELE_CONFORMITE=haiku\nAGENT_EFFORT_CONFORMITE=low\nAGENT_MODELE_QUALITE=claude-opus-9\nAGENT_EFFORT_QUALITE=max\nAGENT_MODELE_SECURITE=sonnet\nAGENT_EFFORT_SECURITE=xhigh\n' > .factory.conf ;;
+        haiku-low) printf 'AGENT_MODEL=haiku\nAGENT_EFFORT=low\n' > .factory.conf ;;
+        vides) printf 'AGENT_MODEL=\nAGENT_EFFORT=\n' > .factory.conf ;;
+        six-cles) printf 'AGENT_MODEL_COMPLIANCE=haiku\nAGENT_EFFORT_COMPLIANCE=low\nAGENT_MODEL_QUALITY=claude-opus-9\nAGENT_EFFORT_QUALITY=max\nAGENT_MODEL_SECURITY=sonnet\nAGENT_EFFORT_SECURITY=xhigh\n' > .factory.conf ;;
       esac
       HOME="$1/suivi-$suivi" ./factory/sync-claude.sh >/dev/null 2>&1 || echo "ECHEC de sync-claude.sh : $cfg, suivi $suivi"
       for f in .claude/agents/*.md; do [ -f "$f" ] || continue; echo "=== $cfg suivi-$suivi $(basename "$f")"; cat "$f"; done
@@ -213,8 +213,8 @@ rm CLAUDE.md
 verifier "ca49_sync_sh_sans_claude_md_sans_roles_conf_code_0_sans_enveloppes" 0 "" rc8_ca49
 rc8_lecteurs() { chercher_depot "$depot" 'roles\.conf' 'factory/scripts/tests/*' | sed 's/^HEAD://' | grep -E '^[^:]+\.(sh|awk):' | cut -d: -f1 | sort -u | tr '\n' ' '; } # scripts qui nomment roles.conf (hors tests)
 verifier "ca49_seul_sync_claude_sh_lit_roles_conf_parmi_les_scripts" 0 "" test "$(rc8_lecteurs)" = "factory/sync-claude.sh "
-printf 'MODE_REVUE=parallele\n' > .factory.conf
-verifier "ca49_config_factory_sans_agent_modele_ni_agent_effort_sonnet_et_medium" 0 "" test "$(bash factory/scripts/config-factory.sh | grep -E '^AGENT_(MODELE|EFFORT)=' | tr '\n' ' ')" = "AGENT_MODELE=sonnet AGENT_EFFORT=medium "
+printf 'REVIEW_MODE=parallele\n' > .factory.conf
+verifier "ca49_config_factory_sans_agent_modele_ni_agent_effort_sonnet_et_medium" 0 "" test "$(bash factory/scripts/config-factory.sh | grep -E '^AGENT_(MODEL|EFFORT)=' | tr '\n' ' ')" = "AGENT_MODEL=sonnet AGENT_EFFORT=medium "
 
 # CS-02 (D-60) : une valeur hostile de roles.conf est refusée (64) avant toute écriture, message sans la valeur, rien d'exécuté.
 d="$(rc8_depot cs02)"; cd "$d" || exit 1

@@ -3,13 +3,13 @@ id: 017-01
 titre: Style kanban néon du dashboard : palettes sombre et claire, police, forme, accessibilité
 prd: docs/prd/017-style-kanban-neon.md
 besoin: F-36
-statut: En revue
+statut: Fait
 depend_de: [016-02, 016-04, 016-05]
 criteres: [CA-01, CA-02, CA-03, CA-04, CA-05, CA-06, CA-07, CA-08, CA-09, CA-10, CS-01, CS-02, CS-03]
 criteres_justification: 13 critères pour un seul livrable, la feuille de style de la page ; tous lisent la page générée, et découper livrerait un style à moitié (PRD 017, section 9).
 branche: feat/017-01-style-kanban-neon
-commits: []
-revue:
+commits: [34a6f20, 86f74b4, 91f3162, 11e1178, 5d9ea97, 94517fa, d03c44c, c4197cf, e32550d, 98368f8, 789cab2, d714af3, 3b3a789, 851a2dd, 27f3687, 550eb90, f5b6979, 3d3a656]
+revue: docs/reviews/017-01.md
 ---
 
 ## Objectif
@@ -44,3 +44,4 @@ Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-28 : Q-01 (b), police Google Fonts facultative par `@import` (validé par l'utilisateur) ; Q-02 (a), valeurs sûres pour les couleurs absentes de la maquette.
 - 2026-12-04 : écarts au PRD tranchés par l'utilisateur : CA-08 complété (gardes de tests adaptées au-delà de la liste) et CS-03 complété (`--theme ''` = option non fournie), PRD 017 amendé ; l'asset `factory/assets/pico.classless.min.css` a perdu deux URL de ses commentaires de tête (CS-01 sur la page réelle), à refaire à chaque mise à jour de Pico.
 - 2026-12-04 : décision : la police locale (JetBrains Mono, SIL OFL 1.1, woff2 inline) fera un besoin séparé qui amende CA-04, CS-01, RG-05 et RG-09.
+- 2026-12-04 : FIN-ISSUE OK 017-01 3d3a656 : 5766 tests, 0 échec, 0 ignoré

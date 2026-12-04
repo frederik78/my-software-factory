@@ -231,7 +231,7 @@ carte_de 002-01 "$sortie_b" | grep_entier -F "dernier commit : $attendu_a" && ok
 [ "$(colonne_de 002-06 "$sortie_b")" = "En revue" ] && ok "branche au nom hostile mais valide : lue comme une donnée" || ko "branche hostile valide" "$(colonne_de 002-06 "$sortie_b")"
 [ "$(colonne_de 002-07 "$sortie_b")" = "À faire" ] && [ "$(colonne_de 002-08 "$sortie_b")" = "À faire" ] && [ "$(colonne_de 002-09 "$sortie_b")" = "À faire" ] && ! carte_de 002-09 "$sortie_b" | grep_entier 'dernier commit' && ok "espaces, option ou intervalle dans le nom : statut local" || ko "noms invalides"
 [ ! -e pwn1 ] && [ ! -e pwn2 ] && [ ! -e pwn3 ] && [ ! -e '=pwn3' ] && ok "cs_ nom de branche hostile : rien n'est exécuté" || ko "cs_ exécution depuis un nom de branche"
-! d5_corps "$sortie_b" | grep -q 'alert' && ! grep -Eq '<script|<b>' "$sortie_b" && ok "cs_ nom de branche hostile : aucun HTML injecté" || ko "cs_ HTML injecté"
+! grep -q 'alert(' "$sortie_b" && ! grep -Eq '<script|<b>' "$sortie_b" && ok "cs_ nom de branche hostile : aucun HTML injecté" || ko "cs_ HTML injecté"
 carte_de 002-11 "$sortie_b" | grep_entier -F '<span class="marqueur marqueur-empilee">empilée sur feat/f</span>' && ! carte_de 002-11 "$sortie_b" | grep_entier 'bloquée' && ok "dépendance Fait sur sa branche seule, pas fusionnée : levée, « empilée sur feat/f » et non bloquée (ancienne règle : bloquée)" || ko "dépendance non fusionnée" "$(carte_de 002-11 "$sortie_b")"
 verifier_exact "etat-issues --prochaine : une issue En cours sur sa branche n'est pas prête" 0 "002-02" scripts/etat-issues.sh --prochaine
 git worktree add -q "$racine_tmp/wt-classique" -b wt-classique >/dev/null 2>&1
@@ -2740,7 +2740,7 @@ EOF
 }
 kn_feuille() { awk '/^<style>$/ { n++; next } /^<\/style>$/ { if (n == 2) exit; next } n == 2'; } # kn_feuille < page : la feuille propre au dashboard (le second élément <style>)
 kn_styles() { awk '/^<style>$/ { s = 1; next } /^<\/style>$/ { s = 0; next } s'; } # kn_styles < page : le contenu des deux éléments <style>
-kn_sans_styles() { awk '/^<style>$/ { s = 1; print; next } /^<\/style>$/ { s = 0 } !s' | grep -v '^<p>Généré le '; } # kn_sans_styles < page : la page sans le contenu des <style> ni la ligne « Généré le » (CA-03)
+kn_sans_styles() { sans_feuilles | grep -v '^<p>Généré le '; } # kn_sans_styles < page : la page sans le contenu des <style> ni la ligne « Généré le » (CA-03)
 kn_hors_print() { awk '/^@media print \{$/ { skip = 1; d = 0 } skip { d += gsub(/\{/, "{") - gsub(/\}/, "}"); if (d <= 0) skip = 0; next } { print }'; }
 kn_print() { awk '/^@media print \{$/ { on = 1; d = 0 } on { d += gsub(/\{/, "{") - gsub(/\}/, "}"); print; if (d <= 0) on = 0 }'; }
 kn_palettes() { # kn_palettes < feuille hors impression : une ligne « top|… » ou « dark|… » par bloc :root, les déclarations à la suite
@@ -2874,8 +2874,8 @@ kn_ca07() { # kn_ca07 <page>
 }
 kn_ca03_comparer() { # kn_ca03_comparer <thème> : page livrée et page de la référence identiques hors <style> et « Généré le »
   [ -s "$racine_tmp/kn-nouveau-$1.html" ] && [ -s "$racine_tmp/kn-ref-$1.html" ] || { echo "page absente"; return 1; }
-  diff <(kn_sans_styles < "$racine_tmp/kn-nouveau-$1.html") <(kn_sans_styles < "$racine_tmp/kn-ref-$1.html") | head -c 600
-  [ -z "$(diff <(kn_sans_styles < "$racine_tmp/kn-nouveau-$1.html") <(kn_sans_styles < "$racine_tmp/kn-ref-$1.html") | head -c 1)" ]
+  local d; d="$(diff <(kn_sans_styles < "$racine_tmp/kn-nouveau-$1.html") <(kn_sans_styles < "$racine_tmp/kn-ref-$1.html"))"
+  [ -z "$d" ] || { printf '%s\n' "$d" | head -c 600; return 1; }
 }
 kn_cs01() { # kn_cs01 <page> : aucune ressource externe sauf l'@import de RG-05
   local p="$1" url; url="${kn_import#*(\"}"; url="${url%\")*}"
@@ -2885,10 +2885,11 @@ kn_cs01() { # kn_cs01 <page> : aucune ressource externe sauf l'@import de RG-05
   [ "$(grep -o -i 'https\{0,1\}://' "$p" | wc -l | tr -d ' ')" = 1 ] && [ "$(grep -o -F "$url" "$p" | wc -l | tr -d ' ')" = 1 ] || return 1
   [ "$(grep -o -E -i '//[a-z0-9.-]+' "$p" | sort -u | tr '\n' ' ')" = "//fonts.googleapis.com " ] || return 1
 }
-kn_inserer() { awk -v e="$3" '/^<\/head>$/ { print e } { print }' "$1" > "$2"; } # kn_inserer <page> <sortie> <texte> : le texte juste avant </head>
+kn_inserer() { awk -v e="$3" '/^<\/head>$/ { print e } { print }' "$1" > "$2" && ! cmp -s "$1" "$2"; } # kn_inserer <page> <sortie> <texte> : le texte juste avant </head>
 kn_projet() { # kn_projet : projet jetable riche (tous les statuts, marqueurs, signaux Git, agents, constats) ; on s'y place
   garde_ecriture kn_projet || return $?
   rat_depot
+  mkdir -p factory/assets; cp "$factory/assets/pico.classless.min.css" factory/assets/ # le vrai Pico : la garde CS-01 lit la page réelle, commentaires de l'asset compris
   printf 'WIP_LIMIT_ISSUES_IN_PROGRESS=1\nWIP_LIMIT_ISSUES_IN_REVIEW=0\nWIP_LIMIT_NEEDS_IN_PROGRESS=0\nMAX_AGE_ISSUES_IN_PROGRESS=1\nMAX_AGE_ISSUES_IN_REVIEW=0\nMAX_AGE_NEEDS_SPECIFIED=0\n' > .factory.conf
   av_backlog "F-01=À faire" "F-02=En clarification" "F-03=Spécifié" "F-04=En cours" "F-05=En revue" "F-06=Fait" "F-07=Zorglub"
   issue_b 017-91 "À faire" ""; issue_b 017-92 "À faire" "" "017-93"; issue_b 017-93 "En cours" "feat/017-93-x"; issue_b 017-94 "En cours" "feat/017-94-x"
@@ -2992,6 +2993,7 @@ verifier "cs02_hostile_fermeture_style : </style><script>alert(1)</script> écha
 verifier "cs02_hostile_classe : x\" class=\"statut-fait échappé partout, aucune classe issue de la valeur, feuille identique" 0 "" kn_cs02 'x" class="statut-fait' 'x&quot; class=&quot;statut-fait'
 verifier "cs02_hostile_url : https://exemple.invalid/ présent tel quel, sans balise, feuille identique" 0 "" kn_cs02 'https://exemple.invalid/' 'https://exemple.invalid/'
 verifier "cs02_hostile_esperluette : &amp;' échappé partout (&amp;amp;&#39;), feuille identique" 0 "" kn_cs02 "&amp;'" '&amp;amp;&#39;' 2
+kn_cs03_vide() { garde_ecriture kn_cs03_vide || return $?; rat_depot; rm -f "$racine_tmp/kn-cs03.html"; scripts/dashboard.sh --theme '' --sortie "$racine_tmp/kn-cs03.html" > /dev/null 2>&1 && grep -q 'data-theme="light"' "$racine_tmp/kn-cs03.html"; }
 # cs03 : thème refusé, code 64, message d'avant, aucune page écrite
 kn_cs03() { # kn_cs03 <opt|env> <valeur>
   garde_ecriture kn_cs03 || return $?
@@ -3005,6 +3007,7 @@ kn_cs03() { # kn_cs03 <opt|env> <valeur>
 verifier "cs03_theme_option_hostile : --theme 'sombre;}</style><script>' : code 64, message d'avant, aucune page" 0 "" kn_cs03 opt 'sombre;}</style><script>'
 verifier "cs03_theme_option_dark : --theme dark : code 64, message d'avant, aucune page" 0 "" kn_cs03 opt dark
 verifier "cs03_theme_configuration_hostile : DASHBOARD_THEME 'sombre;}</style><script>' : code 64, message d'avant, aucune page" 0 "" kn_cs03 env 'sombre;}</style><script>'
+verifier "cs03_theme_option_vide : --theme '' vaut « non fourni » (thème par défaut) : aucune erreur, page écrite" 0 "" kn_cs03_vide
 verifier "cs03_theme_configuration_dark : DASHBOARD_THEME dark : code 64, message d'avant, aucune page" 0 "" kn_cs03 env dark
 verifier "cs03_theme_configuration_vide : DASHBOARD_THEME vide : code 64, message d'avant, aucune page" 0 "" kn_cs03 env ''
 # ca09 : documentation et version (RG-09)
@@ -3022,7 +3025,7 @@ verifier "ca09_version : factory/VERSION ($kn_v) est supérieure à 1.34.0, au-d
 verifier "ca09_changelog : la section de la version cite F-36, le style kanban néon, la seule ressource externe et la migration" 0 "" kn_contient "$kn_cl_v" 'F-36' 'kanban néon' 'Google Fonts' 'Migration'
 verifier "ca09_upgrade : la section de la version dit remplacer factory/, aucune clé ni donnée à migrer, l'aspect changé et l'avertissement sur la requête à Google, mot pour mot" 0 "" kn_contient "$kn_up_v" 'Remplacez `factory/`' 'aucune clé' 'aspect' "$kn_avert"
 # ca10 : la suite porte les critères, aucun critère sans test, le dépôt de travail n'est pas modifié par la section
-verifier "ca10_criteres : criteres-sans-test.sh 017-01 ne rend aucun critère" 0 "^OK " gf_dans "$depot" env -u TESTS_DIR -u FACTORY_TESTS_DIR scripts/criteres-sans-test.sh 017-01
+verifier "ca10_criteres : criteres-sans-test.sh 017-01 ne rend aucun critère" 0 "^OK " gf_dans "$depot" env -u TESTS_DIR -u FACTORY_TESTS_DIR -u DOSSIER_TESTS -u FACTORY_DOSSIER_TESTS scripts/criteres-sans-test.sh 017-01
 verifier "ca10_depot_inchange : git status --porcelain du dépôt de travail est le même avant et après les cas de cette section" 0 "" test "$kn_statut_avant" = "$(git -C "$depot" status --porcelain 2>/dev/null)"
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

@@ -2914,8 +2914,8 @@ kn_reel() { # kn_reel : la page du projet de fixtures contient chaque élément 
 kn_non() { ! "$@"; } # kn_non <commande...> : vrai si la commande échoue (une garde qui doit refuser)
 
 if section "dashboard.sh : style kanban néon, palettes, police, forme et accessibilité (PRD 017, issue 017-01)" \
-  backlog.md docs/issues docs/issues/ docs/issues/017-01-style-kanban-neon.md docs/prd/017-style-kanban-neon.md factory/CHANGELOG.md factory/README.md factory/UPGRADE.md factory/VERSION \
-  factory/assets/pico.classless.min.css factory/scripts factory/scripts/tests factory/scripts/criteres-sans-test.sh factory/scripts/dashboard.sh factory/scripts/etat-issues.sh factory/scripts/lib-besoins.sh \
+  backlog.md docs/issues docs/issues/ docs/issues/017-01-style-kanban-neon.md docs/issues/017-91-x.md docs/prd/017-style-kanban-neon.md factory/CHANGELOG.md factory/README.md factory/UPGRADE.md factory/VERSION \
+  factory/assets factory/assets/pico.classless.min.css factory/scripts factory/scripts/tests factory/scripts/criteres-sans-test.sh factory/scripts/dashboard.sh factory/scripts/etat-issues.sh factory/scripts/lib-besoins.sh \
   factory/scripts/lib-config.sh factory/scripts/lib-constats.sh factory/scripts/lib-dependances.sh factory/scripts/lib-fusion.sh factory/scripts/lib-issues.sh factory/scripts/lib-preuves.sh \
   factory/scripts/lib-verdict.sh factory/scripts/statuts.sh factory/scripts/statuts.table scripts/criteres-sans-test.sh scripts/dashboard.sh scripts/statuts.sh; then
 kn_statut_avant="$(git -C "$depot" status --porcelain 2>/dev/null)"

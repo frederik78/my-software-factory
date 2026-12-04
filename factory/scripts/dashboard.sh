@@ -721,7 +721,7 @@ main { padding-block: 1.5rem; }
 h1 { margin-bottom: .2rem; color: var(--texte); } h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .12em; color: var(--discret); margin: 1.4rem 0 .5rem; }
 pre, code { background: var(--carte); color: var(--texte); } pre { border: 1px solid var(--trait); border-radius: .4rem; }
 #agents-actifs, #en-cours, #autres-travaux, #pilotage, #controle-statuts, #release-en-attente { background: var(--colonne); border: 1px solid var(--trait); border-radius: .5rem; padding: .1rem .9rem .6rem; margin-top: 1rem; }
-section ul { padding-left: 0; list-style: none; } section li { margin: 0; padding: .3rem 0; background: none; border: 0; border-radius: 0; }
+section ul { padding-left: 0; list-style: none; } section li { margin: 0; padding: .3rem 0; list-style: none; background: none; border: 0; border-radius: 0; }
 li[class^="agent-"]::before { content: ""; display: inline-block; width: .5rem; height: .5rem; margin-right: .5rem; border-radius: 50%; }
 li.agent-actif::before { background: var(--st-encours); } li.agent-sans-nouvelles::before { background: var(--st-clarification); }
 li.agent-sans-nouvelles { color: var(--discret); font-style: italic; }

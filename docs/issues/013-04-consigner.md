@@ -3,12 +3,12 @@ id: 013-04
 titre: Coût des livraisons : consignation par scripts/consigner.sh
 prd: docs/prd/013-cout-des-livraisons.md
 besoin: F-31
-statut: À faire
+statut: Fait
 depend_de: [013-03]
 criteres: [CA-18, CA-19, CA-20, CA-21, CA-22, CA-23, CA-24, CA-25, CS-08, CS-09]
 branche: feat/013-04-consigner
-commits: []
-revue:
+commits: [3239013, d5f5ae0, 2f85f17, de3dead, 1437002, d2767ef, 9ead9c9, 0bb5446, f288a12, bfc10c7, fa2efaf, 66ab0eb, 53dcf3c, f47c0db, 6c90326, 94451b7, 9d6b8b0, 75735a3]
+revue: docs/reviews/013-04.md
 ---
 
 ## Objectif
@@ -39,3 +39,5 @@ Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-28 : D-89 : F-32 (garde-fou d'écriture des tests) se livre avant les issues 013 ; ne pas démarrer cette issue avant sa clôture.
 - 2026-11-28 : 10 critères, à la limite indicative ; le découpage du PRD (section 9) les garde ensemble.
 - 2026-11-28 : dépend de 013-03 (modifie le noyau du skill) ; Q-05 (option A) : statuts et fusion des doublons décidés par la session, jamais par le script.
+- 2026-12-02 : décision de l'utilisateur : une ligne `VERDICT:` citée plus bas dans un rapport est recopiée préfixée de `> ` sans rendre le rapport INCONNU (comportement de `consigner.sh` gardé, CS-08). `factory/README.md` modifié (« Vingt-sept scripts ») car le test ca34 de `statuts.sh` l'impose.
+- 2026-12-02 : FIN-ISSUE OK 013-04 9d6b8b0 : 4728 tests, 0 échec, 0 ignoré

@@ -124,10 +124,10 @@ verifier "ca17_factory/README.md : la ligne A17 du catalogue des messages porte 
 verifier "ca17_mutation : un texte d'A17 reformulé dans le catalogue est rejeté" 1 "" test "$(sed 's/sans champ branche renseigné/sans branche renseignée/' <<<"$rp_readme" | grep -c -x -F -- "$rp_catalogue")" = 1
 verifier "ca17_factory/README.md : la description de scripts/statuts.sh cite l'avis A17 et sa condition" 0 "" contient "$(rp_ligne_statuts)" "$rp_desc_statuts"
 verifier "ca17_mutation : une condition d'A17 inversée (issue terminée) dans la description est rejetée" 1 "" contient "$(rp_ligne_statuts 's/démarrée et non terminée/terminée/')" "$rp_desc_statuts"
-verifier "ca17_en-tête de statuts.sh : codes « avis A01 à A18 »" 0 "" contient "$rp_entete_statuts" "avis A01 à A18"
+verifier "ca17_en-tête de statuts.sh : codes « avis A01 à A19 »" 0 "" contient "$rp_entete_statuts" "avis A01 à A19"
 verifier "ca17_en-tête de statuts.sh : A17 décrit (issue démarrée et non terminée au champ branche vide)" 0 "" contient "$rp_entete_statuts" "issue démarrée et non terminée au champ branche vide (A17)"
 for rp_f in AGENTS.md factory/templates/AGENTS.md; do
-  verifier "ca17_$rp_f : la ligne de scripts/statuts.sh énumère les avis A01 à A18" 0 "" contient "$(lire_depot "$depot" "$rp_f" | grep -F -e '- `scripts/statuts.sh')" "avis A01 à A18"
+  verifier "ca17_$rp_f : la ligne de scripts/statuts.sh énumère les avis A01 à A19" 0 "" contient "$(lire_depot "$depot" "$rp_f" | grep -F -e '- `scripts/statuts.sh')" "avis A01 à A19"
 done
 
 # ca18 : version suivante libre 1.29.0 (1.27.0 et 1.28.0 sont prises par d'autres besoins), entrée du CHANGELOG et section d'UPGRADE (consigne de remplissage, A17,

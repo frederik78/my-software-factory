@@ -455,6 +455,31 @@ issue_statut_distant() {
   issue_champ /dev/stdin statut <<< "$contenu"
 }
 
+# issue_statuts_sur_branches <refs/heads/<nom> <fichier>>... : le statut de chaque fichier d'issue sur sa branche (même lecture que issue_statut_distant), un seul appel
+# « git cat-file --batch » quel que soit le nombre de paires (les noms passent par l'entrée standard, jamais en argument). Écrit une ligne par paire, dans l'ordre ; ligne vide si la
+# branche ou le fichier est absent, trop gros (ISSUE_BRANCHE_OCTETS_MAX), sans en-tête ou sans statut. Les octets du flux sont comptés pour suivre le découpage de Git (LC_ALL=C) :
+# un découpage perdu arrête la lecture, les paires restantes n'ont pas de ligne (l'appelant les lit alors une à une). Lecture seule : cat-file ne touche ni l'index ni les refs.
+# Les noms de branche sont des données non fiables : l'appelant les a validés (fusion_nom_sur) et les passe sous la forme refs/heads/<nom>, jamais lus comme une révision.
+issue_statuts_sur_branches() {
+  local ref fichier
+  while [ "$#" -ge 2 ]; do ref="$1"; fichier="$2"; shift 2; printf '%s:./%s\n' "$ref" "$fichier"; done | git cat-file --batch 2>/dev/null | LC_ALL=C awk -v max="$ISSUE_BRANCHE_OCTETS_MAX" '
+    attente == 0 {
+      if ($0 ~ /^[0-9a-f]+ (blob|commit|tree|tag) [0-9]+$/) { type = $2; taille = $3 + 0; reste = taille + 1; attente = 1; ligne = 0; entete = 0; lu = 0; statut = ""; next }
+      if ($0 ~ / (missing|ambiguous)$/) { print ""; next }
+      exit
+    }
+    {
+      reste -= length($0) + 1; ligne++
+      if (type == "blob" && taille <= max && !lu) {
+        if (ligne == 1) { if ($0 == "---") entete = 1; else lu = 1 }
+        else if (entete && $0 == "---") lu = 1
+        else if (entete && index($0, "statut:") == 1) { v = $0; sub(/^statut:[[:space:]]*/, "", v); gsub(/^["\047]|["\047]$/, "", v); sub(/[[:space:]]+$/, "", v); statut = v; lu = 1 }
+      }
+      if (reste < 0) exit
+      if (reste == 0) { print statut; attente = 0 }
+    }'
+}
+
 # issue_statut_effectif <fichier> [<ref> [<statut local>]] : le plus avancé dans le cycle du statut local et de celui de la branche retenue de l'issue.
 # Branche absente, fichier absent ou illisible sur la branche, statut hors cycle d'un côté : le statut local.
 # <ref> (refs/heads/<nom> ou vide) évite de recalculer la branche retenue quand l'appelant l'a déjà ; <statut local> évite de relire le fichier.

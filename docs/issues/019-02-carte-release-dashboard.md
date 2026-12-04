@@ -3,12 +3,12 @@ id: 019-02
 titre: Carte « Release en attente » du dashboard, sans réseau et en lecture seule
 prd: docs/prd/019-rappel-de-release.md
 besoin: F-39
-statut: À faire
+statut: Fait
 depend_de: [019-01]
 criteres: [CA-09, CA-10, CA-11, CS-01, CS-03]
 branche: feat/019-02-carte-release-dashboard
-commits: []
-revue:
+commits: [60fd96e, a0cdcc4, b2fcb2f, 970838f, 31d4d92]
+revue: docs/reviews/019-02.md
 ---
 
 ## Objectif
@@ -20,7 +20,7 @@ Le dashboard affiche une section « Release en attente », juste après la ligne
 
 ## Critères d'acceptation
 Chaque critère doit être couvert par au moins un test dont le nom contient son identifiant (`ca09_…`, `cs01_…`). Texte du PRD :
-- **CA-09** Given la situation de CA-01, When on génère la page, Then elle contient une seule section « Release en attente », juste après la ligne « Généré le … », dont le texte (balises retirées) est égal à la sortie de la commande ; Given la situation de CA-02, de CA-07 ou une clé vide, Then aucune section « Release en attente », le code reste 0 et les autres sections sont identiques à celles d'une page générée sans le calcul.
+- **CA-09** Given la situation de CA-01, When on génère la page, Then elle contient une seule section « Release en attente », juste après la ligne « Généré le … », dont le texte (balises retirées, hors titre de la section, D-143) est égal à la sortie de la commande ; Given la situation de CA-02, de CA-07 ou une clé vide, Then aucune section « Release en attente », le code reste 0 et les autres sections sont identiques à celles d'une page générée sans le calcul.
 - **CA-10** Given 200 tags de version et 500 commits, When on génère la page, Then le calcul ajoute au plus 4 appels Git (comptés par le double) par génération, comme avec 2 tags ; et Given une clé vide, Then il n'en ajoute aucun.
 - **CA-11** Given un distant configuré vers une adresse injoignable et un tag `v1.29.0` présent seulement sur ce distant, When on lance la commande puis la génération de la page, Then aucune sous-commande réseau n'est appelée (journal du double), le résultat est rendu sans attente réseau et la release est dite en attente (tag local absent).
 - **CS-01** Given des tags `v1.0.0<script>`, `v1.0.0;touch x` et `v9.9.9$(touch pwned)` (noms permis par Git ou créés directement dans `refs/tags`), When on lance la commande puis la génération de la page, Then ces tags sont ignorés (le dernier tag est un tag valide), aucun fichier `x` ni `pwned` n'est créé et la page ne contient aucune balise venue d'un nom de tag.
@@ -32,3 +32,4 @@ Un test par critère, RED avant (page sans section) puis GREEN ; extrait HTML de
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - Zone `scripts/dashboard.sh` : ne part pas en même temps qu'une autre issue qui touche le dashboard (PRD 016, 017).
+- 2026-12-02 : FIN-ISSUE OK 019-02 7a5cb17 : 4567 tests, 0 échec, 0 ignoré (2e passage : le premier a échoué sur le garde-fou ca36 de statuts.sh, qui lisait les motifs réseau du texte des tests de la carte) ; revue APPROUVÉE (itération 2) ; CA-09 amendé (D-143).

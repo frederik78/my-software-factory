@@ -9,7 +9,7 @@
 # Le statut d'une issue est le plus avancé de celui du dossier courant et de celui du même fichier sur sa branche retenue, avec le dernier commit de la branche sur la carte.
 # Le fichier lu sur la branche est borné en taille, jamais un lien symbolique suivi. Les signaux Git des worktrees suivent la même branche retenue.
 # Une dépendance est levée dès que son statut effectif est `Fait`, même sur une branche non fusionnée : l'issue suivante porte alors « empilée sur <branche> » (et non « bloquée »).
-# La prochaine issue prête suit la même règle que etat-issues.sh --prochaine, calculée sans relancer ce script (les branches locales sont lues une seule fois par génération).
+# La prochaine issue prête suit la même règle que etat-issues.sh --prochaine, calculée sans relancer ce script (les branches locales sont lues une seule fois par génération). À la limite de travail en cours des issues (WIP_LIMIT_ISSUES_IN_PROGRESS), aucune n’est prête : « aucune : limite de travail en cours atteinte (<compte>/<limite>) » (PRD 016, RG-13).
 # Avancement des besoins : la carte d'un besoin affiche le compte de ses issues par statut effectif (« 5/6 Fait · 1 En cours ») et « à vérifier : <motif> » si le statut du backlog diverge ;
 # backlog.md et les fichiers d'issue ne sont jamais modifiés, la seule écriture est le fichier de sortie.
 # La page ne reste à jour que si --boucle <secondes> tourne (sinon une seule génération) : lancez-le et laissez-le tourner.
@@ -29,9 +29,25 @@
 # Signaux Git de chaque worktree, sur l'issue dont la branche retenue (déclarée ou déduite) est la sienne : fichiers non commités et dernière activité (commit ou fichier modifié).
 # Encart « Autres travaux » (après les issues) : une ligne par worktree dont la branche n'est la branche retenue d'aucune issue (une branche ambiguë y reste), hors develop, main et HEAD détaché,
 # dans l'ordre de git worktree list : branche, puis le même signal (mêmes appels git, aucun de plus) ; « Aucun autre travail. » sinon.
+# Carte « Release en attente » (PRD 019) : juste après la ligne « Généré le », le rappel de scripts/release-en-attente.sh (seul lecteur de la version et des tags), échappé, tant que la version de develop n'a pas de tag local ;
+# aucune section si la version est taguée, le calcul impossible ou la clé VERSION_FILE vide. Au plus 4 appels Git ajoutés, aucun réseau, aucune écriture.
 # Limites : une preuve d'activité, pas un état ; un agent arrêté sans hook de fin reste affiché « sans nouvelles » jusqu'au retrait.
 # L'âge d'activité d'un worktree ne voit pas la modification d'un fichier existant dans un dossier entièrement non suivi : git status ne le
 # montre que comme « dir/ » (-uall le détaillerait, au prix d'un parcours complet). Git en échec ou sans date de commit : « état Git illisible ».
+# Colonnes limitées (PRD 016, RG-09 à RG-11) : issues En cours, issues En revue, besoins En cours ; clés WIP_LIMIT_… lues par limites_lire (lib-config.sh) au début de chaque génération, y compris
+# en --boucle (une génération par tour) : une valeur refusée = code 64, ligne de RG-02 sur la sortie d'erreur, aucune page écrite (la page précédente reste). Le titre d'une colonne de limite non nulle
+# affiche « compte/limite » ; à la limite, le texte « limite atteinte » ; au-delà, le texte « limite dépassée » et la classe limite-depassee (couleur de signal des palettes). Un dépassement reste un signal.
+# Âge des cartes (PRD 016, RG-16 à RG-20, RG-26, RG-27) : chaque carte affiche depuis combien de jours elle est dans sa colonne (« âge : <n> j », « âge : < 1 j », « âge inconnu »), d'après le dernier commit,
+# hors fusion, qui a changé son statut (champ « statut » de l'issue, cellule « Statut » du besoin) ; un statut modifié sans commit donne « âge : < 1 j (statut non commité) ». Une carte d'une colonne à seuil
+# (issues En cours MAX_AGE_ISSUES_IN_PROGRESS, issues En revue MAX_AGE_ISSUES_IN_REVIEW, besoins Spécifié MAX_AGE_NEEDS_SPECIFIED ; 0 = sans seuil) dont l'âge dépasse strictement le seuil porte « trop vieille (seuil <s> j) ».
+# Un seul appel à Git par génération (historique_lire, lib-besoins.sh) lit l'historique borné : HISTORY_DAYS jours (90) et HISTORY_COMMITS commits (1000) au plus, sur HEAD et les branches retenues, pour backlog.md et
+# docs/issues/ seuls ; ni pilote de diff ni textconv exécuté. Au-delà de la borne, ou sans changement lu : « âge inconnu », jamais signalé. Les cinq clés sont validées au démarrage (code 64, comme les limites).
+# Section « Pilotage » (PRD 016, RG-21 à RG-24 ; juste avant « Contrôle des statuts », toujours présente) : temps de cycle et débit des issues terminées sur les 28 derniers jours (4 semaines de 7 jours, la plus
+# ancienne d'abord), lus dans l'historique ci-dessus (aucun appel à Git de plus) : « Temps de cycle (4 semaines) : moyen <x> j, médian <y> j, sur <n> issue(s) » (ou « aucune issue terminée ») et « Débit (issues passées
+# à Fait par semaine, la plus ancienne d'abord) : <S1> · <S2> · <S3> · <S4> (total <t>) ». Une issue compte si son statut effectif est le dernier du cycle et si son plus ancien passage à ce statut, toutes références lues
+# confondues, tombe dans la période ; une seule fois par identifiant, jamais Abandonnée. Temps de cycle : du plus ancien passage à En cours à ce passage (sans passage lu, ou durée négative : débit seulement) ; moyenne
+# et médiane au dixième de jour le plus proche (demi arrondi vers le haut). Limites : un HISTORY_DAYS de moins de 28 jours tronque les mesures ; les dates de commit sont celles que leur auteur a déclarées.
+# Lecture seule de bout en bout (RG-25) : la page est la seule écriture. Une génération sur 300 issues, 200 besoins et 5 000 commits : voir le cas cs04 (durée et surcoût mesurés).
 #
 # Thème (clé DASHBOARD_THEME, option --theme) : clair (défaut), sombre ou auto (suit prefers-color-scheme du navigateur). Deux palettes de variables CSS (clair, sombre) ;
 # Pico suit data-theme (« dark » ou « light » ; absent en auto, où Pico lit prefers-color-scheme). L'impression reste claire dans tous les thèmes.
@@ -41,7 +57,7 @@
 #   --attente  délai de rafraîchissement automatique de la page (défaut : 30)
 #   --boucle   régénère le fichier toutes les <secondes> jusqu'à Ctrl-C (sinon une seule génération)
 #   --theme    clair, sombre ou auto (défaut : DASHBOARD_THEME de la configuration, sinon clair)
-# Code de sortie : 0 ; 64 si les arguments ou le thème sont invalides ou si le dossier de --sortie n'existe pas (il n'est pas créé) ;
+# Code de sortie : 0 ; 64 si les arguments, le thème ou une clé de limite, de seuil d'âge ou de borne de l'historique sont invalides ou si le dossier de --sortie n'existe pas (il n'est pas créé) ;
 # 1 si une bibliothèque (lib-*.sh) est absente ou illisible, ou si la page ne peut pas être écrite (aucune page n'est alors écrite).
 # Avec --boucle : 64 au démarrage, puis 130, 143 ou 129 sur INT, TERM ou HUP ; une génération en erreur n'arrête jamais la boucle.
 set -uo pipefail
@@ -84,6 +100,8 @@ minutes() { # minutes <clé> <défaut> : valeur de la clé, entier entre 1 et 99
 }
 silence_minutes="$(minutes AGENTS_SILENCE_MINUTES "$AGENTS_SILENCE_MINUTES_DEFAUT")" || exit 64
 retrait_minutes="$(minutes AGENTS_RETRAIT_MINUTES "$AGENTS_RETRAIT_MINUTES_DEFAUT")" || exit 64
+limites_lire # limites de travail en cours (lib-config.sh) : une clé refusée arrête le script (code 64, aucune page écrite), à chaque génération comme au démarrage de --boucle
+ages_lire # seuils d'âge et bornes de l'historique (lib-config.sh, PRD 016, RG-01) : même règle de refus, avant tout appel à Git
 [ -n "$theme" ] || theme="$(config_valeur DASHBOARD_THEME "$DASHBOARD_THEME_DEFAUT")" || exit 64
 case "$theme" in
   clair) html_theme=' data-theme="light"'; color_scheme="light" ;;
@@ -276,11 +294,28 @@ liens_dependances() {
     printf '<span class="detail">dépend de %s (%s)</span>' "$(echappe "$neutre")" "$(echappe "$statut")"
   done
 }
+# age_carte <issue|besoin> <identifiant> <statut de la carte> : « âge » de la carte, lu dans l'historique de generer (RG-17), et, au-delà du seuil de sa colonne, « trop vieille (seuil <s> j) » (RG-19).
+# Âge = maintenant moins la date du plus récent changement de statut ; statut courant différent de celui que pose ce changement : « statut non commité » ; aucun changement lu : « âge inconnu »,
+# jamais signalé. Date dans le futur : « < 1 j » (« &lt; » dans la page). Le seuil et l'âge sont des entiers validés (ages_lire, historique_lire) : rien de lu n'entre dans la page, la classe est fixe.
+age_carte() {
+  local entite="$1" cle texte secondes vieille=""
+  case "$entite" in issue) cle=i ;; *) cle=b ;; esac
+  if ! historique_chercher "$cle" "$2"; then texte="âge inconnu"
+  elif [ "$h_valeur" != "$3" ]; then texte="âge : &lt; 1 j (statut non commité)"
+  else
+    secondes=$((maintenant - h_dernier)) # négatif (date de commit dans le futur) : « < 1 j » et jamais trop vieille
+    if [ "$secondes" -lt 86400 ]; then texte="âge : &lt; 1 j"; else texte="âge : $((secondes / 86400)) j"; fi
+    ! colonne_seuil "$entite" "$3" || [ "$seuil" -eq 0 ] || [ "$secondes" -le $((seuil * 86400)) ] || vieille=1
+  fi
+  printf '<span class="detail age">%s</span>' "$texte"
+  [ -z "$vieille" ] || printf '<span class="marqueur marqueur-vieille">trop vieille (seuil %s j)</span>' "$seuil"
+}
 carte_besoin() { # carte_besoin <ligne de besoins_backlog>
   local id libelle priorite statut prd decisions dependances avancement motif
   IFS="$sep" read -r id libelle priorite statut prd decisions dependances _ <<< "$1"
   { IFS= read -r avancement; IFS= read -r motif; } < <(avancement_besoin "$id" "$statut")
   printf '<div class="carte"><strong>%s</strong> <span class="titre">%s</span>' "$(echappe "$id")" "$(echappe "$libelle")"
+  age_carte besoin "$id" "$statut"
   [ -z "$priorite" ] || printf '<span class="detail">%s</span>' "$(echappe "$priorite")"
   [ -z "$avancement" ] || printf '<span class="detail">%s</span>' "$(echappe "$avancement")"
   [ -z "$motif" ] || printf '<span class="detail">à vérifier : %s</span>' "$(echappe "$motif")"
@@ -318,13 +353,22 @@ etat_dependances() {
 }
 # prochaine_issue <lignes de issues_dossier> : identifiant de la première issue (ordre des fichiers) dont le statut effectif est « À faire » et dont aucune dépendance n'est bloquante (RG-14).
 # Même règle que etat-issues.sh --prochaine (CA-14 les compare), calculée ici sur les statuts déjà lus : lancer ce script relirait les branches locales (RG-21 : une seule lecture par génération).
-# Règle dupliquée dans etat-issues.sh (--prochaine) : modifier les deux ensemble ; garde : ca14.
+# Règle dupliquée dans etat-issues.sh (--prochaine) : modifier les deux ensemble ; gardes : ca14, ca12 (limite atteinte : prochaine_limitee).
 prochaine_issue() {
   local id statut deps
   while IFS="$sep" read -r id _ statut deps _; do
     [ "$statut" = "À faire" ] || continue
     [ "$(etat_dependances "$statut" "$deps")" = bloquee ] || { printf '%s' "$id"; return; }
   done <<< "$1"
+}
+# prochaine_limitee : si la limite des issues En cours n'est pas 0 et que leur nombre (statut effectif, celui des cartes de la colonne) l'atteint, aucune issue n'est prête :
+# vide $prochaine et met dans $prochaine_limite la mention « aucune : limite de travail en cours atteinte (<compte>/<limite>) » (RG-13, même règle que etat-issues.sh --prochaine, RG-12).
+prochaine_limitee() {
+  local compte=0 s
+  [ "$limite_issues_en_cours" -gt 0 ] || return 0
+  for s in ${statuts_effectifs[@]+"${statuts_effectifs[@]}"}; do [ "$s" != "En cours" ] || compte=$((compte + 1)); done
+  [ "$compte" -ge "$limite_issues_en_cours" ] || return 0
+  prochaine=""; prochaine_limite="aucune : limite de travail en cours atteinte ($compte/$limite_issues_en_cours)"
 }
 carte_issue() { # carte_issue <ligne de issues_dossier>
   local id titre statut deps besoin commit objectif mention retenue signal dependances marques="" etats=""
@@ -338,6 +382,7 @@ carte_issue() { # carte_issue <ligne de issues_dossier>
     empilee*) marques="$marques<span class=\"marqueur marqueur-empilee\">empilée sur $(echappe "${dependances#empilee }")</span>" ;;
   esac
   printf '<div class="carte%s"><strong>%s</strong> <span class="titre">%s</span>%s' "$etats" "$(echappe "$id")" "$(echappe "$titre")" "$marques"
+  age_carte issue "$id" "$statut"
   [ -z "$objectif" ] || printf '<span class="detail desc">%s</span>' "$(echappe "$objectif")"
   [ -z "$besoin" ] || printf '<span class="detail">%s</span>' "$(echappe "$besoin")"
   [ -z "$deps" ] || printf '<span class="detail">dépend de : %s</span>' "$(echappe "$deps")"
@@ -442,8 +487,22 @@ dans_colonne() { # dans_colonne <statut lu> <colonne> <statuts du cycle...> : la
   local statut="$1" colonne="$2"; shift 2
   if [ "$colonne" = "(autre)" ]; then ! parmi "$statut" "$@"; else [ "$statut" = "$colonne" ]; fi
 }
-kanban() { # kanban <lignes> <rang du statut> <rang de la date> <fonction de carte> <statuts du cycle...> : une colonne par statut, plus « (autre) » si besoin
-  local lignes="$1" rang="$2" rang_date="$3" carte="$4"; shift 4
+titre_colonne() { # titre_colonne <issue|besoin> <statut> <compte> : le titre de la colonne ; une colonne limitée (limite non nulle) affiche « compte/limite » (PRD 016, RG-09)
+  local entite="$1" statut="$2" compte="$3" limite classes
+  if ! colonne_limite "$entite" "$statut" || [ "$limite" -eq 0 ]; then # sans limite : le titre d'avant ce besoin
+    printf '<h3 class="statut-%s">%s (%s)</h3>\n' "$(classe "$statut")" "$(echappe "$statut")" "$compte"; return
+  fi
+  classes="statut-$(classe "$statut")"
+  if [ "$compte" -gt "$limite" ]; then
+    printf '<h3 class="%s limite-depassee">%s (%s/%s) <span class="limite">limite dépassée</span></h3>\n' "$classes" "$(echappe "$statut")" "$compte" "$limite"
+  elif [ "$compte" -eq "$limite" ]; then
+    printf '<h3 class="%s">%s (%s/%s) <span class="limite">limite atteinte</span></h3>\n' "$classes" "$(echappe "$statut")" "$compte" "$limite"
+  else
+    printf '<h3 class="%s">%s (%s/%s)</h3>\n' "$classes" "$(echappe "$statut")" "$compte" "$limite"
+  fi
+}
+kanban() { # kanban <issue|besoin> <lignes> <rang du statut> <rang de la date> <fonction de carte> <statuts du cycle...> : une colonne par statut, plus « (autre) » si besoin
+  local entite="$1" lignes="$2" rang="$3" rang_date="$4" carte="$5"; shift 5
   local ligne s i n d rang_trie autre=0; local -a ordre=()
   local -a liste=() statuts_liste=() colonnes=("$@")
   while IFS= read -r ligne; do
@@ -457,7 +516,7 @@ kanban() { # kanban <lignes> <rang du statut> <rang de la date> <fonction de car
   for s in "${colonnes[@]}"; do
     n=0; i=0
     while [ "$i" -lt "${#liste[@]}" ]; do dans_colonne "${statuts_liste[$i]}" "$s" "$@" && n=$((n + 1)); i=$((i + 1)); done
-    printf '<div class="colonne">\n<h3 class="statut-%s">%s (%s)</h3>\n' "$(classe "$s")" "$(echappe "$s")" "$n"
+    printf '<div class="colonne">\n%s\n' "$(titre_colonne "$entite" "$s" "$n")"
     i=0; ordre=()
     while [ "$i" -lt "${#liste[@]}" ]; do dans_colonne "${statuts_liste[$i]}" "$s" "$@" && ordre+=("$i"); i=$((i + 1)); done
     if [ "$s" = "Fait" ] && [ "${#ordre[@]}" -gt 1 ]; then # la plus récente d'abord ; à date égale, l'ordre d'origine
@@ -507,6 +566,46 @@ encart_autres_travaux() { # encart_autres_travaux <lignes de issues_dossier> : w
   printf '</section>\n'
 }
 
+# Pilotage (PRD 016, RG-21 à RG-24) : temps de cycle et débit des issues terminées sur les 28 derniers jours (4 semaines de 7 jours, la plus ancienne d'abord), lus dans l'historique de generer
+# (historique_lire : aucun appel à Git de plus, RG-26). Une issue compte si son statut effectif est le dernier du cycle des issues et si la date de son plus ancien passage à ce statut, toutes références
+# lues confondues, tombe entre maintenant moins 28 jours et maintenant ; un identifiant ne compte qu'une fois. Temps de cycle = cette date moins celle du plus ancien passage au premier statut en travail
+# (une issue sans tel passage lu, ou de durée négative, est comptée au débit seulement). Moyenne et médiane en jours, au dixième le plus proche (demi arrondi vers le haut), virgule décimale.
+# Rien de lu n'entre dans la page : seuls des entiers calculés ici sont écrits.
+pilotage() { # pilotage <maintenant> : section « Pilotage »
+  local maintenant="$1" derniere=$((${#statuts_issues[@]} - 1)) debut vus=$'\n' k id semaine duree n=0 total=0 somme=0 s1=0 s2=0 s3=0 s4=0 durees=() tries milieu moyen mediane
+  debut=$((maintenant - 28 * 86400))
+  for k in "${!ids_issues[@]}"; do
+    id="${ids_issues[$k]}"
+    [ "${statuts_effectifs[$k]}" = "${statuts_issues[$derniere]}" ] || continue
+    case "$vus" in *$'\n'"$id"$'\n'*) continue ;; esac
+    vus="$vus$id"$'\n'
+    historique_chercher i "$id" || continue
+    case "$h_premier_fin" in ''|*[!0-9]*) continue ;; esac
+    [ "$h_premier_fin" -ge "$debut" ] && [ "$h_premier_fin" -le "$maintenant" ] || continue
+    semaine=$(( (h_premier_fin - debut) / (7 * 86400) )); [ "$semaine" -le 3 ] || semaine=3
+    case "$semaine" in 0) s1=$((s1 + 1)) ;; 1) s2=$((s2 + 1)) ;; 2) s3=$((s3 + 1)) ;; *) s4=$((s4 + 1)) ;; esac
+    total=$((total + 1))
+    case "$h_premier_travail" in ''|*[!0-9]*) continue ;; esac
+    duree=$((h_premier_fin - h_premier_travail)); [ "$duree" -ge 0 ] || continue
+    durees+=("$duree"); somme=$((somme + duree)); n=$((n + 1))
+  done
+  printf '<section id="pilotage">\n<h2>Pilotage</h2>\n'
+  if [ "$n" -eq 0 ]; then
+    printf '<p>Temps de cycle (4 semaines) : aucune issue terminée</p>\n'
+  else
+    tries=($(printf '%s\n' "${durees[@]}" | sort -n)); milieu=$((n / 2))
+    moyen="$(dixiemes_de_jour "$somme" $((n * 8640)))"
+    if [ $((n % 2)) -eq 1 ]; then mediane="$(dixiemes_de_jour "${tries[$milieu]}" 8640)"
+    else mediane="$(dixiemes_de_jour $((tries[milieu - 1] + tries[milieu])) 17280)"; fi
+    printf '<p>Temps de cycle (4 semaines) : moyen %s j, médian %s j, sur %s issue(s)</p>\n' "$moyen" "$mediane" "$n"
+  fi
+  printf '<p>Débit (issues passées à Fait par semaine, la plus ancienne d'"'"'abord) : %s · %s · %s · %s (total %s)</p>\n</section>\n' "$s1" "$s2" "$s3" "$s4" "$total"
+}
+dixiemes_de_jour() { # dixiemes_de_jour <secondes> <dénominateur en dixièmes de jour> : le quotient en jours au dixième le plus proche (demi arrondi vers le haut), virgule décimale
+  local t=$(( (2 * $1 + $2) / (2 * $2) ))
+  printf '%s,%s' $((t / 10)) $((t % 10))
+}
+
 # Contrôle des statuts (PRD 004, RG-26) : scripts/statuts.sh est exécuté une fois par génération, son code de sortie est ignoré (1 = erreurs trouvées, la page ne change pas de code).
 # Le résultat n'est affiché que s'il a la forme du contrat de statuts.sh : lignes « ERREUR … » / « AVIS … » puis récapitulatif en dernière ligne, rien d'autre ; sinon (script absent ou non exécutable,
 # usage, plantage, sortie inattendue) la section dit « Contrôle indisponible », sans chemin ni détail brut (la sortie d'erreur est jetée). Chaque ligne est échappée HTML avant d'être écrite.
@@ -547,6 +646,7 @@ palette() { # palette <clair|sombre> : variables CSS des couleurs de la page (le
 --st-texte: #222; --st-afaire: #e5e7eb; --st-clarification: #fde68a; --st-specifie: #bfdbfe; --st-encours: #fdba74;
 --st-enrevue: #ddd6fe; --st-fait: #bbf7d0; --st-inconnu: #fecaca;
 --agent-actif: #166534; --agent-sans-nouvelles: #92400e;
+--limite-depassee-fond: #b91c1c; --limite-depassee-texte: #fff;
 CSS
     ;;
     sombre) cat <<'CSS'
@@ -557,6 +657,7 @@ CSS
 --st-texte: #f9fafb; --st-afaire: #374151; --st-clarification: #854d0e; --st-specifie: #1e40af; --st-encours: #9a3412;
 --st-enrevue: #5b21b6; --st-fait: #166534; --st-inconnu: #991b1b;
 --agent-actif: #4ade80; --agent-sans-nouvelles: #fbbf24;
+--limite-depassee-fond: #ef4444; --limite-depassee-texte: #111827;
 CSS
     ;;
   esac
@@ -571,6 +672,21 @@ palettes() {
   printf '@media print {\n:root {\n'; palette clair; printf '}\n}\n'
 }
 
+carte_release() { # section « Release en attente » (PRD 019, RG-10, RG-11) : le rappel de scripts/release-en-attente.sh (seul lecteur de la version et des tags : D-139), échappé ; rien sinon
+  # Un seul sous-processus : au plus 4 appels Git, aucun réseau, aucune écriture ; clé vide, version taguée ou calcul impossible : aucune sortie (la page reste celle d'avant).
+  local sortie_cmd ligne
+  sortie_cmd="$("$dossier_scripts/release-en-attente.sh" 2>/dev/null </dev/null)" || return 0
+  case "$sortie_cmd" in "RELEASE EN ATTENTE : "*) ;; *) return 0 ;; esac
+  printf '\n<section id="release-en-attente">\n<h2>Release en attente</h2>\n'
+  while IFS= read -r ligne; do
+    case "$ligne" in # les commandes du rappel sont les lignes en retrait, quel que soit leur nombre ou leur rang
+      "  "*) printf '<pre><code>%s</code></pre>\n' "$(echappe "$ligne")" ;;
+      *) printf '<p>%s</p>\n' "$(echappe "$ligne")" ;;
+    esac
+  done <<< "$sortie_cmd"
+  printf '</section>\n'
+}
+
 generer() { # page complète sur la sortie standard
   local b i id statut_local statut_effectif besoin_issue retenue maintenant
   maintenant="$(date +%s)"
@@ -582,7 +698,14 @@ generer() { # page complète sur la sortie standard
     [ -n "$id" ] || continue
     ids_issues+=("$id"); statuts_effectifs+=("$statut_effectif"); statuts_lus+=("$statut_local"); branches_retenues+=("$retenue"); besoins_issues+=("$besoin_issue")
   done <<< "$i"
-  prochaine="$(prochaine_issue "$i")"
+  refs_retenues=() # branches retenues des issues, sans doublon : lues avec HEAD par le seul appel Git de l'âge des cartes (RG-20, RG-26)
+  for id in ${branches_retenues[@]+"${branches_retenues[@]}"}; do
+    [ -z "$id" ] || parmi "refs/heads/$id" ${refs_retenues[@]+"${refs_retenues[@]}"} || refs_retenues+=("refs/heads/$id")
+  done
+  historique=$'\n\n'
+  [ -z "$git_commun" ] || historique_lire "$maintenant" "$historique_jours" "$historique_commits" "En cours" "${statuts_issues[$((${#statuts_issues[@]} - 1))]}" ${refs_retenues[@]+"${refs_retenues[@]}"}
+  prochaine="$(prochaine_issue "$i")"; prochaine_limite=""
+  prochaine_limitee # limite des issues En cours atteinte : aucune issue prête (RG-13)
   cat <<HTML
 <!DOCTYPE html>
 <html lang="fr"$html_theme>
@@ -611,6 +734,7 @@ section ul { padding-left: 0; list-style: none; } section li { margin: 0; paddin
 .carte.prochaine { border-left-color: var(--prochaine); } .carte.bloquee { border-left-color: var(--bloquee); }
 .marqueur { display: inline-block; margin-left: .3rem; padding: 0 .4rem; border-radius: .6rem; font-size: .75rem; color: var(--marqueur-texte); }
 .marqueur-prochaine { background: var(--prochaine); } .marqueur-bloquee { background: var(--bloquee); } .marqueur-empilee { background: var(--empilee); }
+.marqueur-vieille { background: var(--limite-depassee-fond); color: var(--limite-depassee-texte); }
 .detail.desc { color: var(--texte); margin-top: .2rem; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; } .detail.desc:hover { -webkit-line-clamp: unset; }
 .detail { display: block; font-size: .85rem; color: var(--discret); }
 .vide { margin: .5rem; text-align: center; color: var(--vide); }
@@ -620,29 +744,33 @@ section ul { padding-left: 0; list-style: none; } section li { margin: 0; paddin
 .statut-specifie { background: var(--st-specifie); } .statut-encours { background: var(--st-encours); }
 .statut-enrevue { background: var(--st-enrevue); } .statut-fait { background: var(--st-fait); }
 .statut-inconnu { background: var(--st-inconnu); }
+.colonne h3.limite-depassee { background: var(--limite-depassee-fond); color: var(--limite-depassee-texte); }
+.limite { font-size: .8rem; font-weight: normal; }
 .agent-actif { color: var(--agent-actif); } .agent-sans-nouvelles { color: var(--agent-sans-nouvelles); font-style: italic; }
 @media print {
   body { margin: 0; } h1, h2, h3, h4, p, li, strong, small, code, a { color: var(--texte); } * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .kanban { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); overflow: visible; max-height: none; }
+  .colonne h3.limite-depassee { background: var(--limite-depassee-fond); color: var(--limite-depassee-texte); }
 }
 </style>
 </head>
 <body>
 <main>
 <h1>Dashboard</h1>
-<p>Généré le $(date '+%Y-%m-%d à %H:%M:%S'), rafraîchi toutes les ${attente} s.</p>
+<p>Généré le $(date '+%Y-%m-%d à %H:%M:%S'), rafraîchi toutes les ${attente} s.</p>$(carte_release)
 $(agents_actifs "$maintenant")
 $(encart_en_cours "$i")
 <section id="besoins">
 <h2>Besoins</h2>
-$(kanban "$b" "$RANG_STATUT_BESOIN" 8 carte_besoin "${statuts_besoins[@]}")
+$(kanban besoin "$b" "$RANG_STATUT_BESOIN" 8 carte_besoin "${statuts_besoins[@]}")
 </section>
 <section id="issues">
 <h2>Issues</h2>
-<p>$(if [ -n "$prochaine" ]; then printf 'Prochaine issue prête : <strong>%s</strong>' "$(echappe "$prochaine")"; else printf 'Aucune issue prête.'; fi)</p>
-$(kanban "$i" "$RANG_STATUT_ISSUE" 10 carte_issue "${statuts_issues[@]}")
+<p>$(if [ -n "$prochaine" ]; then printf 'Prochaine issue prête : <strong>%s</strong>' "$(echappe "$prochaine")"; elif [ -n "$prochaine_limite" ]; then printf 'Prochaine issue prête : <strong>%s</strong>' "$prochaine_limite"; else printf 'Aucune issue prête.'; fi)</p>
+$(kanban issue "$i" "$RANG_STATUT_ISSUE" 10 carte_issue "${statuts_issues[@]}")
 </section>
 $(encart_autres_travaux "$i")
+$(pilotage "$maintenant")
 $(controle_statuts)
 </main>
 </body>

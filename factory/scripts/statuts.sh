@@ -8,11 +8,13 @@
 #                                       justifié par la fusion dans la branche locale develop (E08, A13), Abandonnée (E09, A15), PRD d'une issue (A14) ;
 #                                       dépendances entre besoins (colonne « Dépend de » du backlog, repérée par son nom ; lib-besoins.sh) : dépendance inconnue du backlog,
 #                                       en cycle ou cellule de plus de 64 identifiants (E15), besoin En cours ou En revue dont une dépendance n'est pas Fait (A18, avis seulement)
+#                                       colonne dont la limite de travail en cours est dépassée (avis A19, objet « colonne <issues|besoins> <statut> », après tous les autres constats ; clés WIP_LIMIT_ISSUES_IN_PROGRESS,
+#                                       WIP_LIMIT_ISSUES_IN_REVIEW, WIP_LIMIT_NEEDS_IN_PROGRESS, 0 à 999, 0 = sans limite ; valeur refusée : code 64) ; le compte exclut les éléments en erreur (E03, E04, E05, E10, E11, E14)
 #         scripts/statuts.sh --table    affiche les statuts (dans l'ordre) et les transitions légales (de, vers, déclencheur, preuve) de chaque entité ; code 0
 # Sortie : une ligne par constat « <ERREUR|AVIS> <CODE> <objet> : <texte> » (erreurs avant avis, puis objet, puis code), puis « STATUTS : <e> erreur(s), <a> avis ».
 # Les valeurs lues dans les fichiers sont des données : jamais évaluées, neutralisées dans les messages (lib-constats.sh). 
 # Lecture seule : le contrôle ne modifie ni backlog.md, ni une issue, ni une revue, ni un PRD, ni les refs, l'index ou les worktrees (aucune commande Git d'écriture, aucun verrou d'index) et ne corrige rien.
-# Codes : erreurs E01 à E15, avis A01 à A18 ; le catalogue complet des messages (texte exact, objet) est dans factory/README.md. `Abandonnée` est un statut hors cycle et final, d'issue comme de besoin,
+# Codes : erreurs E01 à E15, avis A01 à A19 ; le catalogue complet des messages (texte exact, objet) est dans factory/README.md. `Abandonnée` est un statut hors cycle et final, d'issue comme de besoin,
 # qui exige une raison écrite (E13 dans les Notes de l'issue, E09 dans la colonne Décisions du besoin) ; une issue ou un besoin existant garde son statut, les preuves manquantes ne donnent que des avis.
 # Utilisé par : /deliver (à chaque changement de statut, voir la skill deliver) et scripts/dashboard.sh (une exécution par génération, section « Contrôle des statuts » ; son code de sortie ne dépend pas du résultat).
 # Coût : les en-têtes de toutes les issues sont lus en un seul passage (lib-issues.sh, issues_en_tetes_charger), les fichiers trop gros listés par un seul find par dossier,
@@ -37,6 +39,8 @@ cd "$racine" || exit 1
 . "$(dirname "$0")/lib-fusion.sh"
 # shellcheck source=lib-besoins.sh
 . "$(dirname "$0")/lib-besoins.sh"
+# shellcheck source=lib-config.sh
+. "$(dirname "$0")/lib-config.sh" # limites de travail en cours (PRD 016, RG-01 à RG-03)
 
 usage() { echo "Usage : $0 [--table]" >&2; exit 64; }
 
@@ -184,17 +188,40 @@ controle_dependances() {
   done < <(printf '%s\n' "${flux[@]}" | dependances_resoudre)
 }
 
+# controle_colonnes : avis A19 (RG-05 à RG-07), un par colonne limitée en dépassement, dans l'ordre de la table (issues avant besoins). Le compte réutilise les statuts
+# effectifs déjà calculés (aucun appel Git de plus, RG-08) : une issue ou un besoin en erreur (E10, E11, E14, E03, E04, E05) n'est pas contrôlé et ne compte pas.
+controle_colonnes() {
+  local entite i j compte limite rang=0 nom pluriel
+  for entite in issue besoin; do
+    case "$entite" in issue) pluriel=issues ;; *) pluriel=besoins ;; esac
+    for i in "${!table_nom[@]}"; do
+      [ "${table_entite[$i]}" = "$entite" ] || continue
+      nom="${table_nom[$i]}"
+      colonne_limite "$entite" "$nom" || continue
+      rang=$((rang + 1))
+      [ "$limite" -gt 0 ] || continue
+      compte=0
+      if [ "$entite" = issue ]; then
+        for j in "${!iss_fichiers[@]}"; do [ "${iss_etats[$j]}" = controlee ] && [ "${iss_effectifs[$j]}" = "$nom" ] && compte=$((compte + 1)); done
+      else
+        for j in "${!bes_ids[@]}"; do [ "${bes_etats[$j]}" = controlee ] && [ "${bes_statuts[$j]}" = "$nom" ] && compte=$((compte + 1)); done
+      fi
+      [ "$compte" -le "$limite" ] || constat_ajouter AVIS A19 3 "$rang" "colonne $pluriel $nom" "$compte $pluriel pour une limite de $limite"
+    done
+  done
+}
+
 # controle : backlog.md absent ou illisible = la seule erreur est E01 ; sinon les besoins puis les issues.
 controle() {
   if [ ! -f backlog.md ] || [ ! -r backlog.md ]; then
     constat_ajouter ERREUR E01 0 0 backlog "backlog.md absent ou illisible"
   else
-    controle_besoins; controle_issues; besoins_coherence
+    controle_besoins; controle_issues; besoins_coherence; controle_colonnes
   fi
   constats_rendre
 }
 
-if [ $# -eq 0 ]; then table_exiger; controle
+if [ $# -eq 0 ]; then limites_lire; table_exiger; controle
 elif [ $# -eq 1 ] && [ "$1" = "--table" ]; then table_exiger; afficher_table
 else usage
 fi

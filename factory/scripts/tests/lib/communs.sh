@@ -12,8 +12,15 @@ depot_git() { # depot_git <racine> : vrai si <racine> est la racine d'un dépôt
   [ "$(cd "$haut" && pwd -P)" = "$(cd "$1" && pwd -P)" ] && git -C "$1" rev-parse -q --verify HEAD >/dev/null
 }
 est_depot_factory() { [ -f "$1/.factory-depot" ]; } # le marqueur est à la racine, hors de factory/ : un projet ne le reçoit jamais
-lire_depot() { # lire_depot <racine> <chemin relatif> : contenu du fichier (HEAD ou fichier, voir ci-dessus)
+lire_fichier_depot() { # lire_fichier_depot <racine> <chemin relatif> : contenu d'un seul fichier (HEAD ou fichier, voir ci-dessus)
   if depot_git "$1"; then git -C "$1" show "HEAD:$2" 2>/dev/null; else cat "$1/$2" 2>/dev/null; fi
+  return 0
+}
+# Skill deliver (PRD 013, issue 013-03) : le noyau et ses annexes, dans cet ordre, sont la source des vérifications de texte du skill.
+annexes_deliver="factory/skills/deliver/parallele.md factory/skills/deliver/revue-externe.md factory/skills/deliver/sans-sous-agents.md factory/skills/deliver/apres-fusion.md factory/skills/deliver/recueil-constats.md factory/skills/deliver/worktrees-hotfix.md"
+lire_depot() { # lire_depot <racine> <chemin relatif> : contenu du fichier (HEAD ou fichier, voir ci-dessus) ; pour le noyau du skill deliver, noyau puis annexes
+  local a; lire_fichier_depot "$1" "$2"
+  if [ "$2" = factory/skills/deliver/SKILL.md ]; then for a in $annexes_deliver; do lire_fichier_depot "$1" "$a"; done; fi
   return 0
 }
 chercher_depot() { # chercher_depot <racine> [-i] <motif grep -E> [chemins exclus (motifs de chemin)...] : lignes « fichier:ligne:texte »
@@ -120,8 +127,12 @@ sur_branche() { # sur_branche <branche> <id> <statut> <branche de l'en-tête> : 
 }
 colonne_de() { awk -v id="<strong>$1</strong>" '/<section id="issues"/ { s = 1 } s && /<h3/ { c = $0; sub(/<\/h3>.*/, "", c); sub(/.*>/, "", c); sub(/ \([0-9]+\)$/, "", c) } s && /class="carte/ && index($0, id) { print c; exit }' "$2"; }
 carte_de() { grep -F "<strong>$1</strong>" "$2" | grep -F 'class="carte'; }
+sans_age() { sed -E -e 's|<span class="detail age">[^<]*</span>||g' -e 's|<span class="marqueur marqueur-vieille">[^<]*</span>||g'; } # sans_age : filtre (entrée standard) qui retire de chaque carte l'âge et le signal « trop vieille » (PRD 016, 016-04), qui dépendent de la date du jour
 sans_controle() { # sans_controle : filtre (entrée standard) qui retire la section « Contrôle des statuts » (PRD 004, 004-05) : les non-régressions comparent la page hors cette section
-  awk 'index($0, "<section id=\"controle-statuts\"") { on = 1 } !on { print } on && /<\/section>/ { on = 0 }'
+  # et hors les lignes EXACTES de feuille de style du signal de dépassement (PRD 016, 016-02, CA-27 amendé : variables de couleur des deux palettes, règles .limite et limite-depassee, dont celle d'impression), seul ajout de la page quand les limites sont à 0 ; toute autre ligne portant limite-depassee reste comparée
+  # et hors l'âge des cartes (PRD 016, 016-04 : les deux balises exactes « detail age » et « marqueur-vieille », et la règle de style .marqueur-vieille), qui dépend de la date du jour
+  # et hors la section « Pilotage » (PRD 016, 016-05, CA-27), qui dépend de la date du jour et de l'historique
+  sans_age | awk 'BEGIN { signal["--limite-depassee-fond: #b91c1c; --limite-depassee-texte: #fff;"] = 1; signal["--limite-depassee-fond: #ef4444; --limite-depassee-texte: #111827;"] = 1; signal[".colonne h3.limite-depassee { background: var(--limite-depassee-fond); color: var(--limite-depassee-texte); }"] = 1; signal["  .colonne h3.limite-depassee { background: var(--limite-depassee-fond); color: var(--limite-depassee-texte); }"] = 1; signal[".limite { font-size: .8rem; font-weight: normal; }"] = 1; signal[".marqueur-vieille { background: var(--limite-depassee-fond); color: var(--limite-depassee-texte); }"] = 1 } index($0, "<section id=\"controle-statuts\"") || index($0, "<section id=\"pilotage\"") { on = 1 } !on && !signal[$0] { print } on && /<\/section>/ { on = 0 }'
 }
 date_t() { date -r "$1" +%Y%m%d%H%M.%S 2>/dev/null || date -d "@$1" +%Y%m%d%H%M.%S; } # date_t <epoch> : format de touch -t (BSD puis GNU)
 fin_projet() { # dépôt git propre ; .factory-verify = <commande> ; un test ca10 dans src/test
@@ -159,6 +170,7 @@ rat_depot() { # rat_depot : dépôt git jetable (branche develop, un commit sans
   garde_git rat_depot || return $?
   p="$(nouveau_projet)"; cd "$p" || exit 1
   git init -q -b develop .; printf 'dashboard.html\n' > .gitignore; rm -f docs/issues/[0-9]*.md
+  printf 'WIP_LIMIT_ISSUES_IN_PROGRESS=0\nWIP_LIMIT_ISSUES_IN_REVIEW=0\nWIP_LIMIT_NEEDS_IN_PROGRESS=0\n' > .factory.conf # sans limite (titres d'avant PRD 016, comme st_depot)
 }
 rat_issue() { # rat_issue <nom de fichier> <ligne « id: … » ou vide> <statut> <branche> : issue au fichier et à l'identifiant choisis
   garde_ecriture rat_issue || return $?
@@ -193,6 +205,7 @@ st_depot() { # st_depot : projet jetable (dépôt git, branche develop, aucune i
   p="$(nouveau_projet)"; cd "$p" || exit 1
   git init -q -b develop .; rm -f docs/issues/[0-9]*.md
   gd_ commit -q --allow-empty -m "premier commit" # la branche develop existe (sans commit, elle est absente : A13)
+  printf 'WIP_LIMIT_ISSUES_IN_PROGRESS=0\nWIP_LIMIT_ISSUES_IN_REVIEW=0\nWIP_LIMIT_NEEDS_IN_PROGRESS=0\n' > .factory.conf # sans limite : les fixtures des sections anciennes empilent plus de trois cartes ; les cas de PRD 016 l'écrasent
 }
 st_backlog() { # st_backlog : backlog.md avec le tableau des besoins ; les lignes « | F-01 | … | … | statut | prd | décisions | » viennent de l'entrée standard
   garde_ecriture st_backlog || return $?
@@ -620,6 +633,7 @@ PRD 009 / issue 009-01 : NETTOYAGE_APRES_FUSION, BESOIN_FAIT_AUTO, DEMARRAGE_AUT
 PRD 009 / issue 009-01 : .factory.conf, modèle et défauts (CA-04, CS-03)
 champ branche rempli à la création : modèle d'issue et README des issues (PRD 007, issue 007-01)
 skill deliver : revue parallèle (PRD 006, issue 006-03)
+skill deliver : noyau et annexes (PRD 013, issue 013-03)
 skill code-review : revue parallèle (PRD 006, issue 006-05)
 statuts.sh : avis A17, issue démarrée sans champ branche renseigné (PRD 007, issue 007-02)
 reprise du champ branche des issues existantes, documentation et version (PRD 007, issue 007-03)
@@ -644,6 +658,7 @@ controle-fusion.sh : portée, cas Git, hook pre-commit, contrôle impossible, au
 run.sh : sections, options et résumé partiel (PRD 013, issue 013-01)
 run.sh : fichiers de tests, bibliothèque et lancement seul (PRD 022, issue 022-01)
 run.sh : un fichier de tests par script, bibliothèque commune, documentation et version (PRD 022, issue 022-02)
+maj-skills.sh (comparaison des skills à mattpocock/skills)
 EOF_ORDRE
 }
 suite_sections_precedentes() { # suite_sections_precedentes <texte à plat> <titre du premier> [<titre du dernier>] : ces sections et celles qui étaient entre
@@ -662,4 +677,32 @@ suite_sections_precedentes() { # suite_sections_precedentes <texte à plat> <tit
       if (!a) exit 1; if (dernier == "") b = n + k
       for (v = a; v <= b; v++) for (i = 1; i <= k; i++) if (r[i] == v) for (j = debut[i]; j <= f[i]; j++) print l[j]
     }' "$1"
+}
+
+# Résultat gardé (PRD 013, issue 013-02) : un projet jetable dont la commande de build compte ses exécutions dans un fichier HORS du projet et de la copie.
+gr_projet() { # gr_projet : dépôt git propre (issues 001-01 couverte, 001-02 non), on s'y place ; $p = le projet, $gr_cpt = le compteur, une ligne par exécution du build
+  garde_git gr_projet || return $?
+  p="$(nouveau_projet)"; cd "$p" || exit 1
+  gr_cpt="$p.compteur"; : > "$gr_cpt"
+  git init -q .
+  issue_id "$p" 001-01 "En cours" docs/prd/001-m.md "[CA-10]" "[]"
+  issue_id "$p" 001-02 "En cours" docs/prd/001-m.md "[CA-99]" "[]"
+  printf 'x\n' > fichier.txt; printf 'void ca10_x() {}\n' > src/test/A.java
+  gr_commande "echo x >> '$gr_cpt'; echo 'TESTS OK : 5 vérifications'"
+}
+gr_commande() { # gr_commande <commande de build> : .factory-verify = la commande, commitée
+  garde_git gr_commande || return $?
+  printf '%s\n' "$1" > .factory-verify; commit_tout
+}
+gr_builds() { wc -l < "$gr_cpt" | tr -d ' '; } # nombre d'exécutions du build depuis gr_projet
+gr_fichier() { printf '%s/.git/factory-verify-results/%s.result' "$p" "$(git rev-parse HEAD)"; } # le résultat gardé du commit courant (emplacement du PRD 013, RG-09)
+gr_amorcer() { scripts/verify-clean.sh >/dev/null 2>&1; [ -f "$(gr_fichier)" ]; } # un résultat gardé simple (sans argument) existe pour le commit courant
+gr_egal() { # gr_egal <description> <attendu> <obtenu>
+  if [ "$2" = "$3" ]; then ok "$1"; else ko "$1" "attendu « $2 » ; obtenu « $3 »"; fi
+}
+gr_recontrole() { # gr_recontrole <fichier> : recalcule la dernière ligne (empreinte de contrôle de tout ce qui précède)
+  { sed '$d' "$1"; printf 'controle %s\n' "$(sed '$d' "$1" | shasum -a 256 | cut -d' ' -f1)"; } > "$1.n" && mv "$1.n" "$1" && chmod 600 "$1"
+}
+gr_sans_controle() { # gr_sans_controle <texte> : vrai si le texte n'a aucun caractère de contrôle (hors saut de ligne) ni octet C1
+  [ "$(printf '%s' "$1" | LC_ALL=C tr -d '\n' | LC_ALL=C tr -d '\000-\037\177' | wc -c | tr -d ' ')" = "$(printf '%s' "$1" | LC_ALL=C tr -d '\n' | wc -c | tr -d ' ')" ] && ! printf '%s' "$1" | LC_ALL=C grep -q $'\xc2[\x80-\x9f]'
 }

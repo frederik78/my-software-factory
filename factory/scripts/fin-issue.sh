@@ -11,6 +11,8 @@
 # Tests ignorés lus dans la ligne « Tests : … » de verify-clean.sh : Maven, pytest (deselected et xfailed comptés), unittest, jest, node:test, suite de la factory. Autre résumé, ou plusieurs types de résumé dans le même journal (Maven puis jest) : illisible, donc échec.
 # Critères lus dans le commit (git archive), pas dans l'arbre : un test dans un fichier ignoré ne couvre rien. Fichiers marqués skip-worktree ou assume-unchanged : refusés.
 # La ligne OK signale les arguments de build et une autorisation venue de l'environnement : ils peuvent réduire ce qui a été vérifié.
+# Résultat gardé (PRD 013) : verify-clean.sh peut réutiliser le résultat d'un build réussi pour le même commit (arbre propre, même commande et mêmes arguments) ; tous les contrôles de ce script restent faits,
+# et la ligne OK finit alors par « ; suite réutilisée (vérifiée le <date>) », après les autres notes. La date est lue sur la première ligne de verify-clean.sh, au format strict, jamais ailleurs.
 # Limite : DOSSIER_TESTS doit rester dans le dépôt, mais seul le chemin est contrôlé, et « lien/ » avec une barre finale passe par un lien versionné vers l'extérieur (OK) alors que « lien » donne ECHEC.
 # Limite : un préfixe d'identifiant qui ne vise qu'une issue, ou un chemin absolu, est accepté ; l'id affiché reste celui de l'issue.
 # Dernière ligne : « FIN-ISSUE OK <id> <commit> : … » ou « FIN-ISSUE ECHEC : <raisons> ».
@@ -157,6 +159,10 @@ fi
 [ "${#args[@]}" -eq 0 ] || note="$note ; arguments : ${args[*]} (ligne de commande)"
 [ -z "${COMMANDE_VERIFY:-}" ] || note="$note ; commande de build venue de COMMANDE_VERIFY"
 [ -z "${FACTORY_FIN_ISSUE_IGNORES_AUTORISES:-}" ] || note="$note ; autorisation d'ignorés venue de l'environnement"
+
+# Réutilisation : la première ligne de verify-clean.sh la dit ; la date n'est reprise que dans sa forme stricte (liste blanche de caractères).
+reutilise="$(printf '%s\n' "$sortie" | head -1 | sed -n -E 's/^Résultat réutilisé : commit [0-9a-f]+, vérifié le ([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z)$/\1/p')"
+[ -z "$reutilise" ] || note="$note ; suite réutilisée (vérifiée le $reutilise)"
 
 if [ -z "$ignores" ]; then
   echo "FIN-ISSUE OK $id $court : tests non comptés, ignorés inconnus (autorisé)$note"

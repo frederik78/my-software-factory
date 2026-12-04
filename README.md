@@ -63,7 +63,7 @@ Une issue suit le cycle **À faire → En cours → En revue → Fait**, avec un
 | `verify-clean.sh` | Suite complète dans une copie propre du dépôt |
 | `criteres-sans-test.sh <issue>` | Critères d'une issue qu'aucun test ne nomme |
 | `couverture-prd.sh <prd>` | Chaque critère du PRD couvert par exactement une issue |
-| `statuts.sh [--table]` | Cohérence des statuts des besoins et des issues (erreurs E01 à E15, avis A01 à A18) |
+| `statuts.sh [--table]` | Cohérence des statuts des besoins et des issues (erreurs E01 à E15, avis A01 à A19) |
 | `etat-issues.sh [--prochaine]` | État des issues et prochaine issue démarrable |
 | `dashboard.sh` | Dashboard HTML statique |
 | `verdict-revue.sh` | Lecture stricte du verdict d'une revue |

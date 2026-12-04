@@ -1,0 +1,1 @@
+../factory/scripts/maj-skills.sh

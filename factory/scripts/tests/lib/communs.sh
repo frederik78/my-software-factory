@@ -331,8 +331,9 @@ ro_sans_marque() { # ro_sans_marque : aucun fichier « marque » dans le projet 
 d5_section() { # d5_section <page> : le texte (balises retirées, une ligne par élément) de la section « Contrôle des statuts »
   awk 'index($0, "<section id=\"controle-statuts\"") { on = 1 } on { print } on && /<\/section>/ { exit }' "$1" | sed -e 's/<[^>]*>//g' -e '/^$/d'
 }
-d5_hors_section() { # d5_hors_section <page> : la page sans la section de contrôle ni la date de génération
-  sans_controle < "$1" | grep -v '^<p>Généré le '
+sans_feuilles() { awk '/^<style>$/ { s = 1; print; next } /^<\/style>$/ { s = 0 } !s'; } # sans_feuilles : filtre (entrée standard) qui retire le contenu des éléments <style> (PRD 017 : le style change, le HTML non) ; les balises restent
+d5_hors_section() { # d5_hors_section <page> : la page sans la section de contrôle, sans le contenu des feuilles de style ni la date de génération (comparaisons avec une version d'avant le style kanban néon)
+  sans_controle < "$1" | sans_feuilles | grep -v '^<p>Généré le '
 }
 d5_corps() { sed -n '/^<body>/,$p' "$1"; } # le corps de la page (hors feuilles de style)
 d5_brut() { # d5_brut <page> : nombre d'occurrences brutes (non échappées) d'une valeur hostile dans le corps de la page

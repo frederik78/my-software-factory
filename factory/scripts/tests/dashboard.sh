@@ -71,7 +71,7 @@ awk '/<section id="issues"/ { s = 1 } s && /<h3[^>]*>En cours \(0\)<\/h3>/ { get
 awk '/<section id="issues"/ { s = 1 } s && /class="carte/ { sub(/.*<strong>/, ""); sub(/<\/strong>.*/, ""); printf "%s ", $0 }' dashboard.html | grep_entier -x '001-02 001-03 001-01 ' && ok "cartes dans l'ordre des fichiers, par colonne" || ko "ordre des cartes" "$(grep -n 'class="carte' dashboard.html)"
 grep -A2 '<section id="en-cours">' dashboard.html | grep_entier 'Aucune issue en cours.' && [ "$(grep -n '<section id="en-cours">' dashboard.html | cut -d: -f1)" -lt "$(grep -n '<section id="besoins">' dashboard.html | cut -d: -f1)" ] && ok "encart En cours en haut de page : « Aucune issue en cours. »" || ko "encart sans issue en cours" "$(grep -n -A3 'en-cours' dashboard.html)"
 ! grep -q 'class="compteur' dashboard.html && ! grep -q '<table' dashboard.html && ok "plus de compteurs ni de tables (redondants avec les en-têtes de colonnes)" || ko "compteurs ou tables restants"
-grep -q 'grid-auto-columns: minmax' dashboard.html && grep -q 'overflow-x: auto' dashboard.html && ! grep -Eqi '<script|<link|src=|@import|url\(' dashboard.html && ok "mise en page CSS seule (grid, défilement horizontal), aucune ressource externe ni JavaScript" || ko "CSS seule"
+grep -q 'grid-auto-columns: minmax' dashboard.html && grep -q 'overflow-x: auto' dashboard.html && ! grep -vFx '@import url("https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&display=swap");' dashboard.html | grep -Eqi '<script|<link|src=|@import|url\(' && ok "mise en page CSS seule (grid, défilement horizontal), aucune ressource externe (hors l'@import de la police, RG-05) ni JavaScript" || ko "CSS seule"
 issue_id "$p" 001-04 "À faire" docs/prd/001-m.md "[CA-04]" "[]"
 sed -i.bak "s/^titre: T001-04/titre: <img src=x onerror=1> l'a/" docs/issues/001-04-x.md; rm -f docs/issues/*.bak
 scripts/dashboard.sh >/dev/null
@@ -87,14 +87,14 @@ sans_horodatage() { grep -v 'Généré le' "$1"; }
 scripts/dashboard.sh --sortie defaut.html >/dev/null; scripts/dashboard.sh --sortie clair.html --theme clair >/dev/null
 scripts/dashboard.sh --sortie sombre.html --theme sombre >/dev/null; scripts/dashboard.sh --sortie auto.html --theme auto >/dev/null
 [ "$(sans_horodatage defaut.html)" = "$(sans_horodatage clair.html)" ] && ok "thème : le défaut est « clair »" || ko "thème par défaut = clair"
-grep -q '<html lang="fr" data-theme="light">' clair.html && grep -q '<meta name="color-scheme" content="light">' clair.html && grep -q -- '--fond: #f3f4f6;' clair.html && grep -q -- '--carte: #fff;' clair.html && ! grep -q 'prefers-color-scheme: dark' clair.html && ok "thème clair : data-theme=light, color-scheme light, palette claire d'origine, pas de palette sombre" || ko "thème clair" "$(grep -n 'data-theme\|color-scheme\|--fond' clair.html | head -5)"
-grep -q '<html lang="fr" data-theme="dark">' sombre.html && grep -q '<meta name="color-scheme" content="dark">' sombre.html && grep -q -- '--fond: #111827;' sombre.html && ! grep -q 'prefers-color-scheme: dark' sombre.html && ok "thème sombre : data-theme=dark, color-scheme dark, palette sombre" || ko "thème sombre" "$(grep -n 'data-theme\|color-scheme\|--fond' sombre.html | head -5)"
-grep -q '<html lang="fr">' auto.html && grep -q '<meta name="color-scheme" content="light dark">' auto.html && grep -q -- '--fond: #f3f4f6;' auto.html && grep -q '@media (prefers-color-scheme: dark)' auto.html && grep -q -- '--fond: #111827;' auto.html && ok "thème auto : sans data-theme, palette claire puis sombre sous prefers-color-scheme" || ko "thème auto" "$(grep -n 'data-theme\|color-scheme\|--fond' auto.html | head -5)"
+grep -q '<html lang="fr" data-theme="light">' clair.html && grep -q '<meta name="color-scheme" content="light">' clair.html && grep -q -- '--fond: #f4f3f8;' clair.html && grep -q -- '--carte: #fbfaff;' clair.html && ! grep -q 'prefers-color-scheme: dark' clair.html && ok "thème clair : data-theme=light, color-scheme light, palette claire d'origine, pas de palette sombre" || ko "thème clair" "$(grep -n 'data-theme\|color-scheme\|--fond' clair.html | head -5)"
+grep -q '<html lang="fr" data-theme="dark">' sombre.html && grep -q '<meta name="color-scheme" content="dark">' sombre.html && grep -q -- '--fond: #07060f;' sombre.html && ! grep -q 'prefers-color-scheme: dark' sombre.html && ok "thème sombre : data-theme=dark, color-scheme dark, palette sombre" || ko "thème sombre" "$(grep -n 'data-theme\|color-scheme\|--fond' sombre.html | head -5)"
+grep -q '<html lang="fr">' auto.html && grep -q '<meta name="color-scheme" content="light dark">' auto.html && grep -q -- '--fond: #f4f3f8;' auto.html && grep -q '@media (prefers-color-scheme: dark)' auto.html && grep -q -- '--fond: #07060f;' auto.html && ok "thème auto : sans data-theme, palette claire puis sombre sous prefers-color-scheme" || ko "thème auto" "$(grep -n 'data-theme\|color-scheme\|--fond' auto.html | head -5)"
 for t in clair sombre auto; do
-  ! grep -Eqi '<script|<link|<img|<iframe|@import|url\(|https?://' "$t.html" && grep -q -- '@media print' "$t.html" && ok "thème $t : aucune ressource externe ni JavaScript, impression prévue" || ko "thème $t : ressource externe ou impression" "$(grep -Eni '<script|<link|<img|<iframe|@import|url\(|https?://' "$t.html" | head -3)"
+  ! grep -vFx '@import url("https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&display=swap");' "$t.html" | grep -Eqi '<script|<link|<img|<iframe|@import|url\(|https?://' && grep -q -- '@media print' "$t.html" && ok "thème $t : aucune ressource externe (hors l'@import de la police, RG-05) ni JavaScript, impression prévue" || ko "thème $t : ressource externe ou impression" "$(grep -vFx '@import url("https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&display=swap");' "$t.html" | grep -Eni '<script|<link|<img|<iframe|@import|url\(|https?://' | head -3)"
 done
 # L'impression redevient claire : la palette claire est réécrite après la palette sombre.
-[ "$(awk '/@media print/ { p = 1 } p && /--fond: #f3f4f6;/ { n++ } END { print n + 0 }' sombre.html)" = 1 ] && ok "thème sombre : impression en palette claire" || ko "impression claire du thème sombre"
+[ "$(awk '/@media print/ { p = 1 } p && /--fond: #f4f3f8;/ { n++ } END { print n + 0 }' sombre.html)" = 1 ] && ok "thème sombre : impression en palette claire" || ko "impression claire du thème sombre"
 verifier "--theme invalide = 64" 64 "DASHBOARD_THEME invalide : clair, sombre ou auto attendu" scripts/dashboard.sh --theme violet
 verifier "--theme sans valeur = 64" 64 "Usage" scripts/dashboard.sh --theme
 printf 'DASHBOARD_THEME=sombre\n' > .factory.conf; scripts/dashboard.sh --sortie conf.html >/dev/null
@@ -231,7 +231,7 @@ carte_de 002-01 "$sortie_b" | grep_entier -F "dernier commit : $attendu_a" && ok
 [ "$(colonne_de 002-06 "$sortie_b")" = "En revue" ] && ok "branche au nom hostile mais valide : lue comme une donnée" || ko "branche hostile valide" "$(colonne_de 002-06 "$sortie_b")"
 [ "$(colonne_de 002-07 "$sortie_b")" = "À faire" ] && [ "$(colonne_de 002-08 "$sortie_b")" = "À faire" ] && [ "$(colonne_de 002-09 "$sortie_b")" = "À faire" ] && ! carte_de 002-09 "$sortie_b" | grep_entier 'dernier commit' && ok "espaces, option ou intervalle dans le nom : statut local" || ko "noms invalides"
 [ ! -e pwn1 ] && [ ! -e pwn2 ] && [ ! -e pwn3 ] && [ ! -e '=pwn3' ] && ok "cs_ nom de branche hostile : rien n'est exécuté" || ko "cs_ exécution depuis un nom de branche"
-! grep -q 'alert' "$sortie_b" && ! grep -Eq '<script|<b>' "$sortie_b" && ok "cs_ nom de branche hostile : aucun HTML injecté" || ko "cs_ HTML injecté"
+! d5_corps "$sortie_b" | grep -q 'alert' && ! grep -Eq '<script|<b>' "$sortie_b" && ok "cs_ nom de branche hostile : aucun HTML injecté" || ko "cs_ HTML injecté"
 carte_de 002-11 "$sortie_b" | grep_entier -F '<span class="marqueur marqueur-empilee">empilée sur feat/f</span>' && ! carte_de 002-11 "$sortie_b" | grep_entier 'bloquée' && ok "dépendance Fait sur sa branche seule, pas fusionnée : levée, « empilée sur feat/f » et non bloquée (ancienne règle : bloquée)" || ko "dépendance non fusionnée" "$(carte_de 002-11 "$sortie_b")"
 verifier_exact "etat-issues --prochaine : une issue En cours sur sa branche n'est pas prête" 0 "002-02" scripts/etat-issues.sh --prochaine
 git worktree add -q "$racine_tmp/wt-classique" -b wt-classique >/dev/null 2>&1
@@ -1106,7 +1106,8 @@ st_depot; printf '| F-01 | B | P1 | En cours | `docs/prd/p.md` | |\n' | st_backl
 printf 'Contrôle des statuts\nSTATUTS : 0 erreur(s), 0 avis\nAucune incohérence.\n' > "$racine_tmp/d5.attendu"
 d5_section "$racine_tmp/d5.html" > "$racine_tmp/d5.section"
 verifier "ca31_dashboard : dépôt cohérent : le récapitulatif et « Aucune incohérence. », sans liste" 0 "" d5_egal "$racine_tmp/d5.attendu" "$racine_tmp/d5.section"
-verifier "ca31_dashboard : dépôt cohérent : aucune liste de constats dans la section" 1 "" grep -q 'constat-' "$racine_tmp/d5.html"
+d5_a_constat() { d5_corps "$1" | grep -q 'constat-'; } # d5_a_constat <page> : le corps de la page (hors feuille de style, qui nomme les classes) porte une liste de constats
+verifier "ca31_dashboard : dépôt cohérent : aucune liste de constats dans la section" 1 "" d5_a_constat "$racine_tmp/d5.html"
 # Contrôle qui ne peut pas s'exécuter : « Contrôle indisponible », sans chemin ni détail brut (script absent, code 64, sortie sans récapitulatif, plantage, non exécutable).
 d5_indispo() { # d5_indispo <description du cas> : la page porte « Contrôle indisponible » seul, sans le chemin du projet, le nom du script ni le texte brut ; le dashboard réussit
   local desc="$1"
@@ -1168,7 +1169,7 @@ ro_instantane "$racine_tmp/cs06.apres2"
 d5_inchange() { # d5_inchange <état attendu « codes|nombre d'erreurs|sorties »> <état obtenu> <instantané après> : le même état et le même instantané qu'avant
   [ "$1" = "$2" ] || { echo "état $2 (attendu $1)"; return 1; }; cmp "$racine_tmp/cs06.avant" "$3"
 }
-verifier "cs06_dashboard : une génération avec le contrôle (dépôt à erreurs, code $d5_u) : backlog.md, issues, refs, index et worktrees identiques, seule la sortie est écrite ($(d5_comptes))" 0 "" d5_inchange "0|5|d.html " "$d5_u|$(grep -c constat-erreur "$racine_tmp/cs06/d.html")|$(d5_comptes)" "$racine_tmp/cs06.apres1"
+verifier "cs06_dashboard : une génération avec le contrôle (dépôt à erreurs, code $d5_u) : backlog.md, issues, refs, index et worktrees identiques, seule la sortie est écrite ($(d5_comptes))" 0 "" d5_inchange "0|5|d.html " "$d5_u|$(d5_corps "$racine_tmp/cs06/d.html" | grep -c constat-erreur)|$(d5_comptes)" "$racine_tmp/cs06.apres1"
 verifier "cs06_dashboard : --boucle arrêtée après deux générations (sleep n° $(cat "$racine_tmp/cs06-shim/n" 2>/dev/null), code $d5_b) : arbre identique, seule la sortie est écrite" 0 "" d5_inchange "2|143|d.html " "$(cat "$racine_tmp/cs06-shim/n" 2>/dev/null)|$d5_b|$(d5_comptes)" "$racine_tmp/cs06.apres2"
 
 # ca29 (004-05) : le contrôle s'exécute exactement une fois par génération, y compris en --boucle (un appel par génération), statuts.sh de comptage dans le projet jetable.
@@ -1729,7 +1730,7 @@ if depot_git "$depot" && git -C "$depot" cat-file -e "$dd_base^{commit}" 2>/dev/
   rm -rf "$dd_avant/factory/scripts"; mkdir -p "$dd_avant/factory/scripts"
   git -C "$depot" archive "$dd_base" factory/scripts | tar -x -C "$dd_avant" && rm -rf "$dd_avant/factory/scripts/tests"
   (cd "$dd_avant" && lire_depot "$depot" backlog.md > backlog.md && scripts/dashboard.sh --sortie "$racine_tmp/dd.avant.html" > /dev/null 2>&1); dd_c3=$?
-  dd_sans_liens() { dd_sans_date "$1" | sans_controle | sed 's|<span class="detail">dépend de [^<]*</span>||g'; }
+  dd_sans_liens() { dd_sans_date "$1" | sans_controle | sans_feuilles | sed 's|<span class="detail">dépend de [^<]*</span>||g'; }
   verifier "ca17_avant_la_livraison : page d'avant 011-03 et page d'aujourd'hui identiques sur le backlog réel, hors lignes « dépend de », date et section de contrôle (code $dd_c3)" 0 "" test "$dd_c3|$(diff <(dd_sans_liens "$racine_tmp/dd.avant.html") <(dd_sans_liens "$racine_tmp/dd.reel.html") | head -c 400)" = "0|"
 else
   ok "ca17_avant_la_livraison : historique Git absent (copie propre) : comparaison avec la version d'avant non faite"

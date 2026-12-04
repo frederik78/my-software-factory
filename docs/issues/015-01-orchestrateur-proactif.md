@@ -3,12 +3,12 @@ id: 015-01
 titre: Orchestrateur proactif : règle 9, procédure de la skill deliver et gardes de texte
 prd: docs/prd/015-orchestrateur-proactif.md
 besoin: F-35
-statut: À faire
+statut: Fait
 depend_de: []
 criteres: [CA-01, CA-02, CA-03, CA-04, CA-05, CA-06, CA-07, CS-01, CS-02, CS-03]
 branche: feat/015-01-orchestrateur-proactif
-commits: []
-revue:
+commits: [fec1d3d, 94c171f, 0d42574, ad8572f, a2eab3b, 2fc895d, dc473b8, 5a0db29, 63a4900, 025f599, 62132b2, 3574ed8, 1e04c32, b5d5fe7, 973a244, d3bec84, e928571, cb6d7a7, 77532b3, c980e13, 828fd73, c488507, cc5ee53, e9279f3, e23680c, e1e15ee]
+revue: docs/reviews/015-01.md
 ---
 
 ## Objectif
@@ -38,3 +38,4 @@ Un test par critère, RED constaté sur `develop` avant la livraison (CA-01 à C
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-28 : D-101 : réponse (a) à Q-01, texte générique, identique dans `AGENTS.md` et le modèle (« fusion seulement si une décision de l'utilisateur la lui confie », issue suivante par la règle 5) ; les quatre choix de la section 8 du PRD sont validés.
 - 2026-11-28 : livrée après 014-01 et 014-02 (même fichier run.sh, D-101).
+- 2026-12-03 : FIN-ISSUE OK 015-01 e1e15ee : 5386 tests, 0 échec, 0 ignoré

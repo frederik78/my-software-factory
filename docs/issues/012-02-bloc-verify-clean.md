@@ -3,13 +3,13 @@ id: 012-02
 titre: Échecs identifiables : bloc de verify-clean.sh
 prd: docs/prd/012-echecs-identifiables.md
 besoin: F-17
-statut: À faire
+statut: Fait
 depend_de: [012-01]
 criteres: [CA-04, CA-05, CA-06, CA-07, CA-08, CS-02, CS-03, CS-04, CS-05, CS-06, CS-08]
 criteres_justification: Onze critères : CS-08 (D-80) porte sur les lignes « ECHEC » et « ok » de la suite que le bloc lit et rend CS-05 tenable ; le livrer dans une autre issue laisserait CS-05 sans garantie.
 branche: feat/012-02-bloc-verify-clean
-commits: []
-revue:
+commits: [656da0c, 491c954, 3b3126c, 875cf4c, f5a94d0, e60535a, 215b97d, 284eab8, 368455e, 1035e2d, b37e2f7]
+revue: docs/reviews/012-02.md
 ---
 
 ## Objectif
@@ -30,3 +30,4 @@ Un test par critère qui échoue puis réussit (RED constaté), suite verte, `sc
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-26 : D-80 : CS-08 ajouté (lignes `  ECHEC` et `  ok` neutralisées, caractères C1), CS-02 étendu aux caractères C1 ; RG-04, RG-08, RG-09 du PRD amendés. Q-05 (option A) : lignes `  ok   <nom>` incluses dans CS-08, sans nouveau critère.
+- 2026-12-03 : FIN-ISSUE OK 012-02 b37e2f7 : 5330 tests, 0 échec, 0 ignoré

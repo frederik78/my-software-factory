@@ -98,16 +98,29 @@ garde_git() { # garde_git <fonction> [arguments de git...] : garde_ecriture sur 
 
 total=0; echecs=0
 recapitulatif="" # une ligne « - <nom> : <raison> » par échec compté, dans l'ordre, écrite avant le résumé (PRD 012)
-ok()  { total=$((total + 1)); printf '  ok   %s\n' "$1"; }
+ok()  { total=$((total + 1)); neutre "$1"; printf '  ok   %s\n' "$neutre_texte"; }
 ko()  {
-  total=$((total + 1)); echecs=$((echecs + 1)); printf '  ECHEC %s\n        %s\n' "$1" "${2:-}"
-  local raison; raison="$(neutraliser "${2:-}")"
+  total=$((total + 1)); echecs=$((echecs + 1))
+  local nom raison; neutre "$1"; nom="$neutre_texte"; neutre "${2:-}"; raison="$neutre_texte"
+  printf '  ECHEC %s\n        %s\n' "$nom" "$raison" # au fil de l'eau : nom et raison neutralisés, une ligne chacun (RG-04, D-80)
   [ -n "${raison// /}" ] || raison="(raison non précisée)" # raison vide ou faite seulement d'espaces une fois neutralisée (RG-02, D-80)
-  recapitulatif="$recapitulatif  - $(neutraliser "$1") : $raison"$'\n'
+  recapitulatif="$recapitulatif  - $nom : $raison"$'\n'
 }
 # neutraliser <texte> : le texte sur une seule ligne, sans caractère de contrôle (retour chariot, saut de ligne et tabulation remplacés par une espace,
-# autres codes 0 à 31 et 127 retirés), comme la règle RG-21 du PRD 004
-neutraliser() { printf '%s' "$1" | LC_ALL=C tr '\r\n\t' '   ' | LC_ALL=C tr -d '\000-\037\177'; }
+# autres codes 0 à 31 et 127 retirés), comme la règle RG-21 du PRD 004, puis sans caractère C1 encodé en UTF-8 (octets C2 80 à C2 9F, PRD 012, D-80) ; le retrait
+# se répète tant qu'il en reste (« C2 C2 80 80 » laisse « C2 80 » après un premier passage).
+neutre_borne=4000 # longueur maximale (octets) d'un texte avant le retrait des C1, dont le coût est quadratique ; la coupure ne tombe jamais dans un caractère multioctet
+neutraliser() {
+  printf '%s' "$1" | LC_ALL=C tr '\r\n\t' '   ' | LC_ALL=C tr -d '\000-\037\177' | LC_ALL=C awk -v borne="$neutre_borne" 'BEGIN { ORS = "" } {
+    t = $0
+    if (length(t) > borne) { p = borne; while (p > 0 && substr(t, p + 1, 1) ~ /[\200-\277]/) p--; t = substr(t, 1, p) }
+    while (gsub(/\302[\200-\237]/, "", t)) ; print t }'
+}
+# neutre <texte> : comme neutraliser, rendu dans $neutre_texte ; sans processus quand le texte n'a ni octet de contrôle ni octet C2 (presque tous les noms : la suite écrit des milliers de lignes)
+neutre() {
+  local LC_ALL=C
+  case "$1" in *[$'\001'-$'\037\177']*|*$'\302'*) neutre_texte="$(neutraliser "$1")" ;; *) if [ "${#1}" -gt "$neutre_borne" ]; then neutre_texte="$(neutraliser "$1")"; else neutre_texte="$1"; fi ;; esac
+}
 # Arrêt sur commande introuvable (RG-06 du PRD 014). bash 3.2 n'a pas de gestionnaire de commande introuvable : le piège ERR reçoit le code 127 de la commande
 # du shell principal et arrête la suite (code 2 ; le piège EXIT supprime le dossier temporaire). Sans set -E, ce piège ne s'applique ni dans une condition
 # (if, while, &&, ||, !), ni dans le corps d'une fonction, d'une substitution ou d'un sous-shell : la commande testée par verifier, verifier_exact ou verdict_cas

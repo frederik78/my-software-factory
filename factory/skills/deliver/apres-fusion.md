@@ -29,3 +29,8 @@ Possible quand les issues sont indépendantes (aucune ne figure dans le `depend_
 2. Lance les développeurs ensemble (plusieurs lancements dans le même message) ; recoupe chaque rapport dans le dossier de son issue (`scripts/verify-clean.sh` y fonctionne) ; lance ensuite les relecteurs, eux aussi ensemble.
 3. L'utilisateur fusionne dans l'ordre des dépendances, puis le nettoyage suit la règle 4 (`scripts/worktree-issue.sh nettoyer <issue> --branche`).
 Les rapports arrivent dans le désordre et remplissent plus vite ton contexte : limite-toi à 2 ou 3 issues simultanées.
+
+## Après la clôture d'une issue
+`cloturer` écrit statut, `revue:`, `commits:` et la ligne FIN-ISSUE OK (recueil modifié compris : un commit), et `En revue` au besoin si c'est sa dernière issue ; ajoute ensuite les écarts et points mineurs ouverts.
+Ne merge ni ne pousse jamais ; la fusion se fait par l'utilisateur avec `git merge --no-ff`. Si la livraison a coûté du temps pour une raison qui se reproduira
+(outil, consigne ambiguë, rapport inutilisable), ajoute une ligne à `docs/lessons.md`.

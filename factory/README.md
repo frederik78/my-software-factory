@@ -12,15 +12,15 @@ Version courante : voir `factory/VERSION` ; historique : `CHANGELOG.md`.
 ```
 idée -> cadrage (/grill-with-docs) -> ADR (architecture, stack) -> PRD (agent spec-writer) -> issues (/to-tickets)
      -> pour chaque issue : /deliver  (developer TDD <-> code-reviewer, contrôles de la session)
-     -> /code-review de la branche -> fusion dans develop par vous (git merge --no-ff) -> clôture (documents à jour, leçons)
+     -> /code-review de la branche -> fusion dans develop par la session aux conditions de D-86 (git merge --no-ff) -> clôture (documents à jour, leçons)
 ```
 
 Les rôles de chacun :
 
 | Qui | Fait | Ne fait jamais |
 |---|---|---|
-| **Vous** | Cadrage, validation de l'ADR et du PRD, décisions de fond, fusion | |
-| **Session principale** (Claude Code) | Joue l'orchestrateur (section « Orchestration » d'`AGENTS.md`) : lance les agents, recoupe leurs rapports avec le dépôt, décide des corrections | Coder elle-même, pousser, fusionner |
+| **Vous** | Cadrage, validation de l'ADR et du PRD, décisions de fond, fusion dans `main`, push | |
+| **Session principale** (Claude Code) | Joue l'orchestrateur (section « Orchestration » d'`AGENTS.md`) : lance les agents, recoupe leurs rapports avec le dépôt, décide des corrections | Coder elle-même, pousser, fusionner dans `main` |
 | **`spec-writer`** | Rédige le PRD (comportement, contrats, critères, sécurité) | Coder, vous interviewer |
 | **`developer`** | Code en TDD, commits atomiques, rapport | Pousser, fusionner |
 | **`code-reviewer`** | Relit en lecture seule, avec la checklist OWASP, mutations des tests | Modifier le code |
@@ -68,7 +68,7 @@ Les trois seuls agents sont `spec-writer`, `developer` et `code-reviewer`. La se
 | 3 | **Découpage en issues** | Skill `/to-tickets`, puis `scripts/couverture-prd.sh` | Vous approuvez le découpage |
 | 4 | **Livraison**, une issue après l'autre | Skill `/deliver` (qui lance `developer` et `code-reviewer`) | Vous tranchez les décisions de fond |
 | 5 | **Revue de la branche** | `/code-review` | |
-| 6 | **Fusion et clôture** | Vous (`git merge --no-ff` dans `develop`) | Vous fusionnez |
+| 6 | **Fusion et clôture** | La session (D-86 : revue APPROUVÉ et `FIN-ISSUE OK`, `git merge --no-ff` dans `develop`) | La session fusionne ; vous fusionnez dans `main` |
 
 Ce n'est donc pas « `spec-writer` puis `/deliver` » : le cadrage vient avant (sans lui, `spec-writer` n'a ni glossaire ni ADR, et il ne vous interroge pas), et le découpage vient entre les deux (sans lui, `/deliver` n'a pas d'issue à livrer).
 Vous n'avez pas à retenir cette suite : la session la lit dans `AGENTS.md` à chaque démarrage. Vous pouvez dire « Traite le besoin F-01 » ; les commandes à taper vous-même sont `/grill-with-docs`, `/to-tickets` et `/deliver`.
@@ -107,7 +107,7 @@ Détail : `skills/deliver/SKILL.md`. Les décisions que le PRD ne fixait pas son
 
 ### Étape 5 : clôturer
 1. `/code-review` sur la branche entière (standards et conformité) ; ses constats bloquants repartent au développeur, avec la même limite de `MAX_ITERATIONS_REVUE` itérations.
-2. **Vous fusionnez** dans `develop` : `git merge --no-ff feat/…` (les agents ne poussent ni ne fusionnent). La PR a pour base `develop`. Pour publier une release, vous fusionnez `develop` dans `main` (`git merge --no-ff develop`) puis vous taguez `vX.Y.Z`.
+2. **La session fusionne** dans `develop` (`git merge --no-ff feat/…`) quand la revue est APPROUVÉ et que `scripts/fin-issue.sh` rend `FIN-ISSUE OK`, après la suite complète avec l'historique (D-86) ; developer et relecteurs ne poussent ni ne fusionnent, et vous seul poussez. La PR a pour base `develop`. Pour publier une release, vous fusionnez `develop` dans `main` (`git merge --no-ff develop`) puis vous taguez `vX.Y.Z`.
 3. Passez le besoin à `Fait` dans `backlog.md` ; mettez à jour les passages du PRD, du backlog et des ADR devenus faux ; ajoutez les leçons à `docs/lessons.md`.
 
 ## 5. Commandes et scripts
@@ -119,7 +119,7 @@ Détail : `skills/deliver/SKILL.md`. Les décisions que le PRD ne fixait pas son
 | `/deliver [issue]` | Livraison d'une issue (développement, revue, corrections) |
 | `/code-review` | Revue de la branche (standards et conformité à l'issue) |
 | `/tdd`, `/diagnosing-bugs`, `/research`, `/prototype` | À la demande |
-| `scripts/verify-clean.sh [--keep]` | Build complet dans une copie propre, hors IDE, limitée aux fichiers vus par Git |
+| `scripts/verify-clean.sh [--keep] [--sans-reutilisation]` | Build complet dans une copie propre, hors IDE, limitée aux fichiers vus par Git ; réutilise le résultat vert du même commit (clé `REUSE_SUITE_RESULT`, 1.34.0) |
 | `scripts/fin-issue.sh <issue> [-- <arguments>]` | Contrôle de fin d'issue, exigé avant `Fait` : une ligne `FIN-ISSUE OK` ou `FIN-ISSUE ECHEC` |
 | `scripts/criteres-sans-test.sh <issue>` | Critères d'une issue qu'aucune déclaration de test ne nomme (`--tous` : toutes les issues commencées) |
 | `scripts/couverture-prd.sh <prd>` | Chaque critère du PRD couvert par une seule issue |
@@ -131,7 +131,7 @@ Détail : `skills/deliver/SKILL.md`. Les décisions que le PRD ne fixait pas son
 | `scripts/verdict-revue.sh [--] <fichier>` | Verdict d'un rapport de revue (`APPROUVÉ`, `CHANGEMENTS DEMANDÉS` ou `INCONNU`), lu sur sa première ligne `VERDICT: …` (1.23.0) |
 | `scripts/notifier.sh --sujet S [--corps-fichier F] \| --test` | Courriel par la commande configurée (issue bloquée après `MAX_ITERATIONS_REVUE` revues, carte « pour l'humain » en tête du corps) ; `--test` : message d'essai |
 | `scripts/maj-skills.sh [--source D]` | Compare `factory/skills/` à mattpocock/skills (clone jetable, ou dossier local avec `--source`) : lignes `ABSENT <skill>` et `ECART <skill>`, puis `SKILLS : <a> absent(s), <e> écart(s)` ; lecture seule |
-| `factory/scripts/tests/run.sh` | Tests des scripts de la factory (lancer pour le nombre courant) |
+| `factory/scripts/tests/run.sh [--section <texte>]... \| --touchees <base> \| --lister-sections` | Tests des scripts de la factory (lancer pour le nombre courant) : sans option la suite complète, avec une option les seules sections choisies (`--touchees <base>` : celles que touche `<base>..HEAD`) et un résumé `TESTS PARTIELS …` (1.34.0) |
 | `./factory/sync.sh [--claude\|--sans-claude]` | Recrée le lien `.agents/skills` (neutre) puis, si le projet a un `CLAUDE.md` (le seul dossier `.claude/` ne suffit pas), appelle `sync-claude.sh` |
 | `./factory/sync-claude.sh` | Propre à Claude Code : lien `.claude/skills`, agents générés depuis les en-têtes de `factory/prompts/`, hooks des agents actifs (`factory/hook-agents-claude.sh`) dans `.claude/settings.local.json` |
 | `./factory/init-projet.sh [--sans-claude]` | Initialise un projet (sans rien écraser) ; `--sans-claude` : ni `CLAUDE.md` ni `.claude/` |
@@ -158,7 +158,7 @@ Trente scripts, en trois groupes : mise en place (3), contrôle et suivi d'une l
 | `scripts/etat-issues.sh` | « Où en sont les issues ? » Lit leurs en-têtes ; `--statut S` filtre ; `--prochaine` donne la première issue prête (statut effectif `À faire`, donc pas déjà commencée sur sa branche, et toutes ses dépendances `Fait`, ici ou sur leur branche) ; la colonne `Branche` indique `<nom> (déduite)` ou `ambiguë : <liste>` quand le champ `branche:` est vide (rattachement par convention) ; `--prochaine` ne désigne aucune issue tant que la limite `WIP_LIMIT_ISSUES_IN_PROGRESS` est atteinte (code 1, ligne sur la sortie d'erreur, 1.32.0 ; 0 = sans limite) | Tableau Markdown, ou un identifiant |
 | `scripts/statuts.sh [--table]` | « Les statuts sont-ils cohérents avec leurs preuves ? » Contrôle l'état courant des statuts des besoins (`backlog.md`) et des issues (`docs/issues/`) : statuts inconnus, preuves d'une issue terminée (revue, `FIN-ISSUE OK`, commits), branche d'une issue démarrée, dépendances, besoin en retard ou en avance sur ses issues, `Fait` non justifié par la fusion dans `develop`, raison d'un abandon (`Abandonnée`, statut hors cycle), colonne dont la limite de travail en cours est dépassée (avis A19, 1.32.0). **Lecture seule** : il ne corrige rien et n'écrit aucun fichier. `--table` affiche les statuts et les transitions légales (source unique : `scripts/statuts.table`). `/deliver` le lance à chaque changement de statut ; le dashboard l'exécute une fois par génération | Une ligne `ERREUR\|AVIS <code> <objet> : <texte>` par constat (erreurs avant avis), puis `STATUTS : <e> erreur(s), <a> avis` ; code 0 sans erreur (les avis sont permis), 1 s'il y a au moins une erreur, 64 pour un mauvais usage ; catalogue des messages ci-dessous (1.24.0) ; avis A16 pour un fichier de revue mal formé (plus d'une ligne `VERDICT:`, ou première ligne qui n'est pas la ligne de verdict) (1.25.0) ; colonne « Dépend de » du backlog contrôlée : erreur E15 (dépendance inconnue, en cycle, plus de 64 identifiants), avis A18 (besoin démarré dont une dépendance n'est pas `Fait`) (1.27.0); avis A17 pour une issue démarrée et non terminée (statut `En cours` ou `En revue`) dont le champ `branche:` est vide (1.29.0) |
 | `scripts/release-en-attente.sh` | « La version de `develop` a-t-elle un tag local ? » Lecture seule, sans réseau, sans argument : lit la version dans le fichier désigné par la clé `VERSION_FILE` (vide = aucun rappel) au dernier commit de `develop`, et écrit le rappel de la fusion dans `main` et du tag si elle n'en a pas. | Le rappel (5 lignes), `AUCUNE RELEASE EN ATTENTE : v<v> est taguée`, `RELEASE : aucun fichier de version configuré` (0) ou `RELEASE : calcul impossible (<motif>)` (1) |
-| `scripts/consigner.sh` | « Consigner l'étape d'une livraison en un seul commit. » `demarrer <issue> <branche>`, `en-revue <issue>`, `revue <issue> <n> unique <rapport>` ou `revue <issue> <n> parallele <conformité> <qualité> <sécurité>` (options `--suivi <num>=corrigé`, `--suivi <num>=refusé:<raison>`, `--fusion <num>+<num>`), `cloturer <issue> <sortie de fin-issue>` : écrit le statut d'arrivée de la table (`statuts.table`), le fichier de revue (règle 6 appliquée seule) et, à la clôture, `revue:`, `commits:` et la ligne `FIN-ISSUE OK`, lance `statuts.sh` et fait un seul commit limité aux fichiers de l'étape. Refuse avant toute écriture (branche `main`, `master` ou `develop`, autre fichier modifié, issue introuvable) ; remet tout à l'identique si `statuts.sh` signale une erreur visant l'issue ou son besoin. Ne pousse jamais, aucune opération distante. | `CONSIGNE <id> <étape> : <statut> (<sha court>)` (0), `CONSIGNATION ECHEC : <raison>` ou `CONSIGNATION INCONNU : <rôle>` (1), usage (64) |
+| `scripts/consigner.sh` | « Consigner l'étape d'une livraison en un seul commit. » `demarrer <issue> <branche>`, `en-revue <issue>`, `revue <issue> <n> unique <rapport>` ou `revue <issue> <n> parallele <conformité> <qualité> <sécurité>` (options `--suivi <num>=corrigé`, `--suivi <num>=refusé:<raison>`, `--fusion <num>+<num>`), `cloturer <issue> <sortie de fin-issue>`, `passation <issue> contexte <note>` (note du developer, 40 lignes au plus, cinq rubriques) ou `passation <issue> consigne <faits>` (faits relevés par la session après une sortie de consigne), `besoin <id> cadrage\|specifie <prd>\|en-cours\|en-revue\|fait\|abandonner <raison>` (transition d'un besoin de `backlog.md`) et `decision <texte> <besoin>...` (ligne D-<n+1> du backlog) : écrit le statut d'arrivée de la table (`statuts.table`), le fichier de revue (règle 6 appliquée seule) et, à la clôture, `revue:`, `commits:` et la ligne `FIN-ISSUE OK`, lance `statuts.sh` et fait un seul commit limité aux fichiers de l'étape. Refuse avant toute écriture (branche `main`, `master` ou `develop`, autre fichier modifié, issue introuvable) ; remet tout à l'identique si `statuts.sh` signale une erreur visant l'issue ou son besoin. Ne pousse jamais, aucune opération distante. | `CONSIGNE <id> <étape> : <statut> (<sha court>)` (0), `CONSIGNATION ECHEC : <raison>` ou `CONSIGNATION INCONNU : <rôle>` (1), usage (64) |
 | `scripts/controle-fusion.sh` | « Cette fusion dans `develop` ajoute-t-elle une erreur de statut ? » Lancé par le hook Git `pre-merge-commit`, sans argument : `scripts/statuts.sh` (celui de l'état après) sur l'état avant (HEAD) et sur l'état après (index fusionné), avec les mêmes références Git ; refus si une erreur nouvelle (clé : code et objet, comparaison littérale) apparaît ; les avis ne comptent pas ; lignes recopiées neutralisées, 300 caractères au plus, 50 erreurs listées au plus (PRD 018 ; installation des hooks et documentation complète : issues 018-03 et 018-04) | Sortie d'erreur : `STATUTS FUSION OK : …` (code 0) ou `STATUTS FUSION REFUSÉE : …` (code 1, fusion en suspens) |
 | `scripts/taille-revue.sh` | « Cette plage de commits mérite-t-elle une revue complète ? » Classe une plage de commits en revue réduite ou en revue complète. | `REVUE REDUITE` ou `REVUE COMPLETE` |
 | `scripts/demarrer-issue.sh <issue>` | « Cette issue peut-elle démarrer ? » Refuse une issue non démarrable, crée son dossier de travail et consigne son démarrage en un commit (`consigner.sh`) ; un refus rend le dépôt à l'état d'avant. Réservé à la session. | `DEMARRAGE OK`, `DEMARRAGE DÉJÀ FAIT` ou `DEMARRAGE REFUSÉ` |
@@ -186,7 +186,7 @@ Trente scripts, en trois groupes : mise en place (3), contrôle et suivi d'une l
 | `factory/scripts/tests/run.sh` | Les vérifications des scripts ci-dessus, dans des dépôts jetables ; à relancer après toute modification d'un script |
 
 **Qui lance quoi** : vous, `init-projet.sh`, `sync.sh` et `nettoyer` après une fusion ; la session principale pendant `/deliver`, `etat-issues.sh`, `statuts.sh`, `dashboard.sh`, `couverture-prd.sh`, `verify-clean.sh`, `criteres-sans-test.sh`, `fin-issue.sh` et `worktree-issue.sh creer` ;
-les agents, `fin-issue.sh` (le développeur avant son rapport), `verify-clean.sh` (le relecteur pour confirmer) et `criteres-sans-test.sh`.
+les agents, `run.sh --touchees <base>` ou les tests ciblés du projet et `criteres-sans-test.sh` (le développeur avant son rapport : ni suite complète ni `fin-issue.sh`, que la session lance), `verify-clean.sh` (le relecteur pour confirmer, sans relancer la suite du même commit).
 **Pourquoi des scripts** : ce qui se vérifie mécaniquement est confié à des scripts testés, pas au jugement d'un modèle ; la session ne croit jamais un rapport d'agent sans le recouper avec eux.
 
 ### Machines à états des statuts (illustration)
@@ -301,6 +301,7 @@ Une clé présente avec une valeur **vide** l'emporte aussi sur les niveaux inf�
 | `NOTIFICATION_DESTINATAIRE` | vide | Votre adresse (dans `.factory.local.conf`) |
 | `NOTIFICATION_EXPEDITEUR` | vide | Facultatif : en-tête From |
 | `FIN_ISSUE_ARGUMENTS` | vide | Arguments de build de `fin-issue.sh` propres au poste (dans `.factory.local.conf`), séparés par `\|`, espaces gardés : `-Dessai.chrome=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome` |
+| `REUSE_SUITE_RESULT` | `yes` | `yes` ou `no` : `verify-clean.sh` réutilise le résultat vert d'un build du même commit (arbre propre, même commande et mêmes arguments), gardé dans le dossier Git commun (`factory-verify-results/`, supprimable sans risque) ; `no` : toujours relancer le build. Autre valeur : `no`, avec un avertissement (1.34.0) |
 | `FIN_ISSUE_IGNORES_AUTORISES` | vide | Nombre de tests ignorés admis, avec sa raison en commentaire ; `inconnu` admet un résumé sans nombre lisible (stack non reconnue). Vide : aucun |
 
 Les fichiers sont lus comme des lignes `CLÉ=valeur` (clés connues seulement, espaces tolérés autour de `=`), jamais exécutés. Les secrets (mot de passe SMTP, clé d'API) restent dans la configuration de l'outil d'envoi (`~/.msmtprc`, trousseau), jamais dans le dépôt.
@@ -330,7 +331,7 @@ Le dashboard sert à piloter (PRD 016, besoins F-33 et F-34). Huit clés faculta
 - **Coût et lecture seule** : l'âge et les mesures ajoutent au plus un appel Git par génération, quel que soit le nombre d'issues, de besoins, de branches ou de commits ; les limites n'en ajoutent aucun au dashboard ni à `statuts.sh`, au plus un à `--prochaine` (aucun avec la limite 0). Le dashboard n'écrit que sa page ; `statuts.sh` et `etat-issues.sh` restent en lecture seule.
 
 ## 6. Règles à retenir
-- **Git** : une branche et une PR par issue, commits atomiques conventionnels (`feat:`, `fix:`, `test:`…). Seul l'utilisateur pousse et fusionne, avec `git merge --no-ff`.
+- **Git** : une branche et une PR par issue, commits atomiques conventionnels (`feat:`, `fix:`, `test:`…). L'utilisateur pousse et fusionne dans `main` (`git merge --no-ff`) ; la session fusionne dans `develop` seulement aux conditions de D-86 (revue APPROUVÉ, `FIN-ISSUE OK`), jamais de push.
 - **Modèle de branches** : `main` = releases seulement (tags `vX.Y.Z`, personne n'y commite ; l'utilisateur y fusionne `develop` puis tague) ; `develop` = intégration, base de toutes les branches de travail (`feat/…`, `fix/…`, `docs/…`, `refactor/…`, `test/…`, `build/…`) et cible des PR ; `hotfix/<slug>` part de `main` et est fusionné dans `main` PUIS dans `develop` par l'utilisateur ; branches empilées inchangées (base = pointe de la branche dont l'issue dépend). Les agents ne travaillent jamais directement sur `main` ni sur `develop`.
 - **Rapports** : format imposé (`prompts/report-format.md`) ; la session ne croit jamais un rapport sans le recouper avec le dépôt.
 - **Traçabilité** : le nom d'un test contient l'identifiant du critère couvert (`test_ca10_…`, `cs07_…`).

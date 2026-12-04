@@ -269,7 +269,7 @@ w9_bloc() { # w9_bloc <texte> <début de ligne, « - » de puce exclu> : la lign
 }
 w9_regle3="$(w9_bloc "$(o9_section "$o9_deliver" '## Contrôle des statuts')" '**Règle 3 : clôture des besoins après fusion**')"
 # CA-10 : règle 3 (clé BESOIN_FAIT_AUTO), écrite une seule fois, rendue conditionnelle.
-for w9m in "après chaque fusion demandée par l'utilisateur, lance \`scripts/statuts.sh\`" 'clé `BESOIN_FAIT_AUTO`' 'en retard : toutes les issues sont Fait et fusionnées dans develop (attendu : Fait)' \
+for w9m in "après chaque fusion (demandée par l'utilisateur ou faite sous D-86), lance \`scripts/statuts.sh\`" 'clé `BESOIN_FAIT_AUTO`' 'en retard : toutes les issues sont Fait et fusionnées dans develop (attendu : Fait)' \
   'est clos dans `backlog.md` selon la table, sur une branche `docs/…`, seulement si `scripts/config-factory.sh --besoin-fait-auto` rend `oui`' "ne la fusionne pas sans demande de l'utilisateur" \
   "Avec \`non\`, ou sur le code 64, tu ne le clos pas et tu proposes la clôture à l'utilisateur."; do
   verifier "ca10_skill deliver, règle 3 : « $w9m »" 0 "" contient "$w9_regle3" "$w9m"
@@ -299,7 +299,7 @@ for w9m in 'N'"'"'utilise jamais `--force`, `git branch -D`, `git worktree remov
   '`.claude/settings.json` (règle de refus de `git branch -D`) reste inchangé'; do
   verifier "cs04_skill deliver, règle 4 : « $w9m »" 0 "" contient "$w9_regle4" "$w9m"
 done
-verifier "ca11_skill deliver, étape 0 : le nettoyage après la fusion suit la règle 4" 0 "" contient "$(o9_section "$o9_deliver" '## 0. Préparer')" 'Après la fusion par l'"'"'utilisateur, le nettoyage suit la règle 4'
+verifier "ca11_skill deliver, étape 0 : le nettoyage après la fusion suit la règle 4" 0 "" contient "$(o9_section "$o9_deliver" '## 0. Préparer')" 'Après la fusion, le nettoyage suit la règle 4'
 verifier "ca11_skill deliver, issues en parallèle : le nettoyage après la fusion suit la règle 4" 0 "" contient "$(o9_section "$o9_deliver" '## Issues en parallèle')" 'puis le nettoyage suit la règle 4'
 verifier "ca11_skill deliver, interdits : supprimer une branche hors de la règle 4" 0 "" contient "$(o9_section "$o9_deliver" '## Interdits')" 'Pousser, fusionner, supprimer une branche hors de la règle 4'
 # CA-13, CS-07 : règle 5 (clé DEMARRAGE_AUTO) : démarrage des seules issues désignées, 2 ou 3 au plus, jamais sur un develop rouge de cause incertaine.

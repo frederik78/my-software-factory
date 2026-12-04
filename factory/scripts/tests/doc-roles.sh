@@ -63,7 +63,7 @@ verifier "ca43_lignes_vides_commentaires_indentes_et_blancs_de_bord_enveloppes_i
 # empreinte), sauf la seule ligne de l'exception déclarée de RG-38 (D-76) : celle qui demandait une ligne `VERDICT:` en fin de rapport.
 rc8_entete_cles() { lire_depot "$depot" "$1" | awk 'NR == 1 && $0 != "---" { exit } NR > 1 && $0 == "---" { exit } NR > 1 { sub(/:.*/, ""); print }' | tr '\n' ' '; }
 rc8_corps() { lire_depot "$depot" "$1" | awk 'f >= 2 { print } /^---$/ { f++ }' | shasum -a 256 | cut -d' ' -f1; }
-for rc8_r in spec-writer:6c61c28464717ddb3dfd908107fbd2d9cbdc3ff0292898af664a43dd80c8db78 developer:e0ac8afdcba927b0951ee52acb647fb2ef3e1892af4dbefa59492a48154bfd44 code-reviewer-conformite:091eafc8599ac900a9da92110afdbad09f95bd0e3207cdc4a25b46c2792152f4 code-reviewer-qualite:f9c817e72546083e406f1e2813642f67bb33344a4b026cfa43aee3a1c92d53a6 code-reviewer-securite:82f011e8aec83b77aa058d26d5af458a730c77e0c21d7990ae962e9a8b31fc71; do
+for rc8_r in spec-writer:6c61c28464717ddb3dfd908107fbd2d9cbdc3ff0292898af664a43dd80c8db78 developer:6dd845f2c05067f5bce546c57bf1a29e8ba594b342122901ae5e4eff6e551d89 code-reviewer-conformite:091eafc8599ac900a9da92110afdbad09f95bd0e3207cdc4a25b46c2792152f4 code-reviewer-qualite:f9c817e72546083e406f1e2813642f67bb33344a4b026cfa43aee3a1c92d53a6 code-reviewer-securite:82f011e8aec83b77aa058d26d5af458a730c77e0c21d7990ae962e9a8b31fc71; do
   verifier "ca44_${rc8_r%%:*}_en_tete_limite_a_name_description_skills" 0 "" test "$(rc8_entete_cles "factory/prompts/${rc8_r%%:*}.md")" = "name description skills "
   verifier "ca44_${rc8_r%%:*}_corps_du_prompt_inchange_depuis_avant_d60" 0 "" test "$(rc8_corps "factory/prompts/${rc8_r%%:*}.md")" = "${rc8_r#*:}"
 done

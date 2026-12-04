@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Consignation d'une étape de livraison (PRD 013, issues 013-04 et 013-07) : écrit le statut de l'issue (et le fichier de revue) ou la transition d'un besoin ou une décision dans backlog.md,
+# Consignation d'une étape de livraison (PRD 013, issues 013-04, 013-06 et 013-07) : écrit le statut de l'issue (et le fichier de revue) ou la transition d'un besoin ou une décision dans backlog.md,
 # lance statuts.sh, fait UN commit.
 #
 # Usage : scripts/consigner.sh demarrer <issue> <branche>
@@ -9,6 +9,7 @@
 #         scripts/consigner.sh cloturer <issue> <sortie de fin-issue.sh>
 #         scripts/consigner.sh besoin <id> cadrage | specifie <prd> | en-cours | en-revue | fait | abandonner <raison>
 #         scripts/consigner.sh decision <texte> <besoin>...
+#         scripts/consigner.sh passation <issue> contexte <note> | consigne <faits>
 #   Options de revue : --suivi <num>=corrigé | --suivi <num>=refusé:<raison> (répétable) ; --fusion <num>+<num> (mode parallele, répétable).
 # Étapes : demarrer = transition de démarrage (statut d'arrivée de statuts.table, champ branche:) ; en-revue = mise en revue ; revue = fichier de revue docs/reviews/<issue>.md
 #   (ligne de tête VERDICT:, tableau « Suivi des constats », section « Itération <n> », « Commit relu : <sha> ») et, si le verdict est CHANGEMENTS DEMANDÉS, retour en corrections
@@ -17,6 +18,11 @@
 #   besoin = transition d'un besoin de backlog.md (cadrage : ouverture du cadrage ; specifie <prd> : PRD validé, colonne PRD ; en-cours, en-revue, fait ; abandonner <raison> : raison dans la colonne Décisions) ;
 #   decision = ligne D-<n+1> ajoutée au tableau des décisions, juste après la ligne du plus grand numéro. <id> et <besoin> : F-<n> ou NF-<n>. Seule la cellule visée de la ligne visée change (colonnes lues par
 #   leur nom, comme statuts.sh) ; le texte d'une décision et la raison d'un abandon sont des données (neutralisés, 2 000 caractères au plus, « | » écrit « \| », jamais recopiés dans le message ni la sortie).
+#   passation = texte ajouté aux Notes de l'issue (statut En cours exigé, statut inchangé, un commit qui ne contient que le fichier d'issue) : contexte <note> = note de passation du developer dont le contexte dépasse 60 %
+#   (RG-27 : 40 lignes au plus, 300 caractères au plus par ligne, cinq rubriques dans cet ordre, lignes seules aux titres exacts « Fait : », « Décisions : », « Pièges : », « Fichiers et tests clés : », « Reste à faire : »,
+#   rien avant la première), section « ### Note de passation (<date>) » ; consigne <faits> = faits relevés par la session après une sortie de consigne du developer (mêmes limites de lignes, aucune rubrique : une note du
+#   developer est refusée, code 64), section « ### Faits relevés par la session (<date>, sortie de consigne) ». Le texte est une donnée (RG-30) : contrôles et C1 retirés, jamais évalué ni lu comme une option, toute ligne qui
+#   commence par « VERDICT: » (casse comprise) ou par « # » (espaces de tête permis) refusée ; refus : « CONSIGNATION ECHEC : <raison> » (code 1), rien écrit ; la note et les faits ne sont jamais recopiés dans la sortie.
 #   Enchaînement (RG-39) : demarrer d'une issue dont le besoin est Spécifié écrit aussi son passage à En cours, cloturer de la dernière issue d'un besoin En cours son passage à En revue (même commit, backlog.md
 #   compris) ; jamais Fait ni Abandonnée. Le script consigne, il ne décide pas : fait et abandonner sont lancés sur décision de l'utilisateur (fait aussi quand BESOIN_FAIT_AUTO vaut oui, lu par la session).
 #   Les statuts d'arrivée sont lus dans l'ordre du cycle de statuts.table et vérifiés contre ses transitions légales : aucun nom de statut n'est écrit ici.
@@ -43,7 +49,7 @@ cd "$racine" || exit 1
 # shellcheck source=lib-besoins.sh
 . "$dossier_scripts/lib-besoins.sh" # lecture et écriture de backlog.md : jamais d'autre lecteur du backlog ici
 
-usage() { echo "Usage : $0 demarrer <issue> <branche> | en-revue <issue> | revue <issue> <n> unique <rapport> | revue <issue> <n> parallele <conformité> <qualité> <sécurité> | cloturer <issue> <sortie de fin-issue> | besoin <id> cadrage|specifie <prd>|en-cours|en-revue|fait|abandonner <raison> | decision <texte> <besoin>..." >&2; exit 64; }
+usage() { echo "Usage : $0 demarrer <issue> <branche> | en-revue <issue> | revue <issue> <n> unique <rapport> | revue <issue> <n> parallele <conformité> <qualité> <sécurité> | cloturer <issue> <sortie de fin-issue> | besoin <id> cadrage|specifie <prd>|en-cours|en-revue|fait|abandonner <raison> | decision <texte> <besoin>... | passation <issue> contexte <note> | passation <issue> consigne <faits>" >&2; exit 64; }
 echec() { printf 'CONSIGNATION ECHEC : %s\n' "$1"; exit 1; }
 
 # --- Besoins et décisions : formes acceptées, textes (RG-36, RG-43) ---------------------------------------------------------------------------------------
@@ -70,12 +76,51 @@ donnee_verifier() { # donnee_verifier <texte> : $donnee ; texte vide : usage (co
   case $? in 1) usage ;; 2) echec "texte trop long" ;; esac
 }
 
+# --- Passation : note du developer et faits de la session (RG-27, RG-30, RG-31) -------------------------------------------------------------------------------
+PASSATION_LIGNES_MAX=40; PASSATION_LIGNE_CARACTERES_MAX=300
+IFS=';' read -r -a passation_titres <<< "Fait :;Décisions :;Pièges :;Fichiers et tests clés :;Reste à faire :" # les cinq rubriques de RG-27, dans l'ordre
+# passation_preparer <contexte|consigne> <texte> : met dans $passation_corps les lignes neutralisées ; texte vide, ou rubrique dans des faits : usage (code 64) ; tout autre refus : CONSIGNATION ECHEC (rien n'est écrit).
+passation_preparer() {
+  local CONSTAT_VALEUR_MAX=100000000 sous="$1" texte="$2" ligne t avant esp i n=0 vide=1 rang=0 titre trouve
+  texte="${texte%"${texte##*[!$'\n']}"}" # les sauts de ligne finaux ne comptent pas
+  [ "${#texte}" -le 100000 ] || echec "texte trop long"
+  passation_corps=""
+  while IFS= read -r ligne || [ -n "$ligne" ]; do
+    n=$((n + 1)); [ "$n" -le "$PASSATION_LIGNES_MAX" ] || echec "note de passation de plus de $PASSATION_LIGNES_MAX lignes"
+    constat_neutraliser "$ligne"; ligne="$neutre"
+    [ "$(printf '%s' "$ligne" | tr -d '\200-\277' | wc -c)" -le "$PASSATION_LIGNE_CARACTERES_MAX" ] || echec "ligne de la note de plus de $PASSATION_LIGNE_CARACTERES_MAX caractères"
+    t="$ligne"; avant=""
+    while [ "$t" != "$avant" ]; do # espaces ASCII et espaces Unicode de tête (NBSP, U+1680, U+2000 à U+200A, U+202F, U+205F, U+3000)
+      avant="$t"; t="${t#"${t%%[![:space:]]*}"}"
+      for esp in $'\302\240' $'\341\232\200' $'\342\200\200' $'\342\200\201' $'\342\200\202' $'\342\200\203' $'\342\200\204' $'\342\200\205' $'\342\200\206' $'\342\200\207' $'\342\200\210' $'\342\200\211' $'\342\200\212' $'\342\200\257' $'\342\201\237' $'\343\200\200'; do t="${t#"$esp"}"; done
+    done
+    case "$t" in "#"*) echec "ligne de la note qui commence par VERDICT: ou #" ;; esac
+    [ "$(printf '%s' "${t:0:8}" | tr 'a-z' 'A-Z')" != "VERDICT:" ] || echec "ligne de la note qui commence par VERDICT: ou #"
+    [ -z "$t" ] || vide=0
+    passation_corps="$passation_corps${passation_corps:+$'\n'}$ligne"
+  done <<< "$texte"
+  [ "$vide" -eq 0 ] || usage
+  trouve=0
+  while IFS= read -r ligne; do
+    for titre in "${passation_titres[@]}"; do
+      [ "$ligne" = "$titre" ] || continue
+      [ "$sous" = contexte ] || usage # les faits de la session n'acceptent aucune note du developer
+      [ "$rang" -lt "${#passation_titres[@]}" ] && [ "${passation_titres[$rang]}" = "$titre" ] || echec "rubriques de la note de passation absentes ou dans le désordre"
+      rang=$((rang + 1)); trouve=1
+    done
+    if [ "$trouve" -eq 0 ] && [ "$sous" = contexte ]; then
+      t="${ligne#"${ligne%%[![:space:]]*}"}"; [ -z "$t" ] || echec "texte de la note avant la première rubrique"
+    fi
+  done <<< "$passation_corps"
+  [ "$sous" = consigne ] || [ "$rang" -eq "${#passation_titres[@]}" ] || echec "rubriques de la note de passation absentes ou dans le désordre"
+}
+
 # --- Arguments ---------------------------------------------------------------------------------------------------------------------------
 [ $# -ge 1 ] || usage
 etape="$1"; shift
-case "$etape" in demarrer|en-revue|revue|cloturer|besoin|decision) ;; *) usage ;; esac
+case "$etape" in demarrer|en-revue|revue|cloturer|besoin|decision|passation) ;; *) usage ;; esac
 pos=(); suivi=(); fusion=()
-case "$etape" in besoin|decision) pos=("$@"); set -- ;; esac # texte et raison sont des données : jamais lus comme des options
+case "$etape" in besoin|decision|passation) pos=("$@"); set -- ;; esac # texte, raison, note et faits sont des données : jamais lus comme des options
 while [ $# -gt 0 ]; do
   case "$1" in
     --suivi|--fusion) { [ "$etape" = revue ] && [ $# -ge 2 ]; } || usage
@@ -102,6 +147,9 @@ case "$etape" in
       abandonner) [ "${#pos[@]}" -eq 3 ] || usage; donnee_verifier "${pos[2]}" ;; # la raison est la donnée
       *) usage ;;
     esac ;;
+  passation) [ "${#pos[@]}" -eq 3 ] || usage; passation_sous="${pos[1]}"
+    case "$passation_sous" in contexte|consigne) ;; *) usage ;; esac
+    passation_preparer "$passation_sous" "${pos[2]}" ;;
   decision) [ "${#pos[@]}" -ge 2 ] || usage
     donnee_verifier "${pos[0]}"; id=""
     besoins=()
@@ -554,6 +602,17 @@ etape_cloturer() {
   message="docs: issue $id $(printf '%s' "$arrivee" | tr 'A-Z' 'a-z')"; sortie_statut="$arrivee"
 }
 
+# etape_passation : ajoute la note ou les faits aux Notes de l'issue (RG-31) ; l'issue doit être En cours, son statut ne change pas.
+etape_passation() {
+  local titre
+  statut_requis 1
+  if [ "$passation_sous" = contexte ]; then titre="### Note de passation ($(date +%Y-%m-%d))"; message="docs: issue $id note de passation"
+  else titre="### Faits relevés par la session ($(date +%Y-%m-%d), sortie de consigne)"; message="docs: issue $id faits relevés (sortie de consigne)"; fi
+  note_notes="$(printf '\n%s\n%s' "$titre" "$passation_corps")"
+  entete_ecrire "$fichier_issue" "$tmp/issue.neuve"; issue_modifiee=1
+  sortie_statut="$statut_courant"
+}
+
 # --- Backlog : lecture (lib-besoins.sh) et écriture de la cellule visée (RG-37, RG-38) ---------------------------------------------------------------------
 backlog_modifie=0; sortie_suffixe=""
 # backlog_lisible : vrai si backlog.md est un fichier régulier lisible, de 1 Mio au plus, sans octet NUL (les lectures coupent la ligne au NUL : l'écriture ne les verrait pas) ; sinon $backlog_motif.
@@ -673,6 +732,7 @@ case "$etape" in
     message="docs: issue $id $(printf '%s' "$arrivee" | tr 'A-Z' 'a-z')"; sortie_statut="$arrivee" ;;
   revue) statut_requis 2; etape_revue ;;
   cloturer) etape_cloturer ;;
+  passation) etape_passation ;;
   besoin) etape_besoin ;;
   decision) etape_decision ;;
   *) usage ;;

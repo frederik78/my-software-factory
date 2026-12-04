@@ -1444,7 +1444,7 @@ for etape in '## 0. Préparer' '## 3. Relire' '## 4. Corriger' '## 5. Terminer';
   verifier "ca33_skill deliver : l'étape « $etape » renvoie au contrôle (scripts/statuts.sh)" 0 "" contient "$(d5_titre "$deliver_d5" "$etape")" 'scripts/statuts.sh'
 done
 verifier "ca33_skill deliver : la définition de fini (étape 5) exige le contrôle avant Fait" 0 "" contient "$(d5_titre "$deliver_d5" '## 5. Terminer')" 'aucune erreur ne vise'
-for motif in "après chaque fusion demandée par l'utilisateur" 'lance `scripts/statuts.sh`' 'en retard : toutes les issues sont Fait et fusionnées dans develop (attendu : Fait)' 'est clos dans `backlog.md` selon la table' 'branche `docs/' 'ne la fusionne pas sans demande de l'"'"'utilisateur'; do
+for motif in "après chaque fusion (demandée par l'utilisateur ou faite sous D-86)" 'lance `scripts/statuts.sh`' 'en retard : toutes les issues sont Fait et fusionnées dans develop (attendu : Fait)' 'est clos dans `backlog.md` selon la table' 'branche `docs/' 'ne la fusionne pas sans demande de l'"'"'utilisateur'; do
   verifier "ca33_skill deliver, clôture des besoins après fusion : « $motif »" 0 "" contient "$controle_d5" "$motif"
 done
 f09_fin() { git -C "$depot" log --no-merges --format=%H -E --grep='004-0[1-6]' -- factory/scripts/fin-issue.sh; } # commits de F-09 (sujet citant 004-01 à 004-06) qui touchent fin-issue.sh
@@ -1465,7 +1465,7 @@ for fichier_d5 in AGENTS.md factory/templates/AGENTS.md; do
   verifier "ca34_$fichier_d5 : la commande du dashboard cite la section « Contrôle des statuts »" 0 "" contient "$(grep -F -e '- `scripts/dashboard.sh' <<<"$texte_d5")" 'Contrôle des statuts'
   verifier "ca34_$fichier_d5 : « Séquence d'un besoin » renvoie à la table (scripts/statuts.sh --table)" 0 "" contient "$sequence_d5" 'scripts/statuts.sh --table'
   verifier "ca34_$fichier_d5 : « Séquence d'un besoin » : /deliver lance scripts/statuts.sh à chaque changement de statut" 0 "" contient "$sequence_d5" 'à chaque changement de statut'
-  for motif in "après chaque fusion demandée par l'utilisateur" 'lancer `scripts/statuts.sh`' 'en retard : toutes les issues sont Fait et fusionnées dans develop (attendu : Fait)' 'est clos dans `backlog.md` selon la table' 'branche `docs/' 'ne la fusionne pas sans demande de l'"'"'utilisateur'; do
+  for motif in "après chaque fusion (demandée par l'utilisateur ou faite par la session sous D-86)" 'lancer `scripts/statuts.sh`' 'en retard : toutes les issues sont Fait et fusionnées dans develop (attendu : Fait)' 'est clos dans `backlog.md` selon la table' 'branche `docs/' 'ne la fusionne pas sans demande de l'"'"'utilisateur'; do
     verifier "ca34_$fichier_d5 : clôture des besoins après fusion (étape 6) : « $motif »" 0 "" contient "$(grep -F -e '6. **Clôture**' <<<"$sequence_d5")" "$motif"
   done
 done
@@ -1572,9 +1572,9 @@ for r6_doc in AGENTS.md factory/templates/AGENTS.md; do
   for r6_etape in '**Cadrage**' '**PRD**' '**Issues**' '**Livraison**' '**Revue indépendante**' '**Clôture**'; do
     verifier "ca39_${r6_doc} : l'enchaînement des étapes du travail garde l'étape $r6_etape" 0 "" contient "$(lire_depot "$depot" "$r6_doc")" "$r6_etape"
   done
-  verifier "ca39_${r6_doc} : la consigne de 004-05 est gardée (scripts/statuts.sh après chaque fusion demandée par l'utilisateur)" 0 "" contient "$(lire_depot "$depot" "$r6_doc" | grep -F -e 'Clôture')" 'après chaque fusion demandée par l'"'"'utilisateur, lancer `scripts/statuts.sh`'
+  verifier "ca39_${r6_doc} : la consigne de 004-05 est gardée (scripts/statuts.sh après chaque fusion demandée par l'utilisateur)" 0 "" contient "$(lire_depot "$depot" "$r6_doc" | grep -F -e 'Clôture')" 'après chaque fusion (demandée par l'"'"'utilisateur ou faite par la session sous D-86), lancer `scripts/statuts.sh`'
 done
-verifier "ca39_skill deliver : la consigne de 004-05 est gardée (scripts/statuts.sh après chaque fusion demandée par l'utilisateur)" 0 "" contient "$(lire_depot "$depot" factory/skills/deliver/SKILL.md)" 'après chaque fusion demandée par l'"'"'utilisateur, lance `scripts/statuts.sh`'
+verifier "ca39_skill deliver : la consigne de 004-05 est gardée (scripts/statuts.sh après chaque fusion demandée par l'utilisateur)" 0 "" contient "$(lire_depot "$depot" factory/skills/deliver/SKILL.md)" 'après chaque fusion (demandée par l'"'"'utilisateur ou faite sous D-86), lance `scripts/statuts.sh`'
 verifier "ca40_les tests retirés sont énumérés avec leur raison dans les Notes de l'issue 004-06" 0 "" contient "$(lire_depot "$depot" docs/issues/004-06-retrait-anciennes-listes.md | sed -n '/^## Notes/,$p')" 'Tests retirés'
 verifier "ca40_l'issue 004-06 : chaque critère CA/CS a un test de cette suite dont le nom contient son identifiant (criteres-sans-test.sh)" 0 "^OK " "$depot/scripts/criteres-sans-test.sh" 004-06
 verifier "ca41_le CHANGELOG mentionne le retrait des anciennes listes de statuts" 0 "" contient "$(lire_depot "$depot" factory/CHANGELOG.md | awk '/^## /{ p = ($0 == "## 1.24.1") } p')" 'retrait'

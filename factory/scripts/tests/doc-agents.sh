@@ -194,11 +194,11 @@ EOF
 r9_ligne="${r9_ligne%$'\n'}"
 # Les règles 1 à 8 et leur en-tête, tels que dans develop avant la livraison (CA-05, CS-02).
 IFS= read -r -d '' r9_regles18 <<'EOF' || true
-**Règles de l'orchestrateur** (procédure détaillée de chacune : `factory/skills/deliver/SKILL.md` ; aucune ne donne le droit de pousser ni de fusionner)
+**Règles de l'orchestrateur** (procédure détaillée de chacune : `factory/skills/deliver/SKILL.md` ; aucune ne donne le droit de pousser, ni de fusionner hors des conditions de D-86)
 - Règle 1, constats sérieux : un BLOQUANT ou IMPORTANT sans choix de conception repart au developer sans consulter l'utilisateur ; un choix de conception, un sujet de « Sujets à remonter à l'utilisateur » ou une décision déjà prise par l'utilisateur se décide avec lui (`factory/skills/deliver/SKILL.md`, étape 4).
 - Règle 2, worktrees : un worktree par issue (`scripts/worktree-issue.sh creer`), en dossier frère dans un conteneur unique (structure bare) ; la conversion d'un dépôt se fait sur demande explicite, jamais pendant une livraison (`factory/skills/deliver/SKILL.md`, étape 0).
 - Règle 3, besoin clos : clé `BESOIN_FAIT_AUTO` (défaut `non`) ; la clôture après fusion est l'étape 6 ci-dessous, appliquée seulement avec `oui`, sinon proposée à l'utilisateur (`factory/skills/deliver/SKILL.md`).
-- Règle 4, nettoyage : clé `NETTOYAGE_APRES_FUSION` (défaut `non`) ; avec `oui`, la session supprime le worktree et la branche d'une issue après une fusion demandée et vérifiée, sinon elle le propose (`factory/skills/deliver/SKILL.md`).
+- Règle 4, nettoyage : clé `NETTOYAGE_APRES_FUSION` (défaut `non`) ; avec `oui`, la session supprime le worktree et la branche d'une issue après une fusion (demandée par l'utilisateur ou faite par la session sous D-86) et vérifiée, sinon elle le propose (`factory/skills/deliver/SKILL.md`).
 - Règle 5, démarrage : clé `DEMARRAGE_AUTO` (défaut `non`) ; avec `oui`, la session démarre les issues démarrables dès que leurs dépendances le permettent, 2 ou 3 au plus, jamais tant que la limite de travail en cours des issues est atteinte (`WIP_LIMIT_ISSUES_IN_PROGRESS`), sauf demande explicite de l'utilisateur ; sinon elle indique l'étape suivante (`factory/skills/deliver/SKILL.md`).
 - Règle 6, verdict : un verdict APPROUVÉ est incompatible avec un constat BLOQUANT ou IMPORTANT ouvert ; la session consigne alors CHANGEMENTS DEMANDÉS, jamais l'inverse (`factory/skills/deliver/SKILL.md`, étape 3).
 - Règle 7, consignation : la session seule écrit le verdict et le fichier de revue ; developer et relecteurs n'y écrivent jamais (`factory/skills/deliver/SKILL.md`, étape 3).
@@ -246,7 +246,7 @@ verifier "ca05_mutation_d_une_regle_de_1_a_8_est_rejetee_agents_md" 1 "" r9_mut 
 verifier "ca05_mutation_d_une_regle_de_1_a_8_est_rejetee_modele" 1 "" r9_mut r9_garde_18 "$r9_modele" 's/^- Règle 4, nettoyage/- Règle 4, rangement/'
 verifier "ca05_agents_l_en_tete_et_les_regles_1_a_8_sont_identiques_a_develop" 0 "" test "$(r9_bloc_18 "$r9_agents")" = "$r9_regles18"
 verifier "ca05_modele_l_en_tete_et_les_regles_1_a_8_sont_identiques_a_develop" 0 "" test "$(r9_bloc_18 "$r9_modele")" = "$r9_regles18"
-verifier "cs02_agents_l_en_tete_dit_toujours_qu_aucune_regle_ne_donne_le_droit_de_pousser_ni_de_fusionner" 0 "" contient "$(sed -n 1p <<<"$r9_regles18")" 'aucune ne donne le droit de pousser ni de fusionner'
+verifier "cs02_agents_l_en_tete_dit_toujours_qu_aucune_regle_ne_donne_le_droit_de_pousser_ni_de_fusionner" 0 "" contient "$(sed -n 1p <<<"$r9_regles18")" 'aucune ne donne le droit de pousser, ni de fusionner hors des conditions de D-86'
 verifier "cs02_agents_une_seule_ligne_de_regle_est_ajoutee_aux_neuf_regles" 0 "" test "$(grep -c '^- Règle [0-9]*,' <<<"$(r9_orch "$r9_agents")")" = 9 -a "$(grep -c '^- Règle [0-9]*,' <<<"$(r9_orch "$r9_modele")")" = 9
 # CA-06 (RG-09) : version suivante libre (1.31.0 est celle de develop avant la livraison, 1.32.0 est prise par la branche de 016-05), CHANGELOG et UPGRADE.
 r9_version=1.33.0 # la version de la livraison ; factory/VERSION peut être plus récente (RG-09)
@@ -279,5 +279,27 @@ r9_criteres() { # le contrôle de traçabilité dans un projet jetable (dépôt 
   return $code
 }
 verifier "ca07_criteres_sans_test_ne_rend_aucun_critere_pour_l_issue_015_01_et_n_ecrit_rien" 0 "^OK " r9_criteres
+fi
+# PRD 013, issue 013-06 (demande de l'utilisateur du 2026-11-28, décision D-86) : la règle de fusion dit D-86 en entier dans AGENTS.md et son modèle, à chaque endroit qui disait « seul l'utilisateur fusionne ».
+if section "fusion dans develop par la session : décision D-86 (documentation, issue 013-06)" \
+  AGENTS.md factory/templates/AGENTS.md backlog.md scripts/fin-issue.sh docs/ factory/skills/deliver/SKILL.md; then
+d86_p1="**INTERDIT** aux agents : pousser, réécrire l'historique (\`git pu""sh\`, \`reset --hard\`, \`clean\`, \`branch -D\`, \`checkout --\`, \`restore\`) ; fusionner dans \`main\` ; lire ou copier les fichiers de secrets. Seul l'utilisateur pousse et fusionne dans \`main\`."
+d86_p2="Fusion dans \`develop\` (décision D-86 de l'utilisateur) : seule la session fusionne, en local (\`git merge --no-ff\`, jamais de push), (1) une branche d'issue dont la revue est APPROUVÉ et dont \`scripts/fin-issue.sh\` rend \`FIN-ISSUE OK\`, (2) une branche \`docs/…\` dès sa relecture, sans attendre une demande par branche ; avant la fusion, la suite complète tourne avec l'historique Git, directement dans le worktree ; après, \`develop\` est vérifié et le worktree nettoyé (règle 4). Aucun autre agent ne fusionne."
+d86_p3="y revient par PR (base = \`develop\`), fusionnée par la session aux seules conditions de D-86 (règle « INTERDIT » ci-dessus) et jamais dans \`main\`."
+d86_p4="- Une branche et une PR par issue (\`feat/<prd>-<nn>-<slug>\`, base = \`develop\`) ; la session fusionne avec \`git merge --no-ff\` aux seules conditions de D-86 (règle « INTERDIT »), l'utilisateur fusionne dans \`main\`."
+d86_p5="- Une branche et une PR par issue (base = \`develop\`) ; developer et relecteurs ne poussent ni ne fusionnent, la session ne pousse jamais et fusionne avec \`git merge --no-ff\` aux seules conditions de D-86 (règle « INTERDIT »), l'utilisateur fusionne dans \`main\`."
+d86_p6="**Règles de l'orchestrateur** (procédure détaillée de chacune : \`factory/skills/deliver/SKILL.md\` ; aucune ne donne le droit de pousser, ni de fusionner hors des conditions de D-86)"
+d86_nb() { lire_depot "$depot" "$1" | grep -cF -- "$2"; } # nombre de lignes du fichier qui contiennent la phrase
+d86_decision="$(lire_depot "$depot" backlog.md | grep -F '| D-86 |')"
+verifier "d86_le_backlog_dit_toujours_la_decision_d86_que_les_deux_fichiers_reprennent" 0 "" contient "$d86_decision" "la session fusionne dans \`develop\` toute branche dont la revue est APPROUVÉ et \`fin-issue.sh\` à \`FIN-ISSUE OK\` (une branche \`docs/…\` : dès sa relecture), sans attendre une demande par branche ; avant la fusion, la suite complète tourne avec l'historique Git dans le worktree ; après, \`develop\` est vérifié et le worktree nettoyé"
+for d86_f in AGENTS.md factory/templates/AGENTS.md; do
+  d86_i=1
+  for d86_p in "$d86_p1" "$d86_p2" "$d86_p3" "$d86_p4" "$d86_p5" "$d86_p6"; do
+    verifier "d86_${d86_f##*/}_phrase_$d86_i : la règle de fusion de D-86 est écrite une seule fois" 0 "" test "$(d86_nb "$d86_f" "$d86_p")" = 1
+    d86_i=$((d86_i + 1))
+  done
+  verifier "d86_${d86_f##*/}_plus_aucune_phrase_ne_dit_que_seul_l_utilisateur_fusionne_dans_develop" 0 "" test "$(d86_nb "$d86_f" "l'utilisateur fusionne avec \`git merge --no-ff\`")" = 0 -a "$(d86_nb "$d86_f" "un agent ne fusionne que sur demande explicite")" = 0 -a "$(d86_nb "$d86_f" "aucune ne donne le droit de pousser ni de fusionner)")" = 0
+  verifier "d86_${d86_f##*/}_pousser_fusionner_dans_main_et_lire_les_secrets_restent_interdits" 0 "" test "$(d86_nb "$d86_f" "jamais de push")" -ge 1 -a "$(d86_nb "$d86_f" "fusionner dans \`main\` ; lire ou copier les fichiers de secrets")" = 1
+done
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

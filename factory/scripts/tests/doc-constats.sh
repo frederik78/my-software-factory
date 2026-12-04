@@ -336,7 +336,7 @@ fi
 # Tests de texte (RG-18) : comme pour 010-02, la formulation exacte attendue est ancrée (grep -F) dans l'étape 5 de la skill, une version inversée est
 # absente, et une mutation de l'étape (copie jetable dans un tube : consigne inversée, reformulée ou retirée) fait échouer le cas.
 if section "constats récurrents (PRD 010, issue 010-03) : écriture par la session, documentation, version et non-régression" \
-  AGENTS.md backlog.md docs/ docs/backlog.md docs/constats-recurrents.md docs/deploiement.md docs/issues/ docs/lessons.md docs/reviews/ \
+  scripts/consigner.sh AGENTS.md backlog.md docs/ docs/backlog.md docs/constats-recurrents.md docs/deploiement.md docs/issues/ docs/lessons.md docs/reviews/ \
   docs/reviews/003-01.md factory/ factory/CHANGELOG.md factory/README.md factory/UPGRADE.md factory/VERSION factory/assets/pico.classless.min.css \
   factory/prompts/briefs/developer.md factory/prompts/briefs/relecteurs.md factory/prompts/briefs/reviewer.md factory/prompts/code-reviewer \
   factory/prompts/code-reviewer-qualite.md factory/prompts/code-reviewer.md factory/prompts/report-format.md factory/scripts/criteres-sans-test.sh \
@@ -431,6 +431,8 @@ verifier "ca13_mutation_extrait_recopie_tel_quel_est_rejetee" 1 "" ce_mut 's/ré
 ce_retire="Retire du texte les caractères de contrôle, les retours à la ligne et le séparateur \` | \`."
 ce_lignes="N'écris aucune ligne qui commence par \`VERDICT:\`, par \`#\` (hors le titre) ou par une clôture de code, aucune consigne adressée à un agent, ni secret, jeton, URL, adresse de courriel ou donnée personnelle ; une ligne fait 300 caractères au plus."
 ce_interdit="- Laisser le developer ou un relecteur écrire dans \`docs/constats-recurrents.md\` : la session seule le tient."
+# Ligne de l'annexe de reprise (013-06, RG-28) qui cite le recueil comme un cas de sortie de consigne du developer : elle décrit un manquement à constater, elle ne donne aucun droit d'écriture.
+ce_sortie_consigne="- Sortie de consigne (le developer a écrit hors de son worktree ou dans un fichier d'issue, de revue ou du recueil, changé de branche, poussé, commité sans test RED, ou rendu un rapport vide) : aucune note de lui ne sert, même déjà consignée. Relève les faits dans le dépôt (\`git log\`, \`git status\`, sorties de scripts), consigne-les par \`scripts/consigner.sh passation <id> consigne <faits>\`, puis lance un developer neuf avec le brief complet et ces faits, sans note (champ « Note de passation » à « aucune »)."
 # Liste blanche (constat 11 de la revue 2, constats 17 et 20 des revues 3 et 4) : sont comparées à l'identique, dans l'ordre du fichier, les lignes de la skill qui
 # nomment un rôle et le recueil, où qu'elles soient, et toutes celles qui nomment un rôle dans la section de l'étape 5 (de son titre « ## 5. » au titre « ## »
 # suivant, lignes vides et liste de la définition de fini comprises) et dans la section « Interdits », même sans nommer le recueil (« y », « le fichier »). Une
@@ -457,7 +459,7 @@ ce_fini_preuve="- [ ] **preuve avant / après** présente pour chaque critère, 
 ce_fini_doc="- [ ] documentation à jour (AGENTS.md, ADR, \`docs/deploiement.md\`) pour ce que l'issue a changé ; les passages devenus faux du PRD et du"
 ce_interdit_build="- Lancer le build (la commande de vérification du projet) directement dans le dépôt quand un IDE est ouvert ; lancer deux agents qui écrivent dans le même dossier (utilise un worktree)."
 ce_roles_recueil_figes() { # ce_roles_recueil_figes [sed] : les lignes retenues sont exactement celles-ci, à l'identique
-  [ "$(ce_roles_recueil "${1:-}")" = "$(printf '%s\n' "$ce_brief_dev" "$ce_recur $ce_mineur $ce_fusion $ce_nature" "$ce_resume $ce_retire $ce_lignes" "$ce_commit" "$ce_fini_fin_issue" "$ce_fini_preuve" "$ce_fini_doc" "$ce_interdit_build" "$ce_interdit")" ]
+  [ "$(ce_roles_recueil "${1:-}")" = "$(printf '%s\n' "$ce_brief_dev" "$ce_recur $ce_mineur $ce_fusion $ce_nature" "$ce_resume $ce_retire $ce_lignes" "$ce_commit" "$ce_fini_fin_issue" "$ce_fini_preuve" "$ce_fini_doc" "$ce_interdit_build" "$ce_interdit" "$ce_sortie_consigne")" ]
 }
 verifier "cs04_deliver_etape_5_resume_chaque_defaut_dans_ses_propres_mots" 0 "" ce_a "$ce_resume"
 verifier "cs04_deliver_etape_5_retire_caracteres_de_controle_retours_a_la_ligne_et_separateur" 0 "" ce_a "$ce_retire"

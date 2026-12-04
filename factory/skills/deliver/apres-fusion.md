@@ -1,5 +1,5 @@
 ## Après une fusion demandée : règles à clé (3, 4 et 5)
-Ces trois règles agissent après une fusion faite par l'utilisateur à sa demande (« fusion demandée ») ou après la clôture d'une issue ; aucune ne pousse ni ne fusionne, aucune ne donne un droit nouveau (seul l'utilisateur pousse et fusionne).
+Ces trois règles agissent après une fusion demandée par l'utilisateur ou faite par la session sous D-86 (« fusion demandée ») ou après la clôture d'une issue ; aucune ne pousse ni ne fusionne, aucune ne donne un droit nouveau (l'utilisateur pousse et fusionne dans main ; la session ne fusionne dans develop que sous D-86).
 Lis la clé au moment où la règle s'applique, jamais au démarrage pour toutes : `scripts/config-factory.sh --besoin-fait-auto` (règle 3), `--nettoyage-apres-fusion` (règle 4), `--demarrage-auto` (règle 5). Seul `oui` fait l'action.
 - `non` : tu ne fais pas l'action et tu proposes à l'utilisateur ce que tu aurais fait (aucune action omise en silence).
 - code 64 : tu ne fais pas l'action ; tu dis à l'utilisateur la clé à corriger et le fichier où la régler (`.factory.conf`, `.factory.local.conf` ou `FACTORY_<CLÉ>`), sans recopier la valeur, puis tu poursuis la livraison sans l'arrêter. Une valeur invalide n'est jamais lue comme `oui`.

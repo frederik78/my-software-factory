@@ -128,4 +128,40 @@ else
   ok "ca22_historique Git de F-12 absent (copie propre ou clone partiel) : comparaison des commits non faite"
 fi
 fi
+# PRD 013, issue 013-06 : documentation et version des huit besoins du coût des livraisons (RG-34, CA-37).
+if section "coût des livraisons : documentation et version (PRD 013, issue 013-06)" \
+  factory/VERSION factory/CHANGELOG.md factory/UPGRADE.md factory/README.md AGENTS.md factory/templates/AGENTS.md factory/templates/.factory.conf \
+  factory/scripts/tests/run.sh factory/scripts/verify-clean.sh factory/scripts/fin-issue.sh factory/scripts/taille-revue.sh factory/scripts/consigner.sh \
+  factory/scripts/criteres-sans-test.sh scripts/criteres-sans-test.sh docs/issues/ docs/prd/ factory/scripts/tests/lib/communs.sh \
+  scripts/consigner.sh scripts/taille-revue.sh scripts/verify-clean.sh; then
+cl_v=1.34.0 # la version suivante libre au départ de l'issue 013-06 (1.33.0 est celle de develop)
+cl_ligne() { lire_depot "$depot" "$1" | grep_entier -F -- "$2"; } # cl_ligne <chemin> <phrase exacte> : une ligne du fichier la contient
+cl_sec() { lire_depot "$depot" "$1" | awk -v t="$2" 'index($0, t) == 1 { p = 1; print; next } /^## / { p = 0 } p'; } # la section dont le titre commence par <t>
+cl_changelog="$(cl_sec factory/CHANGELOG.md "## $cl_v")"; cl_upgrade="$(lire_depot "$depot" factory/UPGRADE.md | awk -v v="($cl_v)" 'index($0, v) && /^## / { p = 1; print; next } /^## / { p = 0 } p')"
+verifier "ca37_la_version_est_la_suivante_libre_ou_une_plus_recente" 0 "" plus_recente_ou_egale "$(lire_depot "$depot" factory/VERSION | head -n1)" "$cl_v"
+verifier "ca37_le_changelog_a_une_section_pour_la_version_et_garde_les_sections_existantes" 0 "" test -n "$cl_changelog" -a "$(lire_depot "$depot" factory/CHANGELOG.md | grep -c '^## 1\.3[0-3]\.0$')" = 4
+verifier "ca37_le_changelog_nomme_les_huit_besoins" 0 "" sh -c 'for b in F-24 F-26 F-27 F-28 F-29 F-30 F-31 F-37; do printf "%s\n" "$0" | grep -qF -- "$b" || exit 1; done' "$cl_changelog"
+verifier "ca37_le_changelog_donne_les_mesures_m1_a_m4_avec_leurs_chiffres" 0 "" sh -c 'for m in "M1 " "M2 " "M3 " "M4 "; do printf "%s\n" "$0" | grep -E -- "^- .*${m}.*[0-9]" >/dev/null || exit 1; done' "$cl_changelog"
+verifier "ca37_le_changelog_dit_m1_3k_plus_2_avant_k_plus_1_apres" 0 "" contient "$cl_changelog" '`3k + 2` avant, `k + 1` après'
+verifier "ca37_l_upgrade_a_une_section_pour_la_version" 0 "" test -n "$cl_upgrade"
+for cl_m in 'remplacez `factory/`' 'relancez `./factory/sync.sh`' '`REUSE_SUITE_RESULT`' 'défaut `yes`' 'factory-verify-results' 'supprimable sans risque' 'ligne `Commit relu :` absente' 'aucune donnée migrée'; do
+  verifier "ca37_l_upgrade_dit_$(printf '%s' "$cl_m" | tr -c 'A-Za-z0-9\n' '_')" 0 "" contient "$cl_upgrade" "$cl_m"
+done
+for cl_f in AGENTS.md factory/templates/AGENTS.md; do
+  verifier "ca37_${cl_f}_liste_consigner_sh_et_ses_etapes" 0 "" cl_ligne $cl_f '- `scripts/consigner.sh <étape> …` : consigne une étape de livraison en un seul commit (`demarrer`, `en-revue`, `revue`, `cloturer`, `passation`), la transition d'"'"'un besoin (`besoin <id> <transition>`) ou une décision (`decision`) ; lance `scripts/statuts.sh` et refuse sans rien écrire s'"'"'il signale une erreur'
+  verifier "ca37_${cl_f}_liste_taille_revue_sh" 0 "" cl_ligne $cl_f '- `scripts/taille-revue.sh <base>` : classe la plage `<base>..HEAD` en `REVUE REDUITE` ou `REVUE COMPLETE` (un seul relecteur ou les trois), en lecture seule'
+  verifier "ca37_${cl_f}_liste_les_options_de_run_sh_sous_sa_ligne" 0 "" cl_ligne $cl_f '  Options : `--section <texte>` (répétable), `--touchees <base>` (les sections que touche `<base>..HEAD` : l'"'"'usage pendant le développement) et `--lister-sections` ; sans option, la suite complète tourne (fin d'"'"'issue, avant une fusion) ; jamais deux suites en même temps'
+  verifier "ca37_${cl_f}_dit_que_verify_clean_reutilise_le_resultat_du_meme_commit" 0 "" cl_ligne $cl_f '- `scripts/verify-clean.sh [--sans-reutilisation]` : la même vérification dans une copie propre du dépôt, hors IDE (à utiliser par les agents et chaque fois qu'"'"'un IDE est ouvert) ; réutilise le résultat vert du même commit (clé `REUSE_SUITE_RESULT`, défaut `yes`)'
+done
+verifier "ca37_le_modele_factory_conf_decrit_reuse_suite_result" 0 "" test "$(lire_depot "$depot" factory/templates/.factory.conf | grep -c '^REUSE_SUITE_RESULT=yes$')" = 1 -a "$(lire_depot "$depot" factory/templates/.factory.conf | grep -B3 '^REUSE_SUITE_RESULT=yes$' | grep -c 'verify-clean.sh')" -ge 1
+verifier "ca37_le_readme_decrit_la_cle_reuse_suite_result" 0 "" cl_ligne factory/README.md '| `REUSE_SUITE_RESULT` | `yes` |'
+verifier "ca37_le_readme_decrit_les_options_de_run_sh_et_verify_clean" 0 "" test "$(lire_depot "$depot" factory/README.md | grep -c -- '--touchees <base>')" -ge 1 -a "$(lire_depot "$depot" factory/README.md | grep -c -- '--sans-reutilisation')" -ge 1
+verifier "ca37_le_readme_decrit_les_etapes_passation_besoin_et_decision_de_consigner_sh" 0 "" sh -c 'l="$(printf "%s\n" "$0" | grep -F "| \`scripts/consigner.sh\` |")"; for e in "passation <issue> contexte <note>" "consigne <faits>" "besoin <id>" "decision <texte> <besoin>"; do printf "%s\n" "$l" | grep -qF -- "$e" || exit 1; done' "$(lire_depot "$depot" factory/README.md)"
+verifier "ca37_le_readme_ne_fait_plus_lancer_fin_issue_par_le_developer" 0 "" test "$(lire_depot "$depot" factory/README.md | grep -c 'fin-issue.sh` (le développeur avant son rapport)')" = 0
+for cl_h in "factory/scripts/tests/run.sh|--touchees <base>" "factory/scripts/verify-clean.sh|REUSE_SUITE_RESULT" "factory/scripts/fin-issue.sh|suite réutilisée" "factory/scripts/taille-revue.sh|REVUE REDUITE" "factory/scripts/consigner.sh|passation <issue> contexte <note>"; do
+  verifier "ca37_l_en_tete_de_${cl_h%%|*}_decrit_${cl_h#*|}" 0 "" test "$(lire_depot "$depot" "${cl_h%%|*}" | sed -n '1,/^set /p' | grep -cF -- "${cl_h#*|}")" -ge 1
+done
+cl_sans_test() { local id out=""; for id in 013-01 013-02 013-03 013-04 013-05 013-06 013-07; do (cd "$depot" && env -u DOSSIER_TESTS -u FACTORY_DOSSIER_TESTS scripts/criteres-sans-test.sh "$id" 2>&1 | grep_entier '^OK ') || out="$out $id"; done; echo "$out"; }
+verifier_exact "ca37_aucun_critere_sans_test_pour_les_sept_issues_du_prd_013" 0 "" cl_sans_test
+fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

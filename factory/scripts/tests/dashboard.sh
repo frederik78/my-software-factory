@@ -2889,7 +2889,6 @@ kn_inserer() { awk -v e="$3" '/^<\/head>$/ { print e } { print }' "$1" > "$2" &&
 kn_projet() { # kn_projet : projet jetable riche (tous les statuts, marqueurs, signaux Git, agents, constats) ; on s'y place
   garde_ecriture kn_projet || return $?
   rat_depot
-  mkdir -p factory/assets; cp "$factory/assets/pico.classless.min.css" factory/assets/ # le vrai Pico : la garde CS-01 lit la page réelle, commentaires de l'asset compris
   printf 'WIP_LIMIT_ISSUES_IN_PROGRESS=1\nWIP_LIMIT_ISSUES_IN_REVIEW=0\nWIP_LIMIT_NEEDS_IN_PROGRESS=0\nMAX_AGE_ISSUES_IN_PROGRESS=1\nMAX_AGE_ISSUES_IN_REVIEW=0\nMAX_AGE_NEEDS_SPECIFIED=0\n' > .factory.conf
   av_backlog "F-01=À faire" "F-02=En clarification" "F-03=Spécifié" "F-04=En cours" "F-05=En revue" "F-06=Fait" "F-07=Zorglub"
   issue_b 017-91 "À faire" ""; issue_b 017-92 "À faire" "" "017-93"; issue_b 017-93 "En cours" "feat/017-93-x"; issue_b 017-94 "En cours" "feat/017-94-x"
@@ -2921,6 +2920,7 @@ if section "dashboard.sh : style kanban néon, palettes, police, forme et access
   factory/scripts/lib-verdict.sh factory/scripts/statuts.sh factory/scripts/statuts.table scripts/criteres-sans-test.sh scripts/dashboard.sh scripts/statuts.sh; then
 kn_statut_avant="$(git -C "$depot" status --porcelain 2>/dev/null)"
 kn_projet || exit 1
+mkdir -p factory/assets; cp "$factory/assets/pico.classless.min.css" factory/assets/ # le vrai Pico : la garde CS-01 lit la page réelle, commentaires de l'asset compris
 for kn_t in clair sombre auto; do kn_page "$kn_t" "$racine_tmp/kn-nouveau-$kn_t.html" || { echo "génération $kn_t en échec"; exit 1; }; done
 verifier "ca03_le_cas_est_réel : la page des fixtures a un statut inconnu, les marqueurs, les agents, les signaux Git, les autres travaux, Pilotage et les deux niveaux de constat" 0 "" kn_reel
 # La référence : scripts et feuille Pico du commit d'avant, extraits par git archive dans le projet des fixtures (comme les non-régressions du PRD 011 et 016) ; les pages d'avant servent à CA-03 et aux gardes qui doivent échouer.

@@ -3015,8 +3015,9 @@ kn_phrase='une seule ressource externe, facultative : la feuille de police Googl
 kn_avert="chaque ouverture et chaque rafraîchissement de la page envoie une requête à Google (adresse IP du poste, en-têtes du navigateur) ; c'est un choix de l'utilisateur de la factory (F-36, Q-01)"
 kn_v="$(lire_depot "$depot" factory/VERSION | head -n1)"; kn_cl="$(lire_depot "$depot" factory/CHANGELOG.md)"; kn_up="$(lire_depot "$depot" factory/UPGRADE.md)"
 kn_entete="$(lire_depot "$depot" factory/scripts/dashboard.sh | sed -n '1,70p' | grep '^#')"; kn_readme="$(lire_depot "$depot" factory/README.md)"
-kn_cl_v="$(printf '%s\n' "$kn_cl" | awk -v t="## $kn_v" '$0 == t { p = 1; next } /^## / { p = 0 } p')"
-kn_up_v="$(printf '%s\n' "$kn_up" | awk -v v="($kn_v)" 'index($0, v) && /^## / { p = 1; print; next } /^## / { p = 0 } p')"
+kn_livree=1.35.0 # version qui a livré le style kanban néon : ses sections du CHANGELOG et de UPGRADE restent lues, la version courante pouvant être plus récente (006-07)
+kn_cl_v="$(printf '%s\n' "$kn_cl" | awk -v t="## $kn_livree" '$0 == t { p = 1; next } /^## / { p = 0 } p')"
+kn_up_v="$(printf '%s\n' "$kn_up" | awk -v v="($kn_livree)" 'index($0, v) && /^## / { p = 1; print; next } /^## / { p = 0 } p')"
 verifier "ca09_entete_du_script : style kanban néon, deux palettes, impression claire, une seule ressource externe facultative (Google Fonts)" 0 "" kn_contient "$kn_entete" 'kanban néon' 'deux palettes' 'impression' "$kn_phrase"
 verifier "ca09_entete_sans_ancienne_phrase : l'en-tête ne dit plus « aucune ressource externe »" 0 "" kn_non kn_contient "$kn_entete" 'aucune ressource externe'
 verifier "ca09_readme : la section du dashboard dit le style kanban néon et la seule ressource externe facultative" 0 "" kn_contient "$kn_readme" 'kanban néon' "$kn_phrase"

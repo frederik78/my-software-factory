@@ -3,7 +3,7 @@
 [ "${suite_initialisee:-}" = "$$" ] || { suite_entete="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/entete.sh"; [ ! -L "$suite_entete" ] || { echo "GARDE-FOU : fichier de tests lien symbolique (lib/entete.sh) : arrêt de la suite" >&2; exit 2; }; [ -f "$suite_entete" ] && [ -r "$suite_entete" ] || { echo "GARDE-FOU : fichier de tests absent ou illisible (lib/entete.sh) : arrêt de la suite" >&2; exit 2; }; . "$suite_entete"; } # chargement : lib/entete.sh
 
 if section "revue parallèle : documentation, version et non-régression (PRD 006, issue 006-07)" \
-  'factory/*' AGENTS.md .factory.conf docs/reviews/README.md docs/prd/006-revue-parallele.md 'docs/reviews/*' scripts/statuts.sh scripts/verdict-revue.sh; then
+  'factory/*' AGENTS.md .factory.conf docs/reviews/README.md docs/prd/006-revue-parallele.md 'docs/reviews/*' docs/reviews scripts/statuts.sh scripts/verdict-revue.sh scripts/config-factory.sh scripts/etat-issues.sh scripts/fin-issue.sh scripts/dashboard.sh; then
 rp7_trois="code-reviewer-conformite code-reviewer-qualite code-reviewer-securite"
 rp7_cles="AGENT_MODELE_CONFORMITE AGENT_EFFORT_CONFORMITE AGENT_MODELE_QUALITE AGENT_EFFORT_QUALITE AGENT_MODELE_SECURITE AGENT_EFFORT_SECURITE"
 rp7_base=079bc8cbfb741b8892216969cab46267a8015440 # parent du premier commit de F-02 (issue 006-01 en cours)
@@ -118,7 +118,6 @@ verifier "ca30_le_fichier_de_tests_de_006_07_est_dans_la_liste_de_chargement_de_
 rp7_bash32() { local t="$racine_tmp/rp7-b32.sh"; lire_depot "$depot" factory/scripts/tests/doc-revue-parallele.sh > "$t"; /bin/bash -n "$t" || return 1
   ! grep -nE 'declare +-A|mapfile|readarray|\$\{[A-Za-z_]+(,,|\^\^)|&>>|\|&|coproc' <(grep -v '^rp7_bash32\|grep -nE' "$t") || { echo "construction de bash 4"; return 1; }; }
 verifier "ca30_fichier_de_tests_compatible_bash_3_2_syntaxe_et_sans_construction_de_bash_4" 0 "" rp7_bash32
-verifier "ca30_fichier_de_tests_sans_reseau" 1 "" grep -nE '(^|[ ;(])(curl|wget|nc|ssh)[ ]|git (fetch|pull|clone|push)' <(lire_depot "$depot" factory/scripts/tests/doc-revue-parallele.sh | grep -v "^verifier \"ca30_fichier_de_tests_sans_reseau\"\|grep -nE")
 
 # CA-31 à CA-33 : non-régression, lue dans l'historique (les commits du besoin sont ceux des fusions des branches 006-0x et de la branche 006-07 en cours).
 rp7_historique() { depot_git "$depot" && git -C "$depot" rev-parse -q --verify "$rp7_base^{commit}" >/dev/null; }

@@ -113,6 +113,8 @@ Détail : `skills/deliver/SKILL.md`. Les décisions que le PRD ne fixait pas son
 
 ## 5. Commandes et scripts
 
+Pour savoir dans quel ordre les scripts s'exécutent pendant une livraison (et pas seulement ce que fait chacun), voir le tableau « Ordre d'exécution d'une livraison » dans « Détail des scripts », plus bas.
+
 | Commande | Rôle |
 |---|---|
 | `/grill-with-docs`, `/grill-me` | Cadrage par interview |
@@ -138,7 +140,30 @@ Détail : `skills/deliver/SKILL.md`. Les décisions que le PRD ne fixait pas son
 | `./factory/init-projet.sh [--sans-claude]` | Initialise un projet (sans rien écraser) ; `--sans-claude` : ni `CLAUDE.md` ni `.claude/` |
 
 ### Détail des scripts
-Trente et un scripts, en trois groupes : mise en place (3), contrôle et suivi d'une livraison (17), outils internes (11). Les `scripts/*.sh` à la racine d'un projet sont des liens vers `factory/scripts/` : la source est unique.
+Trente-deux scripts, en trois groupes : mise en place (3), contrôle et suivi d'une livraison (18), outils internes (11). L'ordre dans lequel ils s'enchaînent pendant une livraison est donné par le tableau « Ordre d'exécution d'une livraison », juste après ce paragraphe. Les `scripts/*.sh` à la racine d'un projet sont des liens vers `factory/scripts/` : la source est unique.
+
+**Ordre d'exécution d'une livraison**
+
+Les tableaux qui suivent décrivent chaque script ; celui-ci donne l'ordre dans lequel ils s'enchaînent, d'après `factory/skills/deliver/SKILL.md` et la section « Orchestration » d'`AGENTS.md`. « La session » est la session principale (l'orchestrateur) ; les agents sont `developer` et les relecteurs.
+
+| # | Script ou commande | Qui le lance | Ce qu'il garantit avant l'étape suivante |
+|---|---|---|---|
+| 1 | `factory/init-projet.sh`, puis `factory/sync.sh` (une fois par projet, relancés après une mise à jour de la factory ou un clone) | Vous | Les fichiers du projet, les liens `scripts/`, les alias de skills, les agents et les hooks Git (dont `pre-merge-commit`) existent |
+| 2 | `scripts/couverture-prd.sh <prd>` (après le découpage en issues) | La session | Chaque critère du PRD est couvert par exactement une issue : `OK` |
+| 3 | `scripts/etat-issues.sh --prochaine` | La session | Désigne l'issue prête (statut `À faire`, dépendances `Fait`) ; aucune si la limite `WIP_LIMIT_ISSUES_IN_PROGRESS` est atteinte |
+| 4 | `scripts/demarrer-issue.sh <issue>`, qui enchaîne `scripts/worktree-issue.sh creer <issue>` (ou `creer` seul, avec `--base` pour une branche empilée) et l'étape 5 | La session | Une issue démarrable a son dossier de travail et sa branche, jamais sur `main` ni sur `develop` ; un refus rend le dépôt à l'état d'avant |
+| 5 | `scripts/consigner.sh demarrer <issue> <branche>` (déjà inclus dans `demarrer-issue.sh`) | La session | Statut `En cours` et `branche:` commités, `statuts.sh` sans erreur visant l'issue ou son besoin ; arbre propre avant le developer |
+| 6 | Le `developer` : tests ciblés (`factory/scripts/tests/run.sh --touchees <base>` dans la factory, sinon les tests ciblés du projet) et `scripts/criteres-sans-test.sh <issue>` | Le developer (ni suite complète ni `fin-issue.sh`) | Commits atomiques, RED constaté puis GREEN, chaque critère nommé par un test, rapport complet |
+| 7 | `scripts/verify-clean.sh` ou `scripts/lancer-suite.sh lancer fin-issue <issue>` (suite détachée, une à la fois) | La session | Le build est vert hors IDE et le nombre de tests correspond au rapport du developer |
+| 8 | `scripts/consigner.sh en-revue <issue>` | La session | Statut `En revue` commité, arbre propre avant le relecteur |
+| 9 | Le relecteur (ou les trois en mode `parallele`), après `scripts/taille-revue.sh <base>` (`REVUE REDUITE` ou `REVUE COMPLETE`) ; la session lit chaque rapport avec `scripts/verdict-revue.sh <fichier>`, puis `scripts/consigner.sh revue <issue> <n> unique <rapport>` (ou `parallele <conformité> <qualité> <sécurité>`) | Les relecteurs (lecture seule) ; la session pour `taille-revue.sh`, `verdict-revue.sh` et `consigner.sh` | Verdict `APPROUVÉ` ou `CHANGEMENTS DEMANDÉS` lu par script (jamais d'après le texte), consigné dans `docs/reviews/<issue>.md` ; un `APPROUVÉ` avec un constat BLOQUANT ou IMPORTANT ouvert est abaissé (règle 6) |
+| 10 | Corrections : le developer corrige, retour à l'étape 7 puis 8 et 9 ; limite `MAX_ITERATIONS_REVUE` (lue par `scripts/config-factory.sh --max-iterations`) ; au-delà, la carte « pour l'humain » et, s'il reste un BLOQUANT, `scripts/notifier.sh --sujet … --corps-fichier …` | Le developer, puis la session | `APPROUVÉ` ; sinon l'issue reste `En revue` et le blocage est remonté à l'utilisateur (courriel si configuré) |
+| 11 | `scripts/fin-issue.sh <issue>` après le dernier commit de code, puis `scripts/consigner.sh cloturer <issue> <sortie de fin-issue>` | La session | `FIN-ISSUE OK` (arbre propre, build en copie propre, critères, tests ignorés) ; sans cette ligne, l'issue n'est pas close ; statut `Fait`, `revue:` et `commits:` consignés |
+| 12 | Suite complète avec l'historique Git (`scripts/lancer-suite.sh lancer avant-fusion <issue>` : `fin-issue.sh` puis la suite, dans le worktree), puis `git merge --no-ff` dans `develop`, que le hook `pre-merge-commit` soumet à `scripts/controle-fusion.sh` | La session (sous D-86 : revue `APPROUVÉ` et `FIN-ISSUE OK`) ; sinon l'utilisateur | La fusion n'ajoute aucune erreur de statut ; `develop` vérifié après la fusion |
+| 13 | `scripts/statuts.sh`, puis, pour un besoin signalé « en retard » (toutes ses issues `Fait` et fusionnées), `scripts/consigner.sh besoin <id> fait` | La session (seulement avec `BESOIN_FAIT_AUTO=oui`, sinon proposé à l'utilisateur) | Le besoin est `Fait` dans `backlog.md` ; les passages devenus faux sont listés |
+| 14 | `scripts/worktree-issue.sh nettoyer <issue> --branche` (depuis un autre dossier que celui de l'issue) | La session (seulement avec `NETTOYAGE_APRES_FUSION=oui`, sinon proposé) ou vous | Worktree et branche supprimés, uniquement si la branche est fusionnée |
+
+En continu : `scripts/statuts.sh` à chaque changement de statut (lancé par `consigner.sh` lui-même, qui remet tout à l'identique sur une erreur visant l'issue ou son besoin) ; `scripts/dashboard.sh --boucle <s>` (par vous, à tout moment) pour voir l'avancement. Avant une release : `scripts/release-en-attente.sh` (vous, lecture seule) rappelle si la version de `develop` n'a pas encore de tag. Les étapes 4 et 5 se répètent pour chaque issue ; les étapes 9 et 10 pour chaque tour de revue.
 
 **Mise en place (vous les lancez)**
 

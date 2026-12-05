@@ -56,6 +56,7 @@ ls_pret() { # ls_pret : commite le projet source, crée le conteneur bare (sans 
   git --git-dir="$ls_c/.git" config user.name t; git --git-dir="$ls_c/.git" config user.email t@t; git --git-dir="$ls_c/.git" config commit.gpgsign false
   git --git-dir="$ls_c/.git" worktree add -q "$ls_c/develop" develop
   git --git-dir="$ls_c/.git" worktree add -q -b feat/001-01-x "$ls_c/feat-001-01-x" develop
+  git --git-dir="$ls_c/.git" worktree add -q -b feat/001-02-x "$ls_c/feat-001-02-x" develop
   ls_c="$(cd "$ls_c" && pwd -P)"
   cd "$ls_c/feat-001-01-x" || return 1
 }
@@ -66,6 +67,12 @@ ls_attendre() { # ls_attendre <journal> : attend (20 s au plus) la ligne de fin 
   return 1
 }
 ls_court() { git rev-parse --short HEAD; }
+ls_libre() { # ls_libre : attend (20 s au plus) que le verrou soit rendu
+  local i=0
+  while [ "$i" -lt 400 ]; do [ -e "$ls_c/.git/factory-suite.lock" ] || return 0; sleep 0.05; i=$((i + 1)); done
+  return 1
+}
+ls_mort() { sh -c 'echo $$'; } # ls_mort : l'identifiant d'un processus qui n'existe plus
 ls_duree() { # ls_duree <commande...> : secondes écoulées (arrondies) pour la commande, sortie perdue
   local debut fin; debut="$(date +%s)"; "$@" >/dev/null 2>&1; fin="$(date +%s)"; echo $((fin - debut))
 }
@@ -144,5 +151,49 @@ for ls_variante in avec sans; do
   if [ "$ls_variante" = avec ]; then verifier_exact "ca02_avec setsid : setsid a été utilisé" 0 "utilise" cat "$racine_tmp/ls.setsid"
   else verifier_exact "ca02_sans setsid : setsid n'a pas été utilisé" 0 "absent" sh -c 'PATH="$1" command -v setsid >/dev/null 2>&1 && echo présent || echo absent' sh "$ls_chemin"; fi
 done
+
+# CA-03 : une seule suite à la fois, par dépôt ; refus immédiat qui nomme la suite en cours ; deux lancer simultanés : un seul passe ; après la fin, un nouveau lancer passe
+ls_base; ls_pret
+ls_court="$(ls_court)"; ls_motif_refus="^SUITE REFUSÉE : une suite tourne déjà \(fin-issue 001-01 sur $ls_court, lancée le [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\)$"
+FAKE_DUREE=4 ls_cmd lancer fin-issue 001-01 >/dev/null 2>&1
+ls_t0="$(date +%s)"
+verifier "ca03_même cible : SUITE REFUSÉE qui nomme la suite en cours, code 1" 1 "$ls_motif_refus" ls_cmd lancer fin-issue 001-01
+verifier "ca03_autre issue depuis le même dossier : SUITE REFUSÉE qui nomme la suite en cours, code 1" 1 "$ls_motif_refus" ls_cmd lancer fin-issue 001-02
+verifier "ca03_develop depuis le dossier de develop : SUITE REFUSÉE qui nomme la suite en cours, code 1" 1 "$ls_motif_refus" sh -c 'cd "$1/develop" && scripts/lancer-suite.sh lancer develop' sh "$ls_c"
+verifier "ca03_autre issue depuis son propre dossier : SUITE REFUSÉE (verrou partagé par tous les dossiers du dépôt), code 1" 1 "$ls_motif_refus" sh -c 'cd "$1/feat-001-02-x" && scripts/lancer-suite.sh lancer fin-issue 001-02' sh "$ls_c"
+verifier_exact "ca03_les quatre refus en moins de 2 s" 0 "oui" sh -c 'if [ "$(($2 - $1))" -lt 2 ]; then echo oui; else echo non; fi' sh "$ls_t0" "$(date +%s)"
+verifier_exact "ca03_rien lancé par les refus : aucun journal pour 001-02 ni pour develop" 0 "" sh -c 'ls "$1"/feat-001-02-x/.factory/suites "$1"/develop/.factory/suites 2>/dev/null; true' sh "$ls_c"
+ls_libre
+ls_deux() { # ls_deux : deux lancer simultanés depuis deux dossiers ; leurs sorties dans ls.a et ls.b
+  ( cd "$ls_c/feat-001-01-x" && FAKE_DUREE=2 scripts/lancer-suite.sh lancer fin-issue 001-01 > "$racine_tmp/ls.a" 2>&1 ) &
+  ( cd "$ls_c/feat-001-02-x" && FAKE_DUREE=2 scripts/lancer-suite.sh lancer fin-issue 001-02 > "$racine_tmp/ls.b" 2>&1 ) &
+  wait
+}
+rm -f "$racine_tmp/ls.a" "$racine_tmp/ls.b"; ls_deux
+verifier_exact "ca03_deux lancer simultanés : un seul rend SUITE LANCÉE" 0 "1" sh -c 'cat "$1/ls.a" "$1/ls.b" | grep -c "^SUITE LANCÉE"' sh "$racine_tmp"
+verifier_exact "ca03_deux lancer simultanés : l'autre est refusé (SUITE REFUSÉE : une suite tourne déjà)" 0 "1" sh -c 'cat "$1/ls.a" "$1/ls.b" | grep -c "^SUITE REFUSÉE : une suite tourne déjà"' sh "$racine_tmp"
+ls_libre
+verifier "ca03_après la fin de la suite, un nouveau lancer passe" 0 "^SUITE LANCÉE : fin-issue 001-01 sur $ls_court ; journal : " ls_cmd lancer fin-issue 001-01
+ls_libre
+
+# CA-04 : verrou périmé repris ; verrou rendu après un échec (code 2) ; verrou d'une suite tuée par KILL repris, état « interrompue »
+ls_base; ls_pret
+ls_court="$(ls_court)"; ls_mort="$(ls_mort)"
+printf 'pid %s\ntype develop\ncible develop\nsha abc1234\ndate 2026-01-02T03:04:05\njournal /nulle/part/develop-abc1234-develop.log\n' "$ls_mort" > "$ls_c/.git/factory-suite.lock"
+ls_sortie="$(ls_cmd lancer fin-issue 001-01 2>&1)"; ls_code=$?
+verifier_exact "ca04_verrou dont le processus n'existe plus : Verrou périmé repris puis SUITE LANCÉE, code 0" 0 "Verrou périmé repris : develop develop sur abc1234 (processus terminé)
+SUITE LANCÉE : fin-issue 001-01 sur $ls_court ; journal : $PWD/.factory/suites/001-01-$ls_court-fin-issue.log" sh -c 'printf "%s\n" "$1"; exit "$2"' sh "$ls_sortie" "$ls_code"
+ls_libre
+FAKE_MODE=echec ls_cmd lancer fin-issue 001-01 >/dev/null 2>&1; ls_libre
+verifier_exact "ca04_suite en échec (code 2) : le verrou est rendu" 0 "rendu" sh -c 'if [ -e "$1/.git/factory-suite.lock" ]; then echo present; else echo rendu; fi' sh "$ls_c"
+verifier_exact "ca04_suite en échec (code 2) : etat rend ECHEC (code 2), code 1" 1 "SUITE TERMINÉE : fin-issue 001-01 sur $ls_court : ECHEC (code 2) ; journal : $PWD/.factory/suites/001-01-$ls_court-fin-issue.log" ls_cmd etat fin-issue 001-01
+FAKE_DUREE=8 ls_cmd lancer fin-issue 001-01 >/dev/null 2>&1
+ls_pid="$(sed -n 's/^pid //p' "$ls_c/.git/factory-suite.lock")"; kill -KILL "$ls_pid"; sleep 0.3
+verifier_exact "ca04_suite tuée par KILL : etat rend ECHEC (interrompue), code 1" 1 "SUITE TERMINÉE : fin-issue 001-01 sur $ls_court : ECHEC (interrompue) ; journal : $PWD/.factory/suites/001-01-$ls_court-fin-issue.log" ls_cmd etat fin-issue 001-01
+verifier_exact "ca04_suite tuée par KILL : etat sans argument dit qu'aucune suite ne tourne, code 0" 0 "SUITE : aucune en cours" ls_cmd etat
+ls_sortie="$(ls_cmd lancer fin-issue 001-01 2>&1)"; ls_code=$?
+verifier_exact "ca04_suite tuée par KILL : le verrou est repris comme périmé puis SUITE LANCÉE, code 0" 0 "Verrou périmé repris : fin-issue 001-01 sur $ls_court (processus terminé)
+SUITE LANCÉE : fin-issue 001-01 sur $ls_court ; journal : $PWD/.factory/suites/001-01-$ls_court-fin-issue.log" sh -c 'printf "%s\n" "$1"; exit "$2"' sh "$ls_sortie" "$ls_code"
+ls_libre
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

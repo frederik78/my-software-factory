@@ -302,9 +302,10 @@ verifier_exact "ca07_.factory/ est ignoré par Git (le journal n'apparaît pas)"
 verifier_exact "ca07_un journal existant pour le même nom est remplacé (une seule ligne SUITE FIN)" 0 "1" sh -c 'ls_c="$1"; FAKE_DUREE=0 scripts/lancer-suite.sh lancer fin-issue 001-01 >/dev/null 2>&1; i=0; while [ "$i" -lt 100 ] && [ -e "$ls_c/.git/factory-suite.lock" ]; do sleep 0.1; i=$((i+1)); done; grep -c "^SUITE FIN" "$2"' sh "$ls_c" "$ls_journal"
 cd "$ls_c/develop" || exit 1
 verifier_exact "ca07_worktree-issue.sh nettoyer ne refuse pas le dossier à cause de .factory/ (dossier supprimé, code 0)" 0 "supprimé : $ls_c/feat-001-01-x" scripts/worktree-issue.sh nettoyer 001-01
-verifier "ca07_.factory/ figure dans le .gitignore de ce dépôt" 0 "" sh -c 'cd "$1" && git show HEAD:.gitignore | grep -qxF ".factory/"' sh "$depot"
+ls_ignore_depot() { lire_depot "$depot" "$1" | grep_entier -xF ".factory/"; } # ls_ignore_depot <fichier> : vrai si ce fichier du dépôt (HEAD, ou disque hors dépôt Git) ignore .factory/
+verifier "ca07_.factory/ figure dans le .gitignore de ce dépôt" 0 "" ls_ignore_depot .gitignore
 for ls_pile in java-maven node python; do
-  verifier "ca07_.factory/ figure dans le modèle d'initialisation de la stack $ls_pile (gitignore.append)" 0 "" sh -c 'cd "$1" && git show "HEAD:factory/stacks/$2/gitignore.append" | grep -qxF ".factory/"' sh "$depot" "$ls_pile"
+  verifier "ca07_.factory/ figure dans le modèle d'initialisation de la stack $ls_pile (gitignore.append)" 0 "" ls_ignore_depot "factory/stacks/$ls_pile/gitignore.append"
 done
 
 # CS-02 : le résultat vient de la dernière ligne écrite par lancer-suite.sh ; aucun caractère de contrôle dans etat ; un lien à la place du journal n'est pas suivi

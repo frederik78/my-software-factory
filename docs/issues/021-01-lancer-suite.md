@@ -3,12 +3,12 @@ id: 021-01
 titre: Procédures de deliver en scripts : lancer-suite.sh (suite détachée, verrou, journal)
 prd: docs/prd/021-procedures-deliver-en-scripts.md
 besoin: F-42
-statut: En revue
+statut: Fait
 depend_de: [013-06]
 criteres: [CA-01, CA-02, CA-03, CA-04, CA-05, CA-06, CA-07, CS-01, CS-02]
 branche: feat/021-01-lancer-suite
-commits: []
-revue:
+commits: [de48be1, d3f7beb, c9c0580, d3df512, 4c5bf77, 5c12d8f, 97508ce, dd7c124, ea29d51, c8982f4, 732450f, 52e400c]
+revue: docs/reviews/021-01.md
 ---
 
 ## Objectif
@@ -30,3 +30,4 @@ Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-29 : D-123 : ne pas démarrer avant la fin du PRD 013 (013-06).
 - 2026-12-05 : revue 1 APPROUVÉ, mineurs non corrigés (proposés à l'utilisateur) : (1) garde-fous sans test : identifiant de la ligne de fin, refus de `..` dans `docs/…`, chemin de journal à caractères de contrôle ; (2) l'en-tête de `lancer-suite.sh` dit que seul KILL laisse des fils, TERM aussi ; (3) course étroite à trois lanceurs sur un verrou périmé ; (4) le `.` de la cible n'est pas échappé dans le motif awk de `dossier_de_cible` (risque de sécurité nul) ; (5) lisibilité (`journal_nom`, deux blocs `case` dupliqués).
 - 2026-12-05 : choix du developer confirmés par le relecteur : code 0 sans la ligne attendue = `SUITE FIN : ECHEC (code 0)` ; `etat develop` à un seul argument ; limite écrite sur KILL. verify-clean.sh : TESTS OK, 5957 vérifications (après un premier échec de 4 cas ca07 sans dépôt Git, corrigé par ea29d51).
+- 2026-12-05 : FIN-ISSUE OK 021-01 52e400c : 5957 tests, 0 échec, 0 ignoré

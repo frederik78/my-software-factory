@@ -110,7 +110,7 @@ verifier "ca29_upgrade_note_de_migration_de_d60" 0 "" rp7_tous rp7_upgrade "name
 rp7_suite="$(lire_suite_depot "$depot")"
 rp7_manquants() { local n i; for n in $(seq -w 1 51); do grep -qE "^[[:space:]]*(verifier|verifier_exact|verdict_cas)[a-z_]* \"ca${n}_" <<<"$rp7_suite" || echo "ca$n"; done
   for i in $(seq -w 1 13); do grep -qE "^[[:space:]]*(verifier|verifier_exact|verdict_cas)[a-z_]* \"cs${i}_" <<<"$rp7_suite" || echo "cs$i"; done; }
-rp7_aucun() { local m; m="$("$@")"; [ -z "$m" ] || { echo "manquants : $(printf '%s' "$m" | tr '\n' ' ')"; return 1; }; } # rp7_aucun <fonction> : la fonction n'écrit rien
+rp7_aucun() { local m; m="$("$@")"; [ -z "$m" ] || { echo "à signaler : $(printf '%s' "$m" | tr '\n' ' ')"; return 1; }; } # rp7_aucun <fonction> : la fonction n'écrit rien
 verifier "ca30_la_suite_declare_un_cas_pour_chaque_ca_01_a_51_et_cs_01_a_13" 0 "" rp7_aucun rp7_manquants
 rp7_manquants_prd() { lire_depot "$depot" docs/prd/006-revue-parallele.md | grep -oE '^- \*\*(CA|CS)-[0-9]+\*\*' | tr -d '*- ' | tr 'A-Z' 'a-z' | tr -d '-' | while read -r i; do grep -qE "^[[:space:]]*(verifier|verifier_exact|verdict_cas)[a-z_]* \"${i}_" <<<"$rp7_suite" || echo "$i"; done; }
 verifier "ca30_chaque_critere_du_prd_est_dans_la_plage_des_cas_declares" 0 "" rp7_aucun rp7_manquants_prd
@@ -155,7 +155,7 @@ rp7_permis=(AGENTS.md factory/templates/AGENTS.md factory/claude/roles.conf fact
 rp7_permis_motifs=('factory/prompts/*' 'factory/skills/deliver/*' 'factory/skills/code-review/*' 'factory/scripts/tests/*' backlog.md 'docs/issues/006-*' 'docs/reviews/006-*' docs/prd/006-revue-parallele.md) # RG-22, puis ce qui l'accompagne : les tests (cas du besoin), le suivi (backlog, issues, revues, PRD)
 rp7_hors_liste() { local f p ok; while read -r f; do ok=0; for p in "${rp7_permis[@]}"; do [ "$f" = "$p" ] && ok=1; done
     for p in "${rp7_permis_motifs[@]}"; do case "$f" in $p) ok=1 ;; esac; done; [ "$ok" -eq 1 ] || echo "$f"; done < <(rp7_fichiers_besoin); }
-verifier "ca33_tout_fichier_modifie_par_les_commits_du_besoin_figure_dans_rg_22" 0 "" rp7_si_historique eval 'test -z "$(rp7_hors_liste)"'
+verifier "ca33_tout_fichier_modifie_par_les_commits_du_besoin_figure_dans_rg_22" 0 "" rp7_si_historique rp7_aucun rp7_hors_liste
 
 # CA-50 : factory/prompts/README.md et factory/README.md ne disent plus que les outils, le modèle ou l'effort d'un rôle sont dans l'en-tête de son prompt.
 rp7_p=factory/prompts/README.md

@@ -6,6 +6,7 @@ besoin: F-48
 statut: À faire
 depend_de: []
 criteres: [CA-01, CA-08, CA-09, CA-10, CA-11, CA-12, CA-13, CA-14, CS-01, CS-02, CS-05]
+criteres_justification: Onze critères sur une seule règle (la lecture de la liste de besoins et ses erreurs), tous testés par le même contrôle de statuts sur des dépôts jetables ; scinder ferait couvrir les mêmes cas de lecture par deux issues.
 branche: feat/023-01-lecture-liste-besoins
 commits: []
 revue:

@@ -81,5 +81,68 @@ verifier_exact "ca01_journal : sortie de fin-issue.sh puis SUITE FIN : OK en der
 FIN-ISSUE OK 001-01 abc1234 : factice
 SUITE FIN : OK" cat "$ls_journal"
 verifier_exact "ca01_git status --porcelain du dossier reste vide" 0 "" git status --porcelain
+
+# CS-01 : arguments hors liste blanche : code 64 et l'usage, rien lancé (aucun journal, aucun verrou), aucune commande exécutée
+ls_base; ls_pret
+ls_avant="$(find "$ls_c" -path "$ls_c/.git" -prune -o -print | sort | tr '\n' '|')"
+ls_usage() { verifier "cs01_« $* » : usage, code 64" 64 "^Usage : scripts/lancer-suite.sh" ls_cmd "$@"; } # ls_usage <arguments...> : ces arguments exacts (un mot par argument) sont refusés
+ls_usage lancer fin-issue ../x
+ls_usage lancer fin-issue '001-01;touch marque'
+ls_usage lancer '$(touch marque)' 001-01
+ls_usage lancer docs feat/x
+ls_usage lancer docs 'docs/a;touch marque'
+ls_usage lancer --help
+ls_usage lancer develop extra
+ls_usage lancer fin-issue 001-01 extra
+ls_usage lancer avant-fusion 1-1
+ls_usage lancer docs docs/../x
+ls_usage lancer docs 'docs/a b'
+ls_usage lancer docs 'docs/A'
+ls_usage lancer
+ls_usage lancer fin-issue
+ls_usage etat fin-issue
+ls_usage etat develop extra
+ls_usage etat docs feat/x
+ls_usage executer fin-issue 001-01
+ls_usage --help
+ls_usage ''
+verifier "cs01_sans argument : usage, code 64" 64 "^Usage : scripts/lancer-suite.sh" ls_cmd
+verifier "cs01_branche docs de 101 caractères : usage, code 64" 64 "^Usage" ls_cmd lancer docs "docs/$(printf 'a%.0s' $(seq 1 96))"
+verifier_exact "cs01_rien lancé : dossiers et fichiers inchangés, aucun fichier « marque »" 0 "$ls_avant" sh -c 'find "$1" -path "$1/.git" -prune -o -print | sort | tr "\n" "|"' sh "$ls_c"
+verifier_exact "cs01_aucun verrou posé dans le dossier Git commun" 0 "" sh -c 'ls "$1"/.git | grep "factory-suite" || true' sh "$ls_c"
+
+# CA-02 : la suite va à son terme malgré HUP puis TERM envoyés au groupe du lanceur, avec setsid (doublure) puis sans setsid (nohup, set -m, disown)
+ls_signaux() { # ls_signaux <PATH> : lance la suite (5 s) comme chef d'un groupe de processus qui garde un témoin, envoie HUP puis TERM au groupe, attend la fin du journal ; le témoin est tué à la fin
+  local pgid
+  FAKE_DUREE=5 PATH="$1" perl -e 'use POSIX; setpgid(0, 0); if (fork() == 0) { $SIG{HUP} = "IGNORE"; exec "sleep", "60"; } exec @ARGV' -- scripts/lancer-suite.sh lancer fin-issue 001-01 </dev/null >"$racine_tmp/ls.lanceur" 2>&1 &
+  pgid=$!
+  wait "$pgid"
+  kill -HUP -- "-$pgid" 2>/dev/null; sleep 0.2; kill -TERM -- "-$pgid" 2>/dev/null
+  ls_attendre "$ls_journal"; ls_fin=$?
+  kill -KILL -- "-$pgid" 2>/dev/null
+  return 0
+}
+ls_sans_setsid() { # ls_sans_setsid : dossier de liens vers les outils nécessaires, sans setsid ; son chemin sur la sortie standard
+  local d="$racine_tmp/ls.bin.sans" n; mkdir -p "$d"
+  for n in bash sh git sed awk grep tr cat date mkdir rm mv ln head tail wc sleep cut nohup dirname basename cmp mktemp chmod kill env perl ps sort touch tee od find expr rmdir cp id uname seq; do
+    command -v "$n" >/dev/null 2>&1 && ln -sf "$(command -v "$n")" "$d/$n"
+  done
+  printf '%s' "$d"
+}
+ls_avec_setsid() { # ls_avec_setsid : dossier d'une doublure de setsid (perl) qui consigne son usage ; son chemin suivi du PATH ordinaire sur la sortie standard
+  local d="$racine_tmp/ls.bin.avec"; mkdir -p "$d"
+  printf '#!/bin/sh\necho utilise >> "%s/ls.setsid"\nexec perl -MPOSIX -e '"'"'POSIX::setsid(); exec @ARGV'"'"' -- "$@"\n' "$racine_tmp" > "$d/setsid"; chmod +x "$d/setsid"
+  printf '%s:%s' "$d" "$PATH"
+}
+for ls_variante in avec sans; do
+  ls_base; ls_pret
+  ls_court="$(ls_court)"; ls_journal="$PWD/.factory/suites/001-01-$ls_court-fin-issue.log"; rm -f "$racine_tmp/ls.setsid"
+  if [ "$ls_variante" = avec ]; then ls_chemin="$(ls_avec_setsid)"; else ls_chemin="$(ls_sans_setsid)"; fi
+  ls_fin=1; ls_signaux "$ls_chemin"
+  verifier_exact "ca02_$ls_variante setsid : la suite va à son terme malgré HUP puis TERM au groupe du lanceur" 0 "0" echo "$ls_fin"
+  verifier_exact "ca02_$ls_variante setsid : le journal finit par SUITE FIN : OK" 0 "SUITE FIN : OK" tail -n 1 "$ls_journal"
+  if [ "$ls_variante" = avec ]; then verifier_exact "ca02_avec setsid : setsid a été utilisé" 0 "utilise" cat "$racine_tmp/ls.setsid"
+  else verifier_exact "ca02_sans setsid : setsid n'a pas été utilisé" 0 "absent" sh -c 'PATH="$1" command -v setsid >/dev/null 2>&1 && echo présent || echo absent' sh "$ls_chemin"; fi
+done
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

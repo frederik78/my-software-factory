@@ -4,6 +4,7 @@
 
 if section "lancer-suite.sh (suite complète détachée : verrou unique, journal, état)" \
   factory/scripts/lancer-suite.sh scripts/lancer-suite.sh factory/scripts/worktree-issue.sh scripts/worktree-issue.sh factory/scripts/tests/lancer-suite.sh \
+  scripts/fin-issue.sh scripts/verify-clean.sh factory/scripts/tests/run.sh \
   factory/stacks/java-maven/gitignore.append factory/stacks/node/gitignore.append factory/stacks/python/gitignore.append .gitignore; then
 # ls_* : dépôts jetables en structure bare (dossier Git commun, dossier de develop, dossiers d'issues frères), sous le dossier temporaire de la suite seulement.
 # Les suites sont factices et de durée bornée : scripts/fin-issue.sh, scripts/verify-clean.sh et la suite avec l'historique (.factory-verify) du projet jetable ;

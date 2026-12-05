@@ -1257,13 +1257,14 @@ ro_attendu="$racine_tmp/ro.attendu"; : > "$ro_attendu"
 ro_issue 004-01 "En cours" F-01 "[]" feat/b "[]" ""
 for ro_k in 1 2 3 4 5 6 7 8; do
   ro_v="${ro_valeurs[$((ro_k - 1))]}"
+  ro_b="$ro_v"; case "$ro_v" in '['*']') ro_b="${ro_v#[}"; ro_b="${ro_b%]}" ;; esac # PRD 023 RG-01 : « [a-z] » est une liste d'un élément inconnu, l'E12 cite « a-z »
   ro_issue "004-${ro_k}1" "$ro_v" F-01 "[]" feat/b "[]" ""
   ro_issue "004-${ro_k}3" "En cours" "$ro_v" "[]" feat/b "[]" ""
   ro_issue "004-${ro_k}4" "En cours" F-01 "[$ro_v]" feat/b "[]" ""
   ro_issue "004-${ro_k}5" Fait F-01 "[]" "" "[$ro_v]" docs/reviews/revue.md
   ro_issue "004-${ro_k}6" Fait F-01 "[]" "" "[$bs_c]" "$ro_v"
   ro_issue "004-${ro_k}7" "En cours" F-01 "[]" "$ro_v" "[]" ""
-  printf '%s\n' "ERREUR E10 issue 004-${ro_k}1 : statut inconnu « $ro_v » (attendus : $ATTENDUS_I)" "ERREUR E12 issue 004-${ro_k}3 : besoin « $ro_v » inconnu du backlog" \
+  printf '%s\n' "ERREUR E10 issue 004-${ro_k}1 : statut inconnu « $ro_v » (attendus : $ATTENDUS_I)" "ERREUR E12 issue 004-${ro_k}3 : besoin « $ro_b » inconnu du backlog" \
     "AVIS A10 issue 004-${ro_k}4 : dépend de $ro_v, issue inconnue" "AVIS A06 issue 004-${ro_k}5 : commit déclaré introuvable : $ro_v" \
     "AVIS A02 issue 004-${ro_k}6 : Fait : fichier de revue introuvable ou illisible ($ro_v)" "AVIS A08 issue 004-${ro_k}7 : En cours sans branche retenue" \
     "ERREUR E05 besoin F-1${ro_k} : statut inconnu « $ro_v » (attendus : $ATTENDUS_B)" "ERREUR E06 besoin F-2${ro_k} : statut Spécifié sans PRD valide (fichier absent : $ro_v)" >> "$ro_attendu"

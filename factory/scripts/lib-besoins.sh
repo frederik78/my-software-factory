@@ -301,16 +301,52 @@ besoins_dependances() {
 # Valeurs lues de l'en-tête de chaque issue contrôlée (indice des tableaux d'issues) : besoin, prd et branche déclarée, sans espaces de bord.
 iss_besoins=(); iss_prds=(); iss_branches=()
 
-# besoins_issues_lire : remplit iss_besoins, iss_prds et iss_branches depuis les en-têtes déjà lus (issues_en_tetes_charger).
+# Besoins listés par chaque issue contrôlée (PRD 023, RG-01 à RG-05) : une valeur de « besoin: » qui commence par « [ » et finit par « ] » est une liste, toute autre valeur est un scalaire
+# (un seul élément, la valeur entière). bes_el_textes : les éléments de toutes les issues, bout à bout ; iss_el_debut et iss_el_nb : la plage de chaque issue (indice d'issue).
+# Les valeurs ne sont que des clés de texte : jamais évaluées, jamais utilisées comme motif, option ni chemin.
+BESOINS_LISTE_MAX=64
+bes_el_textes=(); iss_el_debut=(); iss_el_nb=()
+
+# besoins_liste_decouper <valeur sans espaces de bord> : met dans bl_elements les identifiants de la valeur (un scalaire : lui-même, vide compris ; une liste : ses éléments sans espaces ni
+# guillemets de bord, vides et répétitions écartés, au plus BESOINS_LISTE_MAX) et dans bl_motif « vide » (liste sans identifiant) ou « trop » (plus de BESOINS_LISTE_MAX identifiants distincts).
+besoins_liste_decouper() {
+  local brut e vus=$'\n' morceaux=()
+  bl_elements=(); bl_motif=""
+  case "$1" in
+    '['*']') ;;
+    *) bl_elements=("$1"); return 0 ;;
+  esac
+  brut="${1#[}"; brut="${brut%]}"
+  IFS=, read -r -a morceaux <<< "$brut"
+  for e in ${morceaux[@]+"${morceaux[@]}"}; do
+    table_nettoyer "$e"; e="$nettoye"
+    e="${e#[\"\']}"; e="${e%[\"\']}"
+    [ -n "$e" ] || continue
+    case "$vus" in *$'\n'"$e"$'\n'*) continue ;; esac
+    if [ "${#bl_elements[@]}" -ge "$BESOINS_LISTE_MAX" ]; then bl_motif=trop; return 0; fi
+    bl_elements+=("$e"); vus="$vus$e"$'\n'
+  done
+  [ "${#bl_elements[@]}" -gt 0 ] || bl_motif=vide
+}
+
+# besoins_issues_lire : remplit iss_besoins, iss_prds et iss_branches depuis les en-têtes déjà lus (issues_en_tetes_charger), puis les besoins listés de chaque issue (E12 pour une
+# liste vide ou de plus de BESOINS_LISTE_MAX identifiants).
 besoins_issues_lire() {
-  local i
-  iss_besoins=(); iss_prds=(); iss_branches=()
+  local i e objet
+  iss_besoins=(); iss_prds=(); iss_branches=(); bes_el_textes=(); iss_el_debut=(); iss_el_nb=()
   for i in "${!iss_fichiers[@]}"; do
-    iss_besoins+=(""); iss_prds+=(""); iss_branches+=("")
+    iss_besoins+=(""); iss_prds+=(""); iss_branches+=(""); iss_el_debut+=("${#bes_el_textes[@]}"); iss_el_nb+=(0)
     [ "${iss_etats[$i]}" = controlee ] || continue
     table_nettoyer "${ent_besoins[$i]}"; iss_besoins[$i]="$nettoye"
     table_nettoyer "${ent_prds[$i]}"; iss_prds[$i]="$nettoye"
     table_nettoyer "${ent_branches[$i]}"; iss_branches[$i]="$nettoye"
+    besoins_liste_decouper "${iss_besoins[$i]}"
+    iss_el_nb[$i]="${#bl_elements[@]}"
+    for e in ${bl_elements[@]+"${bl_elements[@]}"}; do bes_el_textes+=("$e"); done
+    case "$bl_motif" in
+      vide) constat_neutraliser "${iss_ids[$i]}"; objet="issue $neutre"; constat_ajouter ERREUR E12 2 "${iss_rangs[$i]}" "$objet" "liste de besoins vide" ;;
+      trop) constat_neutraliser "${iss_ids[$i]}"; objet="issue $neutre"; constat_ajouter ERREUR E12 2 "${iss_rangs[$i]}" "$objet" "liste de besoins : plus de $BESOINS_LISTE_MAX identifiants" ;;
+    esac
   done
 }
 
@@ -327,12 +363,12 @@ issue_classe() {
 # besoins_flux : le flux d'entrée de besoins_agreger, une ligne par enregistrement, champs séparés par CONSTAT_SEP :
 #   K <id>                                              identifiant d'une ligne du tableau (lisible ou non)
 #   B <rang> <id>                                       besoin contrôlé (rang = rang de sa ligne)
-#   I <indice> <besoin> <classe> <ref> <existe> <fait>  issue contrôlée (indice dans les tableaux d'issues, classe : issue_classe, ref = branche retenue refs/heads/<nom> ou vide,
+#   I <indice> <besoin> <classe> <ref> <existe> <fait> <élément>  un besoin listé d'une issue contrôlée (un enregistrement par élément ; élément = son rang dans bes_el_textes ; indice dans les tableaux d'issues, classe : issue_classe, ref = branche retenue refs/heads/<nom> ou vide,
 #                                                       existe = 0 si la branche déclarée est absente (la fusion se lit alors dans le fichier), fait = 1 si son fichier est Fait
 #                                                       dans develop, lu seulement sans branche retenue) ; un besoin qui contient CONSTAT_SEP est envoyé vide (il ne peut désigner
 #                                                       aucune ligne)
 besoins_flux() {
-  local i classe besoin
+  local i k classe besoin
   for i in "${!bes_ids[@]}"; do
     printf 'K%s%s\n' "$CONSTAT_SEP" "${bes_ids[$i]}"
     [ "${bes_etats[$i]}" != controlee ] || printf 'B%s%s%s%s\n' "$CONSTAT_SEP" "$((i + 1))" "$CONSTAT_SEP" "${bes_ids[$i]}"
@@ -340,15 +376,17 @@ besoins_flux() {
   for i in "${!iss_fichiers[@]}"; do
     [ "${iss_etats[$i]}" = controlee ] || continue
     issue_classe "${iss_effectifs[$i]}"
-    besoin="${iss_besoins[$i]}"; case "$besoin" in *"$CONSTAT_SEP"*) besoin="" ;; esac
-    printf 'I%s%s%s%s%s%s%s%s%s%s%s%s\n' "$CONSTAT_SEP" "$i" "$CONSTAT_SEP" "$besoin" "$CONSTAT_SEP" "$classe" "$CONSTAT_SEP" "${iss_fusion_refs[$i]}" "$CONSTAT_SEP" "${iss_fusion_existe[$i]}" \
-      "$CONSTAT_SEP" "${iss_fusion_fait[$i]}"
+    for ((k = iss_el_debut[i]; k < iss_el_debut[i] + iss_el_nb[i]; k++)); do
+      besoin="${bes_el_textes[$k]}"; case "$besoin" in *"$CONSTAT_SEP"*) besoin="" ;; esac
+      printf 'I%s%s%s%s%s%s%s%s%s%s%s%s%s%s\n' "$CONSTAT_SEP" "$i" "$CONSTAT_SEP" "$besoin" "$CONSTAT_SEP" "$classe" "$CONSTAT_SEP" "${iss_fusion_refs[$i]}" "$CONSTAT_SEP" "${iss_fusion_existe[$i]}" \
+        "$CONSTAT_SEP" "${iss_fusion_fait[$i]}" "$CONSTAT_SEP" "$k"
+    done
   done
 }
 
 # besoins_agreger : rapproche les issues des besoins en un seul passage (coût linéaire ; les valeurs sont des clés de tableau, jamais des motifs). Lit les refs fusionnées dans develop
 # (fus_refs, précédées d'une ligne « # » pour que le fichier ne soit jamais vide) puis le flux de besoins_flux. Écrit, séparés par CONSTAT_SEP :
-#   X <indice>                          issue dont le besoin n'est l'identifiant d'aucune ligne du tableau
+#   X <indice> <élément>                besoin listé d'une issue (rang de l'élément dans bes_el_textes) qui n'est l'identifiant d'aucune ligne du tableau
 #   Y <indice> <rang>                   issue rattachée au besoin contrôlé de ce rang
 #   S <rang> <n> <fait> <démarrées> <première démarrée> <première non terminée> <première non fusionnée> <fusion inconnue>
 #                                       un état par besoin contrôlé : issues non abandonnées, terminées, démarrées (y compris terminées), indice de la première démarrée,
@@ -360,7 +398,7 @@ besoins_agreger() {
     $1 == "K" { connu[$2] = 1; next }
     $1 == "B" { nb++; ordre[nb] = $2; rang_de[$3] = $2; next }
     $1 == "I" {
-      if (!($3 in connu)) { print "X", $2; next }
+      if (!($3 in connu)) { print "X", $2, $8; next }
       if (!($3 in rang_de)) next
       r = rang_de[$3]; classe = $4
       print "Y", $2, r
@@ -419,14 +457,18 @@ besoins_pertinents() {
 }
 
 besoins_fusion_preparer() {
-  local i j k pertinents besoin utile=0 noms=() cibles=() jeton ref declaree
+  local i j k pertinents pertinente besoin utile=0 noms=() cibles=() jeton ref declaree
   iss_fusion_refs=(); iss_fusion_existe=(); iss_fusion_fait=(); fus_connue=0; fus_refs=""
   pertinents=$'\n'"$(besoins_pertinents)"$'\n'
   for i in "${!iss_fichiers[@]}"; do
     iss_fusion_refs+=(""); iss_fusion_existe+=(""); iss_fusion_fait+=("")
     [ "${iss_etats[$i]}" = controlee ] && [ "${iss_effectifs[$i]}" = Fait ] || continue
-    besoin="${iss_besoins[$i]}"; [ -n "$besoin" ] || continue
-    case "$pertinents" in *$'\n'"$besoin"$'\n'*) ;; *) continue ;; esac
+    pertinente=0
+    for ((k = iss_el_debut[i]; k < iss_el_debut[i] + iss_el_nb[i]; k++)); do
+      besoin="${bes_el_textes[$k]}"; [ -n "$besoin" ] || continue
+      case "$pertinents" in *$'\n'"$besoin"$'\n'*) pertinente=1; break ;; esac
+    done
+    [ "$pertinente" -eq 1 ] || continue
     utile=1
     ref="${iss_refs[$i]}"; declaree=0
     if [ -z "$ref" ] && [ "${iss_statuts[$i]}" = Fait ]; then
@@ -531,7 +573,7 @@ besoins_coherence() {
     case "$t" in
       X)
         constat_neutraliser "${iss_ids[$a]}"; objet="issue $neutre"
-        constat_neutraliser "${iss_besoins[$a]}"
+        constat_neutraliser "${bes_el_textes[$b]}"
         constat_ajouter ERREUR E12 2 "${iss_rangs[$a]}" "$objet" "besoin « $neutre » inconnu du backlog" ;;
       Y) besoin_issue "$a" "$b" ;;
       S) besoin_ecart "$a" "$b" "$c" "$d" "$e" "$f" "$g" "$h" ;;

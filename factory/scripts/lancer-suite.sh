@@ -1,5 +1,31 @@
 #!/usr/bin/env bash
-# Suite complète détachée de la session (PRD 021, issue 021-01). En construction (cycle CA-01).
+# Suite complète détachée de la session (PRD 021, issue 021-01 ; D-124, D-125, D-126). Réservé à la session (un sous-agent ne le lance jamais).
+#
+# Usage : scripts/lancer-suite.sh lancer fin-issue <issue>      scripts/fin-issue.sh <issue> dans le dossier de l'issue
+#         scripts/lancer-suite.sh lancer avant-fusion <issue>   fin-issue.sh puis la suite avec l'historique Git, en série, dans le dossier de l'issue (RG-18)
+#         scripts/lancer-suite.sh lancer docs <branche>         la suite avec l'historique, dans le dossier où la branche docs/… est sortie
+#         scripts/lancer-suite.sh lancer develop                scripts/verify-clean.sh dans le dossier de develop
+#         scripts/lancer-suite.sh etat [<type> <cible>]         où en est une suite (develop n'a pas de cible : « etat develop »)
+# Aucun autre argument : pas d'argument de build libre (FIN_ISSUE_ARGUMENTS reste la seule source). Les arguments sont validés en liste blanche (<issue> : 3 chiffres, tiret, 2 chiffres ;
+#   <branche> : docs/ puis [a-z0-9._-], sans « .. », 100 caractères au plus) et jamais évalués ; le dossier de la cible est retrouvé par la branche (git worktree list), depuis n'importe quel dossier du dépôt.
+# Détachée (RG-10, D-126) : « lancer » rend la main aussitôt que la suite a quitté le groupe de processus du lanceur ; elle continue si le processus qui l'a lancée, son groupe de processus ou son terminal
+#   se terminent. Moyen : setsid s'il existe, sinon nohup avec un groupe de processus propre (set -m) et disown. Aucune dépendance. Le travail est fait par une seconde instance de ce script
+#   (commande interne « executer », refusée sans la variable LANCER_SUITE_EXECUTEUR=1 posée par « lancer »), qui reprend le verrou à son démarrage : c'est le signal que le lanceur attend.
+# Une à la fois (RG-11, D-125) : un verrou unique par dépôt, dans le dossier Git commun (factory-suite.lock), pris par un lien matériel d'un fichier complet (atomique : deux « lancer » simultanés,
+#   un seul passe). Le verrou est une DONNÉE (processus, type, cible, commit, date, journal) lue ligne à ligne contre une liste blanche, jamais sourcée. Un verrou dont le processus n'existe plus,
+#   ou illisible, est repris (« Verrou périmé repris : … »). Le verrou est rendu à la fin de la suite, quel que soit son résultat. Refus immédiat, sans file ni attente.
+#   Limite : une suite lancée hors de ce script n'est pas verrouillée ; une suite tuée par KILL laisse ses processus fils.
+# Journal (RG-12) : <dossier de la cible>/.factory/suites/<cible>-<commit court>-<type>.log (« / » de la cible remplacé par « - »), dossiers 700, fichier 600, remplacé s'il existe, ignoré par Git.
+#   Un lien symbolique à la place de .factory, de .factory/suites ou du journal n'est pas suivi : « SUITE REFUSÉE : emplacement du journal non sûr ». Le journal reçoit la sortie standard et d'erreur
+#   de la suite, puis, écrite par ce script après la fin du processus, la dernière ligne « SUITE FIN : OK » ou « SUITE FIN : ECHEC (code <n>) ». Suite OK : code 0 et, pour fin-issue (et la première partie
+#   de avant-fusion), dernière ligne de la sortie de fin-issue.sh commençant par « FIN-ISSUE OK <issue> » ; pour develop, dernière ligne « VERIFY OK ». Un code 0 sans cette ligne est un échec : le journal
+#   le dit, puis « SUITE FIN : ECHEC (code 0) ».
+# Suite avec l'historique (docs, seconde partie de avant-fusion), sans résultat gardé, lancée directement dans le dossier de la cible (le dossier .git reste lisible) : dans le dépôt de la factory
+#   (.factory-depot) factory/scripts/tests/run.sh ; ailleurs la commande de build de verify-clean.sh (COMMANDE_VERIFY, première ligne de .factory-verify, mvnw, gradlew).
+# État (RG-13) : « etat » = la suite en cours ; « etat <type> <cible> » = l'état pour le HEAD du dossier de la cible, lu dans la dernière ligne du journal (exacte, jamais ailleurs, jamais recopiée) ;
+#   un journal sans ligne « SUITE FIN » exacte et sans suite en cours vaut « ECHEC (interrompue) ». Lecture seule.
+# Dossier propre exigé (RG-14, fichiers non suivis non ignorés compris) ; sinon refus, rien lancé ni écrit. Aucune opération distante.
+# Code de sortie : lancer 0 (lancée), 1 (refus) ; etat 0 (aucune en cours, terminée OK), 1 (terminée en échec, refus), 3 (en cours), 4 (aucune pour la cible) ; 64 usage.
 set -uo pipefail
 export LC_ALL=C
 
@@ -82,8 +108,25 @@ verrou_prendre() { # verrou_prendre <texte du verrou>
   refus "le verrou n'a pas pu être pris"
 }
 
+# Emplacement du journal : ni .factory, ni .factory/suites, ni le journal ne sont des liens symboliques, et chacun est du bon type s'il existe.
+journal_sur() { # journal_sur <dossier> <journal>
+  local x
+  for x in "$1/.factory" "$1/.factory/suites" "$2"; do [ ! -L "$x" ] || return 1; done
+  [ ! -e "$1/.factory" ] || [ -d "$1/.factory" ] || return 1
+  [ ! -e "$1/.factory/suites" ] || [ -d "$1/.factory/suites" ] || return 1
+  [ ! -e "$2" ] || [ -f "$2" ] || return 1
+}
+journal_creer() { # journal_creer <dossier> <journal> : dossiers 700, journal neuf 600 (jamais ouvert en suivant un lien : création exclusive) ; descripteur 3 sur le journal
+  journal_sur "$1" "$2" || return 1
+  mkdir -p "$1/.factory/suites" && chmod 700 "$1/.factory" "$1/.factory/suites" || return 1
+  rm -f "$2"
+  ( umask 077; set -C; : > "$2" ) 2>/dev/null || return 1
+  chmod 600 "$2" && exec 3>>"$2"
+}
+date_iso() { date '+%Y-%m-%dT%H:%M:%S'; }
+
 commande_lancer() {
-  local type="${1:-}" cible="${2:-}" dossier court journal
+  local type="${1:-}" cible="${2:-}" dossier court journal attente
   case "$type" in
     develop) [ $# -eq 1 ] && cible=develop || usage ;;
     fin-issue|avant-fusion|docs) [ $# -eq 2 ] || usage ;;
@@ -93,12 +136,11 @@ commande_lancer() {
   git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "Pas un dépôt Git." >&2; exit 64; }
   dossier="$(dossier_de_cible "$type" "$cible")" || refus "dossier de travail introuvable ($cible)"
   court="$(git -C "$dossier" rev-parse --short HEAD)"
-  journal="$dossier/.factory/suites/$cible-$court-$type.log"
-  date_lancement="$(date '+%Y-%m-%dT%H:%M:%S')"
-  verrou_prendre "$(verrou_texte "$$" "$type" "$cible" "$court" "$date_lancement" "$journal")" || exit $?
-  mkdir -p "$dossier/.factory/suites"
-  : > "$journal"
-  exec 3>>"$journal"
+  journal="$dossier/.factory/suites/$(journal_nom "$type" "$cible" "$court")"
+  journal_sur "$dossier" "$journal" || refus "emplacement du journal non sûr" # avant l'état du dossier : un lien à la place de .factory y paraît comme un fichier non suivi
+  [ -z "$(git -C "$dossier" status --porcelain --untracked-files=normal 2>/dev/null)" ] || refus "dossier de travail non propre ($cible)"
+  verrou_prendre "$(verrou_texte "$$" "$type" "$cible" "$court" "$(date_iso)" "$journal")" || exit $?
+  journal_creer "$dossier" "$journal" || { rm -f "$verrou"; refus "emplacement du journal non sûr"; }
   # Détachée (RG-10, D-126) : session propre avec setsid, sinon groupe de processus propre (set -m) sous nohup, puis disown.
   if command -v setsid >/dev/null 2>&1; then
     LANCER_SUITE_EXECUTEUR=1 setsid bash "$chemin_script" executer "$type" "$cible" >&3 2>&3 3>&- </dev/null &
@@ -108,13 +150,13 @@ commande_lancer() {
     disown "$!" 2>/dev/null
     set +m
   fi
-  # Le verrou passe au processus de la suite (celui-ci le reprend à son démarrage, une fois détaché) : « lancer » ne rend la main qu'ensuite, sinon un signal au groupe du lanceur
-  # pourrait encore atteindre la suite avant qu'elle ait quitté ce groupe.
+  # La suite reprend le verrou à son démarrage, une fois détachée : « lancer » ne rend la main qu'ensuite, sinon un signal envoyé au groupe du lanceur pourrait encore l'atteindre.
   attente=0
-  while [ "$attente" -lt 80 ]; do
+  while [ "$attente" -lt 100 ]; do
     verrou_analyser "$(cat "$verrou" 2>/dev/null)" && [ "$v_pid" != "$$" ] && break
     sleep 0.05; attente=$((attente + 1))
   done
+  if [ "$attente" -ge 100 ]; then rm -f "$verrou"; refus "la suite n'a pas démarré"; fi
   printf 'SUITE LANCÉE : %s %s sur %s ; journal : %s\n' "$type" "$cible" "$court" "$journal"
 }
 
@@ -130,7 +172,7 @@ verrou_liberer() { # le verrou est rendu s'il est encore à ce processus
 journal_nom() { printf '%s-%s-%s.log' "$(printf '%s' "$2" | tr '/' '-')" "$3" "$1"; } # journal_nom <type> <cible> <commit court>
 
 commande_etat() {
-  local type cible dossier court journal derniere
+  local type cible dossier court journal derniere re_echec='^SUITE FIN : ECHEC \(code [0-9]{1,3}\)$'
   if [ $# -eq 0 ]; then
     if verrou_analyser "$(cat "$verrou" 2>/dev/null)" && verrou_vivant "$v_pid"; then
       printf 'SUITE EN COURS : %s %s sur %s, lancée le %s ; journal : %s\n' "$v_type" "$v_cible" "$v_sha" "$v_date" "$v_journal"; exit 3
@@ -148,29 +190,79 @@ commande_etat() {
   dossier="$(dossier_de_cible "$type" "$cible")" || refus "dossier de travail introuvable ($cible)"
   court="$(git -C "$dossier" rev-parse --short HEAD)"
   journal="$dossier/.factory/suites/$(journal_nom "$type" "$cible" "$court")"
+  journal_sur "$dossier" "$journal" || refus "emplacement du journal non sûr"
   if verrou_analyser "$(cat "$verrou" 2>/dev/null)" && verrou_vivant "$v_pid" && [ "$v_type" = "$type" ] && [ "$v_cible" = "$cible" ] && [ "$v_sha" = "$court" ]; then
     printf 'SUITE EN COURS : %s %s sur %s, lancée le %s ; journal : %s\n' "$type" "$cible" "$court" "$v_date" "$journal"; exit 3
   fi
   [ -e "$journal" ] || { printf 'SUITE : aucune pour %s %s sur %s\n' "$type" "$cible" "$court"; exit 4; }
   derniere="$(tail -n 1 "$journal" | head -c 200)"
-  case "$derniere" in
-    "SUITE FIN : OK") printf 'SUITE TERMINÉE : %s %s sur %s : OK ; journal : %s\n' "$type" "$cible" "$court" "$journal"; exit 0 ;;
-    "SUITE FIN : ECHEC (code "*")")
-      resultat="${derniere#SUITE FIN : }"
-      printf 'SUITE TERMINÉE : %s %s sur %s : %s ; journal : %s\n' "$type" "$cible" "$court" "$resultat" "$journal"; exit 1 ;;
-  esac
+  if [ "$derniere" = "SUITE FIN : OK" ]; then
+    printf 'SUITE TERMINÉE : %s %s sur %s : OK ; journal : %s\n' "$type" "$cible" "$court" "$journal"; exit 0
+  elif [[ "$derniere" =~ $re_echec ]]; then # la ligne est conforme à la liste blanche : seul le nombre est recopié
+    printf 'SUITE TERMINÉE : %s %s sur %s : ECHEC (code %s) ; journal : %s\n' "$type" "$cible" "$court" "${derniere//[!0-9]/}" "$journal"; exit 1
+  fi
   printf 'SUITE TERMINÉE : %s %s sur %s : ECHEC (interrompue) ; journal : %s\n' "$type" "$cible" "$court" "$journal"; exit 1
 }
 
+# Étapes de la suite : chacune écrit dans le journal (sortie standard de ce processus), puis dit si elle est OK. $code_fin : code de la dernière étape.
+code_fin=0
+derniere_ligne_depuis() { tail -c +"$(($1 + 1))" "$v_journal" | awk 'NF { l = $0 } END { print l }'; } # dernière ligne non vide écrite dans le journal depuis l'octet <n>
+etape() { # etape <fin-issue|verify|aucune> <commande...> : lance la commande, attend sa fin, rend 0 si la suite est OK ; sinon $code_fin porte le code à écrire
+  local mode="$1" debut derniere code
+  shift
+  debut="$(wc -c < "$v_journal" | tr -d ' ')"
+  "$@" </dev/null &
+  enfant=$!
+  wait "$enfant"; code=$?
+  enfant=""
+  code_fin="$code"
+  [ "$code" -eq 0 ] || return 1
+  derniere="$(derniere_ligne_depuis "$debut")"
+  case "$mode" in
+    fin-issue)
+      case "$derniere" in "FIN-ISSUE OK $v_cible "*) return 0 ;; esac
+      echo "SUITE : fin-issue.sh a rendu 0 sans « FIN-ISSUE OK $v_cible » en dernière ligne"; return 1 ;;
+    verify)
+      case "$derniere" in "VERIFY OK"*) return 0 ;; esac
+      echo "SUITE : verify-clean.sh a rendu 0 sans « VERIFY OK » en dernière ligne"; return 1 ;;
+  esac
+  return 0
+}
+
+# Commande de la suite complète avec l'historique : factory/scripts/tests/run.sh dans le dépôt de la factory, sinon la commande de build de verify-clean.sh (même ordre de recherche).
+commande_historique() { # écrit la commande sur la sortie standard ; code 1 s'il n'y en a pas
+  if [ -f .factory-depot ] && [ ! -L .factory-depot ] && [ -f factory/scripts/tests/run.sh ] && [ ! -L factory/scripts/tests/run.sh ]; then printf '%s' 'factory/scripts/tests/run.sh'; return 0; fi
+  if [ -n "${COMMANDE_VERIFY:-}" ]; then printf '%s' "$COMMANDE_VERIFY"; return 0; fi
+  if [ -f .factory-verify ] && [ ! -L .factory-verify ]; then head -n 1 .factory-verify; return 0; fi
+  if [ -x mvnw ] && [ ! -L mvnw ]; then printf '%s' './mvnw -B clean verify'; return 0; fi
+  if [ -x gradlew ] && [ ! -L gradlew ]; then printf '%s' './gradlew --no-daemon clean build'; return 0; fi
+  return 1
+}
+etape_historique() {
+  local commande
+  commande="$(commande_historique)" || { echo "Aucune commande de suite complète : créez .factory-verify (une ligne) ou définissez COMMANDE_VERIFY."; code_fin=64; return 1; }
+  etape aucune bash -c "$commande"
+}
+
 commande_executer() {
-  local type="${1:-}" cible="${2:-}" dossier code=0
+  local type="${1:-}" cible="${2:-}" dossier ok=1
   [ "${LANCER_SUITE_EXECUTEUR:-}" = 1 ] && [ $# -eq 2 ] && cible_valide "$type" "$cible" || usage
   dossier="$(dossier_de_cible "$type" "$cible")" || exit 1
   cd "$dossier" || exit 1
+  enfant=""
+  trap '[ -z "$enfant" ] || kill "$enfant" 2>/dev/null; exit 143' TERM INT
+  trap '' HUP
   trap 'verrou_liberer' EXIT
   verrou_adopter
-  "$dossier/scripts/fin-issue.sh" "$cible" </dev/null; code=$?
-  if [ "$code" -eq 0 ]; then echo "SUITE FIN : OK"; else echo "SUITE FIN : ECHEC (code $code)"; fi
+  case "$type" in
+    fin-issue) etape fin-issue "$dossier/scripts/fin-issue.sh" "$cible" && ok=0 ;;
+    avant-fusion) etape fin-issue "$dossier/scripts/fin-issue.sh" "$cible" && etape_historique && ok=0 ;;
+    docs) etape_historique && ok=0 ;;
+    develop) etape verify "$dossier/scripts/verify-clean.sh" && ok=0 ;;
+  esac
+  # Dernière ligne : écrite ici, après la fin du processus de la suite, sur une ligne à elle (la suite a pu finir sans saut de ligne).
+  [ ! -s "$v_journal" ] || [ "$(tail -c 1 "$v_journal"; printf x)" = "$(printf '\nx')" ] || echo
+  if [ "$ok" -eq 0 ]; then echo "SUITE FIN : OK"; else echo "SUITE FIN : ECHEC (code $code_fin)"; fi
 }
 
 [ $# -ge 1 ] || usage

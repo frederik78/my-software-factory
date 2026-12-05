@@ -128,7 +128,7 @@ avertir_retard() { # avertir_retard <branche locale>
 
 # Fichiers ignorés hors artefacts régénérables : leurs noms seulement, jamais leur contenu.
 ignores_a_proteger() { # ignores_a_proteger <dossier>
-  git -C "$1" ls-files -oi --exclude-standard --directory | grep -vE '(^|/)(target|build|node_modules|dist|\.claude|\.agents|__pycache__|\.pytest_cache|\.mypy_cache|\.ruff_cache|\.gradle|\.venv|coverage|\.cache)(/|$)'
+  git -C "$1" ls-files -oi --exclude-standard --directory | grep -vE '(^|/)(target|build|node_modules|dist|\.claude|\.agents|\.factory|__pycache__|\.pytest_cache|\.mypy_cache|\.ruff_cache|\.gradle|\.venv|coverage|\.cache)(/|$)'
 }
 
 # Sans tenir compte de la casse : sur un système de fichiers insensible à la casse (macOS), `Develop` désigne le dossier et la branche de `develop`.

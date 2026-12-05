@@ -9,3 +9,6 @@ HELP.md
 .classpath
 .project
 .settings
+
+# Journaux des suites complètes (scripts/lancer-suite.sh)
+.factory/

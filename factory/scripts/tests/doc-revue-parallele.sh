@@ -45,7 +45,7 @@ rp7_r=factory/README.md
 verifier "ca26_readme_section_roles_liste_les_trois_relecteurs" 0 "" rp7_dans $rp7_r '^## 1\. ' '^## 2\. ' code-reviewer-conformite code-reviewer-qualite code-reviewer-securite
 verifier "ca26_readme_tableau_mode_revue_defaut_valeurs_et_code_64" 0 "" rp7_ligne_cite $rp7_r '| `MODE_REVUE`' '`parallele`' '`unique`' 64
 for rp7_k in $rp7_cles; do
-  verifier "ca26_readme_tableau_${rp7_k}_defaut_vide_et_code_64" 0 "" rp7_ligne_cite $rp7_r "| \`$rp7_k\`" "vide" 64 "AGENT_MODELE"
+  verifier "ca26_readme_tableau_${rp7_k}_defaut_vide_et_code_64" 0 "" rp7_ligne_cite $rp7_r "| \`$rp7_k\`" "vide" 64 "${rp7_k%_*}"
 done
 verifier "ca26_readme_exception_de_precedence_la_cle_du_role_l_emporte_sur_roles_conf" 0 "" rp7_dans $rp7_r '^### Configuration du projet' '^## 7\. ' "la clé du rôle l'emporte sur l'entrée du rôle dans \`factory/claude/roles.conf\`"
 verifier "ca26_readme_section_prompts_cite_les_nouveaux_fichiers" 0 "" rp7_ligne_cite $rp7_r '| `prompts/`' code-reviewer-conformite.md code-reviewer-qualite.md code-reviewer-securite.md briefs/relecteurs.md

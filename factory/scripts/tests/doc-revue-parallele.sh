@@ -110,8 +110,10 @@ verifier "ca29_upgrade_note_de_migration_de_d60" 0 "" rp7_tous rp7_upgrade "name
 rp7_suite="$(lire_suite_depot "$depot")"
 rp7_manquants() { local n i; for n in $(seq -w 1 51); do printf '%s\n' "$rp7_suite" | grep -qE "^[[:space:]]*(verifier|verifier_exact|verdict_cas)[a-z_]* \"ca${n}_" || echo "ca$n"; done
   for i in $(seq -w 1 13); do printf '%s\n' "$rp7_suite" | grep -qE "^[[:space:]]*(verifier|verifier_exact|verdict_cas)[a-z_]* \"cs${i}_" || echo "cs$i"; done; }
-verifier "ca30_la_suite_declare_un_cas_pour_chaque_ca_01_a_51_et_cs_01_a_13" 0 "" test -z "$(rp7_manquants)"
-verifier "ca30_chaque_critere_du_prd_est_dans_la_plage_des_cas_declares" 0 "" test -z "$(lire_depot "$depot" docs/prd/006-revue-parallele.md | grep -oE '^- \*\*(CA|CS)-[0-9]+\*\*' | tr -d '*- ' | tr 'A-Z' 'a-z' | tr -d '-' | while read -r i; do printf '%s\n' "$rp7_suite" | grep -qE "^[[:space:]]*(verifier|verifier_exact|verdict_cas)[a-z_]* \"${i}_" || echo "$i"; done)"
+rp7_aucun() { local m; m="$("$@")"; [ -z "$m" ] || { echo "manquants : $(printf '%s' "$m" | tr '\n' ' ')"; return 1; }; } # rp7_aucun <fonction> : la fonction n'écrit rien
+verifier "ca30_la_suite_declare_un_cas_pour_chaque_ca_01_a_51_et_cs_01_a_13" 0 "" rp7_aucun rp7_manquants
+rp7_manquants_prd() { lire_depot "$depot" docs/prd/006-revue-parallele.md | grep -oE '^- \*\*(CA|CS)-[0-9]+\*\*' | tr -d '*- ' | tr 'A-Z' 'a-z' | tr -d '-' | while read -r i; do printf '%s\n' "$rp7_suite" | grep -qE "^[[:space:]]*(verifier|verifier_exact|verdict_cas)[a-z_]* \"${i}_" || echo "$i"; done; }
+verifier "ca30_chaque_critere_du_prd_est_dans_la_plage_des_cas_declares" 0 "" rp7_aucun rp7_manquants_prd
 verifier "ca30_le_fichier_de_tests_de_006_07_est_dans_la_liste_de_chargement_de_run_sh" 0 "" eval 'lire_depot "$depot" factory/scripts/tests/run.sh | grep -qx "doc-revue-parallele.sh"'
 rp7_bash32() { local t="$racine_tmp/rp7-b32.sh"; lire_depot "$depot" factory/scripts/tests/doc-revue-parallele.sh > "$t"; /bin/bash -n "$t" || return 1
   ! grep -nE 'declare +-A|mapfile|readarray|\$\{[A-Za-z_]+(,,|\^\^)|&>>|\|&|coproc' <(grep -v '^rp7_bash32\|grep -nE' "$t") || { echo "construction de bash 4"; return 1; }; }

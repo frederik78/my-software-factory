@@ -151,12 +151,17 @@ commande_lancer() {
     set +m
   fi
   # La suite reprend le verrou à son démarrage, une fois détachée : « lancer » ne rend la main qu'ensuite, sinon un signal envoyé au groupe du lanceur pourrait encore l'atteindre.
+  # Un verrou absent prouve la même chose : seule la suite le rend, et elle a déjà fini (suite plus courte que le délai de détection).
   attente=0
   while [ "$attente" -lt 100 ]; do
+    [ -e "$verrou" ] || break
     verrou_analyser "$(cat "$verrou" 2>/dev/null)" && [ "$v_pid" != "$$" ] && break
     sleep 0.05; attente=$((attente + 1))
   done
-  if [ "$attente" -ge 100 ]; then rm -f "$verrou"; refus "la suite n'a pas démarré"; fi
+  if [ "$attente" -ge 100 ]; then # la suite n'a rien repris : le verrou est rendu s'il est encore à ce lanceur
+    if verrou_analyser "$(cat "$verrou" 2>/dev/null)" && [ "$v_pid" = "$$" ]; then rm -f "$verrou"; fi
+    refus "la suite n'a pas démarré"
+  fi
   printf 'SUITE LANCÉE : %s %s sur %s ; journal : %s\n' "$type" "$cible" "$court" "$journal"
 }
 

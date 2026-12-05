@@ -154,6 +154,15 @@ for ls_variante in avec sans; do
   else verifier_exact "ca02_sans setsid : setsid n'a pas été utilisé" 0 "absent" sh -c 'PATH="$1" command -v setsid >/dev/null 2>&1 && echo présent || echo absent' sh "$ls_chemin"; fi
 done
 
+# CA-02 (suite plus courte que le délai de détection) : la suite finit, et rend le verrou, avant que le lanceur ait vu qu'elle a démarré ; « lancer » rend quand même SUITE LANCÉE
+# Doublure de sleep : l'attente du lanceur entre deux vérifications (0.05 s) dure 1 s, la suite factice (durée 0) a donc fini bien avant sa deuxième vérification.
+ls_base; ls_pret
+ls_court="$(ls_court)"; ls_journal="$PWD/.factory/suites/001-01-$ls_court-fin-issue.log"
+ls_lent="$racine_tmp/ls.bin.lent"; mkdir -p "$ls_lent"
+printf '#!/bin/sh\nif [ "$1" = 0.05 ]; then exec "%s" 1; fi\nexec "%s" "$@"\n' "$(command -v sleep)" "$(command -v sleep)" > "$ls_lent/sleep"; chmod +x "$ls_lent/sleep"
+verifier_exact "ca02_suite terminée avant la vérification du lanceur : SUITE LANCÉE, code 0, journal complet" 0 "SUITE LANCÉE : fin-issue 001-01 sur $ls_court ; journal : $ls_journal" sh -c 'PATH="$1:$PATH" FAKE_DUREE=0 scripts/lancer-suite.sh lancer fin-issue 001-01' sh "$ls_lent"
+ls_attendre "$ls_journal"; ls_libre
+
 # CA-03 : une seule suite à la fois, par dépôt ; refus immédiat qui nomme la suite en cours ; deux lancer simultanés : un seul passe ; après la fin, un nouveau lancer passe
 ls_base; ls_pret
 ls_court="$(ls_court)"; ls_motif_refus="^SUITE REFUSÉE : une suite tourne déjà \(fin-issue 001-01 sur $ls_court, lancée le [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\)$"

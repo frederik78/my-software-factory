@@ -171,8 +171,9 @@ Choix de spécification : une issue listée pèse sur chaque besoin comme une is
 | Q-04 (forme en tirets) | (a) non supportée : décision de la session, non posée à l'utilisateur | RG-05 |
 | Q-05 (A14) | (a) PRD comparé au besoin principal seulement (utilisateur) | RG-10, CA-17 |
 
-## 9. Découpage proposé (à valider avant publication)
-- **023-01** (sans dépendance) : lecture de la liste, `statuts.sh` (RG-01 à RG-14, RG-22, RG-24), messages 4.1 ; CA-01 à CA-17, CA-25, CA-26, CS-01, CS-02, CS-04, CS-05 (23 critères).
-- **023-02** (dépend de 023-01) : `consigner.sh` (RG-15 à RG-18), dashboard (RG-19 à RG-21), documentation (RG-23) ; CA-18 à CA-24, CA-27, CS-03, CS-06 (10 critères).
-Relecture : chaque CA (01 à 27) et chaque CS (01 à 06) figure dans exactement une des deux issues. 023-01 dépasse l'ordre de grandeur de 10 critères : à justifier par `criteres_justification:` (mêmes jeux de dépôts de test, un seul contrôle de statuts) ou à scinder (par exemple une issue pour la lecture de la liste et ses erreurs, CA-01, CA-08 à CA-14 et CS-01, CS-02, CS-05, une autre pour les contrôles de statuts), au choix de l'utilisateur à l'approbation du découpage.
+## 9. Découpage retenu (validé par l'utilisateur le 2026-12-04 ; 023-01 scindée)
+- **023-01** (sans dépendance) : lecture de la liste et ses erreurs, RG-01 à RG-05 et RG-14 ; CA-01, CA-08 à CA-14, CS-01, CS-02, CS-05 (11 critères).
+- **023-02** (dépend de 023-01) : contrôles de statuts et non-régression, RG-06 à RG-13, RG-22, RG-24 ; CA-02 à CA-07, CA-15 à CA-17, CA-25, CA-26, CS-04 (12 critères).
+- **023-03** (dépend de 023-02) : `consigner.sh`, dashboard, documentation et version, RG-15 à RG-21, RG-23 ; CA-18 à CA-24, CA-27, CS-03, CS-06 (10 critères).
+Chaque CA (01 à 27) et chaque CS (01 à 06) figure dans exactement une issue.
 Seams de test : tests de scripts dans `factory/scripts/tests/statuts.sh`, `consigner.sh` et `dashboard.sh` (dépôts jetables, comme les cas existants) ; comparaison avant / après de CA-25 par fichiers de référence (`golden/`) construits sur la version précédente ; mesure CS-04 comme le cas `cs04_volumes`.

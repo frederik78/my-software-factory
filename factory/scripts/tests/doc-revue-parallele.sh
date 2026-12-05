@@ -3,7 +3,7 @@
 [ "${suite_initialisee:-}" = "$$" ] || { suite_entete="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/entete.sh"; [ ! -L "$suite_entete" ] || { echo "GARDE-FOU : fichier de tests lien symbolique (lib/entete.sh) : arrêt de la suite" >&2; exit 2; }; [ -f "$suite_entete" ] && [ -r "$suite_entete" ] || { echo "GARDE-FOU : fichier de tests absent ou illisible (lib/entete.sh) : arrêt de la suite" >&2; exit 2; }; . "$suite_entete"; } # chargement : lib/entete.sh
 
 if section "revue parallèle : documentation, version et non-régression (PRD 006, issue 006-07)" \
-  'factory/*' AGENTS.md .factory.conf docs/reviews/README.md docs/prd/006-revue-parallele.md 'docs/reviews/*' docs/reviews scripts/statuts.sh scripts/verdict-revue.sh scripts/config-factory.sh scripts/etat-issues.sh scripts/fin-issue.sh scripts/dashboard.sh; then
+  'factory/*' AGENTS.md .factory.conf docs/reviews/README.md docs/prd/006-revue-parallele.md 'docs/reviews/*' docs/reviews backlog.md docs/issues/006- scripts/statuts.sh scripts/verdict-revue.sh scripts/config-factory.sh scripts/etat-issues.sh scripts/fin-issue.sh scripts/dashboard.sh; then
 rp7_trois="code-reviewer-conformite code-reviewer-qualite code-reviewer-securite"
 rp7_cles="AGENT_MODELE_CONFORMITE AGENT_EFFORT_CONFORMITE AGENT_MODELE_QUALITE AGENT_EFFORT_QUALITE AGENT_MODELE_SECURITE AGENT_EFFORT_SECURITE"
 rp7_base=079bc8cbfb741b8892216969cab46267a8015440 # parent du premier commit de F-02 (issue 006-01 en cours)
@@ -121,12 +121,13 @@ verifier "ca30_fichier_de_tests_compatible_bash_3_2_syntaxe_et_sans_construction
 
 # CA-31 à CA-33 : non-régression, lue dans l'historique (les commits du besoin sont ceux des fusions des branches 006-0x et de la branche 006-07 en cours).
 rp7_historique() { depot_git "$depot" && git -C "$depot" rev-parse -q --verify "$rp7_base^{commit}" >/dev/null; }
-rp7_fichiers_besoin() { # fichiers modifiés par les commits du besoin, un par ligne, sans doublon
+rp7_plages() { # plages de commits du besoin, une par ligne : celle de chaque branche 006-0x fusionnée, puis celle de la branche 006-07 en cours
   local m b mb
-  { git -C "$depot" log --merges --format=%H --grep="^Merge branch '[a-z]*/006-0" | while read -r m; do git -C "$depot" log --no-merges --format= --name-only "$m^1..$m^2"; done
-    b="$(git -C "$depot" rev-parse --abbrev-ref HEAD)"
-    case "$b" in */006-07-*) mb="$(git -C "$depot" merge-base develop HEAD)" && git -C "$depot" log --no-merges --format= --name-only "$mb..HEAD" ;; esac; } | grep -v '^$' | LC_ALL=C sort -u
+  git -C "$depot" log --merges --format=%H --grep="^Merge branch '[a-z]*/006-0" | while read -r m; do echo "$m^1..$m^2"; done
+  b="$(git -C "$depot" rev-parse --abbrev-ref HEAD)"
+  case "$b" in */006-07-*) mb="$(git -C "$depot" merge-base develop HEAD)" && echo "$mb..HEAD" ;; esac
 }
+rp7_fichiers_besoin() { local r; for r in $(rp7_plages); do git -C "$depot" log --no-merges --format= --name-only "$r"; done | grep -v '^$' | LC_ALL=C sort -u; } # fichiers modifiés par les commits du besoin
 rp7_si_historique() { rp7_historique || return 0; "$@"; } # sans historique (copie de verify-clean.sh), la vérification est sans objet ; la suite avec historique la fait (D-86)
 rp7_revues_existantes() { git -C "$depot" ls-tree --name-only "$rp7_base" docs/reviews/ | grep -v 'README.md$'; }
 rp7_non_touches() { # rp7_non_touches <chemin>... : aucun commit du besoin ne les modifie
@@ -140,7 +141,11 @@ rp7_ca31_statuts() { local s; s="$(cd "$depot" && bash factory/scripts/statuts.s
 verifier "ca31_fichiers_de_revue_existants_non_modifies_par_les_commits_du_besoin" 0 "" rp7_si_historique rp7_non_touches $(rp7_historique && rp7_revues_existantes)
 verifier "ca31_verdict_revue_sh_lit_les_fichiers_existants_comme_avant_avec_et_sans_ligne_de_tete" 0 "" rp7_si_historique rp7_ca31
 verifier "ca31_statuts_sh_ne_signale_aucun_fichier_de_revue_existant" 0 "" rp7_ca31_statuts
-verifier "ca32_scripts_et_tests_proteges_non_modifies_par_les_commits_du_besoin" 0 "" rp7_si_historique rp7_non_touches factory/scripts/verdict-revue.sh factory/scripts/statuts.sh factory/scripts/fin-issue.sh factory/scripts/etat-issues.sh factory/scripts/dashboard.sh factory/scripts/tests/verdict-revue.sh factory/scripts/tests/statuts.sh factory/scripts/tests/fin-issue.sh factory/scripts/tests/etat-issues.sh factory/scripts/tests/dashboard.sh scripts/verdict-revue.sh scripts/statuts.sh scripts/fin-issue.sh scripts/etat-issues.sh scripts/dashboard.sh
+verifier "ca32_scripts_et_tests_proteges_non_modifies_par_les_commits_du_besoin" 0 "" rp7_si_historique rp7_non_touches factory/scripts/verdict-revue.sh factory/scripts/statuts.sh factory/scripts/fin-issue.sh factory/scripts/etat-issues.sh factory/scripts/dashboard.sh factory/scripts/tests/verdict-revue.sh factory/scripts/tests/statuts.sh factory/scripts/tests/fin-issue.sh factory/scripts/tests/etat-issues.sh scripts/verdict-revue.sh scripts/statuts.sh scripts/fin-issue.sh scripts/etat-issues.sh scripts/dashboard.sh
+rp7_ca32_dashboard() { # tests de dashboard.sh : les seules lignes retirées par le besoin sont deux lignes de lecture de texte du cas ca09 de 017-01 (version courante devenue version livrée), à lister dans l'issue
+  local r l; l="$(for r in $(rp7_plages); do git -C "$depot" log -p --no-merges --format= "$r" -- factory/scripts/tests/dashboard.sh; done | grep '^-[^-]' | grep -v -F -e '-kn_cl_v="$(printf' -e '-kn_up_v="$(printf')"
+  [ -z "$l" ] || { echo "lignes retirées : $l"; return 1; }; }
+verifier "ca32_tests_de_dashboard_sh_seules_lignes_de_lecture_de_texte_declarees_retirees" 0 "" rp7_si_historique rp7_ca32_dashboard
 rp7_ca32_cr() { # code-reviewer.md : les seules lignes retirées depuis l'avant-besoin sont la ligne tools: (D-60) et l'ancienne conclusion remplacée par la consigne de RG-38 (D-76)
   local r; r="$(git -C "$depot" diff "$rp7_base" HEAD -- factory/prompts/code-reviewer.md | grep '^-[^-]' | grep -vxF -e '-tools: Read, Glob, Grep, Bash' -e '-précédente, dis si elle est corrigée, avec la preuve. Conclus par la ligne `VERDICT:` et la section `## Verdict`, de même valeur.')"
   [ -z "$r" ] || { echo "lignes retirées : $r"; return 1; }; }

@@ -27,3 +27,6 @@ Un test par critère qui échoue puis réussit (RED constaté), suite verte, `sc
 
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
+- 2026-12-04 : CA-32, cas de lecture de texte réécrits et justifiés : `factory/scripts/tests/dashboard.sh`, cas `ca09_changelog` et `ca09_upgrade` de 017-01 (deux lignes `kn_cl_v` et `kn_up_v`) lisaient la section de la version courante (1.36.0) alors qu'ils décrivent la livraison 1.35.0 ; ils lisent `kn_livree=1.35.0`. `suite.sh` : une ligne ajoutée à `d22_fichiers`, aucune retirée.
+- 2026-12-04 : décisions en attente de l'utilisateur : noms de clés français conservés (`MODE_REVUE`, six clés `AGENT_*`), recommandation : les garder, la migration vers les noms anglais relève de 020-02 et 020-03 ; les cas d'historique de CA-31 à CA-33 ne s'exécutent qu'avec l'historique Git (avant la fusion).
+- 2026-12-04 : verify-clean.sh : TESTS OK, 5861 vérifications, VERIFY OK.

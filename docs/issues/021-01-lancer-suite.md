@@ -3,7 +3,7 @@ id: 021-01
 titre: Procédures de deliver en scripts : lancer-suite.sh (suite détachée, verrou, journal)
 prd: docs/prd/021-procedures-deliver-en-scripts.md
 besoin: F-42
-statut: En cours
+statut: En revue
 depend_de: [013-06]
 criteres: [CA-01, CA-02, CA-03, CA-04, CA-05, CA-06, CA-07, CS-01, CS-02]
 branche: feat/021-01-lancer-suite

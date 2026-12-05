@@ -4,7 +4,7 @@
 
 if section "lancer-suite.sh (suite complète détachée : verrou unique, journal, état)" \
   factory/scripts/lancer-suite.sh scripts/lancer-suite.sh factory/scripts/worktree-issue.sh scripts/worktree-issue.sh factory/scripts/tests/lancer-suite.sh \
-  scripts/fin-issue.sh scripts/verify-clean.sh factory/scripts/tests/run.sh \
+  scripts/fin-issue.sh scripts/verify-clean.sh factory/scripts/tests/run.sh docs/a docs/A docs/x \
   factory/stacks/java-maven/gitignore.append factory/stacks/node/gitignore.append factory/stacks/python/gitignore.append .gitignore; then
 # ls_* : dépôts jetables en structure bare (dossier Git commun, dossier de develop, dossiers d'issues frères), sous le dossier temporaire de la suite seulement.
 # Les suites sont factices et de durée bornée : scripts/fin-issue.sh, scripts/verify-clean.sh et la suite avec l'historique (.factory-verify) du projet jetable ;
@@ -263,7 +263,7 @@ SUITE FIN : ECHEC (code 1)" cat "$ls_journal_dev"
 FAKE_MODE=sans-ok ls_cmd lancer develop >/dev/null 2>&1; ls_attendre "$ls_journal_dev"; ls_libre
 verifier_exact "ca06_develop : verify-clean.sh de code 0 sans « VERIFY OK » en dernière ligne : SUITE FIN : ECHEC (code 0)" 0 "SUITE FIN : ECHEC (code 0)" tail -n 1 "$ls_journal_dev"
 # Dans le dépôt de la factory (.factory-depot), la suite avec l'historique est factory/scripts/tests/run.sh
-ls_base; : > .factory-depot; mkdir -p factory/scripts/tests; printf '#!/usr/bin/env bash\necho "run.sh factice"\n' > factory/scripts/tests/run.sh; chmod +x factory/scripts/tests/run.sh; ls_pret
+ls_base; : > .factory-depot; mkdir -p factory/scripts/tests/; printf '#!/usr/bin/env bash\necho "run.sh factice"\n' > factory/scripts/tests/run.sh; chmod +x factory/scripts/tests/run.sh; ls_pret
 ls_court="$(ls_court)"; ls_journal="$PWD/.factory/suites/001-01-$ls_court-avant-fusion.log"
 ls_cmd lancer avant-fusion 001-01 >/dev/null 2>&1; ls_attendre "$ls_journal"; ls_libre
 verifier_exact "ca06_dépôt de la factory : la suite avec l'historique est factory/scripts/tests/run.sh" 0 "fin-issue factice 001-01

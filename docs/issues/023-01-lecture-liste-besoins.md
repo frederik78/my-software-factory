@@ -29,3 +29,6 @@ Un test par critère, RED constaté puis GREEN, dans `factory/scripts/tests/stat
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-12-04 : PRD 023 validé par l'utilisateur ; Q-01, Q-02, Q-03, Q-05 tranchées (section 8), Q-04 décision de la session ; 023-01 scindée en deux à la demande de l'utilisateur (23 critères au lieu de 10).
+- 2026-12-05 : revue 1 : verdict APPROUVÉ abaissé à tort par `consigner.sh` (les lignes « BLOQUANT : aucun. » d'un rapport sont lues comme des constats) ; revue 2 de confirmation, constats 1 à 3 refusés comme fantômes. À corriger à la source (`consigner.sh` ou `report-format.md`).
+- 2026-12-05 : mineurs de la revue 2, non corrigés : (4) mutation survivante sur la garde CONSTAT_SEP de `besoins_flux` (`cs02_liste` passe sans elle ; test plus exigeant : un champ décalé qui vaudrait F-28) ; (5) guillemet de bord non apparié retiré (`'F-28"` devient `F-28`), sans effet ; (6) en-tête très long borné par la ligne, rien à corriger.
+- 2026-12-05 : choix du developer confirmés par la revue : élément hostile cité seul et neutralisé (E12) ; plus de 64 distincts : 64 premiers + E12 de taille ; doublons et vides ignorés sans message.

@@ -1224,7 +1224,9 @@ verifier_exact "ca08_depot_livre : aucun critère sans test pour les issues Fait
 
 # CA-09 : structure livrée (sur le disque, comme le texte à plat) ; modes lus dans HEAD
 d22_fichiers="suite.sh criteres-sans-test.sh etat-issues.sh dashboard.sh hook-agents-claude.sh fin-issue.sh worktree-issue.sh couverture-prd.sh verify-clean.sh sync.sh sync-claude.sh init-projet.sh doc-upgrade.sh doc-ci.sh doc-noms.sh config-factory.sh notifier.sh doc-agents.sh verdict-revue.sh doc-prompts.sh doc-deliver.sh doc-factory.sh statuts.sh doc-issues.sh doc-code-review.sh reprise-branches-cas.sh doc-constats.sh doc-roles.sh controle-fusion.sh"
-d22_fichiers="$d22_fichiers release-en-attente.sh consigner.sh maj-skills.sh taille-revue.sh" # fichiers de tests ajoutés depuis 022-02, un par ligne : la ligne ci-dessus reste celle de 022-02 (CA-10 la compare à ses commits)
+d22_fichiers="$d22_fichiers release-en-attente.sh consigner.sh maj-skills.sh taille-revue.sh demarrer-issue.sh" # fichiers de tests ajoutés depuis 022-02, un par ligne : la ligne ci-dessus reste celle de 022-02 (CA-10 la compare à ses commits)
+d22_fichiers="$d22_fichiers doc-revue-parallele.sh" # fichier de tests ajouté par 006-07
+d22_fichiers="$d22_fichiers lancer-suite.sh" # fichier de tests ajouté par 021-01
 d22_compte() { grep -c -E -- "$1" "$2"; return 0; } # d22_compte <motif> <fichier> : nombre de lignes qui correspondent (0 compris)
 verifier_exact "ca09_run_sh_sans_section_ni_declaration_de_test" 0 "0" d22_compte '^(if section |[[:space:]]*(verifier|verifier_exact|verdict_cas|ok|ko) )' "$ici/run.sh"
 d22_liste() { suite_charges "$ici/run.sh" | grep -v '^lib/' | tr '\n' ' ' | sed 's/ $//'; } # la liste de chargement, sur une ligne
@@ -1390,6 +1392,9 @@ d22_exceptions() { # d22_exceptions : les lignes ajoutées listées dans l'issue
   awk '/^fi$/ { d = NR } /^if section "run\.sh : un fichier de tests par script, bibliothèque commune/ { debut = d + 1 } { l[NR] = $0 }
     END { for (i = debut; i < NR; i++) print l[i] }' "$ici/suite.sh"
 }
+# 020-01 a renommé les clés (DOSSIER_TESTS en TESTS_DIR) dans trois lignes que 022-02 avait ajoutées : l'exception porte aussi le texte d'avant (lignes ajoutées, nouvelles : les lignes de 022-02 ne changent pas)
+eval "$(declare -f d22_exceptions | sed '1s/^d22_exceptions/d22_exceptions_actuelles/')"
+d22_exceptions() { d22_exceptions_actuelles | awk '{ print } { v = $0; gsub(/-u TESTS_DIR -u FACTORY_TESTS_DIR /, "", v); gsub(/TESTS_DIR=%s/, "DOSSIER_TESTS=%s", v); if (v != $0) print v }'; }
 # Lectures adaptées au texte à plat (RG-18, listées dans l'issue, fichier : avant puis après) : « - » ou « + » et la somme cksum de la ligne (le texte n'est pas
 # recopié ici : une recopie compenserait la ligne et ferait passer les mots qu'elle contient pour des cas de cette section, par exemple pour ca36)
 d22_rg18="$racine_tmp/d22-rg18"

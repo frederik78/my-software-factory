@@ -23,3 +23,6 @@ dashboard.html.*
 
 # Configuration personnelle de la factory (adresse de notification...) ; .factory.conf, lui, est versionné
 .factory.local.conf
+
+# Généré par scripts/lancer-suite.sh (journaux des suites complètes)
+.factory/

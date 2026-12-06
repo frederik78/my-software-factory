@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Dashboard : page HTML statique en Kanban : besoins du backlog.md et issues de docs/issues/, une colonne par statut, une carte par élément.
-# Aucun appel à un modèle, aucune dépendance (bash, awk, sed) ; pas de JavaScript. Style : Pico CSS classless embarqué (factory/assets/pico.classless.min.css, sans url()), aucune ressource externe. La page se rafraîchit seule (balise meta).
+# Aucun appel à un modèle, aucune dépendance (bash, awk, sed) ; pas de JavaScript. Style : Pico CSS classless embarqué (factory/assets/pico.classless.min.css, sans url()) puis style kanban néon (PRD 017, maquette docs/maquettes/f36-kanban-neon.html) ; une seule ressource externe, facultative : la feuille de police Google Fonts (fonts.googleapis.com, fonts.gstatic.com) ; sans réseau, police locale. La page se rafraîchit seule (balise meta).
 # Tout texte lu dans les fichiers est échappé HTML avant d'être écrit (&, <, >, ", ').
 # Rattachement d'une issue à sa branche : le champ « branche » de l'en-tête, s'il est rempli, est prioritaire (même s'il nomme une branche absente : statut du dossier courant, sans déduction).
 # Champ vide : rattachement par convention de nommage à la branche LOCALE `<type>/<id>-<suffixe>` : type quelconque (un seul segment : feat, fix, docs, refactor…), identifiant de l'issue (champ « id »)
@@ -49,8 +49,8 @@
 # et médiane au dixième de jour le plus proche (demi arrondi vers le haut). Limites : un HISTORY_DAYS de moins de 28 jours tronque les mesures ; les dates de commit sont celles que leur auteur a déclarées.
 # Lecture seule de bout en bout (RG-25) : la page est la seule écriture. Une génération sur 300 issues, 200 besoins et 5 000 commits : voir le cas cs04 (durée et surcoût mesurés).
 #
-# Thème (clé DASHBOARD_THEME, option --theme) : clair (défaut), sombre ou auto (suit prefers-color-scheme du navigateur). Deux palettes de variables CSS (clair, sombre) ;
-# Pico suit data-theme (« dark » ou « light » ; absent en auto, où Pico lit prefers-color-scheme). L'impression reste claire dans tous les thèmes.
+# Thème (clé DASHBOARD_THEME, option --theme) : clair (défaut), sombre ou auto (suit prefers-color-scheme du navigateur). Style kanban néon, deux palettes de variables CSS (clair, sombre, 23 variables chacune, valeurs du PRD 017) ;
+# Pico suit data-theme (« dark » ou « light » ; absent en auto, où Pico lit prefers-color-scheme). L'impression reste claire dans tous les thèmes, sans ombre. La seule requête externe est celle du navigateur vers Google Fonts (@import en tête de la feuille propre, display=swap) : le script n'en fait aucune.
 #
 # Usage : scripts/dashboard.sh [--sortie <fichier>] [--attente <secondes>] [--boucle <secondes>] [--theme clair|sombre|auto]
 #   --sortie   fichier généré (défaut : dashboard.html à la racine du projet)
@@ -636,28 +636,22 @@ controle_statuts() {
   printf '</section>\n'
 }
 
-palette() { # palette <clair|sombre> : variables CSS des couleurs de la page (les règles ne citent que ces variables)
+palette() { # palette <clair|sombre> : variables CSS des couleurs de la page (les règles ne citent que ces variables ; valeurs du PRD 017, RG-04, maquette F-36)
   case "$1" in
     clair) cat <<'CSS'
---fond: #f3f4f6; --texte: #222; --discret: #555; --vide: #9ca3af;
---bord: #d1d5db; --bord-doux: #e5e7eb; --carte: #fff; --colonne: #f9fafb; --bord-gauche: #9ca3af;
---ombre-a: .05; --ombre-b: .08; --ombre-c: .04;
+--fond: #f4f3f8; --colonne: #ffffff; --carte: #fbfaff; --texte: #1c1830; --discret: #5b5675; --accent: #6d28d9; --trait: #e2def0;
+--st-afaire: #9d4edd; --st-clarification: #b7791f; --st-specifie: #2563eb; --st-encours: #15803d; --st-enrevue: #c2410c; --st-fait: #0f766e; --st-inconnu: #5b5675;
+--pastille: #ede9fe; --pastille-texte: #5b21b6; --pastille2: #ccfbf1; --pastille2-texte: #0f766e; --alerte: #b91c1c;
 --prochaine: #2563eb; --bloquee: #dc2626; --empilee: #7c3aed; --marqueur-texte: #fff;
---st-texte: #222; --st-afaire: #e5e7eb; --st-clarification: #fde68a; --st-specifie: #bfdbfe; --st-encours: #fdba74;
---st-enrevue: #ddd6fe; --st-fait: #bbf7d0; --st-inconnu: #fecaca;
---agent-actif: #166534; --agent-sans-nouvelles: #92400e;
 --limite-depassee-fond: #b91c1c; --limite-depassee-texte: #fff;
 CSS
     ;;
     sombre) cat <<'CSS'
---fond: #111827; --texte: #e5e7eb; --discret: #9ca3af; --vide: #6b7280;
---bord: #374151; --bord-doux: #2d3748; --carte: #1f2937; --colonne: #172033; --bord-gauche: #6b7280;
---ombre-a: .3; --ombre-b: .4; --ombre-c: .3;
+--fond: #07060f; --colonne: #0c0b1a; --carte: #0f0e22; --texte: #e9e6ff; --discret: #a39fc4; --accent: #b794ff; --trait: #26234a;
+--st-afaire: #c026d3; --st-clarification: #eab308; --st-specifie: #3b82f6; --st-encours: #22c55e; --st-enrevue: #f97316; --st-fait: #14b8a6; --st-inconnu: #a39fc4;
+--pastille: #2e1065; --pastille-texte: #d8b4fe; --pastille2: #134e4a; --pastille2-texte: #5eead4; --alerte: #f87171;
 --prochaine: #2563eb; --bloquee: #dc2626; --empilee: #7c3aed; --marqueur-texte: #fff;
---st-texte: #f9fafb; --st-afaire: #374151; --st-clarification: #854d0e; --st-specifie: #1e40af; --st-encours: #9a3412;
---st-enrevue: #5b21b6; --st-fait: #166534; --st-inconnu: #991b1b;
---agent-actif: #4ade80; --agent-sans-nouvelles: #fbbf24;
---limite-depassee-fond: #ef4444; --limite-depassee-texte: #111827;
+--limite-depassee-fond: #f87171; --limite-depassee-texte: #07060f;
 CSS
     ;;
   esac
@@ -718,35 +712,50 @@ generer() { # page complète sur la sortie standard
 $(cat "$racine/factory/assets/pico.classless.min.css" 2>/dev/null)
 </style>
 <style>
+@import url("https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&display=swap");
 $(palettes)
 :root { --pico-font-size: 90%; }
-body { font-family: system-ui, sans-serif; margin: 0; color: var(--texte); background-color: var(--fond); }
+body { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; margin: 0; color: var(--texte); background-color: var(--fond); }
 main { padding-block: 1.5rem; }
-h1 { margin-bottom: .2rem; } h2 { font-size: 1.4rem; margin-top: 2rem; padding-bottom: .3rem; border-bottom: 2px solid var(--bord); }
-section ul { padding-left: 0; list-style: none; } section li { margin: 0; padding: .4rem .7rem; margin-bottom: .4rem; background: var(--carte); border: 1px solid var(--bord-doux); border-radius: .4rem; box-shadow: 0 1px 2px rgba(0,0,0,var(--ombre-a)); }
-.carte { box-shadow: 0 1px 3px rgba(0,0,0,var(--ombre-b)); }
-.colonne { box-shadow: 0 1px 2px rgba(0,0,0,var(--ombre-c)); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+h1 { margin-bottom: .2rem; color: var(--texte); } h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .12em; color: var(--discret); margin: 1.4rem 0 .5rem; }
+pre, code { background: var(--carte); color: var(--texte); } pre { border: 1px solid var(--trait); border-radius: .4rem; }
+#agents-actifs, #en-cours, #autres-travaux, #pilotage, #controle-statuts, #release-en-attente { background: var(--colonne); border: 1px solid var(--trait); border-radius: .5rem; padding: .1rem .9rem .6rem; margin-top: 1rem; }
+section ul { padding-left: 0; list-style: none; } section li { margin: 0; padding: .3rem 0; list-style: none; background: none; border: 0; border-radius: 0; }
+li[class^="agent-"]::before { content: ""; display: inline-block; width: .5rem; height: .5rem; margin-right: .5rem; border-radius: 50%; }
+li.agent-actif::before { background: var(--st-encours); } li.agent-sans-nouvelles::before { background: var(--st-clarification); }
+li.agent-sans-nouvelles { color: var(--discret); font-style: italic; }
+li.constat-erreur { color: var(--alerte); border-left: 3px solid var(--alerte); padding-left: .6rem; }
+li.constat-avis { color: var(--texte); border-left: 3px solid var(--st-clarification); padding-left: .6rem; }
 .kanban { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(12rem, 1fr); gap: .8rem; overflow-x: auto; overflow-y: auto; max-height: 70vh; padding-bottom: .5rem; }
-.colonne h3 { position: sticky; top: 0; z-index: 1; }
-.colonne { background: var(--colonne); border: 1px solid var(--bord-doux); border-radius: .4rem; min-width: 0; }
-.colonne h3 { margin: 0; padding: .4rem .6rem; font-size: 1rem; border-radius: .4rem .4rem 0 0; }
-.carte { background: var(--carte); border: 1px solid var(--bord); border-left: 4px solid var(--bord-gauche); border-radius: .3rem; margin: .5rem; padding: .4rem .5rem; overflow-wrap: anywhere; break-inside: avoid; }
-.carte.prochaine { border-left-color: var(--prochaine); } .carte.bloquee { border-left-color: var(--bloquee); }
+.statut-afaire, .colonne:has(> .statut-afaire) { --c: var(--st-afaire); } .statut-clarification, .colonne:has(> .statut-clarification) { --c: var(--st-clarification); }
+.statut-specifie, .colonne:has(> .statut-specifie) { --c: var(--st-specifie); } .statut-encours, .colonne:has(> .statut-encours) { --c: var(--st-encours); }
+.statut-enrevue, .colonne:has(> .statut-enrevue) { --c: var(--st-enrevue); } .statut-fait, .colonne:has(> .statut-fait) { --c: var(--st-fait); }
+.statut-inconnu, .colonne:has(> .statut-inconnu) { --c: var(--st-inconnu); }
+.colonne { background: var(--colonne); border: 1px solid var(--trait); border-radius: .5rem; min-width: 0; }
+.colonne:has(> [class*="statut-"]) { border-color: color-mix(in srgb, var(--c) 55%, var(--colonne)); }
+.colonne h3 { position: sticky; top: 0; z-index: 1; margin: 0; padding: .5rem .7rem; font-size: .8rem; text-transform: uppercase; letter-spacing: .1em; color: var(--texte); background: color-mix(in srgb, var(--c) 14%, var(--colonne)); border-bottom: 1px solid color-mix(in srgb, var(--c) 45%, var(--colonne)); border-radius: .5rem .5rem 0 0; }
+.carte { background: var(--carte); border: 1px solid var(--trait); border-radius: .4rem; margin: .5rem; padding: .5rem .6rem; overflow-wrap: anywhere; break-inside: avoid; }
+.carte:hover { border-color: var(--accent); }
+.carte.prochaine { border-left: 4px solid var(--prochaine); } .carte.bloquee { border-left: 4px solid var(--bloquee); }
+.carte strong { color: var(--accent); font-weight: 700; }
 .marqueur { display: inline-block; margin-left: .3rem; padding: 0 .4rem; border-radius: .6rem; font-size: .75rem; color: var(--marqueur-texte); }
 .marqueur-prochaine { background: var(--prochaine); } .marqueur-bloquee { background: var(--bloquee); } .marqueur-empilee { background: var(--empilee); }
 .marqueur-vieille { background: var(--limite-depassee-fond); color: var(--limite-depassee-texte); }
+.detail { display: block; width: fit-content; max-width: 100%; margin-top: .25rem; padding: .1rem .5rem; border-radius: .3rem; font-size: .8rem; background: var(--pastille); color: var(--pastille-texte); }
+.detail.signal { background: var(--pastille2); color: var(--pastille2-texte); }
+/* .detail.desc : la couleur de cette ligne est reprise par .carte .detail.desc (--discret), plus spécifique ; la ligne reste lue par une garde de 003 */
 .detail.desc { color: var(--texte); margin-top: .2rem; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; } .detail.desc:hover { -webkit-line-clamp: unset; }
-.detail { display: block; font-size: .85rem; color: var(--discret); }
-.vide { margin: .5rem; text-align: center; color: var(--vide); }
-.etiquette { padding: 0 .4rem; border-radius: .6rem; font-size: .8rem; }
-.colonne h3, .etiquette { color: var(--st-texte); }
-.statut-afaire { background: var(--st-afaire); } .statut-clarification { background: var(--st-clarification); }
-.statut-specifie { background: var(--st-specifie); } .statut-encours { background: var(--st-encours); }
-.statut-enrevue { background: var(--st-enrevue); } .statut-fait { background: var(--st-fait); }
-.statut-inconnu { background: var(--st-inconnu); }
+.carte .detail.desc { width: auto; padding: .3rem 0 0; background: none; color: var(--discret); border-top: 1px dashed var(--trait); border-radius: 0; }
+.vide { margin: .5rem; padding: .5rem; text-align: center; font-size: .85rem; color: var(--discret); border: 1px dashed var(--trait); border-radius: .4rem; }
+.etiquette { padding: 0 .4rem; border-radius: .6rem; font-size: .8rem; color: var(--texte); background: color-mix(in srgb, var(--c) 14%, var(--colonne)); border: 1px solid color-mix(in srgb, var(--c) 45%, var(--colonne)); }
 .colonne h3.limite-depassee { background: var(--limite-depassee-fond); color: var(--limite-depassee-texte); }
 .limite { font-size: .8rem; font-weight: normal; }
-.agent-actif { color: var(--agent-actif); } .agent-sans-nouvelles { color: var(--agent-sans-nouvelles); font-style: italic; }
+@media screen {
+  .colonne:has(> [class*="statut-"]) { box-shadow: 0 0 1.1rem color-mix(in srgb, var(--c) 12%, var(--fond)); }
+  li.agent-actif::before { box-shadow: 0 0 .5rem var(--st-encours); }
+}
+@media (prefers-reduced-motion: no-preference) { .carte { transition: border-color .15s; } }
 @media print {
   body { margin: 0; } h1, h2, h3, h4, p, li, strong, small, code, a { color: var(--texte); } * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .kanban { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); overflow: visible; max-height: none; }

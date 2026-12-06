@@ -1257,13 +1257,14 @@ ro_attendu="$racine_tmp/ro.attendu"; : > "$ro_attendu"
 ro_issue 004-01 "En cours" F-01 "[]" feat/b "[]" ""
 for ro_k in 1 2 3 4 5 6 7 8; do
   ro_v="${ro_valeurs[$((ro_k - 1))]}"
+  ro_b="$ro_v"; case "$ro_v" in '['*']') ro_b="${ro_v#[}"; ro_b="${ro_b%]}" ;; esac # PRD 023 RG-01 : « [a-z] » est une liste d'un élément inconnu, l'E12 cite « a-z »
   ro_issue "004-${ro_k}1" "$ro_v" F-01 "[]" feat/b "[]" ""
   ro_issue "004-${ro_k}3" "En cours" "$ro_v" "[]" feat/b "[]" ""
   ro_issue "004-${ro_k}4" "En cours" F-01 "[$ro_v]" feat/b "[]" ""
   ro_issue "004-${ro_k}5" Fait F-01 "[]" "" "[$ro_v]" docs/reviews/revue.md
   ro_issue "004-${ro_k}6" Fait F-01 "[]" "" "[$bs_c]" "$ro_v"
   ro_issue "004-${ro_k}7" "En cours" F-01 "[]" "$ro_v" "[]" ""
-  printf '%s\n' "ERREUR E10 issue 004-${ro_k}1 : statut inconnu « $ro_v » (attendus : $ATTENDUS_I)" "ERREUR E12 issue 004-${ro_k}3 : besoin « $ro_v » inconnu du backlog" \
+  printf '%s\n' "ERREUR E10 issue 004-${ro_k}1 : statut inconnu « $ro_v » (attendus : $ATTENDUS_I)" "ERREUR E12 issue 004-${ro_k}3 : besoin « $ro_b » inconnu du backlog" \
     "AVIS A10 issue 004-${ro_k}4 : dépend de $ro_v, issue inconnue" "AVIS A06 issue 004-${ro_k}5 : commit déclaré introuvable : $ro_v" \
     "AVIS A02 issue 004-${ro_k}6 : Fait : fichier de revue introuvable ou illisible ($ro_v)" "AVIS A08 issue 004-${ro_k}7 : En cours sans branche retenue" \
     "ERREUR E05 besoin F-1${ro_k} : statut inconnu « $ro_v » (attendus : $ATTENDUS_B)" "ERREUR E06 besoin F-2${ro_k} : statut Spécifié sans PRD valide (fichier absent : $ro_v)" >> "$ro_attendu"
@@ -1482,7 +1483,7 @@ for script_d5 in statuts.sh statuts.table lib-constats.sh lib-preuves.sh lib-dep
   verifier "ca34_factory/README.md : le script « scripts/$script_d5 » est décrit" 0 "" contient "$readme_d5" "scripts/$script_d5"
 done
 verifier "ca34_factory/README.md : chaque script de factory/scripts/*.sh figure dans le guide (aucun script non décrit)" 0 "" test -z "$(for f in "$factory"/scripts/*.sh; do b="$(basename "$f")"; contient "$readme_d5" "scripts/$b" || echo "$b"; done)"
-verifier "ca34_factory/README.md : le nombre de scripts annoncé (« Vingt-neuf scripts ») est celui de factory/scripts/*.sh plus run.sh, init-projet.sh, sync.sh, sync-claude.sh et hook-agents-claude.sh ($(ls "$factory"/scripts/*.sh | wc -l | tr -d ' ') + 5)" 0 "" test "$(( $(ls "$factory"/scripts/*.sh | wc -l) + 5 ))|$(contient "$readme_d5" 'Vingt-neuf scripts, en trois groupes : mise en place (3), contrôle et suivi d'"'"'une livraison (15), outils internes (11)' && echo annonce)" = "29|annonce"
+verifier "ca34_factory/README.md : le nombre de scripts annoncé (« Trente et un scripts ») est celui de factory/scripts/*.sh plus run.sh, init-projet.sh, sync.sh, sync-claude.sh et hook-agents-claude.sh ($(ls "$factory"/scripts/*.sh | wc -l | tr -d ' ') + 5)" 0 "" test "$(( $(ls "$factory"/scripts/*.sh | wc -l) + 5 ))|$(contient "$readme_d5" 'Trente et un scripts, en trois groupes : mise en place (3), contrôle et suivi d'"'"'une livraison (17), outils internes (11)' && echo annonce)" = "31|annonce"
 statuts_d5="$(lire_depot "$depot" factory/scripts/statuts.sh | sed -n '1,/^set -/p')"
 for motif in 'lecture seule' 'Abandonnée' 'E01 à E15' 'A01 à A19' 'Contrôle des statuts' 'dashboard.sh' 'Code de sortie' 'statuts.table' 'README'; do
   verifier "ca34_en-tête de statuts.sh : « $motif »" 0 "" contient "$statuts_d5" "$motif"
@@ -2550,5 +2551,143 @@ verifier "ca06_lecture_seule : aucun index.lock observé pendant l'exécution" 1
 pr_shim_git; PATH="$racine_tmp/shim:$PATH" env FACTORY_WIP_LIMIT_ISSUES_IN_PROGRESS=1 scripts/statuts.sh > /dev/null 2>&1
 wp_inconnues="$(awk '{ print $1 }' "$racine_tmp/git.args" | LC_ALL=C sort -u | grep -v -x -e for-each-ref -e cat-file -e rev-parse -e check-ref-format -e show -e log | tr '\n' ' ')"
 verifier "ca06_lecture_seule : avec un dépassement, statuts.sh n'emploie que for-each-ref, cat-file, rev-parse, check-ref-format, show et log (hors liste : « ${wp_inconnues:-aucune} »)" 0 "" test -z "$wp_inconnues"
+fi
+if section "statuts.sh : lecture de la liste de besoins d'une issue et ses erreurs E12 (PRD 023, issue 023-01)" \
+  backlog.md docs/issues/ docs/issues/023-7 docs/prd docs/prd/p.md docs/reviews docs/reviews/revue.md marque factory/scripts/dashboard.sh factory/scripts/etat-issues.sh \
+  factory/scripts/lib-besoins.sh factory/scripts/lib-constats.sh factory/scripts/lib-dependances.sh factory/scripts/lib-fusion.sh factory/scripts/lib-issues.sh \
+  factory/scripts/lib-preuves.sh factory/scripts/lib-verdict.sh factory/scripts/statuts.sh factory/scripts/statuts.table scripts/dashboard.sh scripts/etat-issues.sh scripts/statuts.sh; then
+# li_depot [statut de F-28] : dépôt jetable (bs_depot) dont le backlog a F-28 (PRD présent, statut au choix, « À faire » par défaut) et F-29 (À faire) ; les issues se créent avec bs_issue ou li_issue
+li_depot() { bs_depot; printf '%s\n' "| F-28 | B | P1 | ${1:-À faire} | \`docs/prd/p.md\` | |" '| F-29 | B | P1 | À faire | | |' | st_backlog; }
+li_issue() { bs_issue "$1" "À faire" "$2" "" none; } # li_issue <id> <valeur brute du champ besoin> : issue À faire, sans PRD ni branche (aucun constat propre)
+li_sortie() { scripts/statuts.sh > "$racine_tmp/li.out" 2> "$racine_tmp/li.err"; echo "$?" > "$racine_tmp/li.code"; }
+
+# ca01 : une liste de besoins connus n'est pas une erreur E12
+li_depot; li_issue 023-71 '[F-28, F-29]'
+st_cas "ca01_liste : « [F-28, F-29] » avec F-28 et F-29 au backlog : aucun E12 (aucun constat)" 0 <<'TXT'
+STATUTS : 0 erreur(s), 0 avis
+TXT
+
+# ca08 : un identifiant inconnu est signalé seul, les autres comptent
+li_depot "Spécifié"; bs_issue 023-71 "En cours" '[F-28, F-99]' feat/b
+st_cas "ca08_liste : « [F-28, F-99] » : exactement un E12 pour F-99 ; l'issue compte pour F-28 (E07 de F-28 : issue démarrée)" 1 <<'TXT'
+ERREUR E07 besoin F-28 : statut Spécifié en retard : l'issue 023-71 est démarrée
+ERREUR E12 issue 023-71 : besoin « F-99 » inconnu du backlog
+STATUTS : 2 erreur(s), 0 avis
+TXT
+bs_issue 023-71 "En cours" 'F-28' feat/b; li_sortie; cp "$racine_tmp/li.out" "$racine_tmp/li.scalaire"
+bs_issue 023-71 "En cours" '[F-28, F-99]' feat/b; li_sortie
+verifier "ca08_liste : les constats de F-28 (E07) sont ceux de « besoin: F-28 »" 0 "" test "$(grep '^ERREUR E07' "$racine_tmp/li.out")" = "$(grep '^ERREUR E07' "$racine_tmp/li.scalaire")" -a -n "$(grep '^ERREUR E07' "$racine_tmp/li.out")"
+
+# ca09 : plusieurs identifiants inconnus : une ligne E12 chacun, dans l'ordre de la liste
+li_depot; li_issue 023-71 '[F-99, F-28, F-98]'
+st_cas "ca09_liste : « [F-99, F-28, F-98] » : deux E12, dans l'ordre de la liste (F-99 puis F-98)" 1 <<'TXT'
+ERREUR E12 issue 023-71 : besoin « F-99 » inconnu du backlog
+ERREUR E12 issue 023-71 : besoin « F-98 » inconnu du backlog
+STATUTS : 2 erreur(s), 0 avis
+TXT
+
+# ca10 : liste sans identifiant
+li_depot; li_issue 023-71 '[]'; li_issue 023-72 '[ , ]'; li_issue 023-73 '[ ]'
+st_cas "ca10_liste : « [] », « [ , ] » et « [ ] » : un seul E12 « liste de besoins vide » par issue, aucun autre E12" 1 <<'TXT'
+ERREUR E12 issue 023-71 : liste de besoins vide
+ERREUR E12 issue 023-72 : liste de besoins vide
+ERREUR E12 issue 023-73 : liste de besoins vide
+STATUTS : 3 erreur(s), 0 avis
+TXT
+
+# ca11 : 64 identifiants distincts au plus
+li_depot; { printf '%s\n' '| F-28 | B | P1 | À faire | | |'; for li_n in $(seq 101 165); do printf '| F-%s | B | P1 | À faire | | |\n' "$li_n"; done; } | st_backlog
+li_liste() { local li_i li_r="" li_s=""; for li_i in $(seq 101 $((100 + $1))); do li_r="$li_r$li_s F-$li_i"; li_s=","; done; printf '[%s]' "$li_r"; }
+li_issue 023-71 "$(li_liste 65)"; li_issue 023-72 "$(li_liste 64)"
+st_cas "ca11_liste : 65 identifiants distincts connus = E12 « liste de besoins : plus de 64 identifiants » ; 64 identifiants = aucun E12" 1 <<'TXT'
+ERREUR E12 issue 023-71 : liste de besoins : plus de 64 identifiants
+STATUTS : 1 erreur(s), 0 avis
+TXT
+li_depot; { printf '%s\n' '| F-28 | B | P1 | À faire | | |'; for li_n in $(seq 101 165); do printf '| F-%s | B | P1 | À faire | | |\n' "$li_n"; done; } | st_backlog
+li_issue 023-71 "[$(li_liste 64 | tr -d '[]'), F-101, F-102, F-103]"
+st_cas "ca11_liste : les doublons ne comptent pas (64 distincts + 3 répétés = aucun E12)" 0 <<'TXT'
+STATUTS : 0 erreur(s), 0 avis
+TXT
+li_depot; { printf '%s\n' '| F-28 | B | P1 | À faire | | |'; for li_n in $(seq 101 165); do printf '| F-%s | B | P1 | À faire | | |\n' "$li_n"; done; } | st_backlog
+li_issue 023-71 "[F-999, $(li_liste 65 | tr -d '[]')]"
+st_cas "ca11_liste : au-delà de 64, les 64 premiers sont retenus (F-999 inconnu en tête : E12 de taille et E12 de F-999 ; F-165, hors des 64 retenus, n'est pas rapproché)" 1 <<'TXT'
+ERREUR E12 issue 023-71 : liste de besoins : plus de 64 identifiants
+ERREUR E12 issue 023-71 : besoin « F-999 » inconnu du backlog
+STATUTS : 2 erreur(s), 0 avis
+TXT
+
+# ca12 : doublons, éléments vides et guillemets de bord
+li_depot; li_issue 023-71 '[F-28, F-99, F-99, , F-98, F-28]'
+st_cas "ca12_liste : doublons et élément vide ignorés sans message : sortie de « [F-28, F-99, F-98] »" 1 <<'TXT'
+ERREUR E12 issue 023-71 : besoin « F-99 » inconnu du backlog
+ERREUR E12 issue 023-71 : besoin « F-98 » inconnu du backlog
+STATUTS : 2 erreur(s), 0 avis
+TXT
+li_issue 023-71 "['F-28', \"F-29\"]"
+st_cas "ca12_liste : « ['F-28', \"F-29\"] » : guillemets de bord retirés, aucun E12" 0 <<'TXT'
+STATUTS : 0 erreur(s), 0 avis
+TXT
+li_issue 023-71 "[ 'F-99' , \"F-98\" ]"
+st_cas "ca12_liste : espaces et guillemets de bord retirés de chaque élément inconnu (la valeur citée est l'identifiant seul)" 1 <<'TXT'
+ERREUR E12 issue 023-71 : besoin « F-99 » inconnu du backlog
+ERREUR E12 issue 023-71 : besoin « F-98 » inconnu du backlog
+STATUTS : 2 erreur(s), 0 avis
+TXT
+
+# ca13 : liste d'un élément = scalaire, octet pour octet (stdout, stderr, code)
+li_depot "Spécifié"; bs_issue 023-71 "En cours" 'F-28' feat/b; li_sortie
+cp "$racine_tmp/li.out" "$racine_tmp/li.s.out"; cp "$racine_tmp/li.err" "$racine_tmp/li.s.err"; cp "$racine_tmp/li.code" "$racine_tmp/li.s.code"
+bs_issue 023-71 "En cours" '[F-28]' feat/b; li_sortie
+verifier "ca13_liste : « [F-28] » et « F-28 » sur le même dépôt : stdout, stderr et code identiques (E07 non vide)" 0 "" test "$(cat "$racine_tmp/li.out" "$racine_tmp/li.err" "$racine_tmp/li.code" | cksum)" = "$(cat "$racine_tmp/li.s.out" "$racine_tmp/li.s.err" "$racine_tmp/li.s.code" | cksum)" -a -s "$racine_tmp/li.s.out" -a "$(grep -c '^ERREUR E07 besoin F-28' "$racine_tmp/li.out")" = 1
+
+# ca14 : valeur sans crochets (ou crochet non fermé) : scalaire lu comme avant
+li_depot; li_issue 023-71 '[F-28, F-29'; li_issue 023-72 'F-28, F-29'; li_issue 023-73 ''; li_issue 023-74 'F-28]'
+st_cas "ca14_scalaire : « [F-28, F-29 », « F-28, F-29 », vide et « F-28] » restent des scalaires inconnus (texte et espaces d'avant)" 1 <<'TXT'
+ERREUR E12 issue 023-71 : besoin « [F-28, F-29 » inconnu du backlog
+ERREUR E12 issue 023-72 : besoin « F-28, F-29 » inconnu du backlog
+ERREUR E12 issue 023-73 : besoin «  » inconnu du backlog
+ERREUR E12 issue 023-74 : besoin « F-28] » inconnu du backlog
+STATUTS : 4 erreur(s), 0 avis
+TXT
+
+# cs01 : éléments hostiles lus comme du texte
+li_depot
+li_hostiles=('$(touch${IFS}marque)' '`touch${IFS}marque`' '*' '.*' 'F-28;touch${IFS}marque' '--help' 'F-*')
+li_issue 023-71 "[F-28, $(printf '%s, ' "${li_hostiles[@]}")F-29]"
+st_cas "cs01_liste : éléments « \$(…) », « \`…\` », « * », « .* », « F-28;… », « --help » et « F-* » : un E12 chacun (valeur littérale), F-28 et F-29 reconnus" 1 <<'TXT'
+ERREUR E12 issue 023-71 : besoin « $(touch${IFS}marque) » inconnu du backlog
+ERREUR E12 issue 023-71 : besoin « `touch${IFS}marque` » inconnu du backlog
+ERREUR E12 issue 023-71 : besoin « * » inconnu du backlog
+ERREUR E12 issue 023-71 : besoin « .* » inconnu du backlog
+ERREUR E12 issue 023-71 : besoin « F-28;touch${IFS}marque » inconnu du backlog
+ERREUR E12 issue 023-71 : besoin « --help » inconnu du backlog
+ERREUR E12 issue 023-71 : besoin « F-* » inconnu du backlog
+STATUTS : 7 erreur(s), 0 avis
+TXT
+scripts/dashboard.sh --sortie "$racine_tmp/li.html" > /dev/null 2>&1
+verifier "cs01_liste : ni le contrôle ni le dashboard n'ont lancé de commande (fichier « marque » absent, un seul « F-28 » reconnu : « F-* » ne désigne pas F-28)" 0 "" test ! -e marque
+
+# cs02 : contrôles, séparateurs internes et très longue valeur neutralisés
+li_depot
+li_long="$(printf 'y%.0s' $(seq 1 10000))"
+li_issue 023-71 "[F-28, a"$'\r'"ERREUR E99 forgé"$'\033'"[31m, b"$'\036'"c"$'\037'"d, $li_long]"
+li_sortie
+verifier "cs02_liste : code 1, sortie d'erreur vide, trois E12 et le récapitulatif (aucune ligne forgée), aucun caractère de contrôle" 0 "" test "$(cat "$racine_tmp/li.code")|$(wc -c < "$racine_tmp/li.err" | tr -d ' ')|$(wc -l < "$racine_tmp/li.out" | tr -d ' ')|$(LC_ALL=C grep -a -c "$(printf '[\001-\037\177]')" "$racine_tmp/li.out")" = "1|0|4|0"
+verifier_exact "cs02_liste : valeurs neutralisées (CR = espace, ESC et séparateurs retirés) et valeur de 10 000 caractères tronquée à 120 caractères suivis de « … »" 0 "ERREUR E12 issue 023-71 : besoin « a ERREUR E99 forgé[31m » inconnu du backlog
+ERREUR E12 issue 023-71 : besoin « bcd » inconnu du backlog
+ERREUR E12 issue 023-71 : besoin « $(printf 'y%.0s' $(seq 1 120))… » inconnu du backlog
+STATUTS : 3 erreur(s), 0 avis" cat "$racine_tmp/li.out"
+
+# cs05 : comparaison littérale, jamais par préfixe ni sous-chaîne
+li_depot
+li_issue 023-71 '[F-2, F-28, F-280, f-28, F-2 8, -F-28]'
+st_cas "cs05_liste : seul l'identifiant égal octet pour octet à une ligne du backlog est reconnu (F-2, F-280, f-28, « F-2 8 » et « -F-28 » inconnus ; F-28 reconnu)" 1 <<'TXT'
+ERREUR E12 issue 023-71 : besoin « F-2 » inconnu du backlog
+ERREUR E12 issue 023-71 : besoin « F-280 » inconnu du backlog
+ERREUR E12 issue 023-71 : besoin « f-28 » inconnu du backlog
+ERREUR E12 issue 023-71 : besoin « F-2 8 » inconnu du backlog
+ERREUR E12 issue 023-71 : besoin « -F-28 » inconnu du backlog
+STATUTS : 5 erreur(s), 0 avis
+TXT
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

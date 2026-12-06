@@ -2,3 +2,6 @@
 # Node
 node_modules/
 dist/
+
+# Journaux des suites complètes (scripts/lancer-suite.sh)
+.factory/

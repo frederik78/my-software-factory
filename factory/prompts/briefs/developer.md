@@ -28,7 +28,7 @@ Constats récurrents : lis docs/constats-recurrents.md en entier avant de coder 
 Comportements non fixés par le PRD : choisis le plus sûr et cohérent avec l'existant, et liste-le dans « À trancher par l'utilisateur » de ton rapport.
 
 Règles : factory/prompts/developer.md (TDD strict, RED constaté, nom des tests avec l'identifiant du critère, commits atomiques conventionnels, pas de push, pas
-de fusion). Avant chaque commit intermédiaire : tests ciblés, plus l'architecture si la structure change. Vérification : tests ciblés (`factory/scripts/tests/run.sh --touchees {{base}}` dans la factory, la commande ciblée du projet ailleurs) et `scripts/criteres-sans-test.sh {{id}}` ; ni suite complète ni `scripts/fin-issue.sh` (la session les lance). Jamais le build directement dans le dépôt. Aucune dépendance sans me la signaler avec sa licence.
+de fusion). Avant chaque commit intermédiaire : tests ciblés, plus l'architecture si la structure change. Vérification : tests ciblés (`factory/scripts/tests/run.sh --touchees {{base}}` dans la factory, la commande ciblée du projet ailleurs) et `scripts/criteres-sans-test.sh {{id}}` ; `scripts/verify-clean.sh` sur les sections touchées avant ton rapport (un test ne suppose pas un dépôt Git avec historique : la suite tourne en copie sans `.git`, voir `factory/prompts/developer.md`) ; ni suite complète ni `scripts/fin-issue.sh` (la session les lance). Jamais le build directement dans le dépôt. Aucune dépendance sans me la signaler avec sa licence.
 
 Rapport : factory/prompts/report-format.md, complet, 60 lignes au plus. Un rapport vide ou sans preuve sera refusé et la mission relancée.
 ```

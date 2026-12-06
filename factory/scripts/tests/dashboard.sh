@@ -2784,7 +2784,7 @@ kn_ca04() { # kn_ca04 <page>
   printf '%s\n' "$f" | grep -q -F "font-family: $kn_pile;" && printf '%s\n' "$f" | grep -F "font-family: $kn_pile;" | grep -q '^body {' || { echo "police du corps"; return 1; }
   ! printf '%s\n' "$f" | grep -qi '@font-face' || { echo "@font-face"; return 1; }
 }
-kn_contient() { local t="$1" m; shift; for m in "$@"; do printf '%s\n' "$t" | grep -q -F -e "$m" || { echo "absent : $m"; return 1; }; done; } # kn_contient <texte> <motif>... : chaque motif figure dans le texte
+kn_contient() { local t="$1" m; shift; for m in "$@"; do grep -q -F -e "$m" <<<"$t" || { echo "absent : $m"; return 1; }; done; } # kn_contient <texte> <motif>... : chaque motif figure dans le texte
 kn_ca05() { # kn_ca05 <page>
   local f s v l reste
   f="$(kn_feuille < "$1" | kn_hors_print)"

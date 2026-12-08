@@ -6,6 +6,7 @@ if section "revue parallèle : documentation, version et non-régression (PRD 00
   'factory/*' AGENTS.md .factory.conf docs/reviews/README.md docs/prd/006-revue-parallele.md 'docs/reviews/*' docs/reviews backlog.md docs/issues/006- scripts/statuts.sh scripts/verdict-revue.sh scripts/config-factory.sh scripts/etat-issues.sh scripts/fin-issue.sh scripts/dashboard.sh; then
 rp7_trois="code-reviewer-conformite code-reviewer-qualite code-reviewer-securite"
 rp7_cles="AGENT_MODEL_COMPLIANCE AGENT_EFFORT_COMPLIANCE AGENT_MODEL_QUALITY AGENT_EFFORT_QUALITY AGENT_MODEL_SECURITY AGENT_EFFORT_SECURITY"
+rp7_cles_readme="AGENT_MODELE_CONFORMITE AGENT_EFFORT_CONFORMITE AGENT_MODELE_QUALITE AGENT_EFFORT_QUALITE AGENT_MODELE_SECURITE AGENT_EFFORT_SECURITE" # noms encore cités par factory/README.md jusqu'à l'issue 020-04
 rp7_base=079bc8cbfb741b8892216969cab46267a8015440 # parent du premier commit de F-02 (issue 006-01 en cours)
 rp7_ligne() { lire_depot "$depot" "$1" | awk -v s="$2" 'index($0, s) == 1 { print; exit }'; } # première ligne du fichier qui commence par le texte (fixe)
 rp7_cite() { # rp7_cite <chemin> <début de ligne> <texte fixe>... : la ligne cite chaque texte
@@ -44,7 +45,7 @@ done
 rp7_r=factory/README.md
 verifier "ca26_readme_section_roles_liste_les_trois_relecteurs" 0 "" rp7_dans $rp7_r '^## 1\. ' '^## 2\. ' code-reviewer-conformite code-reviewer-qualite code-reviewer-securite
 verifier "ca26_readme_tableau_mode_revue_defaut_valeurs_et_code_64" 0 "" rp7_ligne_cite $rp7_r '| `MODE_REVUE`' '`parallele`' '`unique`' 64
-for rp7_k in $rp7_cles; do
+for rp7_k in $rp7_cles_readme; do
   verifier "ca26_readme_tableau_${rp7_k}_defaut_vide_et_code_64" 0 "" rp7_ligne_cite $rp7_r "| \`$rp7_k\`" "vide" 64 "${rp7_k%_*}"
 done
 verifier "ca26_readme_exception_de_precedence_la_cle_du_role_l_emporte_sur_roles_conf" 0 "" rp7_dans $rp7_r '^### Configuration du projet' '^## 7\. ' "la clé du rôle l'emporte sur l'entrée du rôle dans \`factory/claude/roles.conf\`"

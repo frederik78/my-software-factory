@@ -228,7 +228,7 @@ printf '%s\n' "$sortie" | tail -1 | grep -Eq "autorisation d'ignorés venue de l
 fi
 if section "fin-issue.sh : clés aux noms anglais et valeurs anglaises (PRD 020, CA-04, CA-10)" \
   docs/prd/001-m.md factory/scripts/criteres-sans-test.sh factory/scripts/fin-issue.sh factory/scripts/lib-config.sh factory/scripts/lib-issues.sh \
-  factory/scripts/statuts.table factory/scripts/verify-clean.sh scripts/fin-issue.sh scripts/verify-clean.sh; then
+  factory/scripts/statuts.table factory/scripts/verify-clean.sh scripts/fin-issue.sh scripts/migrer-config.sh scripts/verify-clean.sh; then
 FACTORY_REUSE_SUITE_RESULT=no; export FACTORY_REUSE_SUITE_RESULT
 p="$(nouveau_projet)"; cd "$p" || exit 1
 git init -q .; printf 'args.txt\n' > .gitignore

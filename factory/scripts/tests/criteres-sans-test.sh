@@ -427,7 +427,7 @@ verifier "ca17_Java, Python, Kotlin, JS/TS : résultat inchangé" 0 "^OK +002-05
 rm -f .factory.conf
 fi
 
-if section "criteres-sans-test.sh : clé BASH_TEST_FUNCTIONS (liste des fonctions de test bash)" \
+if section "criteres-sans-test.sh : clé TESTS_BASH_FONCTIONS (liste des fonctions de test bash)" \
   docs/prd/002-m.md factory/scripts/criteres-sans-test.sh factory/scripts/lib-config.sh factory/scripts/lib-issues.sh factory/scripts/statuts.table \
   scripts/criteres-sans-test.sh; then
 p="$(nouveau_projet)"; cd "$p" || exit 1
@@ -506,7 +506,7 @@ sortie_f="$(printf 'BASH_TEST_FUNCTIONS=ab\033[31mc\r\n' > .factory.conf; script
 rm -f .factory.conf
 fi
 
-if section "criteres-sans-test.sh : clé TESTS_DIR (dossier des tests)" \
+if section "criteres-sans-test.sh : clé DOSSIER_TESTS (dossier des tests)" \
   docs/prd/002-m.md factory/scripts/config-factory.sh factory/scripts/criteres-sans-test.sh factory/scripts/lib-config.sh factory/scripts/lib-issues.sh \
   factory/scripts/statuts.table factory/scripts/tests factory/templates/.factory.conf scripts/config-factory.sh scripts/criteres-sans-test.sh; then
 p="$(nouveau_projet)"; cd "$p" || exit 1

@@ -3,7 +3,7 @@
 [ "${suite_initialisee:-}" = "$$" ] || { suite_entete="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/entete.sh"; [ ! -L "$suite_entete" ] || { echo "GARDE-FOU : fichier de tests lien symbolique (lib/entete.sh) : arrêt de la suite" >&2; exit 2; }; [ -f "$suite_entete" ] && [ -r "$suite_entete" ] || { echo "GARDE-FOU : fichier de tests absent ou illisible (lib/entete.sh) : arrêt de la suite" >&2; exit 2; }; . "$suite_entete"; } # chargement : lib/entete.sh
 
 if section "notifier.sh (courriel par commande paramétrable)" \
-  factory/scripts/lib-config.sh factory/scripts/notifier.sh scripts/notifier.sh; then
+  factory/scripts/lib-config.sh factory/scripts/notifier.sh scripts/migrer-config.sh scripts/notifier.sh; then
 p="$(nouveau_projet)"; cd "$p" || exit 1
 mkdir outils; printf 'Constat bloquant restant\nBranche : feat/x\n' > corps.txt
 cat > outils/faux-envoi.sh <<'FIN'

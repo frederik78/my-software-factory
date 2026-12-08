@@ -5,7 +5,7 @@
 if section "revue parallèle : documentation, version et non-régression (PRD 006, issue 006-07)" \
   'factory/*' AGENTS.md .factory.conf docs/reviews/README.md docs/prd/006-revue-parallele.md 'docs/reviews/*' docs/reviews backlog.md docs/issues/006- scripts/statuts.sh scripts/verdict-revue.sh scripts/config-factory.sh scripts/etat-issues.sh scripts/fin-issue.sh scripts/dashboard.sh; then
 rp7_trois="code-reviewer-conformite code-reviewer-qualite code-reviewer-securite"
-rp7_cles="AGENT_MODELE_CONFORMITE AGENT_EFFORT_CONFORMITE AGENT_MODELE_QUALITE AGENT_EFFORT_QUALITE AGENT_MODELE_SECURITE AGENT_EFFORT_SECURITE"
+rp7_cles="AGENT_MODEL_COMPLIANCE AGENT_EFFORT_COMPLIANCE AGENT_MODEL_QUALITY AGENT_EFFORT_QUALITY AGENT_MODEL_SECURITY AGENT_EFFORT_SECURITY"
 rp7_base=079bc8cbfb741b8892216969cab46267a8015440 # parent du premier commit de F-02 (issue 006-01 en cours)
 rp7_ligne() { lire_depot "$depot" "$1" | awk -v s="$2" 'index($0, s) == 1 { print; exit }'; } # première ligne du fichier qui commence par le texte (fixe)
 rp7_cite() { # rp7_cite <chemin> <début de ligne> <texte fixe>... : la ligne cite chaque texte
@@ -58,16 +58,16 @@ rp7_bloc() { # rp7_bloc <chemin> <clé> : les lignes de commentaire (#) qui pré
 }
 rp7_bloc_cite() { local b t c="$1" k="$2"; shift 2; b="$(rp7_bloc "$c" "$k")"; [ -n "$b" ] || { echo "aucun commentaire au-dessus de $k dans $c"; return 1; }
   for t in "$@"; do grep -qF -e "$t" <<<"$b" || { echo "« $t » absent du commentaire de $k dans $c"; return 1; }; done; }
-rp7_cles_connues() { local k t; t="$(lire_depot "$depot" factory/scripts/lib-config.sh)"; for k in MODE_REVUE $rp7_cles; do grep -q -e "^$k " <<<"$t" || { echo "$k inconnue de lib-config.sh"; return 1; }; done; }
+rp7_cles_connues() { local k t; t="$(lire_depot "$depot" factory/scripts/lib-config.sh)"; for k in REVIEW_MODE $rp7_cles; do grep -Eq -e "(^| )$k( |\$)" <<<"$t" || { echo "$k inconnue de lib-config.sh"; return 1; }; done; }
 rp7_valeur() { lire_depot "$depot" "$1" | grep -x -e "$2"; }
 for rp7_f in .factory.conf factory/templates/.factory.conf; do
   rp7_n="$(printf '%s' "$rp7_f" | tr -c 'A-Za-z0-9\n' '_')"
-  verifier "ca27_${rp7_n}_mode_revue_parallele_present" 0 "" rp7_valeur "$rp7_f" "MODE_REVUE=parallele"
-  verifier "ca27_${rp7_n}_commentaire_de_mode_revue_dit_les_deux_valeurs_et_le_retour_a_l_ancien_comportement" 0 "" rp7_bloc_cite "$rp7_f" MODE_REVUE "unique" "parallele" "MODE_REVUE=unique" "ancien"
+  verifier "ca27_${rp7_n}_mode_revue_parallele_present" 0 "" rp7_valeur "$rp7_f" "REVIEW_MODE=parallel"
+  verifier "ca27_${rp7_n}_commentaire_de_mode_revue_dit_les_deux_valeurs_et_le_retour_a_l_ancien_comportement" 0 "" rp7_bloc_cite "$rp7_f" REVIEW_MODE "single" "parallel" "REVIEW_MODE=single" "ancien"
   for rp7_k in $rp7_cles; do
     verifier "ca27_${rp7_n}_${rp7_k}_documentee_a_valeur_vide" 0 "" rp7_valeur "$rp7_f" "$rp7_k="
   done
-  verifier "ca27_${rp7_n}_commentaire_des_six_cles_dit_la_precedence_et_roles_conf" 0 "" rp7_bloc_cite "$rp7_f" AGENT_MODELE_CONFORMITE "factory/claude/roles.conf" "AGENT_MODELE" "l'emporte" "vide" "./factory/sync.sh"
+  verifier "ca27_${rp7_n}_commentaire_des_six_cles_dit_la_precedence_et_roles_conf" 0 "" rp7_bloc_cite "$rp7_f" AGENT_MODEL_COMPLIANCE "factory/claude/roles.conf" "AGENT_MODEL" "l'emporte" "vide" "./factory/sync.sh"
   verifier "ca27_${rp7_n}_ne_dit_plus_que_l_en_tete_d_un_prompt_l_emporte" 1 "" grep -qF "L'en-tête d'un prompt" <(lire_depot "$depot" "$rp7_f")
   verifier "ca27_${rp7_n}_les_six_cles_sont_des_cles_connues_de_lib_config" 0 "" rp7_cles_connues
 done

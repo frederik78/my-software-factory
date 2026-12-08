@@ -3036,7 +3036,7 @@ fi
 if section "dashboard.sh : thème, option --theme et minutes aux noms et valeurs anglais (PRD 020, issue 020-02, CA-05, CA-11)" \
   factory/assets/pico.classless.min.css factory/scripts factory/scripts/dashboard.sh factory/scripts/lib-besoins.sh factory/scripts/lib-config.sh factory/scripts/lib-constats.sh \
   factory/scripts/lib-dependances.sh factory/scripts/lib-fusion.sh factory/scripts/lib-issues.sh factory/scripts/lib-preuves.sh factory/scripts/lib-verdict.sh \
-  factory/scripts/statuts.sh factory/scripts/statuts.table scripts/dashboard.sh; then
+  factory/scripts/statuts.sh factory/scripts/statuts.table factory/scripts/tests scripts/dashboard.sh scripts/migrer-config.sh; then
 v20_base="7bda7ef"                 # le dernier commit d'avant la livraison : la référence est le dashboard.sh de ce commit (pages d'avant, thèmes clair, sombre, auto)
 v20_sans_h() { grep -v 'Généré le' "$1"; } # v20_sans_h <page> : la page sans son horodatage
 p="$(nouveau_projet)"; cd "$p" || exit 1

@@ -3,12 +3,12 @@ id: 020-02
 titre: Lecteurs de clés aux nouveaux noms, valeurs anglaises avec transition, configuration du dépôt
 prd: docs/prd/020-parametres-en-anglais.md
 besoin: F-41
-statut: En revue
+statut: Fait
 depend_de: [020-01]
 criteres: [CA-04, CA-05, CA-08, CA-10, CA-11, CA-15, CS-05]
 branche: feat/020-02-lecteurs-et-valeurs-anglaises
-commits: []
-revue:
+commits: [5fd6ef9, f349377, 6d1e131, 8aa720c, 682f0b4, 9457c9f, c4b04c3, 226ffda, 7013b6b, bc6e43a, f5acd67, fc3cb92, ab5ef5b, 23c97d3, 1fb1ab1, 48daef1, 615dc36, 902ed5c]
+revue: docs/reviews/020-02.md
 ---
 
 ## Objectif
@@ -35,3 +35,4 @@ Un test par critère RED puis GREEN ; pages du dashboard avant / après comparé
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - Zones partagées : `scripts/dashboard.sh` (PRD 016, 017), `.factory.conf` et son modèle (PRD 013, 016, 019, F-40) : ne part pas en même temps qu'une issue qui les touche.
 - 2026-12-03 : revue 020-01 (MINEURS reportés ici) : (1) `lib-config.sh` : l'avertissement d'ancien nom n'est pas dédupliqué quand `config_valeur` est appelée dans une substitution de commande (la variable est perdue dans le sous-shell) : RG-05 « au plus une fois par commande » doit être tenu quand 020-02 lit deux fois la même clé ; (2) cas de refus de `Yes`, `YES` et `yes` suivi d'un saut de ligne (CA-10) ; (3) messages de refus à mettre à jour (« oui ou non attendu », « unique ou parallele attendu ») ; (4) retirer les alias `AGENT_MODELE_DEFAUT` et `AGENTS_RETRAIT_MINUTES_DEFAUT` de `lib-config.sh` ; (5) `dashboard.sh` et `sync-claude.sh` affichent encore l'ancien nom dans leurs messages de refus.
+- 2026-12-08 : FIN-ISSUE OK 020-02 902ed5c : 6135 tests, 0 échec, 0 ignoré

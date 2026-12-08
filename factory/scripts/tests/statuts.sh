@@ -2691,7 +2691,8 @@ STATUTS : 5 erreur(s), 0 avis
 TXT
 fi
 if section "statuts.sh : une issue qui liste un besoin compte pour lui dans tous les contrôles (PRD 023, issue 023-02)" \
-  backlog.md docs/issues/ docs/prd docs/prd/p.md docs/prd/q.md docs/reviews docs/reviews/revue.md factory/scripts/lib-besoins.sh factory/scripts/statuts.sh scripts/statuts.sh; then
+  backlog.md docs/issues/ docs/prd docs/prd/p.md docs/prd/q.md docs/reviews docs/reviews/revue.md docs/prd/001-m.md factory/scripts/lib-besoins.sh factory/scripts/statuts.sh factory/scripts/dashboard.sh factory/scripts/consigner.sh \
+  factory/scripts/etat-issues.sh factory/scripts/couverture-prd.sh factory/scripts/fin-issue.sh factory/scripts/tests/golden/ca25-sorties.txt scripts/statuts.sh; then
 # ms_depot <statut de F-28> <statut de F-29> [PRD de F-29] : dépôt jetable (bs_depot) dont le backlog a F-28 (p.md) et F-29 (p.md par défaut) aux statuts donnés ; feat/b est fusionnée dans develop, feat/nf ne l'est pas
 ms_depot() {
   bs_depot
@@ -2773,5 +2774,94 @@ st_cas "ca17_secondaire : PRD de l'issue absent de la colonne PRD du principal F
 AVIS A14 issue 023-81 : PRD docs/prd/q.md non listé dans le backlog pour le besoin F-28
 STATUTS : 0 erreur(s), 1 avis
 TXT
+
+# ca25 : sur un dépôt dont toutes les issues ont un besoin scalaire (ou une valeur sans crochets), les sorties sont celles d'avant le besoin, octet pour octet (référence figée :
+# tests/golden/ca25-sorties.txt, produite par la version précédente, 7bda7ef). ms_sorties_ca25 : dépôt déterministe ; écrit sur la sortie standard statuts.sh (stdout, stderr, code), le corps
+# du dashboard (sans date, hash de commit remplacé), etat-issues.sh et les consignations demarrer, en-revue et besoin en-cours.
+ms_sorties_ca25() {
+  garde_ecriture ms_sorties_ca25 || return $?
+  export GIT_AUTHOR_DATE="2026-11-18T10:00:00+0000" GIT_COMMITTER_DATE="2026-11-18T10:00:00+0000"
+  bs_depot
+  gd_ config user.name t; gd_ config user.email t@t; gd_ config commit.gpgsign false
+  printf '%s\n' '| F-01 | Premier | P1 | Spécifié | `docs/prd/p.md` | |' '| F-02 | Second | P2 | Spécifié | `docs/prd/p.md` | |' '| F-03 | Troisième | P2 | En cours | `docs/prd/p.md` | |' \
+    '| F-04 | Quatrième | P3 | En revue | `docs/prd/p.md` | |' '| F-05 | Cinquième | P1 | Fait | `docs/prd/p.md` | |' '| F-06 | Sixième | P1 | Fait | `docs/prd/q.md` | |' \
+    '| F-07 | Septième | P3 | Abandonnée | | Abandonné par l utilisateur |' '| F-08 | Huitième | P3 | En cours | | |' | st_backlog
+  bs_issue 023-01 "À faire" F-01 "" none
+  bs_issue 023-02 "En cours" F-02 feat/b docs/prd/q.md
+  bs_issue 023-03 "En cours" F-03 feat/b
+  bs_issue 023-04 "En revue" F-04 feat/b
+  bs_issue 023-05 Fait F-05 feat/b
+  bs_issue 023-06 Fait F-06 feat/nf
+  bs_issue 023-07 "En cours" F-07 feat/b
+  bs_issue 023-08 "À faire" "" "" none
+  bs_issue 023-09 "À faire" "F-99" "" none
+  bs_issue 023-10 "À faire" "F-01, F-03" "" none
+  bs_issue 023-11 "À faire" "[a-z" "" none
+  bs_issue 023-12 "En cours" '"F-03"' feat/b
+  bs_issue 023-13 Abandonnée F-01 "" none "- 2026-12-08 : Abandonnée (raison)."
+  gd_ add -A; gd_ commit -qm fixtures
+  printf '== statuts\n'; scripts/statuts.sh 2>&1; printf 'code %s\n' "$?"
+  scripts/dashboard.sh --sortie "$racine_tmp/ca25.html" >/dev/null 2>&1
+  printf '== dashboard\n'; sed -n '/^<body>/,$p' "$racine_tmp/ca25.html" | grep -v '^<p>Généré le ' | sed -E 's/dernier commit : [0-9a-f]+ du/dernier commit : HASH du/'
+  printf '== etat-issues\n'; scripts/etat-issues.sh
+  gd_ checkout -q -b feat/023-01-x
+  printf '== consigner\n'; scripts/consigner.sh demarrer 023-01 feat/023-01-x 2>&1 | sed -E 's/\([0-9a-f]{7,}\)/(SHA)/'
+  scripts/consigner.sh en-revue 023-01 2>&1 | sed -E 's/\([0-9a-f]{7,}\)/(SHA)/'
+  scripts/consigner.sh besoin F-02 en-cours 2>&1 | sed -E 's/\([0-9a-f]{7,}\)/(SHA)/'
+  git log --format=%s develop..HEAD; git show --stat --format= HEAD
+  unset GIT_AUTHOR_DATE GIT_COMMITTER_DATE
+}
+ms_sorties_ca25 > "$racine_tmp/ca25.sorties" 2> "$racine_tmp/ca25.erreurs"
+verifier "ca25_non_regression : statuts.sh (stdout, stderr, code), page du dashboard (hors date), etat-issues.sh et consigner.sh sur un dépôt à besoins scalaires : identiques octet pour octet à la version précédente (golden/ca25-sorties.txt)" 0 "" cmp "$ici/golden/ca25-sorties.txt" "$racine_tmp/ca25.sorties"
+
+# ca26 : etat-issues.sh, fin-issue.sh et couverture-prd.sh ne lisent pas le champ besoin : une issue à liste de besoins donne la sortie de la même issue à besoin scalaire (principal seul)
+ms_trois() { # ms_trois : sorties (hash de commit masqué) de etat-issues.sh, couverture-prd.sh et fin-issue.sh dans le projet courant
+  scripts/etat-issues.sh 2>&1; printf 'code %s\n' "$?"
+  scripts/couverture-prd.sh docs/prd/001-m.md 2>&1; printf 'code %s\n' "$?"
+  FACTORY_REUSE_SUITE_RESULT=no scripts/fin-issue.sh 001-01 2>&1 | sed -E 's/[0-9a-f]{7,40}/SHA/g'; printf 'code %s\n' "${PIPESTATUS[0]}"
+}
+ms_p="$(nouveau_projet)"; cd "$ms_p" || exit 1
+git init -q .; printf 'args.txt\n' > .gitignore; mkdir -p docs/prd; printf -- '- **CA-10** x\n- **CA-11** y\n' > docs/prd/001-m.md
+issue_id "$ms_p" 001-01 "En cours" docs/prd/001-m.md "[CA-10]" "[]"; issue_id "$ms_p" 001-02 "En cours" docs/prd/001-m.md "[CA-11]" "[]"
+sed -i.bak 's/^statut:/besoin: F-28\nstatut:/' docs/issues/001-01-x.md docs/issues/001-02-x.md; rm docs/issues/*.bak
+fin_projet "echo '[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0'"
+ms_trois > "$racine_tmp/ms.scalaire"
+sed -i.bak 's/^besoin: F-28$/besoin: [F-28, F-29, F-30]/' docs/issues/001-01-x.md docs/issues/001-02-x.md; rm docs/issues/*.bak; commit_tout
+ms_trois > "$racine_tmp/ms.liste"
+verifier "ca26_scripts_inchanges : etat-issues.sh, couverture-prd.sh et fin-issue.sh : sortie et code identiques avec « besoin: [F-28, F-29, F-30] » et « besoin: F-28 » (fin-issue.sh : FIN-ISSUE OK présent)" 0 "" test -s "$racine_tmp/ms.scalaire" -a "$(grep -c '^FIN-ISSUE OK 001-01 SHA' "$racine_tmp/ms.scalaire")" = 1 -a "$(cat "$racine_tmp/ms.scalaire" | cksum)" = "$(cat "$racine_tmp/ms.liste" | cksum)"
+
+# cs04 : coût. 300 issues dont chacune liste 64 besoins d'un backlog de 200 besoins, contre 300 issues à besoin scalaire sur le même backlog : même ordre de durée, aucun appel Git de plus.
+# ms_volume <largeur> : dépôt jetable, 200 besoins (un tiers Fait, le reste En cours), 300 issues (un tiers Fait fusionnées, un tiers En cours, un tiers À faire) listant <largeur> besoins distincts
+ms_volume() {
+  garde_ecriture ms_volume || return $?
+  bs_depot
+  awk -v w="$1" -v c="$bs_c" 'BEGIN {
+    f = "backlog.md"; print "# Backlog\n\n## Besoins fonctionnels\n\n| ID | Besoin | Priorité | Statut | PRD | Décisions |\n|----|--------|----------|--------|-----|-----------|" > f
+    for (b = 1; b <= 200; b++) printf "| F-%03d | B | P1 | %s | `docs/prd/p.md` | |\n", b, (b % 3 == 0 ? "Fait" : "En cours") > f
+    close(f)
+    for (i = 1; i <= 300; i++) {
+      s = (i % 3 == 0 ? "Fait" : (i % 3 == 1 ? "En cours" : "À faire"))
+      if (w == 1) liste = sprintf("F-%03d", (i % 200) + 1)
+      else { liste = "["; for (k = 0; k < w; k++) liste = liste (k ? ", " : "") sprintf("F-%03d", ((i + k) % 200) + 1); liste = liste "]" }
+      g = sprintf("docs/issues/023-%04d-x.md", i)
+      printf "---\nid: 023-%04d\ntitre: T\nbesoin: %s\nprd: docs/prd/p.md\nstatut: %s\ndepend_de: []\ncriteres: [CA-01]\nbranche: %s\ncommits: [%s]\nrevue:%s\n---\n\n## Objectif\nx\n\n## Notes\n%s\n", \
+        i, liste, s, (s == "À faire" ? "" : "feat/b"), (s == "Fait" ? c : ""), (s == "Fait" ? " docs/reviews/revue.md" : ""), (s == "Fait" ? sprintf("- `FIN-ISSUE OK 023-%04d abc1234 : 1 test`", i) : "") > g
+      close(g)
+    }
+  }'
+}
+ms_mesure() { # ms_mesure <largeur> : durée (secondes) de statuts.sh dans $ms_duree, nombre d'appels Git dans $ms_git, récapitulatif dans $ms_recap
+  local debut
+  ms_volume "$1"
+  pr_shim_git
+  debut=$SECONDS
+  PATH="$racine_tmp/shim:$PATH" perl -e 'alarm 300; exec @ARGV' scripts/statuts.sh > "$racine_tmp/ms.out" 2> "$racine_tmp/ms.err"
+  ms_duree=$((SECONDS - debut)); ms_git="$(wc -l < "$racine_tmp/git.args" | tr -d ' ')"; ms_recap="$(tail -1 "$racine_tmp/ms.out")"
+}
+ms_mesure 1; ms_d1="$ms_duree"; ms_g1="$ms_git"; ms_r1="$ms_recap"
+ms_mesure 64; ms_d64="$ms_duree"; ms_g64="$ms_git"; ms_r64="$ms_recap"
+echo "  mesure cs04 : 300 issues, 200 besoins : scalaire $ms_d1 s ($ms_g1 appels Git), listes de 64 besoins $ms_d64 s ($ms_g64 appels Git)"
+verifier "cs04_liste : 300 issues de 64 besoins : durée $ms_d64 s au plus 3 fois celle des issues scalaires ($ms_d1 s, au moins 1 s), sans erreur de sortie, récapitulatif présent" 0 "" test "$ms_d64" -le $((3 * (ms_d1 > 1 ? ms_d1 : 1))) -a ! -s "$racine_tmp/ms.err" -a "${ms_r64#STATUTS : }" != "$ms_r64"
+verifier "cs04_liste : aucun appel Git de plus pour les listes de 64 besoins ($ms_g64) que pour les issues scalaires ($ms_g1)" 0 "" test "$ms_g64" -le "$ms_g1" -a "$ms_g1" -gt 0
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

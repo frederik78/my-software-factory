@@ -647,4 +647,93 @@ verifier_exact "cs04_FACTORY_MAX_ITERATIONS_REVUEX et FACTORY_MAX_REVIEW_ITERATI
 rm -f .factory.conf .factory.local.conf
 fi
 
+if section "PRD 020 / issue 020-02 : valeurs anglaises et leur transition, configuration du dépôt (CA-10, CS-05, CA-15)" \
+  factory/scripts/config-factory.sh factory/scripts/lib-config.sh scripts/config-factory.sh .factory.conf factory/templates/.factory.conf; then
+p="$(nouveau_projet)"; cd "$p" || exit 1
+# CA-10 : valeurs anglaises sans avertissement, anciennes valeurs traduites avec l'avertissement de RG-09, toute autre valeur refusée (64, jamais yes ni parallel par accident)
+v20_message() { # v20_message <clé> <attendu : « yes ou no », « single ou parallel »...>
+  printf '%s invalide : %s attendu (voir .factory.conf, .factory.local.conf, FACTORY_%s).' "$1" "$2" "$1"
+}
+v20_avert() { printf 'AVERTISSEMENT : valeur %s obsolète pour %s : écrivez %s' "$1" "$2" "$3"; }
+for spec in CLEANUP_AFTER_MERGE:--nettoyage-apres-fusion AUTO_CLOSE_NEED:--besoin-fait-auto AUTO_START:--demarrage-auto; do
+  cle="${spec%%:*}"; option="${spec#*:}"; rm -f .factory.conf .factory.local.conf
+  verifier_exact "ca10_$cle sans réglage : no" 0 "no" scripts/config-factory.sh "$option"
+  verifier_exact "ca10_$cle=yes : accepté, sans avertissement" 0 "yes" env "FACTORY_$cle=yes" scripts/config-factory.sh "$option"
+  verifier_exact "ca10_$cle=no : accepté, sans avertissement" 0 "no" env "FACTORY_$cle=no" scripts/config-factory.sh "$option"
+  verifier_exact "ca10_$cle=oui (ancienne valeur) : yes, avec l'avertissement de RG-09" 0 "$(v20_avert oui "$cle" yes)
+yes" env "FACTORY_$cle=oui" scripts/config-factory.sh "$option"
+  verifier_exact "ca10_$cle=non (ancienne valeur) : no, avec l'avertissement de RG-09" 0 "$(v20_avert non "$cle" no)
+no" env "FACTORY_$cle=non" scripts/config-factory.sh "$option"
+  printf '%s=oui\n' "$cle" > .factory.conf
+  verifier_exact "ca10_$cle=oui dans .factory.conf : yes, un seul avertissement" 0 "$(v20_avert oui "$cle" yes)
+yes" scripts/config-factory.sh "$option"
+  rm -f .factory.conf
+  for v in Yes YES No NO Oui 'oui ' 'yes ' ' no' $'yes\n' $'oui\n' 'yes no' '' true 1; do
+    verifier_exact "ca10_$cle=« $(printf '%s' "$v" | tr '\n' '~') » : refusé (64), message au nouveau nom, jamais yes" 64 "$(v20_message "$cle" "yes ou no")" env "FACTORY_$cle=$v" scripts/config-factory.sh "$option"
+  done
+done
+rm -f .factory.conf .factory.local.conf
+verifier_exact "ca10_REVIEW_MODE sans réglage : parallel" 0 "parallel" scripts/config-factory.sh --mode-revue
+verifier_exact "ca10_REVIEW_MODE=single : accepté, sans avertissement" 0 "single" env FACTORY_REVIEW_MODE=single scripts/config-factory.sh --mode-revue
+verifier_exact "ca10_REVIEW_MODE=parallel : accepté, sans avertissement" 0 "parallel" env FACTORY_REVIEW_MODE=parallel scripts/config-factory.sh --mode-revue
+verifier_exact "ca10_REVIEW_MODE=unique (ancienne valeur) : single, avec l'avertissement de RG-09" 0 "$(v20_avert unique REVIEW_MODE single)
+single" env FACTORY_REVIEW_MODE=unique scripts/config-factory.sh --mode-revue
+verifier_exact "ca10_REVIEW_MODE=parallele (ancienne valeur) : parallel, avec l'avertissement de RG-09" 0 "$(v20_avert parallele REVIEW_MODE parallel)
+parallel" env FACTORY_REVIEW_MODE=parallele scripts/config-factory.sh --mode-revue
+for v in Single PARALLEL Unique 'unique ' $'parallel\n' $'single\n' 'single parallel' '' auto; do
+  verifier_exact "ca10_REVIEW_MODE=« $(printf '%s' "$v" | tr '\n' '~') » : refusé (64), message au nouveau nom" 64 "$(v20_message REVIEW_MODE "single ou parallel")" env "FACTORY_REVIEW_MODE=$v" scripts/config-factory.sh --mode-revue
+done
+verifier_exact "ca10_sans option : les valeurs par défaut sont no, no, no, parallel et light" 0 "REVIEW_MODE=parallel
+CLEANUP_AFTER_MERGE=no
+AUTO_CLOSE_NEED=no
+AUTO_START=no
+DASHBOARD_THEME=light" sh -c 'scripts/config-factory.sh | grep -E "^(REVIEW_MODE|CLEANUP_AFTER_MERGE|AUTO_CLOSE_NEED|AUTO_START|DASHBOARD_THEME)="'
+printf 'REVIEW_MODE=unique\nCLEANUP_AFTER_MERGE=oui\n' > .factory.conf
+verifier_exact "ca10_sans option : la liste affiche la valeur traduite et un avertissement par clé et par commande" 0 "$(v20_avert unique REVIEW_MODE single)
+$(v20_avert oui CLEANUP_AFTER_MERGE yes)
+REVIEW_MODE=single
+CLEANUP_AFTER_MERGE=yes" sh -c 'scripts/config-factory.sh 2>&1 >/dev/null | grep -v "clé .* obsolète" ; scripts/config-factory.sh 2>/dev/null | grep -E "^(REVIEW_MODE|CLEANUP_AFTER_MERGE)="'
+rm -f .factory.conf
+
+# CS-05 : au même niveau, le nouveau nom l'emporte ; une valeur vide plus prioritaire est refusée, jamais lue comme yes
+printf 'BESOIN_FAIT_AUTO=oui\nAUTO_CLOSE_NEED=no\n' > .factory.conf
+verifier_exact "cs05_BESOIN_FAIT_AUTO=oui et AUTO_CLOSE_NEED=no au même niveau : no, ligne « ignorée », jamais yes" 0 "AVERTISSEMENT : clé BESOIN_FAIT_AUTO ignorée (.factory.conf) : AUTO_CLOSE_NEED y est aussi définie, supprimez BESOIN_FAIT_AUTO
+no" scripts/config-factory.sh --besoin-fait-auto
+printf 'AUTO_CLOSE_NEED=\n' > .factory.local.conf; printf 'BESOIN_FAIT_AUTO=oui\n' > .factory.conf
+verifier_exact "cs05_AUTO_CLOSE_NEED= (vide) dans .factory.local.conf, BESOIN_FAIT_AUTO=oui dans .factory.conf : 64, rien sur la sortie standard" 64 "$(v20_message AUTO_CLOSE_NEED "yes ou no")" scripts/config-factory.sh --besoin-fait-auto
+rm -f .factory.conf .factory.local.conf
+
+# CA-15 : .factory.conf de ce dépôt et son modèle n'emploient que les nouveaux noms et valeurs ; valeurs effectives = traductions de celles d'avant
+v20_anciens="$(scripts/config-factory.sh --correspondance | awk '{print $1}' | tr '\n' ' ')"
+v20_lignes_cle() { lire_depot "$depot" "$1" | grep -E '^[[:space:]]*[A-Z_]+[[:space:]]*='; } # v20_lignes_cle <fichier du dépôt> : les lignes de clé (hors commentaires et lignes vides)
+v20_ancien_nom() { # v20_ancien_nom <fichier> : vrai si une ligne de clé porte un ancien nom
+  local l k; while IFS= read -r l; do k="${l%%=*}"; k="${k//[[:space:]]/}"; case " $v20_anciens " in *" $k "*) return 0 ;; esac; done < <(v20_lignes_cle "$1"); return 1
+}
+v20_ancienne_valeur() { # v20_ancienne_valeur <fichier> : vrai si une clé à valeur fixe porte une ancienne valeur (oui, non, unique, parallele, clair, sombre, inconnu)
+  v20_lignes_cle "$1" | grep -Eq '^[[:space:]]*(CLEANUP_AFTER_MERGE|AUTO_CLOSE_NEED|AUTO_START|REVIEW_MODE|DASHBOARD_THEME|END_ISSUE_ALLOWED_SKIPPED_TESTS)[[:space:]]*=[[:space:]]*(oui|non|unique|parallele|clair|sombre|inconnu)[[:space:]]*$'
+}
+for f in .factory.conf factory/templates/.factory.conf; do
+  verifier "ca15_$f : aucune ligne de clé n'emploie un ancien nom" 1 "" v20_ancien_nom "$f"
+  verifier "ca15_$f : aucune ligne de clé n'emploie une ancienne valeur" 1 "" v20_ancienne_valeur "$f"
+done
+v20_effectif() { # v20_effectif : config-factory.sh sur le .factory.conf du dépôt, sortie d'erreur vide
+  garde_ecriture v20_effectif || return $?
+  lire_depot "$depot" .factory.conf > .factory.conf
+  scripts/config-factory.sh > "$p/v20-out" 2> "$p/v20-err" || return 1
+  [ ! -s "$p/v20-err" ] && for l in MAX_REVIEW_ITERATIONS=3 CLEANUP_AFTER_MERGE=yes AUTO_CLOSE_NEED=yes AUTO_START=yes REVIEW_MODE=parallel TESTS_DIR=factory/scripts/tests AGENTS_SILENCE_MINUTES=5 AGENTS_REMOVAL_MINUTES=60 END_ISSUE_ALLOWED_SKIPPED_TESTS= NOTIFICATION_COMMAND= BASH_TEST_FUNCTIONS="verifier verdict_cas" MAX_CRITERIA_PER_ISSUE=10; do
+    grep -qxF "$l" "$p/v20-out" || return 1
+  done
+}
+verifier "ca15_.factory.conf de ce dépôt : valeurs effectives traduites (3, yes, parallel, factory/scripts/tests…), sortie d'erreur vide" 0 "" v20_effectif
+rm -f .factory.conf
+v20_modele() { # v20_modele : le modèle copié tel quel donne la configuration par défaut, sans avertissement
+  garde_ecriture v20_modele || return $?
+  lire_depot "$depot" factory/templates/.factory.conf > .factory.conf
+  scripts/config-factory.sh > "$p/v20-out" 2> "$p/v20-err" || return 1
+  [ ! -s "$p/v20-err" ] && grep -qxF REVIEW_MODE=parallel "$p/v20-out" && grep -qxF CLEANUP_AFTER_MERGE=no "$p/v20-out" && grep -qxF AUTO_START=no "$p/v20-out" && grep -qxF DASHBOARD_THEME=light "$p/v20-out"
+}
+verifier "ca15_modèle de .factory.conf copié : valeurs par défaut en anglais, sortie d'erreur vide" 0 "" v20_modele
+rm -f .factory.conf
+fi
+
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

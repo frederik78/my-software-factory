@@ -3,7 +3,7 @@ id: 023-02
 titre: Plusieurs besoins par issue : contrôles de statuts et non-régression
 prd: docs/prd/023-issue-plusieurs-besoins.md
 besoin: F-48
-statut: À faire
+statut: En cours
 depend_de: [023-01]
 criteres: [CA-02, CA-03, CA-04, CA-05, CA-06, CA-07, CA-15, CA-16, CA-17, CA-25, CA-26, CS-04]
 criteres_justification: Douze critères sur une seule règle (une issue listée compte pour chacun de ses besoins dans les contrôles de statuts) et sa non-régression, tous vérifiés par les mêmes dépôts jetables et les mêmes fichiers de référence ; scinder ferait couvrir les mêmes cas par deux issues.

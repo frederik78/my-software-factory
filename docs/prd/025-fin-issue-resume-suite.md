@@ -39,7 +39,7 @@ Besoin : F-18 (`backlog.md`, P2, défaut constaté le 2026-11-25 à la rédactio
 ### 2.2 Suite partielle et résumé illisible
 - **RG-05 (illisible)** Un résumé de la famille `TESTS EN ECHEC` qui n'est pas lisible (RG-01, RG-02) est refusé avec la raison `résumé de la suite de la factory illisible : aucun succès annoncé`, même avec `inconnu`, même si le build rend 0. Cette raison ne recopie pas le résumé.
 - **RG-06 (partielle)** Un résumé qui commence par `TESTS PARTIELS` (quelle que soit la suite du texte) est refusé avec la raison `suite de tests partielle : aucun succès annoncé`, même avec `inconnu`, même si le build rend 0. Ce message est distinct de « illisible » et de « x test(s) en échec ». Cette raison ne recopie pas le résumé.
-- **RG-07 (étendue de `inconnu`)** [À CLARIFIER Q-01] `inconnu` continue à tolérer un résumé sans nombre lisible venu **d'un autre outil** de test (comportement actuel). Lecture retenue : le refus « toujours » de la décision de l'utilisateur vise les deux familles de la suite de la factory (`TESTS EN ECHEC`, `TESTS PARTIELS`), pas tous les résumés illisibles.
+- **RG-07 (étendue de `inconnu`)** (réponse Q-01 : (a)) `inconnu` continue à tolérer un résumé sans nombre lisible venu **d'un autre outil** de test (comportement actuel). Le refus « toujours » vise les deux familles de la suite de la factory (`TESTS EN ECHEC`, `TESTS PARTIELS`), pas tous les résumés illisibles.
 
 ### 2.3 Inchangé
 - **RG-08 (non-régression)** Pour tout résumé qui ne commence ni par `TESTS EN ECHEC` ni par `TESTS PARTIELS` : mêmes raisons, mêmes lignes `FIN-ISSUE OK` / `FIN-ISSUE ECHEC`, mêmes codes. La ligne `FIN-ISSUE OK` (format, notes) n'est pas modifiée ; la première ligne de sortie (`Commit vérifié : …`) et la sortie recopiée de `verify-clean.sh` non plus.
@@ -109,14 +109,17 @@ Les tests sont dans `factory/scripts/tests/fin-issue.sh` (dépôts jetables, `ve
 | Utilisateur, 2026-12-08 | `TESTS EN ECHEC : x sur n` donne `x test(s) en échec` | RG-01 à RG-03, CA-01 à CA-03 |
 | Utilisateur, 2026-12-08 | Résumé partiel ou illisible toujours refusé, même avec `inconnu`, message distinct « suite partielle », le build à 0 n'y change rien | RG-04 à RG-07, CA-02 à CA-06, CS-02 |
 | Utilisateur, 2026-12-08 | Nom de clé : celui du dépôt (`FIN_ISSUE_IGNORES_AUTORISES`) ; le PRD 020 le renomme | Hors de ce besoin |
+| Utilisateur, 2026-12-08, Q-01 (a) | `inconnu` garde sa tolérance pour les autres outils ; les deux familles de la suite de la factory sont toujours refusées | RG-07, CA-04, CA-07 |
 
 ## 9. Questions
-- **Q-01** [À CLARIFIER] Étendue de « illisible » : la décision dit qu'un résumé partiel « ou illisible » est toujours refusé, même avec `inconnu`. Lecture retenue provisoirement (RG-07) : cela vise les deux familles de la suite de la factory ; `inconnu` garde sa tolérance pour les résumés sans nombre lisible d'**autres outils**. Options : (a) cette lecture ; (b) tout résumé illisible est refusé, `inconnu` ne tolère plus rien (la valeur devient sans effet : il faudrait la retirer, ce qui touche le PRD 020) ; (c) comme (a), mais `inconnu` ne tolère plus que les résumés d'outils nommés. Recommandation : (a).
+- **Q-01** : réponse de l'utilisateur (2026-12-08), option (a). `inconnu` garde sa tolérance pour les résumés sans nombre lisible des autres outils ; les deux familles de la suite de la factory (`TESTS EN ECHEC`, `TESTS PARTIELS`) sont toujours refusées (RG-07).
 
 ## 10. Découpage proposé (issues)
 | Issue | Contenu | Critères | Dépend de |
 |---|---|---|---|
-| 025-01 | Lecture du résumé d'échec : raison `x test(s) en échec`, refus quel que soit le build et l'autorisation, résumé illisible refusé, entrées hostiles | CA-01 à CA-04, CS-01, CS-02 | aucune |
-| 025-02 | Suite partielle, non-régression des autres résumés, documentation, version, preuve de la suite | CA-05 à CA-10, CS-03 | 025-01 |
+| 025-01 | Lecture du résumé d'échec : raison `x test(s) en échec`, refus quel que soit le build et l'autorisation, résumé illisible refusé, entrées hostiles | CA-01 à CA-04, CS-01, CS-02 (6) | aucune |
+| 025-02 | Suite partielle, non-régression des autres résumés, documentation, version, preuve de la suite | CA-05 à CA-10, CS-03 (7) | 025-01 |
 
-Chaque critère (CA-01 à CA-10, CS-01 à CS-03) figure dans exactement une issue ; 6 et 7 critères, sous la limite de 10 (`MAX_CRITERES_ISSUE`).
+Chaque critère (CA-01 à CA-10, CS-01 à CS-03, soit 13) figure dans exactement une issue ; 6 et 7 critères, sous la limite de 10 (`MAX_CRITERES_ISSUE`).
+
+## QUESTIONS : aucune

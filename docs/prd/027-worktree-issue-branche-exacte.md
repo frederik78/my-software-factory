@@ -8,11 +8,11 @@
 **Ce que ce besoin change** (F-20)
 1. `creer` et `nettoyer` ne touchent que la branche nommée **exactement** : si seule une variante de casse existe (ou, pour `creer`, si une variante existe à côté), ils refusent (rien créé, déplacé ni supprimé).
 2. Le champ `branche:` refuse les préfixes `refs/` et `heads/`.
-3. Un dossier cible qui est un lien symbolique est refusé ; un worktree détaché dont le chemin réel n'est pas le dossier attendu est refusé, même avec `--force`.
+3. Un dossier cible qui est un lien symbolique est refusé (`creer` comme `nettoyer`) ; un worktree détaché dont le chemin enregistré n'est pas le dossier attendu est refusé, même avec `--force`.
 4. `init-projet.sh` n'écrit jamais à travers un lien symbolique, même pendant.
 5. Un test prouve ou réfute qu'un `git fetch` d'une branche distante `MASTER` ou `maſter` écrase `origin/master`, que lit le contrôle de fusion de `nettoyer` ; le défaut n'est corrigé que si le test le prouve.
 
-**Hors de ce besoin** : les gardes déjà livrées (noms `main`, `master`, `develop` et noms hors ASCII, refus depuis le dossier de l'issue) ; `factory/sync.sh` et `sync-claude.sh` ; les lecteurs du champ `branche:` autres que `worktree-issue.sh` (dashboard, `etat-issues.sh`) ; les branches distantes et les étiquettes comme cibles de `creer`.
+**Hors de ce besoin** : les gardes déjà livrées (noms `main`, `master`, `develop` et noms hors ASCII, refus depuis le dossier de l'issue) ; `factory/sync.sh` et `sync-claude.sh` ; les lecteurs du champ `branche:` autres que `worktree-issue.sh` (dashboard, `etat-issues.sh`) ; les branches distantes et les étiquettes comme cibles de `creer` ; le cas d'une branche locale existante au nom hors ASCII que APFS confond avec le champ ASCII (limite notée, RG-15).
 
 Besoin : F-20 (`backlog.md`, P2 ; constats 10 de la revue 4 de 009-03 et 10 de la revue 1 de 010-03 ; `init-projet.sh` ajouté le 2026-11-26 par décision de l'utilisateur). Décisions de l'utilisateur au cadrage (2026-12-08) : section 8. Le « produit » est la factory (scripts bash) ; les noms de scripts et les textes de messages sont des contrats. Contraintes : bash 3.2 de macOS et bash 5, Linux de la CI, aucune dépendance ajoutée, aucun réseau (les « remotes » des tests sont des dépôts locaux). Pas d'ADR.
 
@@ -39,14 +39,14 @@ Besoin : F-20 (`backlog.md`, P2 ; constats 10 de la revue 4 de 009-03 et 10 de l
 - **RG-05 (messages)** Les messages de refus ne recopient ni le champ `branche:` ni le nom de la branche voisine ; ils disent la cause (« n'en diffère que par la casse ») et que rien n'est créé, déplacé ou supprimé.
 
 ### 2.2 Dossier cible (décision (a))
-- **RG-06 (lien symbolique)** `nettoyer` refuse (code 1, rien supprimé, même avec `--force`) un dossier cible qui est un lien symbolique, qu'il vise un dossier, un fichier, un autre worktree ou rien (pendant). Le lien et sa cible ne sont ni lus, ni suivis, ni modifiés. `creer` refuse de même (code 1, rien créé) un dossier cible qui est un lien symbolique, y compris pendant (le test d'existence actuel le laisse passer) [À CLARIFIER Q-01].
-- **RG-07 (worktree détaché)** `nettoyer` refuse (code 1, rien supprimé, même avec `--force`) quand le worktree que Git enregistre pour le même dossier que la cible a un HEAD détaché et que son chemin enregistré n'est pas, octet pour octet, le chemin réel attendu (le dossier du conteneur, réel, suivi du nom attendu) [À CLARIFIER Q-02]. Un worktree détaché au chemin attendu garde les règles actuelles (refus sans `--force`, suppression avec).
+- **RG-06 (lien symbolique)** (réponse Q-01 : (a)) `creer` **et** `nettoyer` refusent (code 1, rien créé ni supprimé, même avec `--force`) un dossier cible qui est un lien symbolique, qu'il vise un dossier, un fichier, un autre worktree ou rien (pendant). Le lien et sa cible ne sont ni lus, ni suivis, ni modifiés. Pour `creer`, un lien pendant, que le test d'existence actuel laisse passer, est donc refusé.
+- **RG-07 (worktree détaché)** (réponse Q-02 : (a)) `nettoyer` refuse (code 1, rien supprimé, même avec `--force`) quand le worktree que Git enregistre pour le même dossier que la cible a un HEAD détaché **et** que son chemin enregistré n'est pas, octet pour octet, le chemin réel attendu (le dossier du conteneur, réel, suivi du nom attendu). Un worktree détaché au chemin attendu garde les règles actuelles (refus sans `--force`, suppression avec) : il n'est refusé que si son chemin enregistré diffère du dossier attendu.
 - **RG-08 (develop en rebase)** Conséquence testée : un worktree de `develop` en rebase interrompu (HEAD détaché) enregistré sous un autre chemin qui désigne le dossier cible n'est jamais supprimé par `nettoyer`, même avec `--force`.
 
 ### 2.3 `init-projet.sh` (décision (b))
 - **RG-09 (destination lien symbolique)** Si la destination d'une copie de modèle est un lien symbolique **pendant**, rien n'est écrit : la ligne `refusé     <chemin> : lien symbolique, rien n'est écrit` remplace `créé`. Si c'est un lien symbolique qui résout vers un fichier ou un dossier existant, rien n'est écrit non plus et la ligne `conservé   <chemin>` est inchangée (comportement actuel).
-- **RG-10 (chemin parent)** Si un composant d'une destination (au-dessous de la racine du projet) est un lien symbolique, qu'il résolve ou non, aucun dossier ni fichier n'est créé à travers lui : même ligne `refusé`. Le dossier `scripts/` et le fichier `.gitignore` et `.factory-version` sont dans ce cas comme les autres : ni `mkdir`, ni redirection, ni ajout (`>>`), ni création de lien `scripts/*.sh` à travers un lien symbolique (les liens `scripts/*.sh` créés par le script lui-même sont, eux, la fonction du script et restent créés dans un `scripts/` réel).
-- **RG-11 (sortie)** Les autres fichiers sont traités normalement ; la dernière ligne de résumé ajoute `, <n> refusé(s)` si `n > 0` (inchangée sinon, octet pour octet) ; le code de sortie est 1 s'il y a au moins un refus, 0 sinon [À CLARIFIER Q-03].
+- **RG-10 (chemin parent)** Si un composant d'une destination (au-dessous de la racine du projet) est un lien symbolique, qu'il résolve ou non, aucun dossier ni fichier n'est créé à travers lui : même ligne `refusé`. Le dossier `scripts/` et les fichiers `.gitignore` et `.factory-version` sont dans ce cas comme les autres : ni `mkdir`, ni redirection, ni ajout (`>>`), ni création de lien `scripts/*.sh` à travers un lien symbolique (les liens `scripts/*.sh` créés par le script lui-même sont, eux, la fonction du script et restent créés dans un `scripts/` réel).
+- **RG-11 (sortie)** (réponse Q-03 : (a)) Les autres fichiers sont traités normalement ; la dernière ligne de résumé ajoute `, <n> refusé(s)` si `n > 0` (inchangée sinon, octet pour octet) ; le code de sortie est 1 s'il y a au moins un refus, 0 sinon.
 - **RG-12 (non-régression)** Sans lien symbolique à une destination ou sur son chemin : sortie et fichiers créés identiques, octet pour octet, à ceux d'avant (projet neuf, puis relance), aucun refus.
 
 ### 2.4 Fetch d'une branche distante en variante de casse (décision (c))
@@ -54,7 +54,7 @@ Besoin : F-20 (`backlog.md`, P2 ; constats 10 de la revue 4 de 009-03 et 10 de l
 - **RG-14 (preuve ou réfutation)** Un test construit le cas (distant local avec `master` et `MASTER` à des commits différents, clone, branche d'issue fusionnée seulement dans `MASTER`) et mesure `origin/master` après le `git fetch` de `nettoyer`. Il tourne et réussit sur tous les systèmes : sous un système insensible à la casse (détecté par le test), il fait la mesure complète ; sous un système sensible (Linux de la CI), il vérifie le cas équivalent (les deux références coexistent, `nettoyer` lit la bonne) et ne s'ignore jamais (un test ignoré fait échouer la fin d'issue). Si la mesure sous système insensible à la casse **prouve** l'écrasement (RG-13 violé), l'issue corrige `nettoyer` dans le même lot, de sorte que RG-13 soit vrai, et le dit ; si elle le **réfute**, aucun code de production ne change et le résultat est consigné dans le rapport du développeur et dans une note de `docs/` citant la commande et la valeur mesurée.
 
 ### 2.5 Documentation et version
-- **RG-15** Les en-têtes de `worktree-issue.sh` et de `init-projet.sh` décrivent les refus nouveaux ; `factory/VERSION`, `factory/CHANGELOG.md` et `factory/UPGRADE.md` suivent la règle de versionnement de la factory (`factory/README.md`) ; aucun prompt n'est modifié.
+- **RG-15** (réponse Q-04 : (a)) Les en-têtes de `worktree-issue.sh` et de `init-projet.sh` décrivent les refus nouveaux ; l'en-tête de `worktree-issue.sh` note comme **limite** qu'une branche locale existante au nom hors ASCII que le système de fichiers confond avec un nom ASCII (`feat/ſy` et `feat/sy` sous APFS) n'est pas détectée ; `factory/VERSION`, `factory/CHANGELOG.md` et `factory/UPGRADE.md` suivent la règle de versionnement de la factory (`factory/README.md`) ; aucun prompt n'est modifié.
 
 ## 3. Modèle de données
 Aucune donnée persistante, aucune clé de configuration. Entrées : voir la section 7 (« Entrées externes »).
@@ -67,7 +67,7 @@ Aucune donnée persistante, aucune clé de configuration. Entrées : voir la sec
 | Préfixe `refs/` ou `heads/` | `Branche invalide dans l'en-tête de l'issue <id> (champ « branche »).` (texte actuel) | 64 |
 | Dossier cible lien symbolique | `Le dossier cible de l'issue <id> est un lien symbolique : rien n'est créé ni supprimé.` | 1 |
 | Détaché, chemin inattendu | `Le dossier de l'issue <id> est un worktree détaché dont le chemin réel n'est pas celui attendu : rien n'est supprimé, même avec --force.` | 1 |
-| `init-projet.sh` | `refusé     <chemin> : lien symbolique, rien n'est écrit` | voir RG-11 |
+| `init-projet.sh` | `refusé     <chemin> : lien symbolique, rien n'est écrit` ; résumé `, <n> refusé(s)` | 1 s'il y a un refus |
 `<id>` est l'identifiant d'issue de la ligne de commande après contrôle ; aucun autre texte du champ ni du système de fichiers n'est recopié.
 
 ## 5. Cas limites
@@ -77,7 +77,7 @@ Aucune donnée persistante, aucune clé de configuration. Entrées : voir la sec
 - `refs` seul comme nom, `refs/`, `REFS/heads/main`, `Heads/x` : invalides ; `feat/refs/x` : accepté.
 - Un lien symbolique pendant en dossier cible : refus (et non « n'existe pas, rien à nettoyer »).
 - `init-projet.sh` : lien symbolique circulaire à la destination : refusé, sans boucle ; destination dans un dossier lui-même lien vers `..` ou `/` : refusé.
-- Branche locale existante à nom hors ASCII dont la forme repliée par APFS égale le champ ASCII (`feat/ſy` contre `feat/sy`) : [À CLARIFIER Q-04] hors périmètre provisoirement.
+- Branche locale existante à nom hors ASCII dont la forme repliée par APFS égale le champ ASCII (`feat/ſy` contre `feat/sy`) : hors périmètre, limite notée (RG-15).
 - Branche distante seule (`origin/feat/y`) en variante de casse : sans effet (autre dossier de références).
 
 ## 6. Critères d'acceptation
@@ -90,9 +90,9 @@ Les tests sont dans `factory/scripts/tests/worktree-issue.sh` et `init-projet.sh
 - **CA-05** Given un worktree de la branche de l'issue, détaché, enregistré par Git sous un chemin passant par un lien symbolique du conteneur (même dossier que la cible, chemin enregistré différent du chemin attendu), When `nettoyer <issue> --force` s'exécute, Then le code est 1 avec le message de chemin inattendu et rien n'est supprimé ; Given le même worktree détaché enregistré au chemin attendu, Then sans `--force` le refus actuel (« pas sur la branche ») est inchangé, et avec `--force` il est supprimé comme avant.
 - **CA-06** Given un projet vide et, tour à tour, une destination de modèle qui est un lien symbolique pendant vers un fichier hors du projet, vers un fichier inexistant dans un dossier existant hors du projet, circulaire, When `init-projet.sh` s'exécute, Then rien n'est écrit hors du projet (le fichier cible hors projet n'existe pas, ou garde son contenu et sa date), la ligne `refusé     <chemin> : lien symbolique, rien n'est écrit` est affichée ; Given un lien qui résout vers un fichier existant, Then la ligne `conservé   <chemin>` est inchangée.
 - **CA-07** Given un composant de chemin qui est un lien symbolique vers un dossier hors du projet (`docs`, `.claude`, `scripts`, `docs/issues` tour à tour), puis `.gitignore` et `.factory-version` liens pendants, When `init-projet.sh` s'exécute, Then aucun fichier ni dossier n'est créé ou modifié hors du projet ; chaque destination concernée est `refusé` ; les autres fichiers du modèle sont créés ; l'ajout au `.gitignore` et la création des liens `scripts/*.sh` ne passent pas par le lien.
-- **CA-08** Given un projet sans lien symbolique, When `init-projet.sh` s'exécute puis est relancé, Then les deux sorties et les fichiers créés sont identiques, octet pour octet, à ceux de `develop` avant la livraison (fichiers de référence), sans ligne `refusé` ni suffixe de résumé, code 0 ; Given au moins un refus, Then le résumé se termine par `, <n> refusé(s)` et le code est celui de RG-11.
+- **CA-08** Given un projet sans lien symbolique, When `init-projet.sh` s'exécute puis est relancé, Then les deux sorties et les fichiers créés sont identiques, octet pour octet, à ceux de `develop` avant la livraison (fichiers de référence), sans ligne `refusé` ni suffixe de résumé, code 0 ; Given au moins un refus, Then le résumé se termine par `, <n> refusé(s)` avec `n` exact et le code est 1.
 - **CA-09** Given un distant local portant `master` et `MASTER` (et un second cas `maſter`) à des commits différents et une branche d'issue fusionnée seulement dans `MASTER` (`maſter`), un clone du distant, et une base `master`, When `nettoyer <issue>` lance son `git fetch`, Then `origin/master` vaut le commit de `master` du distant (ou n'a pas été modifié) et `nettoyer` ne déclare pas la branche fusionnée (refus de supprimer sans `--force`, code 1) ; **si** la mesure sous système insensible à la casse montre `origin/master` égal au commit de `MASTER`, le critère échoue (défaut prouvé) et l'issue corrige `nettoyer` jusqu'à ce qu'il réussisse ; **sinon** aucun code de production ne change ; sous système sensible à la casse, le test vérifie les mêmes assertions et réussit sans être ignoré.
-- **CA-10** Given les en-têtes de `worktree-issue.sh` et `init-projet.sh`, When on les lit, Then ils décrivent les refus de RG-01 à RG-11 ; Given `factory/VERSION`, `factory/CHANGELOG.md` et `factory/UPGRADE.md`, Then ils décrivent le changement ; Given `run.sh`, When on le lance, Then CA-01 à CA-10 et CS-01 à CS-04 y figurent avec leur identifiant, `scripts/criteres-sans-test.sh` ne rend aucun critère pour les issues de ce PRD, aucun test n'est ignoré, et la suite ne modifie aucun fichier du dépôt de travail.
+- **CA-10** Given les en-têtes de `worktree-issue.sh` et `init-projet.sh`, When on les lit, Then ils décrivent les refus de RG-01 à RG-11 et, pour `worktree-issue.sh`, la limite des noms hors ASCII (RG-15) ; Given `factory/VERSION`, `factory/CHANGELOG.md` et `factory/UPGRADE.md`, Then ils décrivent le changement ; Given `run.sh`, When on le lance, Then CA-01 à CA-10 et CS-01 à CS-04 y figurent avec leur identifiant, `scripts/criteres-sans-test.sh` ne rend aucun critère pour les issues de ce PRD, aucun test n'est ignoré, et la suite ne modifie aucun fichier du dépôt de travail.
 
 ## 7. Sécurité (owasp-check)
 
@@ -110,7 +110,7 @@ Les tests sont dans `factory/scripts/tests/worktree-issue.sh` et `init-projet.sh
 | Dossier cible (chemin déduit du conteneur et de la branche) | ni lien symbolique, ni worktree détaché de chemin inattendu | 1 | CA-04, CA-05, CS-02 |
 | Entrées de `git worktree list --porcelain`, noms de branches distantes | lues comme texte | sans objet | `MASTER`, `maſter` (CA-09) |
 | `init-projet.sh` : `--nom`, `--stack` | inchangés (hors besoin) | 64 pour `--stack` inconnue | inchangé |
-| `init-projet.sh` : chemins de destination et composants existants | aucun lien symbolique ni sur la destination pendante, ni sur son chemin | refus affiché, code RG-11 | CA-06, CA-07, CS-03 |
+| `init-projet.sh` : chemins de destination et composants existants | aucun lien symbolique ni sur la destination pendante, ni sur son chemin | refus affiché, code 1 | CA-06, CA-07, CS-03 |
 
 ### Catégories
 - **A01 Contrôle d'accès** : `init-projet.sh` ne sort plus du projet (CS-03) ; `worktree-issue.sh` ne touche plus un dossier qui n'est pas celui de l'issue (CS-02). Pas d'utilisateurs applicatifs.
@@ -123,7 +123,7 @@ Les tests sont dans `factory/scripts/tests/worktree-issue.sh` et `init-projet.sh
 ### Critères d'acceptation de sécurité
 - **CS-01** Given des branches locales `feat/a.b`, `feat/$(touch pwned)`, `feat/x{1}`, `feat/ÿ` et des champs `feat/axb`, `FEAT/A.B`, `feat/$(touch pwned)`, When `creer` et `nettoyer` s'exécutent, Then aucune commande n'est lancée, aucun fichier `pwned` n'est créé, `feat/axb` n'est pas confondu avec `feat/a.b` (comparaison littérale, pas par expression régulière), `FEAT/A.B` est refusé (variante de casse), et chaque refus a son message et son code.
 - **CS-02** Given un worktree de `develop` en rebase interrompu (HEAD détaché, conflit réel) enregistré sous un chemin qui désigne le dossier cible de l'issue, When `nettoyer <issue> --force --branche` s'exécute, Then le code est 1, le dossier de `develop` et ses fichiers (suivis, ignorés, état du rebase) sont intacts, la branche n'est pas supprimée ; Given un lien symbolique cible, Then aucun message ne contient le chemin du lien, de sa cible ni le champ `branche:`.
-- **CS-03** Given `init-projet.sh` lancé avec, tour à tour, des destinations ou composants en lien symbolique vers un dossier hors du projet, vers `..`, vers `/`-équivalent fictif (un dossier jetable), circulaire, pendant, When il s'exécute, Then l'arborescence et le contenu du dossier hors du projet sont identiques avant et après (comparaison de listes et de sommes de contrôle), et aucun message ne contient la cible du lien.
+- **CS-03** Given `init-projet.sh` lancé avec, tour à tour, des destinations ou composants en lien symbolique vers un dossier hors du projet, vers `..`, vers un dossier jetable qui joue le rôle de la racine du système, circulaire, pendant, When il s'exécute, Then l'arborescence et le contenu du dossier hors du projet sont identiques avant et après (comparaison de listes et de sommes de contrôle), et aucun message ne contient la cible du lien.
 - **CS-04** Given la branche livrée, When on liste les fichiers modifiés par rapport à `develop`, Then tous sont `factory/scripts/worktree-issue.sh`, `factory/init-projet.sh`, sous `factory/scripts/tests/`, `docs/`, `factory/VERSION`, `factory/CHANGELOG.md`, `factory/UPGRADE.md` ou `backlog.md` (statuts) ; aucun prompt, aucune règle de refus, aucun autre script ne change, sauf si CA-09 a prouvé le défaut (alors, seul le contrôle de fusion de `nettoyer`, déjà dans `worktree-issue.sh`).
 
 ## 8. Décisions reflétées
@@ -133,19 +133,25 @@ Les tests sont dans `factory/scripts/tests/worktree-issue.sh` et `init-projet.sh
 | Utilisateur, 2026-12-08 (a) | Refus de casse (creer, nettoyer), préfixes `refs/` et `heads/`, dossier cible lien symbolique, worktree détaché au chemin réel inattendu | RG-01 à RG-08, CA-01 à CA-05, CS-01, CS-02 |
 | Utilisateur, 2026-12-08 (b) | `init-projet.sh` n'écrit jamais à travers un lien symbolique, même pendant | RG-09 à RG-12, CA-06 à CA-08, CS-03 |
 | Utilisateur, 2026-12-08 (c) | Un test prouve ou réfute le fetch de `MASTER` / `maſter` écrasant `origin/master` ; corrigé seulement si le test le prouve ; critère de constat avec comportement attendu dans les deux cas | RG-13, RG-14, CA-09 |
+| Utilisateur, 2026-12-08, Q-01 (a) | `creer` ET `nettoyer` refusent un dossier cible lien symbolique | RG-06, CA-04 |
+| Utilisateur, 2026-12-08, Q-02 (a) | Détaché refusé seulement si son chemin enregistré diffère du dossier attendu | RG-07, CA-05 |
+| Utilisateur, 2026-12-08, Q-03 (a) | `init-projet.sh` continue, puis code 1 avec le nombre de refus dans le résumé | RG-11, CA-08 |
+| Utilisateur, 2026-12-08, Q-04 (a) | Cas hors ASCII hors périmètre, noté comme limite | RG-15, CA-10, section 5 |
 | `backlog.md` F-20 | Texte du besoin, repris sans reformulation | sections 1 et 2 |
 
 ## 9. Questions
-- **Q-01** [À CLARIFIER] `creer` et lien symbolique : la décision liste « dossier cible lien symbolique » pour le périmètre (a) sans dire si `creer` en fait partie (le backlog ne cite que `nettoyer`). Lecture retenue (RG-06) : `creer` refuse aussi (un lien pendant passe aujourd'hui le test d'existence et fait créer le dossier hors du conteneur). Options : (a) `nettoyer` et `creer` ; (b) `nettoyer` seulement. Recommandation : (a).
-- **Q-02** [À CLARIFIER] Sens de « worktree détaché dont le chemin réel n'est pas le dossier attendu » : lecture retenue (RG-07) : le worktree enregistré pour le même dossier que la cible, à HEAD détaché, dont le chemin enregistré diffère du chemin réel attendu. Options : (a) cette lecture ; (b) tout worktree détaché au dossier cible est refusé même au chemin attendu (plus simple, mais supprime l'usage de `--force` sur un dossier laissé détaché par un rebase de l'issue) ; (c) (a) plus refus quand le HEAD détaché porte sur `develop`. Recommandation : (a).
-- **Q-03** [À CLARIFIER] Code de sortie de `init-projet.sh` quand un fichier est refusé (RG-11). Options : (a) les autres fichiers sont traités, code 1 à la fin, avec le compte dans le résumé ; (b) comme (a), code 0 ; (c) arrêt au premier refus, code 1. Recommandation : (a) (le refus ne passe pas inaperçu et le reste du projet est préparé).
-- **Q-04** [À CLARIFIER] Branche **existante** à nom hors ASCII que le système de fichiers confond avec le champ ASCII (`feat/ſy` et `feat/sy` sous APFS) : la décision traite la casse, non ce cas. Options : (a) hors périmètre, noté comme limite dans l'en-tête du script ; (b) refuser tant qu'une branche locale à nom hors ASCII existe à côté. Recommandation : (a).
+- **Q-01** : réponse de l'utilisateur (2026-12-08), option (a) : `creer` et `nettoyer` refusent un dossier cible lien symbolique (RG-06).
+- **Q-02** : réponse de l'utilisateur (2026-12-08), option (a) : un worktree détaché n'est refusé que si son chemin enregistré diffère du dossier attendu (RG-07).
+- **Q-03** : réponse de l'utilisateur (2026-12-08), option (a) : `init-projet.sh` traite les autres fichiers, puis sort en code 1 avec le nombre de refus dans le résumé (RG-11).
+- **Q-04** : réponse de l'utilisateur (2026-12-08), option (a) : une branche locale existante au nom hors ASCII confondue avec le champ par le système de fichiers est hors périmètre, notée comme limite (RG-15).
 
 ## 10. Découpage proposé (issues)
 | Issue | Contenu | Critères | Dépend de |
 |---|---|---|---|
-| 027-01 | `worktree-issue.sh` : casse (creer, nettoyer), préfixes, lien symbolique, détaché, entrées hostiles, `develop` en rebase | CA-01 à CA-05, CS-01, CS-02 | aucune |
-| 027-02 | `init-projet.sh` : jamais d'écriture à travers un lien symbolique, sortie, code, non-régression | CA-06 à CA-08, CS-03 | aucune |
-| 027-03 | Test du fetch `MASTER` / `maſter` (preuve ou réfutation, correction conditionnelle), documentation, version, preuve de la suite | CA-09, CA-10, CS-04 | 027-01 |
+| 027-01 | `worktree-issue.sh` : casse (creer, nettoyer), préfixes, lien symbolique, détaché, entrées hostiles, `develop` en rebase | CA-01 à CA-05, CS-01, CS-02 (7) | aucune |
+| 027-02 | `init-projet.sh` : jamais d'écriture à travers un lien symbolique, sortie, code, non-régression | CA-06 à CA-08, CS-03 (4) | aucune |
+| 027-03 | Test du fetch `MASTER` / `maſter` (preuve ou réfutation, correction conditionnelle), documentation, version, preuve de la suite | CA-09, CA-10, CS-04 (3) | 027-01 |
 
-Chaque critère (CA-01 à CA-10, CS-01 à CS-04) figure dans exactement une issue ; 7, 4 et 3 critères, sous la limite de 10 (`MAX_CRITERES_ISSUE`). 027-03 dépend de 027-01 car la correction éventuelle porte sur le contrôle de fusion de `nettoyer`, déjà modifié par 027-01 ; si CA-09 prouve le défaut, l'issue le corrige en RED puis GREEN.
+Chaque critère (CA-01 à CA-10, CS-01 à CS-04, soit 14) figure dans exactement une issue ; 7, 4 et 3 critères, sous la limite de 10 (`MAX_CRITERES_ISSUE`). 027-03 dépend de 027-01 car la correction éventuelle porte sur le contrôle de fusion de `nettoyer`, déjà modifié par 027-01 ; si CA-09 prouve le défaut, l'issue le corrige en RED puis GREEN.
+
+## QUESTIONS : aucune

@@ -593,15 +593,22 @@ printf 'TESTS_DIR=factory/scripts/tests\n' > .factory.conf
 verifier_exact "ca16_config-factory affiche la valeur réglée de TESTS_DIR" 0 "TESTS_DIR=factory/scripts/tests" sh -c 'scripts/config-factory.sh | grep "^TESTS_DIR="'
 verifier_exact "ca16_FACTORY_TESTS_DIR vide l'emporte sur .factory.conf (affichage)" 0 "TESTS_DIR=" sh -c 'FACTORY_TESTS_DIR= scripts/config-factory.sh | grep "^TESTS_DIR="'
 rm -f .factory.conf
-verifier "ca16_le modèle .factory.conf documente DOSSIER_TESTS" 0 "" grep -Eq '^DOSSIER_TESTS=' "$factory/templates/.factory.conf"
-verifier "ca16_le modèle .factory.conf documente TESTS_BASH_FONCTIONS" 0 "" grep -Eq '^TESTS_BASH_FONCTIONS=verifier verdict_cas$' "$factory/templates/.factory.conf"
+verifier "ca16_le modèle .factory.conf documente TESTS_DIR" 0 "" grep -Eq '^TESTS_DIR=' "$factory/templates/.factory.conf"
+verifier "ca16_le modèle .factory.conf documente BASH_TEST_FUNCTIONS" 0 "" grep -Eq '^BASH_TEST_FUNCTIONS=verifier verdict_cas$' "$factory/templates/.factory.conf"
+# PRD 020, issue 020-02, CA-05 : le dossier et les fonctions de test sous leurs nouveaux noms
+p="$(nouveau_projet)"; cd "$p" || exit 1; issue_id "$p" 002-11 "En cours" docs/prd/002-m.md "[CA-10, CA-11, CA-12, CA-13, CA-14]" "[]"; mkdir -p dd; printf 'cas "ca13_x" 0 "OK" cmd\n' > dd/t.sh
+printf 'TESTS_DIR=dd\nBASH_TEST_FUNCTIONS=cas\n' > .factory.conf
+verifier_exact "ca05_TESTS_DIR et BASH_TEST_FUNCTIONS sous leurs nouveaux noms : le test est cherché dans dd/, par la fonction cas, sans avertissement" 1 "$(manque_f CA-13)" scripts/criteres-sans-test.sh 002-11
+printf 'TESTS_DIR=dd\n' > .factory.conf
+verifier_exact "ca05_BASH_TEST_FUNCTIONS absent : la fonction cas n'est plus reconnue (le défaut verifier verdict_cas s'applique)" 1 "MANQUE 002-11-x.md: 5/5 sans test : CA-10 CA-11 CA-12 CA-13 CA-14" scripts/criteres-sans-test.sh 002-11
+rm -f .factory.conf
 fi
 
 if section "ce dépôt : dossier de tests bash" \
   .factory.conf factory/scripts/criteres-sans-test.sh factory/scripts/lib-config.sh factory/scripts/lib-issues.sh factory/scripts/statuts.table \
   factory/scripts/tests scripts/criteres-sans-test.sh; then
 cd "$depot" || exit 1
-lire_depot "$depot" .factory.conf | grep_entier -x 'DOSSIER_TESTS=factory/scripts/tests' && ok "ca21_.factory.conf règle DOSSIER_TESTS=factory/scripts/tests" || ko "ca21_.factory.conf ne règle pas DOSSIER_TESTS=factory/scripts/tests"
+lire_depot "$depot" .factory.conf | grep_entier -x 'TESTS_DIR=factory/scripts/tests' && ok "ca21_.factory.conf règle TESTS_DIR=factory/scripts/tests" || ko "ca21_.factory.conf ne règle pas TESTS_DIR=factory/scripts/tests"
 verifier "ca21_criteres-sans-test.sh sur une issue de ce dépôt = OK" 0 "^OK " env -u TESTS_DIR -u FACTORY_TESTS_DIR -u DOSSIER_TESTS -u FACTORY_DOSSIER_TESTS scripts/criteres-sans-test.sh 002-05
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

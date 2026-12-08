@@ -128,8 +128,8 @@ if [ ! -f .factory-verify ] && [ ! -x ./mvnw ] && [ ! -x ./gradlew ] && [ -z "${
 fi
 # shellcheck source=scripts/lib-config.sh
 . factory/scripts/lib-config.sh
-if [ -z "$(config_valeur NOTIFICATION_COMMANDE "")" ] || [ -z "$(config_valeur NOTIFICATION_DESTINATAIRE "")" ]; then
-  echo "Notifications : renseignez NOTIFICATION_COMMANDE et NOTIFICATION_DESTINATAIRE dans .factory.local.conf (non versionné) pour être prévenu d'une issue bloquée en revue."
+if [ -z "$(config_valeur NOTIFICATION_COMMAND "")" ] || [ -z "$(config_valeur NOTIFICATION_RECIPIENT "")" ]; then
+  echo "Notifications : renseignez NOTIFICATION_COMMAND et NOTIFICATION_RECIPIENT dans .factory.local.conf (non versionné) pour être prévenu d'une issue bloquée en revue."
 fi
 echo "Modèle de branches : main = releases (tags vX.Y.Z), develop = intégration ; les branches de travail partent de develop et y reviennent par PR."
 if ! git show-ref --verify --quiet refs/heads/develop; then

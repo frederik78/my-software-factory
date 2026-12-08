@@ -4,17 +4,18 @@
 # Usage : scripts/config-factory.sh                    (affiche « CLÉ=valeur » pour chaque clé connue, sous son nom anglais, dans l'ordre de la table de correspondance, rien d'autre)
 #         scripts/config-factory.sh --correspondance   (une ligne « ANCIEN NOUVEAU » par clé renommée, dans l'ordre de la table : PRD 020, RG-01 et RG-06)
 #         scripts/config-factory.sh --max-iterations   (MAX_REVIEW_ITERATIONS : nombre maximal d'itérations développeur <-> relecteur ; 3 par défaut)
-#         scripts/config-factory.sh --mode-revue       (REVIEW_MODE : mode de revue, unique ou parallele, parallele par défaut)
+#         scripts/config-factory.sh --mode-revue       (REVIEW_MODE : mode de revue, single ou parallel, parallel par défaut)
 #         scripts/config-factory.sh --max-criteres     (MAX_CRITERIA_PER_ISSUE : nombre de critères au-delà duquel couverture-prd.sh signale une issue ; 10 par défaut)
-#         scripts/config-factory.sh --nettoyage-apres-fusion   (CLEANUP_AFTER_MERGE, règle 4 de l'orchestrateur : oui ou non, non par défaut)
-#         scripts/config-factory.sh --besoin-fait-auto         (AUTO_CLOSE_NEED, règle 3 : oui ou non, non par défaut)
-#         scripts/config-factory.sh --demarrage-auto           (AUTO_START, règle 5 : oui ou non, non par défaut)
-#         Un ancien nom de clé (colonne de gauche de --correspondance) est encore lu, avec un avertissement d'une ligne sur la sortie d'erreur (lib-config.sh).
+#         scripts/config-factory.sh --nettoyage-apres-fusion   (CLEANUP_AFTER_MERGE, règle 4 de l'orchestrateur : yes ou no, no par défaut)
+#         scripts/config-factory.sh --besoin-fait-auto         (AUTO_CLOSE_NEED, règle 3 : yes ou no, no par défaut)
+#         scripts/config-factory.sh --demarrage-auto           (AUTO_START, règle 5 : yes ou no, no par défaut)
+#         Un ancien nom de clé (colonne de gauche de --correspondance) est encore lu, avec un avertissement d'une ligne sur la sortie d'erreur (lib-config.sh) ; de même une ancienne valeur
+#         exacte (oui, non, unique, parallele), traduite en yes, no, single, parallel avec l'avertissement « valeur … obsolète pour … : écrivez … ». La liste sans option affiche la valeur telle qu'elle est lue.
 #         La liste sans option comprend les huit clés du kanban de pilotage (PRD 016) : WIP_LIMIT_ISSUES_IN_PROGRESS, WIP_LIMIT_ISSUES_IN_REVIEW, WIP_LIMIT_NEEDS_IN_PROGRESS (défaut 3, 0 à 999, 0 = sans limite),
 #         MAX_AGE_ISSUES_IN_PROGRESS (2), MAX_AGE_ISSUES_IN_REVIEW (1), MAX_AGE_NEEDS_SPECIFIED (14) (0 à 999, 0 = sans seuil), HISTORY_DAYS (90, 1 à 3650) et HISTORY_COMMITS (1000, 1 à 100000) ;
 #         la valeur est affichée telle qu'elle est lue : le refus d'une valeur hors bornes (code 64) est le fait de la commande qui lit la clé (statuts.sh, etat-issues.sh --prochaine, dashboard.sh).
 # Code de sortie : 0 ; 64 si l'option est inconnue (ou suivie d'un autre argument), si la limite demandée n'est pas un entier >= 1, si le mode de revue
-# n'est pas unique/parallele ou si une clé oui/non n'est pas exactement oui ou non (vide compris).
+# n'est pas single/parallel ou si une clé yes/no n'est pas exactement yes ou no (vide compris) ; les anciennes valeurs exactes sont acceptées, avec avertissement.
 set -uo pipefail
 
 racine="$(cd "$(dirname "$0")/.." && pwd)"

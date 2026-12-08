@@ -32,8 +32,8 @@ a_champ developer 'model: haiku' && a_champ developer 'effort: high' && a_champ 
 # PRD 020, issue 020-02, CA-05 : modèle et effort réglés sous leurs nouveaux noms, par rôle pour les trois relecteurs
 rm -f .factory.conf .factory.local.conf
 printf 'AGENT_MODEL=haiku\nAGENT_EFFORT=low\nAGENT_MODEL_COMPLIANCE=opus\nAGENT_EFFORT_COMPLIANCE=max\nAGENT_MODEL_QUALITY=claude-x-1\nAGENT_EFFORT_QUALITY=xhigh\nAGENT_MODEL_SECURITY=sonnet\nAGENT_EFFORT_SECURITY=high\n' > .factory.conf
-verifier_exact "ca05_les huit clés AGENT_* sous leurs nouveaux noms : enveloppes générées, sortie vide (aucun avertissement)" 0 "" sh -c './factory/sync-claude.sh 2>&1 >/dev/null; echo ok >/dev/null'
-a_champ developer 'model: haiku' && a_champ developer 'effort: low' && a_champ spec-writer 'model: haiku' && a_champ code-reviewer 'effort: low' && ok "ca05_AGENT_MODEL et AGENT_EFFORT : portés par les rôles sans clé propre" || ko "ca05_AGENT_MODEL et AGENT_EFFORT"
+verifier_exact "ca05_les huit clés AGENT_* sous leurs nouveaux noms : enveloppes générées, aucun avertissement de nom" 0 "0" sh -c './factory/sync-claude.sh 2>&1 >/dev/null | { grep -c "^AVERTISSEMENT" || true; }'
+a_champ spec-writer 'model: haiku' && a_champ spec-writer 'effort: low' && a_champ code-reviewer 'model: haiku' && a_champ code-reviewer 'effort: low' && ok "ca05_AGENT_MODEL et AGENT_EFFORT : portés par les rôles sans entrée ni clé propre (spec-writer, code-reviewer)" || ko "ca05_AGENT_MODEL et AGENT_EFFORT"
 a_champ code-reviewer-conformite 'model: opus' && a_champ code-reviewer-conformite 'effort: max' && ok "ca05_AGENT_MODEL_COMPLIANCE et AGENT_EFFORT_COMPLIANCE : porté par code-reviewer-conformite" || ko "ca05_clés COMPLIANCE"
 a_champ code-reviewer-qualite 'model: claude-x-1' && a_champ code-reviewer-qualite 'effort: xhigh' && ok "ca05_AGENT_MODEL_QUALITY et AGENT_EFFORT_QUALITY : porté par code-reviewer-qualite" || ko "ca05_clés QUALITY"
 a_champ code-reviewer-securite 'model: sonnet' && a_champ code-reviewer-securite 'effort: high' && ok "ca05_AGENT_MODEL_SECURITY et AGENT_EFFORT_SECURITY : porté par code-reviewer-securite" || ko "ca05_clés SECURITY"

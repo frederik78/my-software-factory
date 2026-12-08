@@ -52,7 +52,9 @@ fm_revue() { # fm_revue <tête> <verdict de l'itération> <commit relu> [ligne d
   garde_ecriture fm_revue || return $?
   mkdir -p docs/reviews
   {
-    printf 'VERDICT: %s\n\n# Revue 001-01 : T001-01\n\n## Suivi des constats\n| # | Gravité | Constat | Statut | Itération |\n|---|---|---|---|---|\n' "$1"
+    printf 'VERDICT: %s\n\n# Revue 001-01 : T001-01\n\n## Suivi des constats\n' "$1"
+    if [ "${fm_colonnes:-5}" -eq 6 ]; then printf '| # | Gravité | Constat | Relecteurs | Statut | Itération |\n|---|---|---|---|---|---|\n' # mode parallele
+    else printf '| # | Gravité | Constat | Statut | Itération |\n|---|---|---|---|---|\n'; fi
     [ -z "${4:-}" ] || printf '%s\n' "$4"
     printf "\n## Itération 1 (2026-12-08)\nVerdict de l'itération : %s\nCommit relu : %s\n" "$2" "$3"
     [ -z "${5:-}" ] || printf '\n%s\n' "$5"
@@ -198,6 +200,13 @@ fm_monde APPROUVÉ APPROUVÉ "| 2 | BLOQUANT | a \| ouvert \| 1 | corrigé | 1 |
 fm_sortie="$(fm_cmd 001-01 2>&1)"; fm_code=$?
 verifier "cs04_statut lu dans sa colonne (« ouvert » dans le résumé, constat corrigé ; MINEUR ouvert permis) : pas de refus" 3 "^FUSION EN ATTENTE 001-01 : " sh -c 'printf "%s\n" "$1" | tail -n 1; exit "$2"' sh "$fm_sortie" "$fm_code"
 fm_attendre "$(fm_journal)"
+fm_colonnes=6
+fm_monde APPROUVÉ APPROUVÉ "| 2 | BLOQUANT | x | conformité | ouvert | 1 |"
+fm_refus "cs04_tableau à six colonnes (mode parallele) : statut lu dans la colonne Statut" "constat ouvert (2, BLOQUANT)"
+fm_monde APPROUVÉ APPROUVÉ "| 1 | BLOQUANT | x | ouvert | corrigé | 1 |"
+fm_sortie="$(fm_cmd 001-01 2>&1)"; fm_code=$?
+verifier "cs04_tableau à six colonnes : « ouvert » dans la colonne Relecteurs, constat corrigé : pas de refus" 3 "^FUSION EN ATTENTE 001-01 : " sh -c 'printf "%s\n" "$1" | tail -n 1; exit "$2"' sh "$fm_sortie" "$fm_code"
+fm_attendre "$(fm_journal)"; fm_colonnes=5
 fm_monde APPROUVÉ APPROUVÉ "| 1 | BLOQUANT | a | b | corrigé | 1 |"
 fm_refus "cs04_ligne du tableau à une colonne de trop : tableau illisible" "tableau des constats illisible"
 fm_noms=("h$(printf '\033[31m\nFUSION OK')"); fm_monde APPROUVÉ APPROUVÉ; fm_ecrire_dans "$fm_c/develop" "${fm_noms[0]}" "develop"; fm_noms=()

@@ -54,6 +54,7 @@ consigner.sh
 maj-skills.sh
 taille-revue.sh
 demarrer-issue.sh
+fusionner-issue.sh
 doc-revue-parallele.sh
 lancer-suite.sh
 )

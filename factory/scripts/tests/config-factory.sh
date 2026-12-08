@@ -689,10 +689,8 @@ AUTO_CLOSE_NEED=no
 AUTO_START=no
 DASHBOARD_THEME=light" sh -c 'scripts/config-factory.sh | grep -E "^(REVIEW_MODE|CLEANUP_AFTER_MERGE|AUTO_CLOSE_NEED|AUTO_START|DASHBOARD_THEME)="'
 printf 'REVIEW_MODE=unique\nCLEANUP_AFTER_MERGE=oui\n' > .factory.conf
-verifier_exact "ca10_sans option : la liste affiche la valeur traduite et un avertissement par clé et par commande" 0 "$(v20_avert unique REVIEW_MODE single)
-$(v20_avert oui CLEANUP_AFTER_MERGE yes)
-REVIEW_MODE=single
-CLEANUP_AFTER_MERGE=yes" sh -c 'scripts/config-factory.sh 2>&1 >/dev/null | grep -v "clé .* obsolète" ; scripts/config-factory.sh 2>/dev/null | grep -E "^(REVIEW_MODE|CLEANUP_AFTER_MERGE)="'
+verifier_exact "ca10_sans option : la liste affiche la valeur telle qu'elle est lue (RG-06), sans la valider ni avertir" 0 "REVIEW_MODE=unique
+CLEANUP_AFTER_MERGE=oui" sh -c 'scripts/config-factory.sh | grep -E "^(REVIEW_MODE|CLEANUP_AFTER_MERGE)="'
 rm -f .factory.conf
 
 # CS-05 : au même niveau, le nouveau nom l'emporte ; une valeur vide plus prioritaire est refusée, jamais lue comme yes

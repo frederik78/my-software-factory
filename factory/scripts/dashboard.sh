@@ -25,7 +25,7 @@
 # factory/hook-agents-claude.sh, installé par factory/sync-claude.sh). Format, seul contrat, une ligne par événement, champs séparés par une tabulation :
 #   debut<TAB>epoch<TAB>agent_id<TAB>rôle<TAB>chemin du journal de l'agent | description<TAB>epoch<TAB>agent_id<TAB>texte | fin<TAB>epoch<TAB>agent_id
 # Un agent avec debut sans fin est affiché ; dernière preuve = le plus récent du début et de la date de modification de son journal.
-# Au-delà de AGENTS_SILENCE_MINUTES sans preuve : « sans nouvelles » ; au-delà de AGENTS_RETRAIT_MINUTES : retiré (configuration, voir lib-config.sh).
+# Au-delà de AGENTS_SILENCE_MINUTES sans preuve : « sans nouvelles » ; au-delà de AGENTS_REMOVAL_MINUTES : retiré (configuration, voir lib-config.sh).
 # Signaux Git de chaque worktree, sur l'issue dont la branche retenue (déclarée ou déduite) est la sienne : fichiers non commités et dernière activité (commit ou fichier modifié).
 # Encart « Autres travaux » (après les issues) : une ligne par worktree dont la branche n'est la branche retenue d'aucune issue (une branche ambiguë y reste), hors develop, main et HEAD détaché,
 # dans l'ordre de git worktree list : branche, puis le même signal (mêmes appels git, aucun de plus) ; « Aucun autre travail. » sinon.
@@ -49,14 +49,14 @@
 # et médiane au dixième de jour le plus proche (demi arrondi vers le haut). Limites : un HISTORY_DAYS de moins de 28 jours tronque les mesures ; les dates de commit sont celles que leur auteur a déclarées.
 # Lecture seule de bout en bout (RG-25) : la page est la seule écriture. Une génération sur 300 issues, 200 besoins et 5 000 commits : voir le cas cs04 (durée et surcoût mesurés).
 #
-# Thème (clé DASHBOARD_THEME, option --theme) : clair (défaut), sombre ou auto (suit prefers-color-scheme du navigateur). Style kanban néon, deux palettes de variables CSS (clair, sombre, 23 variables chacune, valeurs du PRD 017) ;
+# Thème (clé DASHBOARD_THEME, option --theme) : light (défaut), dark ou auto (suit prefers-color-scheme du navigateur). Style kanban néon, deux palettes de variables CSS (clair, sombre, 23 variables chacune, valeurs du PRD 017) ;
 # Pico suit data-theme (« dark » ou « light » ; absent en auto, où Pico lit prefers-color-scheme). L'impression reste claire dans tous les thèmes, sans ombre. La seule requête externe est celle du navigateur vers Google Fonts (@import en tête de la feuille propre, display=swap) : le script n'en fait aucune.
 #
-# Usage : scripts/dashboard.sh [--sortie <fichier>] [--attente <secondes>] [--boucle <secondes>] [--theme clair|sombre|auto]
+# Usage : scripts/dashboard.sh [--sortie <fichier>] [--attente <secondes>] [--boucle <secondes>] [--theme light|dark|auto]
 #   --sortie   fichier généré (défaut : dashboard.html à la racine du projet)
 #   --attente  délai de rafraîchissement automatique de la page (défaut : 30)
 #   --boucle   régénère le fichier toutes les <secondes> jusqu'à Ctrl-C (sinon une seule génération)
-#   --theme    clair, sombre ou auto (défaut : DASHBOARD_THEME de la configuration, sinon clair)
+#   --theme    light, dark ou auto (défaut : DASHBOARD_THEME de la configuration, sinon light) ; anciennes valeurs clair et sombre : encore lues, avec un avertissement (lib-config.sh, PRD 020)
 # Code de sortie : 0 ; 64 si les arguments, le thème ou une clé de limite, de seuil d'âge ou de borne de l'historique sont invalides ou si le dossier de --sortie n'existe pas (il n'est pas créé) ;
 # 1 si une bibliothèque (lib-*.sh) est absente ou illisible, ou si la page ne peut pas être écrite (aucune page n'est alors écrite).
 # Avec --boucle : 64 au démarrage, puis 130, 143 ou 129 sur INT, TERM ou HUP ; une génération en erreur n'arrête jamais la boucle.
@@ -64,7 +64,7 @@ set -uo pipefail
 
 racine="$(cd "$(dirname "$0")/.." && pwd)"
 dossier_scripts="$(cd "$(dirname "$0")" && pwd)"
-usage() { echo "Usage : $0 [--sortie <fichier>] [--attente <secondes>] [--boucle <secondes>] [--theme clair|sombre|auto]" >&2; exit 64; }
+usage() { echo "Usage : $0 [--sortie <fichier>] [--attente <secondes>] [--boucle <secondes>] [--theme light|dark|auto]" >&2; exit 64; }
 
 sortie="dashboard.html"; attente=30; boucle=""; theme=""
 nombre() { case "$1" in ''|*[!0-9]*) return 1 ;; esac; [ "$1" -ge 1 ]; }
@@ -99,15 +99,17 @@ minutes() { # minutes <clé> <défaut> : valeur de la clé, entier entre 1 et 99
   printf '%s' "$v"
 }
 silence_minutes="$(minutes AGENTS_SILENCE_MINUTES "$AGENTS_SILENCE_MINUTES_DEFAUT")" || exit 64
-retrait_minutes="$(minutes AGENTS_RETRAIT_MINUTES "$AGENTS_RETRAIT_MINUTES_DEFAUT")" || exit 64
+retrait_minutes="$(minutes AGENTS_REMOVAL_MINUTES "$AGENTS_REMOVAL_MINUTES_DEFAUT")" || exit 64
 limites_lire # limites de travail en cours (lib-config.sh) : une clé refusée arrête le script (code 64, aucune page écrite), à chaque génération comme au démarrage de --boucle
 ages_lire # seuils d'âge et bornes de l'historique (lib-config.sh, PRD 016, RG-01) : même règle de refus, avant tout appel à Git
-[ -n "$theme" ] || theme="$(config_valeur DASHBOARD_THEME "$DASHBOARD_THEME_DEFAUT")" || exit 64
+# Lu sans perdre un saut de ligne final (config_valeur_exacte) : « dark » suivi d'un saut de ligne reste invalide. Option vide = non fournie.
+if [ -z "$theme" ]; then config_valeur_exacte DASHBOARD_THEME "$DASHBOARD_THEME_DEFAUT" || exit 64; theme="$CONFIG_VALEUR"; fi
+config_fixe_traduire DASHBOARD_THEME "$theme" || { echo "DASHBOARD_THEME invalide : light, dark ou auto attendu (voir .factory.conf, .factory.local.conf, FACTORY_DASHBOARD_THEME, --theme)." >&2; exit 64; }
+theme="$CONFIG_FIXE"
 case "$theme" in
-  clair) html_theme=' data-theme="light"'; color_scheme="light" ;;
-  sombre) html_theme=' data-theme="dark"'; color_scheme="dark" ;;
+  light) html_theme=' data-theme="light"'; color_scheme="light" ;;
+  dark) html_theme=' data-theme="dark"'; color_scheme="dark" ;;
   auto) html_theme=""; color_scheme="light dark" ;;
-  *) echo "DASHBOARD_THEME invalide : clair, sombre ou auto attendu (voir .factory.conf, .factory.local.conf, FACTORY_DASHBOARD_THEME, --theme)." >&2; exit 64 ;;
 esac
 # Dossier git commun (absolu) : journal des agents et liste des worktrees ; vide hors dépôt git.
 git_commun="$(git rev-parse --git-common-dir 2>/dev/null)" && git_commun="$(cd "$git_commun" 2>/dev/null && pwd)" || git_commun=""
@@ -636,9 +638,9 @@ controle_statuts() {
   printf '</section>\n'
 }
 
-palette() { # palette <clair|sombre> : variables CSS des couleurs de la page (les règles ne citent que ces variables ; valeurs du PRD 017, RG-04, maquette F-36)
+palette() { # palette <light|dark> : variables CSS des couleurs de la page (les règles ne citent que ces variables ; valeurs du PRD 017, RG-04, maquette F-36)
   case "$1" in
-    clair) cat <<'CSS'
+    light) cat <<'CSS'
 --fond: #f4f3f8; --colonne: #ffffff; --carte: #fbfaff; --texte: #1c1830; --discret: #5b5675; --accent: #6d28d9; --trait: #e2def0;
 --st-afaire: #9d4edd; --st-clarification: #b7791f; --st-specifie: #2563eb; --st-encours: #15803d; --st-enrevue: #c2410c; --st-fait: #0f766e; --st-inconnu: #5b5675;
 --pastille: #ede9fe; --pastille-texte: #5b21b6; --pastille2: #ccfbf1; --pastille2-texte: #0f766e; --alerte: #b91c1c;
@@ -646,7 +648,7 @@ palette() { # palette <clair|sombre> : variables CSS des couleurs de la page (le
 --limite-depassee-fond: #b91c1c; --limite-depassee-texte: #fff;
 CSS
     ;;
-    sombre) cat <<'CSS'
+    dark) cat <<'CSS'
 --fond: #07060f; --colonne: #0c0b1a; --carte: #0f0e22; --texte: #e9e6ff; --discret: #a39fc4; --accent: #b794ff; --trait: #26234a;
 --st-afaire: #c026d3; --st-clarification: #eab308; --st-specifie: #3b82f6; --st-encours: #22c55e; --st-enrevue: #f97316; --st-fait: #14b8a6; --st-inconnu: #a39fc4;
 --pastille: #2e1065; --pastille-texte: #d8b4fe; --pastille2: #134e4a; --pastille2-texte: #5eead4; --alerte: #f87171;
@@ -656,14 +658,14 @@ CSS
     ;;
   esac
 }
-# Palettes du thème choisi : clair = claire seule ; sombre = sombre seule ; auto = claire, puis sombre sous prefers-color-scheme. L'impression revient toujours à la claire.
+# Palettes du thème choisi : light = claire seule ; dark = sombre seule ; auto = claire, puis sombre sous prefers-color-scheme. L'impression revient toujours à la claire.
 palettes() {
   case "$theme" in
-    clair) printf ':root {\n'; palette clair; printf '}\n' ;;
-    sombre) printf ':root {\n'; palette sombre; printf '}\n' ;;
-    auto) printf ':root {\n'; palette clair; printf '}\n@media (prefers-color-scheme: dark) {\n:root {\n'; palette sombre; printf '}\n}\n' ;;
+    light) printf ':root {\n'; palette light; printf '}\n' ;;
+    dark) printf ':root {\n'; palette dark; printf '}\n' ;;
+    auto) printf ':root {\n'; palette light; printf '}\n@media (prefers-color-scheme: dark) {\n:root {\n'; palette dark; printf '}\n}\n' ;;
   esac
-  printf '@media print {\n:root {\n'; palette clair; printf '}\n}\n'
+  printf '@media print {\n:root {\n'; palette light; printf '}\n}\n'
 }
 
 carte_release() { # section « Release en attente » (PRD 019, RG-10, RG-11) : le rappel de scripts/release-en-attente.sh (seul lecteur de la version et des tags : D-139), échappé ; rien sinon

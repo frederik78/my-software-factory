@@ -3071,9 +3071,10 @@ v20_cas() { # v20_cas <thème d'avant> <conf|opt|env|vide> <valeur> <ligne d'ave
     opt) v20_page "$t" "$page" --theme "$v" ;;
     env) FACTORY_DASHBOARD_THEME="$v" v20_page "$t" "$page" ;;
     vide) v20_page "$t" "$page" ;;
-  esac || return 1
+  esac || { echo "dashboard.sh en échec : $(head -c 300 "$racine_tmp/v20.err")"; return 1; }
   rm -f .factory.conf
-  [ "$(cat "$racine_tmp/v20.err")" = "$avert" ] && v20_egale "$t" "$page"
+  [ "$(cat "$racine_tmp/v20.err")" = "$avert" ] || { echo "sortie d'erreur : $(head -c 300 "$racine_tmp/v20.err")"; return 1; }
+  v20_egale "$t" "$page" || { echo "page différente de la référence ($t)"; return 1; }
 }
 for v20_nouveau in "clair light" "sombre dark" "auto auto"; do
   read -r v20_ancien v20_n <<< "$v20_nouveau"

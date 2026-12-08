@@ -3,7 +3,7 @@ id: 020-02
 titre: Lecteurs de clés aux nouveaux noms, valeurs anglaises avec transition, configuration du dépôt
 prd: docs/prd/020-parametres-en-anglais.md
 besoin: F-41
-statut: En cours
+statut: En revue
 depend_de: [020-01]
 criteres: [CA-04, CA-05, CA-08, CA-10, CA-11, CA-15, CS-05]
 branche: feat/020-02-lecteurs-et-valeurs-anglaises

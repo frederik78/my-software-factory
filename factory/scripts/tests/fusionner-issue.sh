@@ -5,7 +5,7 @@
 if section "fusionner-issue.sh, préparation (préconditions, develop dans la branche, conflit, suite avant-fusion)" \
   factory/scripts/fusionner-issue.sh scripts/fusionner-issue.sh factory/scripts/lancer-suite.sh scripts/lancer-suite.sh factory/scripts/worktree-issue.sh scripts/worktree-issue.sh \
   factory/scripts/lib-issues.sh factory/scripts/lib-verdict.sh factory/scripts/verdict-revue.sh scripts/verdict-revue.sh factory/scripts/tests/fusionner-issue.sh \
-  scripts/fin-issue.sh scripts/verify-clean.sh factory/scripts/tests/run.sh docs/issues/ docs/reviews/ docs/reviews/001-01.md docs/prd docs/prd/ docs/prd/p.md backlog.md docs/issues/001-01-x.md docs/issues/001-02-x.md; then
+  scripts/fin-issue.sh scripts/verify-clean.sh factory/scripts/tests/run.sh docs/issues/ docs/reviews docs/reviews/ docs/reviews/001-01.md docs/prd docs/prd/ docs/prd/p.md backlog.md docs/issues/001-01-x.md docs/issues/001-02-x.md; then
 # fm_* : dépôts jetables en structure bare (dossier Git commun, dossier de develop, dossiers des issues 001-01 et 001-02 frères), sous le dossier temporaire de la suite seulement.
 # Les suites sont factices et de durée bornée (scripts/fin-issue.sh et suite avec l'historique du projet jetable) : FAKE_MODE (ok, echec ; fin-issue.sh), FAKE_HIST (ok, echec) et FAKE_DUREE (secondes).
 fm_suites() { # fm_suites : suites factices du projet courant (jamais la vraie suite)

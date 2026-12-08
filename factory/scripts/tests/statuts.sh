@@ -2690,4 +2690,88 @@ ERREUR E12 issue 023-71 : besoin « -F-28 » inconnu du backlog
 STATUTS : 5 erreur(s), 0 avis
 TXT
 fi
+if section "statuts.sh : une issue qui liste un besoin compte pour lui dans tous les contrôles (PRD 023, issue 023-02)" \
+  backlog.md docs/issues/ docs/prd docs/prd/p.md docs/prd/q.md docs/reviews docs/reviews/revue.md factory/scripts/lib-besoins.sh factory/scripts/statuts.sh scripts/statuts.sh; then
+# ms_depot <statut de F-28> <statut de F-29> [PRD de F-29] : dépôt jetable (bs_depot) dont le backlog a F-28 (p.md) et F-29 (p.md par défaut) aux statuts donnés ; feat/b est fusionnée dans develop, feat/nf ne l'est pas
+ms_depot() {
+  bs_depot
+  printf '%s\n' "| F-28 | B | P1 | $1 | \`docs/prd/p.md\` | $([ "$1" = Abandonnée ] && echo Abandonné) |" "| F-29 | B | P1 | $2 | \`${3:-docs/prd/p.md}\` | $([ "$2" = Abandonnée ] && echo Abandonné) |" | st_backlog
+}
+
+# ca02 : F-29, secondaire, est justifié par l'issue Fait fusionnée qui le liste
+ms_depot Fait Fait; bs_issue 023-81 Fait '[F-28, F-29]' feat/b
+st_cas "ca02_secondaire : F-28 et F-29 à Fait, une issue Fait fusionnée [F-28, F-29] : aucun E08 ni E07 pour F-29 (aucun constat)" 0 <<'TXT'
+STATUTS : 0 erreur(s), 0 avis
+TXT
+
+# ca03 : F-29 Fait, seule issue qui le liste À faire
+ms_depot "À faire" Fait; bs_issue 023-81 "À faire" '[F-28, F-29]' "" none
+st_cas "ca03_secondaire : F-29 à Fait et une seule issue [F-28, F-29] À faire : E08 « aucune issue Fait » pour F-29" 1 <<'TXT'
+ERREUR E08 besoin F-29 : statut Fait non justifié : aucune issue Fait
+STATUTS : 1 erreur(s), 0 avis
+TXT
+
+# ca04 : F-29 Spécifié, issue En cours qui le liste (branche retenue) : en retard comme F-28
+ms_depot Spécifié Spécifié; bs_issue 023-81 "En cours" '[F-28, F-29]' feat/b
+st_cas "ca04_secondaire : issue [F-28, F-29] En cours (branche feat/b) : E07 « l'issue 023-81 est démarrée » pour F-28 et pour F-29" 1 <<'TXT'
+ERREUR E07 besoin F-28 : statut Spécifié en retard : l'issue 023-81 est démarrée
+ERREUR E07 besoin F-29 : statut Spécifié en retard : l'issue 023-81 est démarrée
+STATUTS : 2 erreur(s), 0 avis
+TXT
+
+# ca05 : F-29 En cours, deux issues qui le listent
+ms_depot Fait "En cours"; bs_issue 023-81 Fait '[F-28, F-29]' feat/b; bs_issue 023-82 "En cours" 'F-29' feat/b
+st_cas "ca05_secondaire : F-29 En cours, une issue Fait fusionnée et une En cours : aucun E07 ni E08 pour F-29" 0 <<'TXT'
+STATUTS : 0 erreur(s), 0 avis
+TXT
+bs_issue 023-82 Fait 'F-29' feat/b
+st_cas "ca05_secondaire : l'autre issue passée Fait fusionnée : E07 « toutes les issues sont Fait et fusionnées dans develop (attendu : Fait) »" 1 <<'TXT'
+ERREUR E07 besoin F-29 : statut En cours en retard : toutes les issues sont Fait et fusionnées dans develop (attendu : Fait)
+STATUTS : 1 erreur(s), 0 avis
+TXT
+bs_issue 023-82 Fait 'F-29' feat/nf
+st_cas "ca05_secondaire : l'autre issue Fait non fusionnée : E07 « toutes les issues sont Fait (attendu : En revue) »" 1 <<'TXT'
+ERREUR E07 besoin F-29 : statut En cours en retard : toutes les issues sont Fait (attendu : En revue)
+STATUTS : 1 erreur(s), 0 avis
+TXT
+
+# ca06 : issue listée Fait, branche non fusionnée
+ms_depot "En revue" Fait; bs_issue 023-81 Fait '[F-28, F-29]' feat/nf
+st_cas "ca06_secondaire : F-29 à Fait, issue listée Fait dont la branche n'est pas fusionnée : E08 « la branche de l'issue 023-81 n'est pas fusionnée dans develop »" 1 <<'TXT'
+ERREUR E08 besoin F-29 : statut Fait non justifié : la branche de l'issue 023-81 n'est pas fusionnée dans develop
+STATUTS : 1 erreur(s), 0 avis
+TXT
+
+# ca07 : F-29 En revue, une issue listée En cours
+ms_depot "À faire" "En revue"; bs_issue 023-81 Fait 'F-29' feat/b; bs_issue 023-82 "En cours" '[F-28, F-29]' feat/b
+st_cas "ca07_secondaire : F-29 En revue, une issue listée Fait et une En cours : A12 « toutes les issues ne sont pas Fait » (et E07 de F-28, démarrée)" 1 <<'TXT'
+ERREUR E07 besoin F-28 : statut À faire en retard : l'issue 023-82 est démarrée
+AVIS A12 besoin F-29 : statut En revue en avance : toutes les issues ne sont pas Fait
+STATUTS : 1 erreur(s), 1 avis
+TXT
+
+# ca15 : un avis A15 par besoin listé Abandonné
+ms_depot "En cours" Abandonnée; bs_issue 023-81 "En cours" '[F-28, F-29]' feat/b
+st_cas "ca15_secondaire : F-29 Abandonnée (raison) et issue [F-28, F-29] En cours : A15 pour F-29, aucun pour F-28" 0 <<'TXT'
+AVIS A15 besoin F-29 : Abandonnée alors que l'issue 023-81 est En cours
+STATUTS : 0 erreur(s), 1 avis
+TXT
+
+# ca16 : une issue Abandonnée n'est comptée pour aucun de ses besoins
+ms_depot "À faire" Fait; bs_issue 023-81 "À faire" '[F-28, F-29]' "" none; bs_issue 023-82 Abandonnée '[F-28, F-29]' "" none "- 2026-12-08 : Abandonnée (raison)."
+ms_sans="$(scripts/statuts.sh 2>&1)"
+rm docs/issues/023-82-x.md
+verifier "ca16_secondaire : l'issue [F-28, F-29] Abandonnée ne change aucun constat (E08 « aucune issue Fait » identique avec et sans elle)" 0 "" test "$ms_sans" = "$(scripts/statuts.sh 2>&1)" -a "$(grep -c '^ERREUR E08 besoin F-29 : statut Fait non justifié : aucune issue Fait$' <<< "$ms_sans")" = 1
+
+# ca17 : A14 compare le PRD au seul besoin principal
+ms_depot "À faire" "À faire" docs/prd/q.md; bs_issue 023-81 "À faire" '[F-28, F-29]' "" docs/prd/p.md
+st_cas "ca17_secondaire : PRD de l'issue listé pour F-28 (principal), pas pour F-29 : aucun A14" 0 <<'TXT'
+STATUTS : 0 erreur(s), 0 avis
+TXT
+bs_issue 023-81 "À faire" '[F-28, F-29]' "" docs/prd/q.md
+st_cas "ca17_secondaire : PRD de l'issue absent de la colonne PRD du principal F-28 : A14 une seule fois, nommant F-28 (F-29 le liste mais n'est pas le principal)" 0 <<'TXT'
+AVIS A14 issue 023-81 : PRD docs/prd/q.md non listé dans le backlog pour le besoin F-28
+STATUTS : 0 erreur(s), 1 avis
+TXT
+fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

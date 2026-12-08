@@ -229,6 +229,7 @@ fi
 if section "fin-issue.sh : clés aux noms anglais et valeurs anglaises (PRD 020, CA-04, CA-10)" \
   docs/prd/001-m.md factory/scripts/criteres-sans-test.sh factory/scripts/fin-issue.sh factory/scripts/lib-config.sh factory/scripts/lib-issues.sh \
   factory/scripts/statuts.table factory/scripts/verify-clean.sh scripts/fin-issue.sh scripts/migrer-config.sh scripts/verify-clean.sh; then
+v20_reuse="${FACTORY_REUSE_SUITE_RESULT-v20_absente}" # valeur d'avant, rendue à la fin de la section : une variable exportée ici fausserait les sections qui suivent
 FACTORY_REUSE_SUITE_RESULT=no; export FACTORY_REUSE_SUITE_RESULT
 p="$(nouveau_projet)"; cd "$p" || exit 1
 git init -q .; printf 'args.txt\n' > .gitignore
@@ -274,5 +275,6 @@ for nom in TESTS_DIR DOSSIER_TESTS; do
   verifier "ca04_$nom avec .. dans .factory.conf : refusé (64)" 64 "^FIN-ISSUE ECHEC : TESTS_DIR doit être un chemin relatif" scripts/fin-issue.sh 001-01
   /bin/rm -f .factory.conf
 done
+if [ "$v20_reuse" = v20_absente ]; then unset FACTORY_REUSE_SUITE_RESULT; else FACTORY_REUSE_SUITE_RESULT="$v20_reuse"; fi
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

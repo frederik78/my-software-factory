@@ -22,16 +22,16 @@ fin_projet "exit 3"
 verifier "fin-issue : build rouge" 1 "FIN-ISSUE ECHEC : .*build" scripts/fin-issue.sh 001-01
 fin_projet "$(maven 7 6)"
 verifier "fin-issue : tests ignorés = échec" 1 "FIN-ISSUE ECHEC : 6 test\(s\) ignoré" scripts/fin-issue.sh 001-01
-printf 'FIN_ISSUE_IGNORES_AUTORISES=6\n' > .factory.conf; git add -A; git -c user.name=t -c user.email=t@t commit -qm conf
+printf 'END_ISSUE_ALLOWED_SKIPPED_TESTS=6\n' > .factory.conf; git add -A; git -c user.name=t -c user.email=t@t commit -qm conf
 verifier "fin-issue : ignorés autorisés par la configuration" 0 "FIN-ISSUE OK 001-01 .* : 7 tests, 0 échec, 6 ignorés \(autorisés\)" scripts/fin-issue.sh 001-01
-printf 'FIN_ISSUE_IGNORES_AUTORISES=5\n' > .factory.conf; git add -A; git -c user.name=t -c user.email=t@t commit -qm conf
+printf 'END_ISSUE_ALLOWED_SKIPPED_TESTS=5\n' > .factory.conf; git add -A; git -c user.name=t -c user.email=t@t commit -qm conf
 verifier "fin-issue : plus d'ignorés que l'autorisation = échec (borne)" 1 "FIN-ISSUE ECHEC : 6 test\(s\) ignoré" scripts/fin-issue.sh 001-01
-printf 'FIN_ISSUE_IGNORES_AUTORISES=abc\n' > .factory.conf; git add -A; git -c user.name=t -c user.email=t@t commit -qm conf
-verifier "fin-issue : autorisation invalide = 64" 64 "FIN_ISSUE_IGNORES_AUTORISES invalide" scripts/fin-issue.sh 001-01
+printf 'END_ISSUE_ALLOWED_SKIPPED_TESTS=abc\n' > .factory.conf; git add -A; git -c user.name=t -c user.email=t@t commit -qm conf
+verifier "fin-issue : autorisation invalide = 64" 64 "END_ISSUE_ALLOWED_SKIPPED_TESTS invalide" scripts/fin-issue.sh 001-01
 git rm -qf .factory.conf; git -c user.name=t -c user.email=t@t commit -qm conf
 fin_projet "echo bonjour"
 verifier "fin-issue : nombre illisible = échec dit clairement" 1 "FIN-ISSUE ECHEC : nombre de tests ignorés illisible" scripts/fin-issue.sh 001-01
-printf 'FIN_ISSUE_IGNORES_AUTORISES=inconnu\n' > .factory.conf; git add -A; git -c user.name=t -c user.email=t@t commit -qm conf
+printf 'END_ISSUE_ALLOWED_SKIPPED_TESTS=unknown\n' > .factory.conf; git add -A; git -c user.name=t -c user.email=t@t commit -qm conf
 verifier "fin-issue : illisible autorisé explicitement" 0 "FIN-ISSUE OK 001-01 .* : tests non comptés, ignorés inconnus \(autorisé\)" scripts/fin-issue.sh 001-01
 git rm -qf .factory.conf; git -c user.name=t -c user.email=t@t commit -qm conf
 fin_projet "$(maven 0 0)"
@@ -51,7 +51,7 @@ ecrit="$p/args.txt"
 fin_projet "printf '[%s]\n' \"\$@\" > '$ecrit'; $(maven 1 0)"
 verifier "fin-issue : argument avec espaces après --" 0 "FIN-ISSUE OK" scripts/fin-issue.sh 001-01 -- "-Dessai.chrome=/A B/Google Chrome"
 [ "$(cat args.txt)" = "[-Dessai.chrome=/A B/Google Chrome]" ] && ok "fin-issue : l'argument arrive entier" || ko "fin-issue : l'argument arrive entier" "$(cat args.txt)"
-printf 'FIN_ISSUE_ARGUMENTS=-Dx=/A B/C D|-Pessai\n' > .factory.local.conf; printf '.factory.local.conf\n' >> .gitignore; git add -A; git -c user.name=t -c user.email=t@t commit -qm conf
+printf 'END_ISSUE_BUILD_ARGUMENTS=-Dx=/A B/C D|-Pessai\n' > .factory.local.conf; printf '.factory.local.conf\n' >> .gitignore; git add -A; git -c user.name=t -c user.email=t@t commit -qm conf
 verifier "fin-issue : arguments de la configuration" 0 "FIN-ISSUE OK" scripts/fin-issue.sh 001-01 -- -Z
 [ "$(cat args.txt)" = "[-Dx=/A B/C D]
 [-Pessai]
@@ -85,11 +85,11 @@ fin_projet "printf '# tests 5\n# pass 5\n# fail 0\n# cancelled 0\n# skipped 0\n#
 verifier "fin-issue : node:test, succès" 0 "FIN-ISSUE OK 001-01 .* : 5 tests, 0 échec, 0 ignoré" scripts/fin-issue.sh 001-01
 fin_projet "echo '[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0'; true"
 verifier "fin-issue : arguments de ligne de commande signalés" 0 "FIN-ISSUE OK .* ; arguments : -Dtest=Seul \(ligne de commande\)" scripts/fin-issue.sh 001-01 -- -Dtest=Seul
-printf 'FIN_ISSUE_ARGUMENTS=-Pessai\n' > .factory.local.conf
+printf 'END_ISSUE_BUILD_ARGUMENTS=-Pessai\n' > .factory.local.conf
 verifier "fin-issue : arguments de configuration signalés" 0 "FIN-ISSUE OK .* ; arguments : -Pessai \(configuration\)" scripts/fin-issue.sh 001-01
 : > .factory.local.conf
 fin_projet "echo '[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 1'"
-verifier "fin-issue : autorisation venue de l'environnement signalée" 0 "FIN-ISSUE OK .* ; autorisation d'ignorés venue de l'environnement" env FACTORY_FIN_ISSUE_IGNORES_AUTORISES=1 scripts/fin-issue.sh 001-01
+verifier "fin-issue : autorisation venue de l'environnement signalée" 0 "FIN-ISSUE OK .* ; autorisation d'ignorés venue de l'environnement" env FACTORY_END_ISSUE_ALLOWED_SKIPPED_TESTS=1 scripts/fin-issue.sh 001-01
 fin_projet "echo '[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0'"
 touch cache-invisible; git -c status.showUntrackedFiles=no status --porcelain >/dev/null; git config status.showUntrackedFiles no
 verifier "fin-issue : non suivi vu malgré status.showUntrackedFiles=no" 1 "FIN-ISSUE ECHEC : arbre Git non propre" scripts/fin-issue.sh 001-01
@@ -119,34 +119,34 @@ fin_projet "touch '$p/cree.txt'; echo '[INFO] Tests run: 1, Failures: 0, Errors:
 verifier "fin-issue : fichier créé par le build vu malgré status.showUntrackedFiles=no" 1 "FIN-ISSUE ECHEC : arbre Git modifié pendant" scripts/fin-issue.sh 001-01
 git config --unset status.showUntrackedFiles; /bin/rm -f cree.txt
 fin_projet "echo '[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0'"
-verifier "fin-issue : DOSSIER_TESTS absolu refusé" 64 "FIN-ISSUE ECHEC : DOSSIER_TESTS" env DOSSIER_TESTS="$p/src/test" scripts/fin-issue.sh 001-01
-verifier "fin-issue : DOSSIER_TESTS avec .. refusé" 64 "FIN-ISSUE ECHEC : DOSSIER_TESTS" env DOSSIER_TESTS="src/../../x" scripts/fin-issue.sh 001-01
-verifier "fin-issue : DOSSIER_TESTS relatif admis" 0 "FIN-ISSUE OK" env DOSSIER_TESTS="src/test" scripts/fin-issue.sh 001-01
+verifier "fin-issue : TESTS_DIR absolu refusé" 64 "FIN-ISSUE ECHEC : TESTS_DIR" env TESTS_DIR="$p/src/test" scripts/fin-issue.sh 001-01
+verifier "fin-issue : TESTS_DIR avec .. refusé" 64 "FIN-ISSUE ECHEC : TESTS_DIR" env TESTS_DIR="src/../../x" scripts/fin-issue.sh 001-01
+verifier "fin-issue : TESTS_DIR relatif admis" 0 "FIN-ISSUE OK" env TESTS_DIR="src/test" scripts/fin-issue.sh 001-01
 # Configuration lue dans l'extraction de HEAD (F-05) : dossier de tests bash réglé par .factory.conf commité.
 git rm -q -f src/test/A.java; mkdir -p tests-bash autre; printf 'verifier "ca10_x" 0 "" true\n' > tests-bash/run.sh; printf 'rien\n' > autre/LISEZMOI
-printf 'args.txt\n.factory.local.conf\n' > .gitignore; printf 'DOSSIER_TESTS=tests-bash\n' > .factory.conf; commit_tout
+printf 'args.txt\n.factory.local.conf\n' > .gitignore; printf 'TESTS_DIR=tests-bash\n' > .factory.conf; commit_tout
 verifier "ca19_dossier réglé par .factory.conf : issue couverte = FIN-ISSUE OK" 0 "FIN-ISSUE OK 001-01 " scripts/fin-issue.sh 001-01
 verifier "ca19_critère sans cas = ECHEC critère sans test" 1 "FIN-ISSUE ECHEC : .*critère sans test" scripts/fin-issue.sh 001-02
 verifier_exact "ca19_la raison « critère sans test » est absente du succès" 0 "" sh -c 'scripts/fin-issue.sh 001-01 2>&1 | grep "critère sans test"; true'
-printf 'DOSSIER_TESTS=autre\n' > .factory.local.conf
+printf 'TESTS_DIR=autre\n' > .factory.local.conf
 verifier "ca25_.factory.local.conf non versionné ignoré dans l'extraction" 0 "FIN-ISSUE OK 001-01 " scripts/fin-issue.sh 001-01
 /bin/rm -f .factory.local.conf
-verifier "ca25_FACTORY_DOSSIER_TESTS s'applique dans l'extraction" 1 "FIN-ISSUE ECHEC : .*critère sans test" env FACTORY_DOSSIER_TESTS=autre scripts/fin-issue.sh 001-01
-REFUS="FIN-ISSUE ECHEC : DOSSIER_TESTS doit être un chemin relatif"
+verifier "ca25_FACTORY_TESTS_DIR s'applique dans l'extraction" 1 "FIN-ISSUE ECHEC : .*critère sans test" env FACTORY_TESTS_DIR=autre scripts/fin-issue.sh 001-01
+REFUS="FIN-ISSUE ECHEC : TESTS_DIR doit être un chemin relatif"
 for mauvais in "$p/tests-bash" .. ../x a/../b x/..; do
   etiquette="${mauvais#"$p"/}"; [ "$etiquette" != "tests-bash" ] || etiquette="chemin absolu"
-  verifier "ca20_variable DOSSIER_TESTS=$etiquette refusée, sans build" 64 "^$REFUS" env DOSSIER_TESTS="$mauvais" scripts/fin-issue.sh 001-01
-  verifier "ca20_FACTORY_DOSSIER_TESTS=$etiquette refusée" 64 "^$REFUS" env FACTORY_DOSSIER_TESTS="$mauvais" scripts/fin-issue.sh 001-01
-  printf 'DOSSIER_TESTS=%s\n' "$mauvais" > .factory.local.conf
-  verifier "ca20_.factory.local.conf DOSSIER_TESTS=$etiquette refusé" 64 "^$REFUS" scripts/fin-issue.sh 001-01
+  verifier "ca20_variable TESTS_DIR=$etiquette refusée, sans build" 64 "^$REFUS" env TESTS_DIR="$mauvais" scripts/fin-issue.sh 001-01
+  verifier "ca20_FACTORY_TESTS_DIR=$etiquette refusée" 64 "^$REFUS" env FACTORY_TESTS_DIR="$mauvais" scripts/fin-issue.sh 001-01
+  printf 'TESTS_DIR=%s\n' "$mauvais" > .factory.local.conf
+  verifier "ca20_.factory.local.conf TESTS_DIR=$etiquette refusé" 64 "^$REFUS" scripts/fin-issue.sh 001-01
   /bin/rm -f .factory.local.conf
-  printf 'DOSSIER_TESTS=%s\n' "$mauvais" > .factory.conf; commit_tout
-  verifier "ca20_.factory.conf DOSSIER_TESTS=$etiquette refusé" 64 "^$REFUS" scripts/fin-issue.sh 001-01
-  printf 'DOSSIER_TESTS=tests-bash\n' > .factory.conf; commit_tout
+  printf 'TESTS_DIR=%s\n' "$mauvais" > .factory.conf; commit_tout
+  verifier "ca20_.factory.conf TESTS_DIR=$etiquette refusé" 64 "^$REFUS" scripts/fin-issue.sh 001-01
+  printf 'TESTS_DIR=tests-bash\n' > .factory.conf; commit_tout
 done
 # Le refus précède le build : un build qui laisserait une trace n'est pas lancé.
 fin_projet "touch '$p/build-lance.txt'; echo '[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0'"
-printf 'DOSSIER_TESTS=../x\n' > .factory.conf; commit_tout
+printf 'TESTS_DIR=../x\n' > .factory.conf; commit_tout
 verifier "ca20_aucun build lancé avant le refus" 64 "^$REFUS" scripts/fin-issue.sh 001-01
 [ ! -e build-lance.txt ] && ok "ca20_build non lancé (aucune trace)" || ko "ca20_build non lancé" "build-lance.txt existe"
 /bin/rm -f build-lance.txt
@@ -165,7 +165,7 @@ verifier "fin-issue : pytest puis jest = résumé illisible" 1 "$MELANGE \(pytes
 fin_projet "echo 'Tests: 1 failed, 1 passed, 2 total'; echo '= 3 passed in 0.1s ='"
 verifier "fin-issue : échec jest avant pytest, enchaînés par ; = résumé illisible" 1 "$MELANGE \(pytest, jest\)" scripts/fin-issue.sh 001-01
 fin_projet "$M_OK; echo 'Tests: 4 skipped, 5 passed, 9 total'"
-verifier "fin-issue : FIN_ISSUE_IGNORES_AUTORISES=inconnu tolère aussi ce résumé, et le dit" 0 "FIN-ISSUE OK 001-01 .* : tests non comptés, ignorés inconnus \(autorisé\)" env FACTORY_FIN_ISSUE_IGNORES_AUTORISES=inconnu scripts/fin-issue.sh 001-01
+verifier "fin-issue : END_ISSUE_ALLOWED_SKIPPED_TESTS=unknown tolère aussi ce résumé, et le dit" 0 "FIN-ISSUE OK 001-01 .* : tests non comptés, ignorés inconnus \(autorisé\)" env FACTORY_END_ISSUE_ALLOWED_SKIPPED_TESTS=unknown scripts/fin-issue.sh 001-01
 # Une ligne de journal qui ressemble à un résumé n'en est pas un.
 fin_projet "echo '=== build failed ==='; echo '3 passed checks'; echo 'Ran 3 tests in the previous phase'; echo 'Tests: compiled 3 total'; echo '# tests 5'; echo '2 failed logins'; $M_OK"
 verifier "fin-issue : Maven et lignes de journal ordinaires, pas de faux échec" 0 "FIN-ISSUE OK 001-01 .* : 1 tests, 0 échec, 0 ignoré" scripts/fin-issue.sh 001-01
@@ -223,7 +223,56 @@ gr_egal "cs05_verify-clean : « Résultat réutilisé » précède « Tests : »
 sortie="$(env COMMANDE_VERIFY="$ma_commande" scripts/fin-issue.sh 001-01 -- -Dx=1 2>&1)"
 printf '%s\n' "$sortie" | tail -1 | grep -Eq "^FIN-ISSUE OK 001-01 .* ; arguments : -Dx=1 \(ligne de commande\) ; commande de build venue de COMMANDE_VERIFY ; suite réutilisée \(vérifiée le $DATE_ISO\)\$" && ok "cs05_fin-issue : la mention finit la ligne OK, après les notes d'arguments et de COMMANDE_VERIFY" || ko "cs05_fin-issue : ordre des notes" "$(printf '%s\n' "$sortie" | tail -1)"
 gr_egal "cs05_fin-issue : le build n'a tourné qu'une fois" "1" "$(gr_builds)"
-sortie="$(env FACTORY_FIN_ISSUE_IGNORES_AUTORISES=1 COMMANDE_VERIFY="$ma_commande" scripts/fin-issue.sh 001-01 -- -Dx=1 2>&1)"
+sortie="$(env FACTORY_END_ISSUE_ALLOWED_SKIPPED_TESTS=1 COMMANDE_VERIFY="$ma_commande" scripts/fin-issue.sh 001-01 -- -Dx=1 2>&1)"
 printf '%s\n' "$sortie" | tail -1 | grep -Eq "autorisation d'ignorés venue de l'environnement ; suite réutilisée \(vérifiée le $DATE_ISO\)\$" && ok "cs05_fin-issue : la mention finit la ligne, même après la note d'autorisation" || ko "cs05_fin-issue : note d'autorisation" "$(printf '%s\n' "$sortie" | tail -1)"
+fi
+if section "fin-issue.sh : clés aux noms anglais et valeurs anglaises (PRD 020, CA-04, CA-10)" \
+  docs/prd/001-m.md factory/scripts/criteres-sans-test.sh factory/scripts/fin-issue.sh factory/scripts/lib-config.sh factory/scripts/lib-issues.sh \
+  factory/scripts/statuts.table factory/scripts/verify-clean.sh scripts/fin-issue.sh scripts/verify-clean.sh; then
+FACTORY_REUSE_SUITE_RESULT=no; export FACTORY_REUSE_SUITE_RESULT
+p="$(nouveau_projet)"; cd "$p" || exit 1
+git init -q .; printf 'args.txt\n' > .gitignore
+issue_id "$p" 001-01 "En cours" docs/prd/001-m.md "[CA-10]" "[]"
+v20_fin_projet() { # v20_fin_projet <commande de build> : dépôt git propre dont le build double est <commande>, un test ca10 dans src/test
+  garde_git v20_fin_projet || return $?
+  printf '%s\n' "$1" > .factory-verify; printf 'void ca10_x() {}\n' > src/test/A.java
+  git add -A >/dev/null; git -c user.name=t -c user.email=t@t commit -qm "etat $RANDOM" --allow-empty
+}
+# CA-04 : END_ISSUE_BUILD_ARGUMENTS et END_ISSUE_ALLOWED_SKIPPED_TESTS lus sous leurs nouveaux noms
+v20_fin_projet "printf '[%s]\\n' \"\$@\" > '$p/args.txt'; echo '[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 1'"
+printf 'END_ISSUE_BUILD_ARGUMENTS=-Pessai|-Dx=1\nEND_ISSUE_ALLOWED_SKIPPED_TESTS=1\n' > .factory.conf; git add -A; git -c user.name=t -c user.email=t@t commit -qm conf
+verifier "ca04_END_ISSUE_ALLOWED_SKIPPED_TESTS=1 : un test ignoré est admis, sans avertissement" 0 "FIN-ISSUE OK 001-01 .* : 2 tests, 0 échec, 1 ignoré \(autorisé\) ; arguments : -Pessai -Dx=1 \(configuration\)$" scripts/fin-issue.sh 001-01
+[ "$(cat args.txt)" = "[-Pessai]
+[-Dx=1]" ] && ok "ca04_le build double reçoit les arguments de END_ISSUE_BUILD_ARGUMENTS" || ko "ca04_le build double reçoit les arguments de END_ISSUE_BUILD_ARGUMENTS" "$(cat args.txt 2>&1)"
+verifier_exact "ca04_aucun avertissement avec les nouveaux noms" 0 "" sh -c 'scripts/fin-issue.sh 001-01 2>&1 >/dev/null'
+verifier "ca04_FACTORY_END_ISSUE_ALLOWED_SKIPPED_TESTS dans l'environnement : la ligne OK le signale" 0 "FIN-ISSUE OK .* ; autorisation d'ignorés venue de l'environnement" env FACTORY_END_ISSUE_ALLOWED_SKIPPED_TESTS=1 scripts/fin-issue.sh 001-01
+verifier "ca04_FACTORY_END_ISSUE_BUILD_ARGUMENTS dans l'environnement : la ligne OK le dit" 0 "FIN-ISSUE OK .* ; arguments : -Pautre \(environnement\)" env FACTORY_END_ISSUE_BUILD_ARGUMENTS=-Pautre scripts/fin-issue.sh 001-01
+git rm -q -f .factory.conf; git -c user.name=t -c user.email=t@t commit -qm conf
+# Anciens noms : encore lus, avec l'avertissement de RG-05 (une seule fois), la ligne OK inchangée
+printf 'FIN_ISSUE_IGNORES_AUTORISES=1\n' > .factory.conf; git add -A; git -c user.name=t -c user.email=t@t commit -qm conf
+verifier_exact "ca04_FIN_ISSUE_IGNORES_AUTORISES (ancien nom) : un ignoré admis, un seul avertissement de RG-05 et aucun autre texte" 0 "AVERTISSEMENT : clé FIN_ISSUE_IGNORES_AUTORISES obsolète (.factory.conf) : renommez-la END_ISSUE_ALLOWED_SKIPPED_TESTS (scripts/migrer-config.sh)" sh -c 'scripts/fin-issue.sh 001-01 2>&1 >/dev/null'
+git rm -q -f .factory.conf; git -c user.name=t -c user.email=t@t commit -qm conf
+
+# CA-10 : unknown accepté, inconnu traduit avec avertissement, le reste refusé (64)
+v20_fin_projet "echo bonjour"
+verifier "ca10_END_ISSUE_ALLOWED_SKIPPED_TESTS=unknown : résumé illisible admis" 0 "FIN-ISSUE OK 001-01 .* : tests non comptés, ignorés inconnus \(autorisé\)" env FACTORY_END_ISSUE_ALLOWED_SKIPPED_TESTS=unknown scripts/fin-issue.sh 001-01
+verifier_exact "ca10_unknown : aucun avertissement" 0 "" sh -c 'FACTORY_END_ISSUE_ALLOWED_SKIPPED_TESTS=unknown scripts/fin-issue.sh 001-01 2>&1 >/dev/null'
+verifier_exact "ca10_inconnu (ancienne valeur) : traduit, avec l'avertissement de RG-09 une seule fois" 0 "AVERTISSEMENT : valeur inconnu obsolète pour END_ISSUE_ALLOWED_SKIPPED_TESTS : écrivez unknown" sh -c 'FACTORY_END_ISSUE_ALLOWED_SKIPPED_TESTS=inconnu scripts/fin-issue.sh 001-01 2>&1 >/dev/null'
+verifier "ca10_inconnu : le résultat est le même que unknown" 0 "FIN-ISSUE OK 001-01 .* : tests non comptés, ignorés inconnus \(autorisé\)" env FACTORY_END_ISSUE_ALLOWED_SKIPPED_TESTS=inconnu scripts/fin-issue.sh 001-01
+for v in Unknown UNKNOWN Inconnu 'inconnu ' 'unknown ' $'unknown\n' $'inconnu\n' Yes YES yes $'yes\n' 'oui ' oui 'unknown 1' -1 1.5; do
+  verifier "ca10_END_ISSUE_ALLOWED_SKIPPED_TESTS=« $(printf '%s' "$v" | tr '\n' '~') » : refusé (64), message au nouveau nom, aucun build" 64 "^END_ISSUE_ALLOWED_SKIPPED_TESTS invalide : vide, entier >= 0 ou « unknown » attendu\.$" env "FACTORY_END_ISSUE_ALLOWED_SKIPPED_TESTS=$v" scripts/fin-issue.sh 001-01
+done
+# Dossier de tests : refus d'un chemin hors du dépôt sous le nouveau comme sous l'ancien nom, message au nouveau nom
+for nom in TESTS_DIR DOSSIER_TESTS FACTORY_TESTS_DIR FACTORY_DOSSIER_TESTS; do
+  verifier "ca04_$nom absolu : refusé (64), message au nouveau nom" 64 "^FIN-ISSUE ECHEC : TESTS_DIR doit être un chemin relatif à l'intérieur du dépôt$" env "$nom=/etc" scripts/fin-issue.sh 001-01
+  verifier "ca04_$nom avec .. : refusé (64), message au nouveau nom" 64 "^FIN-ISSUE ECHEC : TESTS_DIR doit être un chemin relatif à l'intérieur du dépôt$" env "$nom=../x" scripts/fin-issue.sh 001-01
+done
+for nom in TESTS_DIR DOSSIER_TESTS; do
+  printf '%s=/etc\n' "$nom" > .factory.local.conf
+  verifier "ca04_$nom absolu dans .factory.local.conf : refusé (64)" 64 "^FIN-ISSUE ECHEC : TESTS_DIR doit être un chemin relatif" scripts/fin-issue.sh 001-01
+  /bin/rm -f .factory.local.conf; printf '%s=../x\n' "$nom" > .factory.conf
+  verifier "ca04_$nom avec .. dans .factory.conf : refusé (64)" 64 "^FIN-ISSUE ECHEC : TESTS_DIR doit être un chemin relatif" scripts/fin-issue.sh 001-01
+  /bin/rm -f .factory.conf
+done
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

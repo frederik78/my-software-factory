@@ -596,7 +596,7 @@ rm -f .factory.conf
 verifier "ca16_le modèle .factory.conf documente TESTS_DIR" 0 "" grep -Eq '^TESTS_DIR=' "$factory/templates/.factory.conf"
 verifier "ca16_le modèle .factory.conf documente BASH_TEST_FUNCTIONS" 0 "" grep -Eq '^BASH_TEST_FUNCTIONS=verifier verdict_cas$' "$factory/templates/.factory.conf"
 # PRD 020, issue 020-02, CA-05 : le dossier et les fonctions de test sous leurs nouveaux noms
-printf 'cas "ca13_x" 0 "OK" cmd\n' > dd/t.sh
+p="$(nouveau_projet)"; cd "$p" || exit 1; issue_id "$p" 002-11 "En cours" docs/prd/002-m.md "[CA-10, CA-11, CA-12, CA-13, CA-14]" "[]"; mkdir -p dd; printf 'cas "ca13_x" 0 "OK" cmd\n' > dd/t.sh
 printf 'TESTS_DIR=dd\nBASH_TEST_FUNCTIONS=cas\n' > .factory.conf
 verifier_exact "ca05_TESTS_DIR et BASH_TEST_FUNCTIONS sous leurs nouveaux noms : le test est cherché dans dd/, par la fonction cas, sans avertissement" 1 "$(manque_f CA-13)" scripts/criteres-sans-test.sh 002-11
 printf 'TESTS_DIR=dd\n' > .factory.conf

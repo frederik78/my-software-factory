@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # Envoie une notification (courriel) par une COMMANDE configurée, sans dépendre d'un fournisseur : msmtp, sendmail, mail, curl vers une API...
-# Sert à prévenir l'utilisateur qu'une issue reste bloquée après MAX_ITERATIONS_REVUE revues (skill /deliver).
+# Sert à prévenir l'utilisateur qu'une issue reste bloquée après MAX_REVIEW_ITERATIONS revues (skill /deliver).
 #
 # Usage : scripts/notifier.sh --sujet <sujet> [--corps-fichier <fichier>]   (sans --corps-fichier, le corps est lu sur l'entrée standard)
 #         scripts/notifier.sh --test                                         (message d'essai, pour vérifier la configuration)
 #
 # Configuration (lib-config.sh : .factory.conf, .factory.local.conf, variables FACTORY_*) :
-#   NOTIFICATION_COMMANDE      commande d'envoi, découpée en mots sur les espaces (pas de guillemets ni de syntaxe shell ; pour une commande
-#                              plus riche, écrire un petit script et donner son chemin) ;
-#   NOTIFICATION_DESTINATAIRE  adresse du destinataire (sans espace, ne commençant pas par « - ») ;
-#   NOTIFICATION_EXPEDITEUR    facultatif : en-tête From.
+#   NOTIFICATION_COMMAND    commande d'envoi, découpée en mots sur les espaces (pas de guillemets ni de syntaxe shell ; pour une commande
+#                           plus riche, écrire un petit script et donner son chemin) ;
+#   NOTIFICATION_RECIPIENT  adresse du destinataire (sans espace, ne commençant pas par « - ») ;
+#   NOTIFICATION_SENDER     facultatif : en-tête From.
+# Anciens noms (NOTIFICATION_COMMANDE, NOTIFICATION_DESTINATAIRE, NOTIFICATION_EXPEDITEUR) : encore lus, avec un avertissement (lib-config.sh, PRD 020).
 # Contrat avec la commande : elle reçoit le message complet sur son entrée standard (en-têtes From si l'expéditeur est renseigné, To, Subject,
 # MIME-Version, Content-Type text/plain UTF-8, ligne vide, corps) et le destinataire en DERNIER argument.
 #   Exemples : « msmtp -a compte » lance `msmtp -a compte dest@example.com` ; « sendmail -oi » lance `sendmail -oi dest@example.com` (jamais -t, de sendmail ou de mail : selon l'implémentation, il ignore ou double le destinataire passé en argument).
@@ -52,21 +53,21 @@ if [ -n "$corps_fichier" ]; then corps_fichier="$(cd "$(dirname "$corps_fichier"
 cd "$racine" || exit 1
 # shellcheck source=lib-config.sh
 . "$dossier_scripts/lib-config.sh"
-commande="$(config_valeur NOTIFICATION_COMMANDE "")"
-destinataire="$(config_valeur NOTIFICATION_DESTINATAIRE "")"
-expediteur="$(config_valeur NOTIFICATION_EXPEDITEUR "")"
+commande="$(config_valeur NOTIFICATION_COMMAND "")"
+destinataire="$(config_valeur NOTIFICATION_RECIPIENT "")"
+expediteur="$(config_valeur NOTIFICATION_SENDER "")"
 
 mots=()
 read -r -a mots <<< "$commande"
 manquantes=""
-[ "${#mots[@]}" -gt 0 ] || manquantes="NOTIFICATION_COMMANDE"
-[ -n "$destinataire" ] || manquantes="${manquantes:+$manquantes, }NOTIFICATION_DESTINATAIRE"
+[ "${#mots[@]}" -gt 0 ] || manquantes="NOTIFICATION_COMMAND"
+[ -n "$destinataire" ] || manquantes="${manquantes:+$manquantes, }NOTIFICATION_RECIPIENT"
 if [ -n "$manquantes" ]; then
   echo "Notification non envoyée : configuration incomplète (renseignez $manquantes dans .factory.local.conf)." >&2; exit 3
 fi
 case "$destinataire" in
   -*|*[[:space:]]*|*[[:cntrl:]]*)
-    echo "Notification non envoyée : NOTIFICATION_DESTINATAIRE invalide (une adresse sans espace, ne commençant pas par « - ») ; corrigez-le dans .factory.local.conf." >&2; exit 3 ;;
+    echo "Notification non envoyée : NOTIFICATION_RECIPIENT invalide (une adresse sans espace, ne commençant pas par « - ») ; corrigez-le dans .factory.local.conf." >&2; exit 3 ;;
 esac
 
 en_tete() { # en_tete <valeur> : une seule ligne (CR, LF et tabulations remplacés par des espaces, autres caractères de contrôle retirés)
@@ -138,6 +139,6 @@ fichier_message="$(umask 077 && mktemp "${TMPDIR:-/tmp}/notifier.XXXXXX")" && me
 "${mots[@]}" "$destinataire" < "$fichier_message" >&2
 code=$?
 if [ "$code" -ne 0 ]; then
-  echo "Notification non envoyée : la commande NOTIFICATION_COMMANDE a échoué (code $code)." >&2; exit 4
+  echo "Notification non envoyée : la commande NOTIFICATION_COMMAND a échoué (code $code)." >&2; exit 4
 fi
 echo "Notification envoyée à $destinataire."

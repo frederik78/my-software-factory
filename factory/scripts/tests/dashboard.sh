@@ -58,7 +58,7 @@ scripts/dashboard.sh >/dev/null
 carte F-02 | grep_entier -F '<span class="detail desc">Pourquoi : &lt;b&gt;reprise&lt;/b&gt; des anciens fichiers</span>' && ok "cartes : la décision du besoin est affichée (échappée)" || ko "descriptif de besoin" "$(carte F-02)"
 carte 001-09 | grep_entier -F '<span class="detail desc">Permettre l&#39;import &lt;i&gt;CSV&lt;/i&gt; sur deux lignes.</span>' && ! carte 001-09 | grep_entier 'Second paragraphe' && ok "cartes : l'objectif de l'issue (premier paragraphe, échappé) est affiché" || ko "descriptif d'issue" "$(carte 001-09)"
 grep '^\.detail\.desc {' dashboard.html | grep_entier 'color: var(--texte)' && ok "cartes : le descriptif suit la palette (lisible en thème sombre)" || ko "couleur du descriptif" "$(grep '^\.detail\.desc' dashboard.html)"
-scripts/dashboard.sh --theme sombre >/dev/null; ! grep '^\.detail\.desc {' dashboard.html | grep_entier '#[0-9a-f]\{3,6\}' && ok "thème sombre : aucune couleur en dur sur le descriptif" || ko "couleur en dur du descriptif"
+scripts/dashboard.sh --theme dark >/dev/null; ! grep '^\.detail\.desc {' dashboard.html | grep_entier '#[0-9a-f]\{3,6\}' && ok "thème sombre : aucune couleur en dur sur le descriptif" || ko "couleur en dur du descriptif"
 # Colonne « Fait » : de la plus récente à la moins récente (date du dernier commit du fichier de l'issue, à défaut sa date de modification).
 issue_id "$p" 001-07 "Fait" docs/prd/001-m.md "[CA-07]" "[]"; issue_id "$p" 001-08 "Fait" docs/prd/001-m.md "[CA-08]" "[]"
 touch -t 202001010000 docs/issues/001-01-x.md; touch -t 202301010000 docs/issues/001-08-x.md; touch -t 202401010000 docs/issues/001-07-x.md
@@ -84,8 +84,8 @@ verifier "--attente non numérique = 64" 64 "Usage" scripts/dashboard.sh --atten
 verifier "argument inconnu = 64" 64 "Usage" scripts/dashboard.sh --bad
 # Thème : clair (défaut, rendu inchangé), sombre, auto (prefers-color-scheme). Pas de JavaScript ni de ressource externe, quel que soit le thème.
 sans_horodatage() { grep -v 'Généré le' "$1"; }
-scripts/dashboard.sh --sortie defaut.html >/dev/null; scripts/dashboard.sh --sortie clair.html --theme clair >/dev/null
-scripts/dashboard.sh --sortie sombre.html --theme sombre >/dev/null; scripts/dashboard.sh --sortie auto.html --theme auto >/dev/null
+scripts/dashboard.sh --sortie defaut.html >/dev/null; scripts/dashboard.sh --sortie clair.html --theme light >/dev/null
+scripts/dashboard.sh --sortie sombre.html --theme dark >/dev/null; scripts/dashboard.sh --sortie auto.html --theme auto >/dev/null
 [ "$(sans_horodatage defaut.html)" = "$(sans_horodatage clair.html)" ] && ok "thème : le défaut est « clair »" || ko "thème par défaut = clair"
 grep -q '<html lang="fr" data-theme="light">' clair.html && grep -q '<meta name="color-scheme" content="light">' clair.html && grep -q -- '--fond: #f4f3f8;' clair.html && grep -q -- '--carte: #fbfaff;' clair.html && ! grep -q 'prefers-color-scheme: dark' clair.html && ok "thème clair : data-theme=light, color-scheme light, palette claire d'origine, pas de palette sombre" || ko "thème clair" "$(grep -n 'data-theme\|color-scheme\|--fond' clair.html | head -5)"
 grep -q '<html lang="fr" data-theme="dark">' sombre.html && grep -q '<meta name="color-scheme" content="dark">' sombre.html && grep -q -- '--fond: #07060f;' sombre.html && ! grep -q 'prefers-color-scheme: dark' sombre.html && ok "thème sombre : data-theme=dark, color-scheme dark, palette sombre" || ko "thème sombre" "$(grep -n 'data-theme\|color-scheme\|--fond' sombre.html | head -5)"
@@ -95,18 +95,18 @@ for t in clair sombre auto; do
 done
 # L'impression redevient claire : la palette claire est réécrite après la palette sombre.
 [ "$(awk '/@media print/ { p = 1 } p && /--fond: #f4f3f8;/ { n++ } END { print n + 0 }' sombre.html)" = 1 ] && ok "thème sombre : impression en palette claire" || ko "impression claire du thème sombre"
-verifier "--theme invalide = 64" 64 "DASHBOARD_THEME invalide : clair, sombre ou auto attendu" scripts/dashboard.sh --theme violet
+verifier "--theme invalide = 64" 64 "DASHBOARD_THEME invalide : light, dark ou auto attendu" scripts/dashboard.sh --theme violet
 verifier "--theme sans valeur = 64" 64 "Usage" scripts/dashboard.sh --theme
-printf 'DASHBOARD_THEME=sombre\n' > .factory.conf; scripts/dashboard.sh --sortie conf.html >/dev/null
+printf 'DASHBOARD_THEME=dark\n' > .factory.conf; scripts/dashboard.sh --sortie conf.html >/dev/null
 grep -q 'data-theme="dark"' conf.html && ok "DASHBOARD_THEME lu dans .factory.conf" || ko "DASHBOARD_THEME dans .factory.conf"
 FACTORY_DASHBOARD_THEME=auto scripts/dashboard.sh --sortie env.html >/dev/null
 ! grep -q 'data-theme' env.html && grep -q 'prefers-color-scheme: dark' env.html && ok "FACTORY_DASHBOARD_THEME l'emporte sur .factory.conf" || ko "FACTORY_DASHBOARD_THEME"
-scripts/dashboard.sh --sortie opt.html --theme clair >/dev/null
+scripts/dashboard.sh --sortie opt.html --theme light >/dev/null
 grep -q 'data-theme="light"' opt.html && ok "--theme l'emporte sur la configuration" || ko "--theme prioritaire"
 printf 'DASHBOARD_THEME=violet\n' > .factory.conf
 verifier "DASHBOARD_THEME invalide en configuration = 64" 64 "DASHBOARD_THEME invalide" scripts/dashboard.sh
 rm -f .factory.conf defaut.html clair.html sombre.html auto.html conf.html env.html opt.html
-verifier "config-factory.sh : DASHBOARD_THEME=clair par défaut" 0 "^DASHBOARD_THEME=clair$" scripts/config-factory.sh
+verifier "config-factory.sh : DASHBOARD_THEME=light par défaut" 0 "^DASHBOARD_THEME=light$" scripts/config-factory.sh
 rm -f dashboard.html
 { perl -e 'alarm 4; exec @ARGV' scripts/dashboard.sh --boucle 1 >/dev/null 2>&1; } 2>/dev/null; code=$?
 [ -f dashboard.html ] && [ "$code" -ne 0 ] && ok "--boucle régénère en continu (arrêté par signal)" || ko "--boucle" "code $code"
@@ -294,13 +294,13 @@ attendu_bandeau='<section id="agents-actifs">
 ! grep -q '<script\|<img' dashboard.html && ok "cs_agents rôle et description échappés : aucune balise injectée" || ko "cs_agents injection" "$(grep -n 'script\|img' dashboard.html | head -3)"
 ! grep -qi 'tourne' dashboard.html && ok "le bandeau affirme une preuve, jamais un état (« tourne » absent)" || ko "« tourne » dans la page"
 FACTORY_AGENTS_SILENCE_MINUTES=1 FACTORY_AGENTS_REMOVAL_MINUTES=180 scripts/dashboard.sh >/dev/null
-bandeau | grep_entier -xF '<li class="agent-sans-nouvelles"><strong>developer</strong> Essai deux sans nouvelles depuis 3 min</li>' && bandeau | grep_entier -xF '<li class="agent-sans-nouvelles"><strong>developer</strong> sans nouvelles depuis 2 h 00</li>' && ok "FACTORY_AGENTS_SILENCE_MINUTES et FACTORY_AGENTS_RETRAIT_MINUTES respectées" || ko "FACTORY_AGENTS_*" "$(bandeau)"
+bandeau | grep_entier -xF '<li class="agent-sans-nouvelles"><strong>developer</strong> Essai deux sans nouvelles depuis 3 min</li>' && bandeau | grep_entier -xF '<li class="agent-sans-nouvelles"><strong>developer</strong> sans nouvelles depuis 2 h 00</li>' && ok "FACTORY_AGENTS_SILENCE_MINUTES et FACTORY_AGENTS_REMOVAL_MINUTES respectées" || ko "FACTORY_AGENTS_*" "$(bandeau)"
 printf 'AGENTS_SILENCE_MINUTES=60\nAGENTS_REMOVAL_MINUTES=30\n' > .factory.conf; scripts/dashboard.sh >/dev/null
 ! bandeau | grep_entier 'sans nouvelles' && bandeau | grep_entier -F 'Essai un depuis 12 min' && ok "silence >= retrait (.factory.conf) : pas d'état « sans nouvelles », permis" || ko "silence >= retrait" "$(bandeau)"
 rm -f .factory.conf dashboard.html
-for cle in AGENTS_SILENCE_MINUTES AGENTS_RETRAIT_MINUTES; do
+for cle in AGENTS_SILENCE_MINUTES AGENTS_REMOVAL_MINUTES; do
   for v in 0 abc 01 -3 '' '5<script>' 9999999999; do
-    printf '%s=%s\n' "${cle/RETRAIT/REMOVAL}" "$v" > .factory.conf
+    printf '%s=%s\n' "$cle" "$v" > .factory.conf
     verifier_exact "$cle=« $v » refusée : code 64, message sans la valeur, rien d'écrit" 64 "$cle invalide : entier entre 1 et 999999 attendu (voir .factory.conf, .factory.local.conf, FACTORY_$cle)." scripts/dashboard.sh
     [ ! -e dashboard.html ] || { ko "$cle=$v : page écrite malgré une valeur invalide"; rm -f dashboard.html; }
   done
@@ -308,7 +308,7 @@ done
 rm -f .factory.conf
 config_liste="$(scripts/config-factory.sh)"
 printf '%s\n' "$config_liste" | grep_entier -x 'AGENTS_SILENCE_MINUTES=5' && printf '%s\n' "$config_liste" | grep_entier -x 'AGENTS_REMOVAL_MINUTES=60' && ok "config-factory.sh : AGENTS_SILENCE_MINUTES=5 et AGENTS_REMOVAL_MINUTES=60 par défaut" || ko "défauts AGENTS_*" "$config_liste"
-grep -qx 'AGENTS_SILENCE_MINUTES=5' "$factory/templates/.factory.conf" && grep -qx 'AGENTS_RETRAIT_MINUTES=60' "$factory/templates/.factory.conf" && ok "modèle .factory.conf : clés AGENTS_*" || ko "modèle .factory.conf sans AGENTS_*"
+grep -qx 'AGENTS_SILENCE_MINUTES=5' "$factory/templates/.factory.conf" && grep -qx 'AGENTS_REMOVAL_MINUTES=60' "$factory/templates/.factory.conf" && ok "modèle .factory.conf : clés AGENTS_*" || ko "modèle .factory.conf sans AGENTS_*"
 fi
 
 if section "dashboard.sh : signaux Git des worktrees" \
@@ -1280,7 +1280,7 @@ b8_ca04() { # b8_ca04 <thème en option ou vide> <thème de la configuration au 
   b8_attendre 60 test -s "$page" || { b8_arreter; echo "aucune page produite"; return 1; }
   grep -q 'data-theme="dark"' "$page" || { b8_arreter; echo "thème de départ inattendu"; return 1; }
   # la configuration change pendant la boucle, et le code aussi : seul le code est rechargé
-  printf 'DASHBOARD_THEME=clair\n' > .factory.conf; printf 'DASHBOARD_THEME=clair\n' > .factory.local.conf
+  printf 'DASHBOARD_THEME=light\n' > .factory.conf; printf 'DASHBOARD_THEME=light\n' > .factory.local.conf
   b8_marquer_script CA04 || { b8_arreter; return 1; }
   rm -f "$page"
   b8_attendre 60 grep -q MARQUE-CA04 "$page"; local r=$?
@@ -1289,8 +1289,8 @@ b8_ca04() { # b8_ca04 <thème en option ou vide> <thème de la configuration au 
   grep -q 'data-theme="dark"' "$page" && grep -q '<meta http-equiv="refresh" content="7">' "$page" && ! grep -q 'data-theme="light"' "$page" || { echo "options non conservées"; return 1; }
   [ "$(ls "$racine_tmp" | grep -c '^b8-ca04\.html')" = 1 ] || { echo "autre fichier de sortie : $(ls "$racine_tmp" | grep '^b8-ca04')"; return 1; }
 }
-verifier "ca04_options fixées au lancement : --sortie, --attente 7, --theme sombre conservés malgré le code et la configuration modifiés" 0 "" b8_ca04 sombre sombre
-verifier "ca04_thème issu de la configuration résolu au démarrage (D-50) : DASHBOARD_THEME passé à clair en cours de boucle sans effet" 0 "" b8_ca04 "" sombre
+verifier "ca04_options fixées au lancement : --sortie, --attente 7, --theme dark conservés malgré le code et la configuration modifiés" 0 "" b8_ca04 dark dark
+verifier "ca04_thème issu de la configuration résolu au démarrage (D-50) : DASHBOARD_THEME passé à light en cours de boucle sans effet" 0 "" b8_ca04 "" dark
 
 # ca05 : options invalides, code 64 immédiat, aucune boucle, aucune page
 b8_ca05() { # b8_ca05 <arguments...> : code 64 en moins de quelques secondes, aucun fichier écrit, rien sur la sortie standard
@@ -1335,7 +1335,7 @@ verifier "ca06_sans --boucle : sortie (nom du fichier), page et codes 0, 64 (usa
 # cs01 : noms de sortie hostiles, passés tels quels à chaque tour, rien n'est évalué
 b8_cs01() { # b8_cs01 <nom de fichier de sortie, relatif au dossier courant du lanceur>
   b8_depot; local d="$racine_tmp/b8-cs01.$RANDOM"; mkdir -p "$d" && cd "$d" || return 1
-  "$p/scripts/dashboard.sh" --sortie "$1" --attente 9 --theme sombre --boucle 1 > "$racine_tmp/b8.out" 2> "$racine_tmp/b8.err" & b8_pid=$!
+  "$p/scripts/dashboard.sh" --sortie "$1" --attente 9 --theme dark --boucle 1 > "$racine_tmp/b8.out" 2> "$racine_tmp/b8.err" & b8_pid=$!
   b8_attendre 75 b8_au_moins 2 || { b8_arreter; echo "moins de 2 générations"; return 1; }
   b8_arreter
   [ -f "$d/$1" ] || { echo "page absente sous le nom exact"; return 1; }
@@ -1929,8 +1929,8 @@ cl_ca08() { # cl_ca08 <thème> <palettes attendues>
   grep -F '.colonne h3.limite-depassee { background: var(--limite-depassee-fond); color: var(--limite-depassee-texte); }' dashboard.html > /dev/null || { echo "règle de style absente"; return 1; }
   cl_palettes | cl_palette_distincte "$2"
 }
-verifier "ca08_clair : classe de signal et texte, couleur distincte dans la palette claire et à l'impression" 0 "" cl_ca08 clair 2
-verifier "ca08_sombre : classe de signal et texte, couleur distincte dans la palette sombre et à l'impression" 0 "" cl_ca08 sombre 2
+verifier "ca08_light : classe de signal et texte, couleur distincte dans la palette claire et à l'impression" 0 "" cl_ca08 light 2
+verifier "ca08_dark : classe de signal et texte, couleur distincte dans la palette sombre et à l'impression" 0 "" cl_ca08 dark 2
 verifier "ca08_auto : classe de signal et texte, couleur distincte dans les palettes claire, sombre et à l'impression" 0 "" cl_ca08 auto 3
 # ca07 (RG-10 amendé, D-142) : le titre compte toutes les cartes de la colonne, éléments en erreur compris ; A19 ne compte que les éléments contrôlés
 cl_ca07_erreur() {
@@ -2756,14 +2756,14 @@ kn_palette_exacte() { # kn_palette_exacte <jetons> <colonne 2 claire | 3 sombre>
   done < <(kn_table)
   for nom in $kn_retirees; do ! printf '%s\n' "$1" | grep -q -e "^--$nom: " || { echo "variable retirée --$nom présente"; return 1; }; done
 }
-kn_ca01() { # kn_ca01 <page> <clair|sombre|auto>
+kn_ca01() { # kn_ca01 <page> <light|dark|auto>
   local page="$1" theme="$2" css pal n
   css="$(kn_feuille < "$page" | kn_hors_print)"; pal="$(printf '%s\n' "$css" | kn_palettes)"; n="$(printf '%s\n' "$pal" | grep -c .)"
   case "$theme" in
-    clair) [ "$n" = 1 ] && printf '%s\n' "$pal" | grep -q '^top|' && ! printf '%s\n' "$css" | grep -q 'prefers-color-scheme' || { echo "clair : $n palette(s)"; return 1; }
+    light) [ "$n" = 1 ] && printf '%s\n' "$pal" | grep -q '^top|' && ! printf '%s\n' "$css" | grep -q 'prefers-color-scheme' || { echo "light : $n palette(s)"; return 1; }
       kn_palette_exacte "$(printf '%s\n' "$pal" | kn_jetons)" 2 || return 1
       grep -q '<html lang="fr" data-theme="light">' "$page" && grep -q '<meta name="color-scheme" content="light">' "$page" || { echo "data-theme ou color-scheme"; return 1; } ;;
-    sombre) [ "$n" = 1 ] && printf '%s\n' "$pal" | grep -q '^top|' && ! printf '%s\n' "$css" | grep -q 'prefers-color-scheme' || { echo "sombre : $n palette(s)"; return 1; }
+    dark) [ "$n" = 1 ] && printf '%s\n' "$pal" | grep -q '^top|' && ! printf '%s\n' "$css" | grep -q 'prefers-color-scheme' || { echo "dark : $n palette(s)"; return 1; }
       kn_palette_exacte "$(printf '%s\n' "$pal" | kn_jetons)" 3 || return 1
       grep -q '<html lang="fr" data-theme="dark">' "$page" && grep -q '<meta name="color-scheme" content="dark">' "$page" || { echo "data-theme ou color-scheme"; return 1; } ;;
     auto) [ "$n" = 2 ] && [ "$(printf '%s\n' "$pal" | sed -n 1p | cut -d'|' -f1)" = top ] && [ "$(printf '%s\n' "$pal" | sed -n 2p | cut -d'|' -f1)" = dark ] || { echo "auto : $n palette(s) ou ordre"; return 1; }
@@ -2900,6 +2900,7 @@ kn_projet() { # kn_projet : projet jetable riche (tous les statuts, marqueurs, s
   { printf 'debut\t%s\tA1\tdeveloper\t\n' "$((pl_now - 120))"; printf 'description\t%s\tA1\tIssue 017-93\n' "$pl_now"
     printf 'debut\t%s\tA2\tcode-reviewer\t\n' "$((pl_now - 3000))"; printf 'description\t%s\tA2\tRelecture\n' "$pl_now"; } > "$(git rev-parse --git-common-dir)/factory-agents.log"
 }
+kn_ancien() { case "$1" in light) echo clair ;; dark) echo sombre ;; *) echo "$1" ;; esac; } # kn_ancien <thème> : le nom du thème avant le PRD 020 (la référence est le script d'avant)
 kn_page() { # kn_page <thème> <sortie> : page du projet courant, à l'instant fixé
   PATH="$racine_tmp/pl-date:$PATH" PL_NOW="$pl_now" scripts/dashboard.sh --theme "$1" --sortie "$2" > "$racine_tmp/kn.out" 2> "$racine_tmp/kn.err" || { head -c 300 "$racine_tmp/kn.err"; return 1; }
 }
@@ -2921,20 +2922,20 @@ if section "dashboard.sh : style kanban néon, palettes, police, forme et access
 kn_statut_avant="$(git -C "$depot" status --porcelain 2>/dev/null)"
 kn_projet || exit 1
 mkdir -p factory/assets; cp "$factory/assets/pico.classless.min.css" factory/assets/ # le vrai Pico : la garde CS-01 lit la page réelle, commentaires de l'asset compris
-for kn_t in clair sombre auto; do kn_page "$kn_t" "$racine_tmp/kn-nouveau-$kn_t.html" || { echo "génération $kn_t en échec"; exit 1; }; done
+for kn_t in light dark auto; do kn_page "$kn_t" "$racine_tmp/kn-nouveau-$kn_t.html" || { echo "génération $kn_t en échec"; exit 1; }; done
 verifier "ca03_le_cas_est_réel : la page des fixtures a un statut inconnu, les marqueurs, les agents, les signaux Git, les autres travaux, Pilotage et les deux niveaux de constat" 0 "" kn_reel
 # La référence : scripts et feuille Pico du commit d'avant, extraits par git archive dans le projet des fixtures (comme les non-régressions du PRD 011 et 016) ; les pages d'avant servent à CA-03 et aux gardes qui doivent échouer.
 if depot_git "$depot" && git -C "$depot" cat-file -e "$kn_base^{commit}" 2>/dev/null; then
   cp -R factory/scripts "$racine_tmp/kn-scripts-livres"
   rm -rf factory/scripts factory/assets; git -C "$depot" archive "$kn_base" factory/scripts factory/assets | tar -x -C . && rm -rf factory/scripts/tests
-  for kn_t in clair sombre auto; do kn_page "$kn_t" "$racine_tmp/kn-ref-$kn_t.html" || { echo "génération de la référence $kn_t en échec"; exit 1; }; done
+  for kn_t in light dark auto; do kn_page "$(kn_ancien "$kn_t")" "$racine_tmp/kn-ref-$kn_t.html" || { echo "génération de la référence $kn_t en échec"; exit 1; }; done
   rm -rf factory/scripts; cp -R "$racine_tmp/kn-scripts-livres" factory/scripts; kn_ref=1
 else kn_ref=""; fi
-for kn_t in clair sombre auto; do
+for kn_t in light dark auto; do
   if [ -n "$kn_ref" ]; then verifier "ca03_html_inchangé_thème_$kn_t : la page livrée et celle de la référence sont identiques octet pour octet hors <style> et « Généré le » (diff vide)" 0 "" kn_ca03_comparer "$kn_t"
   else ok "ca03_html_inchangé_thème_$kn_t : historique Git absent (copie propre) : comparaison avec la référence non faite"; fi
 done
-for kn_t in clair sombre auto; do
+for kn_t in light dark auto; do
   verifier "ca01_palettes_thème_$kn_t : les 23 variables de RG-04 exactes, une fois chacune, aucune des 10 retirées, data-theme et color-scheme d'avant" 0 "" kn_ca01 "$racine_tmp/kn-nouveau-$kn_t.html" "$kn_t"
   verifier "ca02_impression_thème_$kn_t : @media print réécrit une fois la palette claire exacte, sans ombre, et garde la règle d'impression du kanban" 0 "" kn_ca02 "$racine_tmp/kn-nouveau-$kn_t.html"
 done
@@ -2950,16 +2951,16 @@ kn_mutant "$racine_tmp/kn-nouveau-auto.html" "$racine_tmp/kn-m3.html" 's/^:focus
 verifier "ca07_mutation : une règle qui retire le contour fait échouer la garde de focus" 0 "" kn_non kn_ca07 "$racine_tmp/kn-m3.html"
 if [ -n "$kn_ref" ]; then
   # Preuve avant : la référence échoue les gardes de palette, d'impression, de police, de forme, de contraste et de focus (RED constaté à la livraison)
-  verifier "ca01_la_référence_échoue : la garde de palettes refuse la page d'avant, thème clair" 0 "" kn_non kn_ca01 "$racine_tmp/kn-ref-clair.html" clair
-  verifier "ca01_la_référence_échoue_sombre : idem pour le thème sombre" 0 "" kn_non kn_ca01 "$racine_tmp/kn-ref-sombre.html" sombre
+  verifier "ca01_la_référence_échoue : la garde de palettes refuse la page d'avant, thème light" 0 "" kn_non kn_ca01 "$racine_tmp/kn-ref-light.html" light
+  verifier "ca01_la_référence_échoue_dark : idem pour le thème dark" 0 "" kn_non kn_ca01 "$racine_tmp/kn-ref-dark.html" dark
   verifier "ca01_la_référence_échoue_auto : idem pour le thème auto" 0 "" kn_non kn_ca01 "$racine_tmp/kn-ref-auto.html" auto
-  verifier "ca02_la_référence_échoue : la garde d'impression refuse la page d'avant, dans les trois thèmes" 0 "" test "$(for kn_t in clair sombre auto; do kn_ca02 "$racine_tmp/kn-ref-$kn_t.html" > /dev/null 2>&1 && echo accepté; done | wc -l | tr -d ' ')" = 0
+  verifier "ca02_la_référence_échoue : la garde d'impression refuse la page d'avant, dans les trois thèmes" 0 "" test "$(for kn_t in light dark auto; do kn_ca02 "$racine_tmp/kn-ref-$kn_t.html" > /dev/null 2>&1 && echo accepté; done | wc -l | tr -d ' ')" = 0
   verifier "ca04_la_référence_échoue : la garde de police refuse la page d'avant" 0 "" kn_non kn_ca04 "$racine_tmp/kn-ref-auto.html"
   verifier "ca05_la_référence_échoue : la garde de forme refuse la page d'avant" 0 "" kn_non kn_ca05 "$racine_tmp/kn-ref-auto.html"
   verifier "ca06_la_référence_échoue : la garde de contraste refuse la page d'avant" 0 "" kn_non kn_ca06 "$racine_tmp/kn-ref-auto.html"
   verifier "ca07_la_référence_échoue : la garde de focus refuse la page d'avant" 0 "" kn_non kn_ca07 "$racine_tmp/kn-ref-auto.html"
 fi
-for kn_t in clair sombre auto; do
+for kn_t in light dark auto; do
   verifier "cs01_ressources_thème_$kn_t : ni <link, <script, <img, <iframe ni @font-face ; un seul @import et un seul url( (RG-05) ; aucun autre hôte que fonts.googleapis.com" 0 "" kn_cs01 "$racine_tmp/kn-nouveau-$kn_t.html"
 done
 kn_inserer "$racine_tmp/kn-nouveau-auto.html" "$racine_tmp/kn-c1.html" '<style>@import url(https://exemple.invalid/x.css);</style>'
@@ -3001,14 +3002,17 @@ kn_cs03() { # kn_cs03 <opt|env> <valeur>
   if [ "$1" = opt ]; then scripts/dashboard.sh --theme "$2" --sortie "$racine_tmp/kn-cs03.html" > "$racine_tmp/kn.out" 2> "$racine_tmp/kn.err"; else FACTORY_DASHBOARD_THEME="$2" scripts/dashboard.sh --sortie "$racine_tmp/kn-cs03.html" > "$racine_tmp/kn.out" 2> "$racine_tmp/kn.err"; fi
   local code=$?
   [ "$code" = 64 ] || { echo "code $code au lieu de 64"; return 1; }
-  [ "$(cat "$racine_tmp/kn.err")" = "DASHBOARD_THEME invalide : clair, sombre ou auto attendu (voir .factory.conf, .factory.local.conf, FACTORY_DASHBOARD_THEME, --theme)." ] || { echo "message : $(head -c 200 "$racine_tmp/kn.err")"; return 1; }
+  [ "$(cat "$racine_tmp/kn.err")" = "DASHBOARD_THEME invalide : light, dark ou auto attendu (voir .factory.conf, .factory.local.conf, FACTORY_DASHBOARD_THEME, --theme)." ] || { echo "message : $(head -c 200 "$racine_tmp/kn.err")"; return 1; }
   [ ! -e "$racine_tmp/kn-cs03.html" ] && [ ! -s "$racine_tmp/kn.out" ] || { echo "page écrite ou sortie standard non vide"; return 1; }
 }
 verifier "cs03_theme_option_hostile : --theme 'sombre;}</style><script>' : code 64, message d'avant, aucune page" 0 "" kn_cs03 opt 'sombre;}</style><script>'
-verifier "cs03_theme_option_dark : --theme dark : code 64, message d'avant, aucune page" 0 "" kn_cs03 opt dark
+verifier "cs03_theme_option_Dark : --theme Dark (autre casse) : code 64, message, aucune page" 0 "" kn_cs03 opt Dark
+verifier "cs03_theme_option_LIGHT : --theme LIGHT (autre casse) : code 64, message, aucune page" 0 "" kn_cs03 opt LIGHT
 verifier "cs03_theme_configuration_hostile : DASHBOARD_THEME 'sombre;}</style><script>' : code 64, message d'avant, aucune page" 0 "" kn_cs03 env 'sombre;}</style><script>'
 verifier "cs03_theme_option_vide : --theme '' vaut « non fourni » (thème par défaut) : aucune erreur, page écrite" 0 "" kn_cs03_vide
-verifier "cs03_theme_configuration_dark : DASHBOARD_THEME dark : code 64, message d'avant, aucune page" 0 "" kn_cs03 env dark
+verifier "cs03_theme_configuration_Dark : DASHBOARD_THEME Dark (autre casse) : code 64, message, aucune page" 0 "" kn_cs03 env Dark
+verifier "cs03_theme_configuration_sombre_espace : DASHBOARD_THEME « dark » suivi d'un espace : code 64, message, aucune page" 0 "" kn_cs03 env 'dark '
+verifier "cs03_theme_configuration_saut_de_ligne : DASHBOARD_THEME « dark » suivi d'un saut de ligne : code 64, message, aucune page" 0 "" kn_cs03 env $'dark\n' 
 verifier "cs03_theme_configuration_vide : DASHBOARD_THEME vide : code 64, message d'avant, aucune page" 0 "" kn_cs03 env ''
 # ca09 : documentation et version (RG-09)
 kn_phrase='une seule ressource externe, facultative : la feuille de police Google Fonts (fonts.googleapis.com, fonts.gstatic.com) ; sans réseau, police locale'
@@ -3028,5 +3032,83 @@ verifier "ca09_upgrade : la section de la version dit remplacer factory/, aucune
 # ca10 : la suite porte les critères, aucun critère sans test, le dépôt de travail n'est pas modifié par la section
 verifier "ca10_criteres : criteres-sans-test.sh 017-01 ne rend aucun critère" 0 "^OK " gf_dans "$depot" env -u TESTS_DIR -u FACTORY_TESTS_DIR -u DOSSIER_TESTS -u FACTORY_DOSSIER_TESTS scripts/criteres-sans-test.sh 017-01
 verifier "ca10_depot_inchange : git status --porcelain du dépôt de travail est le même avant et après les cas de cette section" 0 "" test "$kn_statut_avant" = "$(git -C "$depot" status --porcelain 2>/dev/null)"
+fi
+if section "dashboard.sh : thème, option --theme et minutes aux noms et valeurs anglais (PRD 020, issue 020-02, CA-05, CA-11)" \
+  factory/assets/pico.classless.min.css factory/scripts factory/scripts/dashboard.sh factory/scripts/lib-besoins.sh factory/scripts/lib-config.sh factory/scripts/lib-constats.sh \
+  factory/scripts/lib-dependances.sh factory/scripts/lib-fusion.sh factory/scripts/lib-issues.sh factory/scripts/lib-preuves.sh factory/scripts/lib-verdict.sh \
+  factory/scripts/statuts.sh factory/scripts/statuts.table scripts/dashboard.sh; then
+v20_base="7bda7ef"                 # le dernier commit d'avant la livraison : la référence est le dashboard.sh de ce commit (pages d'avant, thèmes clair, sombre, auto)
+v20_sans_h() { grep -v 'Généré le' "$1"; } # v20_sans_h <page> : la page sans son horodatage
+p="$(nouveau_projet)"; cd "$p" || exit 1
+git init -q -b develop .
+# Pages de référence : les scripts du commit d'avant, extraits par git archive dans le projet jetable (hors historique Git : comparaison sautée, les propriétés restent vérifiées)
+v20_ref=""
+if depot_git "$depot" && git -C "$depot" cat-file -e "$v20_base^{commit}" 2>/dev/null; then
+  cp -R factory/scripts "$racine_tmp/v20-livres"
+  rm -rf factory/scripts; git -C "$depot" archive "$v20_base" factory/scripts | tar -x -C . && rm -rf factory/scripts/tests
+  for v20_t in clair sombre auto; do scripts/dashboard.sh --sortie "$racine_tmp/v20-ref-$v20_t.html" --theme "$v20_t" > /dev/null 2>&1 || { echo "génération de la référence $v20_t en échec"; exit 1; }; done
+  rm -rf factory/scripts; cp -R "$racine_tmp/v20-livres" factory/scripts; v20_ref=1
+fi
+v20_page() { # v20_page <thème d'avant : clair|sombre|auto> <sortie> [arguments de dashboard.sh] : page du projet, sortie d'erreur dans $racine_tmp/v20.err
+  garde_ecriture v20_page || return $?
+  local t="$1" sortie="$2"; shift 2
+  scripts/dashboard.sh --sortie "$sortie" "$@" > /dev/null 2> "$racine_tmp/v20.err"
+}
+v20_egale() { # v20_egale <thème d'avant> <page> : la page est celle d'avant la livraison (sans horodatage) ; sans historique, seules les balises du thème sont vérifiées
+  if [ -n "$v20_ref" ]; then [ "$(v20_sans_h "$2")" = "$(v20_sans_h "$racine_tmp/v20-ref-$1.html")" ]; return $?; fi
+  case "$1" in
+    clair) grep -q '<html lang="fr" data-theme="light">' "$2" && grep -q -- '--fond: #f4f3f8;' "$2" ;;
+    sombre) grep -q '<html lang="fr" data-theme="dark">' "$2" && grep -q -- '--fond: #07060f;' "$2" ;;
+    auto) grep -q '<html lang="fr">' "$2" && grep -q 'prefers-color-scheme: dark' "$2" ;;
+  esac
+}
+v20_cas() { # v20_cas <thème d'avant> <conf|opt|env|vide> <valeur> <ligne d'avertissement attendue ou vide> : page identique à la référence, sortie d'erreur exacte
+  garde_ecriture v20_cas || return $?
+  local t="$1" mode="$2" v="$3" avert="$4" page="$racine_tmp/v20-page.html"
+  rm -f .factory.conf "$page"
+  case "$mode" in
+    conf) printf 'DASHBOARD_THEME=%s\n' "$v" > .factory.conf; v20_page "$t" "$page" ;;
+    opt) v20_page "$t" "$page" --theme "$v" ;;
+    env) FACTORY_DASHBOARD_THEME="$v" v20_page "$t" "$page" ;;
+    vide) v20_page "$t" "$page" ;;
+  esac || return 1
+  rm -f .factory.conf
+  [ "$(cat "$racine_tmp/v20.err")" = "$avert" ] && v20_egale "$t" "$page"
+}
+for v20_nouveau in "clair light" "sombre dark" "auto auto"; do
+  read -r v20_ancien v20_n <<< "$v20_nouveau"
+  verifier "ca11_--theme $v20_n : la page d'avant ($v20_ancien), sans avertissement" 0 "" v20_cas "$v20_ancien" opt "$v20_n" ""
+  verifier "ca11_DASHBOARD_THEME=$v20_n dans .factory.conf : la page d'avant ($v20_ancien), sans avertissement" 0 "" v20_cas "$v20_ancien" conf "$v20_n" ""
+  verifier "ca11_FACTORY_DASHBOARD_THEME=$v20_n : la page d'avant ($v20_ancien), sans avertissement" 0 "" v20_cas "$v20_ancien" env "$v20_n" ""
+done
+verifier "ca11_sans réglage : le thème est light, la page d'avant (clair), sans avertissement" 0 "" v20_cas clair vide "" ""
+for v20_ancien in clair sombre; do
+  case "$v20_ancien" in clair) v20_n=light ;; sombre) v20_n=dark ;; esac
+  v20_avert="AVERTISSEMENT : valeur $v20_ancien obsolète pour DASHBOARD_THEME : écrivez $v20_n"
+  verifier "ca11_--theme $v20_ancien (ancienne valeur) : la page d'avant, avertissement de RG-09" 0 "" v20_cas "$v20_ancien" opt "$v20_ancien" "$v20_avert"
+  verifier "ca11_DASHBOARD_THEME=$v20_ancien (ancienne valeur) dans .factory.conf : la page d'avant, avertissement de RG-09" 0 "" v20_cas "$v20_ancien" conf "$v20_ancien" "$v20_avert"
+  verifier "ca11_FACTORY_DASHBOARD_THEME=$v20_ancien (ancienne valeur) : la page d'avant, avertissement de RG-09" 0 "" v20_cas "$v20_ancien" env "$v20_ancien" "$v20_avert"
+done
+
+# CA-05 : minutes et thème réglés sous leurs nouveaux noms
+v20_agents() { # v20_agents <silence> <retrait> : une page avec un agent démarré il y a 3 minutes ; le bandeau est écrit dans $racine_tmp/v20-bandeau.txt
+  garde_ecriture v20_agents || return $?
+  local maintenant T=$'\t'; maintenant=$(date +%s)
+  printf 'debut%s%s%sQ1%sdeveloper%s\n' "$T" "$((maintenant - 180))" "$T" "$T" "$T" > .git/factory-agents.log
+  printf 'description%s%s%sQ1%sEssai\n' "$T" "$maintenant" "$T" "$T" >> .git/factory-agents.log
+  printf 'AGENTS_SILENCE_MINUTES=%s\nAGENTS_REMOVAL_MINUTES=%s\nDASHBOARD_THEME=dark\n' "$1" "$2" > .factory.conf
+  v20_page clair "$racine_tmp/v20-agents.html" || return 1
+  awk '/<section id="agents-actifs">/ { s = 1 } s { print } s && /<\/section>/ { exit }' "$racine_tmp/v20-agents.html" > "$racine_tmp/v20-bandeau.txt"
+  rm -f .factory.conf; [ ! -s "$racine_tmp/v20.err" ]
+}
+v20_agents 1 60 && grep -qF 'sans nouvelles depuis 3 min' "$racine_tmp/v20-bandeau.txt" && ok "ca05_AGENTS_SILENCE_MINUTES=1 : l'agent de 3 minutes est « sans nouvelles »" || ko "ca05_AGENTS_SILENCE_MINUTES=1" "$(cat "$racine_tmp/v20-bandeau.txt" "$racine_tmp/v20.err" 2>&1 | head -5)"
+v20_agents 10 60 && grep -qF 'class="agent-actif"' "$racine_tmp/v20-bandeau.txt" && ! grep -qF 'sans nouvelles' "$racine_tmp/v20-bandeau.txt" && ok "ca05_AGENTS_SILENCE_MINUTES=10 : l'agent de 3 minutes est actif" || ko "ca05_AGENTS_SILENCE_MINUTES=10" "$(cat "$racine_tmp/v20-bandeau.txt" 2>&1 | head -5)"
+v20_agents 1 2 && grep -qF 'Aucun agent signalé' "$racine_tmp/v20-bandeau.txt" && ok "ca05_AGENTS_REMOVAL_MINUTES=2 : l'agent de 3 minutes n'est plus affiché" || ko "ca05_AGENTS_REMOVAL_MINUTES=2" "$(cat "$racine_tmp/v20-bandeau.txt" 2>&1 | head -5)"
+v20_agents 5 60 && grep -q 'data-theme="dark"' "$racine_tmp/v20-agents.html" && ok "ca05_DASHBOARD_THEME=dark : la page est du thème sombre" || ko "ca05_DASHBOARD_THEME=dark"
+v20_msg() { printf '%s invalide : entier entre 1 et 999999 attendu (voir .factory.conf, .factory.local.conf, FACTORY_%s).' "$1" "$1"; }
+verifier_exact "ca05_AGENTS_REMOVAL_MINUTES=0 : refusé (64), le message nomme le nouveau nom" 64 "$(v20_msg AGENTS_REMOVAL_MINUTES)" env FACTORY_AGENTS_REMOVAL_MINUTES=0 scripts/dashboard.sh --sortie "$racine_tmp/v20-refus.html"
+verifier_exact "ca05_AGENTS_RETRAIT_MINUTES=0 (ancien nom) : refusé (64), avertissement de RG-05 puis message au nouveau nom" 64 "AVERTISSEMENT : clé AGENTS_RETRAIT_MINUTES obsolète (variable FACTORY_AGENTS_RETRAIT_MINUTES) : renommez-la AGENTS_REMOVAL_MINUTES (scripts/migrer-config.sh)
+$(v20_msg AGENTS_REMOVAL_MINUTES)" env FACTORY_AGENTS_RETRAIT_MINUTES=0 scripts/dashboard.sh --sortie "$racine_tmp/v20-refus.html"
+rm -f .factory.conf
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

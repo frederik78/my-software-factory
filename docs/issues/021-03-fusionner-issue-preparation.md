@@ -3,7 +3,7 @@ id: 021-03
 titre: Procédures de deliver en scripts : fusionner-issue.sh, préparation (préconditions, develop dans la branche, suite)
 prd: docs/prd/021-procedures-deliver-en-scripts.md
 besoin: F-42
-statut: En cours
+statut: En revue
 depend_de: [021-01]
 criteres: [CA-11, CA-12, CA-13, CA-14, CS-04, CS-06]
 branche: feat/021-03-fusionner-issue-preparation

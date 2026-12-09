@@ -132,6 +132,11 @@ fm_ecrire_dans "$fm_c/feat-001-01-x" backlog.md "$(cat "$fm_c/feat-001-01-x/back
 fm_sortie="$(fm_cmd 001-01 2>&1)"; fm_code=$?
 verifier "ca11_seulement des commits de fichiers de suivi après le commit relu : pas de refus" 3 "^FUSION EN ATTENTE 001-01 : " sh -c 'printf "%s\n" "$1" | tail -n 1; exit "$2"' sh "$fm_sortie" "$fm_code"
 fm_attendre "$(fm_journal)"
+# étiquette « develop » en plus de la branche : la fusion de develop dans la branche vise la branche (refs/heads/develop), pas l'étiquette (RG-16)
+fm_monde APPROUVÉ APPROUVÉ; git -C "$fm_c/develop" tag develop; fm_ecrire_dans "$fm_c/develop" suite-develop.txt "develop avance"
+fm_cmd 001-01 >/dev/null 2>&1; fm_code=$?
+verifier "cs04_étiquette develop et branche develop : la branche reçoit le sommet de la branche develop" 0 "^oui$" sh -c 'git -C "$1" merge-base --is-ancestor refs/heads/develop HEAD && echo oui || echo non' sh "$fm_c/feat-001-01-x"
+fm_attendre "$(fm_journal)"
 # Identifiant invalide (RG-01) et branche protégée, branche déjà dans develop (RG-15)
 fm_monde APPROUVÉ APPROUVÉ; fm_avant="$(fm_etat)"
 verifier "ca11_identifiant « 001-01x » : usage, code 64" 64 "^Usage" fm_cmd 001-01x

@@ -2691,8 +2691,8 @@ STATUTS : 5 erreur(s), 0 avis
 TXT
 fi
 if section "statuts.sh : une issue qui liste un besoin compte pour lui dans tous les contrôles (PRD 023, issue 023-02)" \
-  backlog.md docs/issues/ docs/prd docs/prd/p.md docs/prd/q.md docs/reviews docs/reviews/revue.md docs/prd/001-m.md factory/scripts/lib-besoins.sh factory/scripts/statuts.sh factory/scripts/dashboard.sh factory/scripts/consigner.sh \
-  factory/scripts/etat-issues.sh factory/scripts/couverture-prd.sh factory/scripts/fin-issue.sh factory/scripts/tests/golden/ca25-sorties.txt scripts/statuts.sh; then
+  backlog.md docs/issues/ docs/issues/001-01-x.md docs/issues/001-02-x.md docs/issues/023-82-x.md 'docs/issues/023-*' docs/prd docs/prd/p.md docs/prd/q.md docs/reviews docs/reviews/revue.md docs/prd/001-m.md factory/scripts/lib-besoins.sh factory/scripts/statuts.sh factory/scripts/dashboard.sh factory/scripts/consigner.sh \
+  factory/scripts/etat-issues.sh factory/scripts/couverture-prd.sh factory/scripts/fin-issue.sh factory/scripts/tests/golden/ca25-sorties.txt scripts/statuts.sh scripts/dashboard.sh scripts/etat-issues.sh scripts/consigner.sh scripts/couverture-prd.sh scripts/fin-issue.sh; then
 # ms_depot <statut de F-28> <statut de F-29> [PRD de F-29] : dépôt jetable (bs_depot) dont le backlog a F-28 (p.md) et F-29 (p.md par défaut) aux statuts donnés ; feat/b est fusionnée dans develop, feat/nf ne l'est pas
 ms_depot() {
   bs_depot

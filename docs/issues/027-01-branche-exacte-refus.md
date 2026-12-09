@@ -28,3 +28,6 @@ Un test par critère, RED puis GREEN ; références et arbre comparés avant / a
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - Entrées externes : champ branche: et chemins non fiables ; owasp-check A01, A03, A04.
 - 2026-12-09 : FIN-ISSUE OK 027-01 0dc3b3e : 6463 tests, 0 échec, 0 ignoré
+- 2026-12-09 : mineurs de la revue (non corrigés) : `etat_branche` lance un sous-processus par branche ; commentaire sur `cd` ; nom de la variable `etat` ; mutations du relecteur non lancées (reste dans son rapport).
+- 2026-12-09 : le test `cs04` de 001-26 a été adapté au refus de la branche exacte (comportement voulu par 027-01).
+- 2026-12-09 : la suite de develop lancée par `lancer-suite.sh` n'est pas fiable avant F-54 (HUP ignoré par l'instance détachée) ; cette suite-ci a tourné directement dans le worktree.

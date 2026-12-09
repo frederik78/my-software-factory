@@ -3,7 +3,7 @@ id: 026-01
 titre: consigner.sh : lignes de gravité qui disent une absence
 prd: docs/prd/026-consigner-lignes-absence.md
 besoin: F-52
-statut: À faire
+statut: En cours
 depend_de: []
 criteres: [CA-01, CA-02, CA-03, CA-04, CA-05, CA-06, CA-07, CS-02]
 branche: feat/026-01-lecture-lignes-absence

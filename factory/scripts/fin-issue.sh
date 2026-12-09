@@ -6,10 +6,12 @@
 #         <issue> = chemin du fichier, ou id (ex. 001-03)
 # Configuration (lib-config.sh, jamais exécutée) :
 #   END_ISSUE_BUILD_ARGUMENTS        arguments de build propres au poste, séparés par « | », espaces gardés ; placés avant ceux de la ligne de commande
-#   END_ISSUE_ALLOWED_SKIPPED_TESTS  vide : aucun test ignoré admis ; n : au plus n ; unknown : tolère un résumé sans nombre lisible (ancienne valeur « inconnu » : encore lue, avec un avertissement)
+#   END_ISSUE_ALLOWED_SKIPPED_TESTS  vide : aucun test ignoré admis ; n : au plus n ; unknown : tolère un résumé sans nombre lisible d'un autre outil de test, jamais « TESTS EN ECHEC » ni « TESTS PARTIELS » (ancienne valeur « inconnu » : encore lue, avec un avertissement)
 # Anciens noms (FIN_ISSUE_ARGUMENTS, FIN_ISSUE_IGNORES_AUTORISES, DOSSIER_TESTS) : encore lus, avec un avertissement (lib-config.sh, PRD 020).
 # Arbre propre exigé, fichiers non suivis non ignorés compris : verify-clean.sh les copie, ils seraient testés sans être dans le commit annoncé.
 # Tests ignorés lus dans la ligne « Tests : … » de verify-clean.sh : Maven, pytest (deselected et xfailed comptés), unittest, jest, node:test, suite de la factory. Autre résumé, ou plusieurs types de résumé dans le même journal (Maven puis jest) : illisible, donc échec.
+# Suite de la factory (PRD 025) : « TESTS EN ECHEC : x sur n » donne la raison « x test(s) en échec » ; « TESTS PARTIELS … » (suite lancée sur quelques sections) donne « suite de tests partielle » ; un « TESTS EN ECHEC » illisible donne « résumé de la suite de la factory illisible ».
+#   Ces deux familles sont toujours refusées, quel que soit le code de sortie du build et l'autorisation d'ignorés (« unknown » comprise, quelle qu'en soit la source) ; le résumé lu n'est jamais recopié dans ces messages.
 # Critères lus dans le commit (git archive), pas dans l'arbre : un test dans un fichier ignoré ne couvre rien. Fichiers marqués skip-worktree ou assume-unchanged : refusés.
 # La ligne OK signale les arguments de build et une autorisation venue de l'environnement : ils peuvent réduire ce qui a été vérifié.
 # Résultat gardé (PRD 013) : verify-clean.sh peut réutiliser le résultat d'un build réussi pour le même commit (arbre propre, même commande et mêmes arguments) ; tous les contrôles de ce script restent faits,

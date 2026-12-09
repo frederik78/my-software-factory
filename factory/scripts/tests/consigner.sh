@@ -648,5 +648,150 @@ verifier "ca22_étape inconnue : code 64" 64 "^Usage" cn_cmd suspendre 001-01 x
 verifier "ca22_option inconnue : code 64" 64 "^Usage" cn_cmd revue 001-01 1 unique "$cn_p_ok" --force
 verifier "ca22_--suivi hors de l'étape revue : code 64" 64 "^Usage" cn_cmd en-revue 001-01 --suivi 1=corrigé
 verifier_exact "ca22_refus d'usage : rien écrit" 0 "$cn_avant" cn_etat
+
+# PRD 026 (issue 026-01) : une ligne de gravité qui dit une absence n'est pas un constat (RG-01 à RG-08) ; la note sur la sortie d'erreur (RG-12) relève de l'issue 026-02, la sortie d'erreur est écartée ici
+cn_ab_sortie() { # cn_ab_sortie <ligne ou lignes de ## Constats> [verdict du rapport] : revue 1 unique ; dernière ligne, ligne de tête, nombre de lignes de tableau, nombre de notes d'abaissement
+  local r
+  cn_depot "En revue"
+  r="$(printf 'VERDICT: %s\n\n## Constats\n%s\n' "${2:-APPROUVÉ}" "$1" | cn_rapport ab)"
+  cn_cmd revue 001-01 1 unique "$r" 2>/dev/null | tail -n 1 | sed -E 's/\([0-9a-f]{7,}\)/(SHA)/'
+  head -n 1 docs/reviews/001-01.md; grep -c '^| [0-9]' docs/reviews/001-01.md; grep -c '^Note de la session : verdict abaissé' docs/reviews/001-01.md
+  true
+}
+cn_ab_detail() { # cn_ab_detail <ligne> : dernière ligne, ligne de tête, lignes du tableau, notes d'abaissement
+  local r
+  cn_depot "En revue"
+  r="$(printf 'VERDICT: APPROUVÉ\n\n## Constats\n%s\n' "$1" | cn_rapport ab)"
+  cn_cmd revue 001-01 1 unique "$r" 2>/dev/null | tail -n 1 | sed -E 's/\([0-9a-f]{7,}\)/(SHA)/'
+  head -n 1 docs/reviews/001-01.md; grep '^| [0-9]' docs/reviews/001-01.md; grep '^Note de la session' docs/reviews/001-01.md
+  true
+}
+cn_ab_vide="CONSIGNE 001-01 revue : En revue (SHA)
+VERDICT: APPROUVÉ
+0
+0"
+cn_ab_variantes=("v1|BLOQUANT : aucun." "v2|IMPORTANT : aucune." "v3|MINEUR : néant" "v4|MINEUR (aucune action requise) :" "v5|BLOQUANT (aucun) :" "v6|IMPORTANT: Aucune" "v7|MINEUR : NÉANT." "v8|BLOQUANT - aucun constat bloquant" "v9|IMPORTANT : aucun, rien à signaler")
+for cn_v in "${cn_ab_variantes[@]}"; do
+  verifier_exact "ca01_${cn_v%%|*} « ${cn_v#*|} » : aucune ligne de tableau, APPROUVÉ, aucune note d'abaissement, l'issue reste En revue, code 0" 0 "$cn_ab_vide" cn_ab_sortie "${cn_v#*|}"
+done
+
+# CA-02 : le cas de la revue 1 de 023-01 (trois constats fantômes)
+verifier_exact "ca02_revue 1 de 023-01 : trois lignes d'absence, APPROUVÉ sans abaissement, tableau vide" 0 "$cn_ab_vide" cn_ab_sortie "BLOQUANT : aucun.
+IMPORTANT : aucun.
+MINEUR (aucune action requise) :"
+
+# CA-03 : les vrais constats restent des constats (r1, r2, r3, r5, r6)
+verifier_exact "ca03_r1 MINEUR dont « Aucun » vient plus loin : une ligne de tableau, reste APPROUVÉ" 0 "CONSIGNE 001-01 revue : En revue (SHA)
+VERDICT: APPROUVÉ
+| 1 | MINEUR | mutation survivante … Aucun défaut de sécurité observé. | ouvert | - |" cn_ab_detail "MINEUR : mutation survivante … Aucun défaut de sécurité observé."
+verifier_exact "ca03_r2 BLOQUANT « le test ne couvre aucun cas limite » : une ligne de tableau, abaissé" 0 "CONSIGNE 001-01 revue : En cours (SHA)
+VERDICT: CHANGEMENTS DEMANDÉS
+| 1 | BLOQUANT | le test ne couvre aucun cas limite | ouvert | - |
+Note de la session : verdict abaissé (constat 1, BLOQUANT)" cn_ab_detail "BLOQUANT : le test ne couvre aucun cas limite"
+verifier_exact "ca03_r3 IMPORTANT « aucunement testé » (mot hors liste) : une ligne de tableau, abaissé" 0 "CONSIGNE 001-01 revue : En cours (SHA)
+VERDICT: CHANGEMENTS DEMANDÉS
+| 1 | IMPORTANT | aucunement testé | ouvert | - |
+Note de la session : verdict abaissé (constat 1, IMPORTANT)" cn_ab_detail "IMPORTANT : aucunement testé"
+verifier_exact "ca03_r5 BLOQUANT au texte vide : reste un constat (comportement inchangé), abaissé" 0 "CONSIGNE 001-01 revue : En cours (SHA)
+VERDICT: CHANGEMENTS DEMANDÉS
+| 1 | BLOQUANT |  | ouvert | - |
+Note de la session : verdict abaissé (constat 1, BLOQUANT)" cn_ab_detail "BLOQUANT :"
+verifier_exact "ca03_r6 MINEUR « néantisation du nom » (mot hors liste) : une ligne de tableau, reste APPROUVÉ" 0 "CONSIGNE 001-01 revue : En revue (SHA)
+VERDICT: APPROUVÉ
+| 1 | MINEUR | néantisation du nom | ouvert | - |" cn_ab_detail "MINEUR : néantisation du nom"
+
+# CA-04 : une ligne d'absence ne décale pas la numérotation
+verifier_exact "ca04_absences mêlées à deux vrais constats : lignes 1 IMPORTANT et 2 MINEUR, note (constat 1, IMPORTANT)" 0 "CONSIGNE 001-01 revue : En cours (SHA)
+VERDICT: CHANGEMENTS DEMANDÉS
+| 1 | IMPORTANT | le garde-fou manque | ouvert | - |
+| 2 | MINEUR | un nom | ouvert | - |
+Note de la session : verdict abaissé (constat 1, IMPORTANT)" cn_ab_detail "BLOQUANT : aucun.
+IMPORTANT : le garde-fou manque
+MINEUR : néant
+MINEUR : un nom"
+
+# CA-05 : la limite CONSTATS_PAR_RAPPORT_MAX ne compte que les vrais constats
+cn_ab_max() { # cn_ab_max <nombre de vrais constats> : 5 lignes d'absence après les constats
+  local r k
+  cn_depot "En revue"
+  r="$({ printf 'VERDICT: APPROUVÉ\n\n## Constats\n'; for ((k = 1; k <= $1; k++)); do printf 'MINEUR : constat %s\n' "$k"; done
+    printf 'BLOQUANT : aucun.\nIMPORTANT : aucune.\nMINEUR : néant\nMINEUR (aucune action requise) :\nBLOQUANT (aucun) :\n'; } | cn_rapport abmax)"
+  cn_cmd revue 001-01 1 unique "$r" 2>&1 | tail -n 1 | sed -E 's/\([0-9a-f]{7,}\)/(SHA)/'
+  true
+}
+verifier_exact "ca05_200 vrais constats suivis de cinq lignes d'absence : la consignation réussit" 0 "CONSIGNE 001-01 revue : En revue (SHA)" cn_ab_max 200
+verifier_exact "ca05_201 vrais constats : refus comme avant" 0 "CONSIGNATION ECHEC : plus de 200 constats dans un rapport" cn_ab_max 201
+
+# CA-06 : mode parallele
+cn_ab_para() { # cn_ab_para <constats du relecteur conformité> : conformité APPROUVÉ avec ces lignes, les deux autres APPROUVÉ sans constat
+  local c q s
+  cn_depot "En revue"
+  c="$(printf 'VERDICT: APPROUVÉ\n\n## Constats\n%s\n' "$1" | cn_rapport pac)"
+  q="$(printf 'VERDICT: APPROUVÉ\n\n## Constats\nAucun constat.\n' | cn_rapport paq)"
+  s="$(printf 'VERDICT: APPROUVÉ\n' | cn_rapport pas)"
+  cn_cmd revue 001-01 1 parallele "$c" "$q" "$s" 2>/dev/null | tail -n 1 | sed -E 's/\([0-9a-f]{7,}\)/(SHA)/'
+  grep -E '^(VERDICT|Verdict du relecteur|Note de la session|### Relecteur)' docs/reviews/001-01.md; grep '^| [0-9]' docs/reviews/001-01.md
+  true
+}
+verifier_exact "ca06_parallele : trois lignes d'absence chez un relecteur, trois verdicts et global APPROUVÉ, aucune note, tableau vide" 0 "CONSIGNE 001-01 revue : En revue (SHA)
+VERDICT: APPROUVÉ
+### Relecteur : conformité et tests
+Verdict du relecteur : APPROUVÉ
+### Relecteur : qualité
+Verdict du relecteur : APPROUVÉ
+### Relecteur : sécurité
+Verdict du relecteur : APPROUVÉ" cn_ab_para "BLOQUANT : aucun.
+IMPORTANT : aucun.
+MINEUR (aucune action requise) :"
+verifier_exact "ca06_parallele : un IMPORTANT réel en plus, seul ce relecteur est abaissé (note dans sa section), global CHANGEMENTS DEMANDÉS" 0 "CONSIGNE 001-01 revue : En cours (SHA)
+VERDICT: CHANGEMENTS DEMANDÉS
+### Relecteur : conformité et tests
+Verdict du relecteur : CHANGEMENTS DEMANDÉS
+Note de la session : verdict abaissé (constat 1, IMPORTANT)
+### Relecteur : qualité
+Verdict du relecteur : APPROUVÉ
+### Relecteur : sécurité
+Verdict du relecteur : APPROUVÉ
+| 1 | IMPORTANT | réel | conformité | ouvert | - |" cn_ab_para "BLOQUANT : aucun.
+IMPORTANT : réel
+MINEUR : néant"
+
+# CA-07 : un MINEUR réel avec des lignes d'absence ne bloque ni le verdict ni la clôture ; un CHANGEMENTS DEMANDÉS n'est jamais relevé
+cn_ab_clos() { # cn_ab_clos : revue puis cloturer
+  local r
+  cn_depot "En revue"
+  r="$(printf 'VERDICT: APPROUVÉ\n\n## Constats\nBLOQUANT : aucun.\nIMPORTANT : aucune.\nMINEUR : un nom\nMINEUR : néant\n' | cn_rapport abclos)"
+  cn_cmd revue 001-01 1 unique "$r" 2>/dev/null | tail -n 1 | sed -E 's/\([0-9a-f]{7,}\)/(SHA)/'
+  head -n 1 docs/reviews/001-01.md; grep -c '^| [0-9]' docs/reviews/001-01.md
+  cn_cmd cloturer 001-01 "$cn_fin_ok" 2>&1 | tail -n 1 | sed -E 's/\([0-9a-f]{7,}\)/(SHA)/'
+}
+verifier_exact "ca07_absences et un MINEUR réel : APPROUVÉ, une ligne de tableau, clôture acceptée" 0 "CONSIGNE 001-01 revue : En revue (SHA)
+VERDICT: APPROUVÉ
+1
+CONSIGNE 001-01 cloturer : Fait (SHA)" cn_ab_clos
+verifier_exact "ca07_CHANGEMENTS DEMANDÉS réduit à des lignes d'absence : jamais relevé, tableau vide" 0 "CONSIGNE 001-01 revue : En cours (SHA)
+VERDICT: CHANGEMENTS DEMANDÉS
+0
+0" cn_ab_sortie "BLOQUANT : aucun.
+IMPORTANT : aucune.
+MINEUR : néant" "CHANGEMENTS DEMANDÉS"
+
+# CS-02 : une ligne d'absence ne masque pas un constat réel ; limite connue de la ligne collée
+verifier_exact "cs02_absence puis constat réel : le constat réel est le numéro 1, abaissé" 0 "CONSIGNE 001-01 revue : En cours (SHA)
+VERDICT: CHANGEMENTS DEMANDÉS
+| 1 | BLOQUANT | injection SQL dans la requête de recherche | ouvert | - |
+Note de la session : verdict abaissé (constat 1, BLOQUANT)" cn_ab_detail "BLOQUANT : aucun.
+BLOQUANT : injection SQL dans la requête de recherche"
+verifier_exact "cs02_constat réel puis absence : le constat réel est le numéro 1, abaissé" 0 "CONSIGNE 001-01 revue : En cours (SHA)
+VERDICT: CHANGEMENTS DEMANDÉS
+| 1 | BLOQUANT | injection SQL dans la requête de recherche | ouvert | - |
+Note de la session : verdict abaissé (constat 1, BLOQUANT)" cn_ab_detail "BLOQUANT : injection SQL dans la requête de recherche
+BLOQUANT : aucun."
+verifier_exact "cs02_limite connue : « BLOQUANT : aucun. BLOQUANT : réel » sur une seule ligne est lue comme une ligne d'absence (RG-01)" 0 "$cn_ab_vide" cn_ab_sortie "BLOQUANT : aucun. BLOQUANT : réel"
+verifier_exact "cs02_rapport CHANGEMENTS DEMANDÉS avec absences et un MINEUR : jamais relevé, une ligne de tableau" 0 "CONSIGNE 001-01 revue : En cours (SHA)
+VERDICT: CHANGEMENTS DEMANDÉS
+1
+0" cn_ab_sortie "BLOQUANT : aucun.
+MINEUR : un nom" "CHANGEMENTS DEMANDÉS"
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

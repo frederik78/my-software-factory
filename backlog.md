@@ -239,3 +239,4 @@ L'orchestrateur ne met à jour ici que les statuts et les décisions ; il ne ref
 | D-155 | 2026-12-09 | 2026-12-09 : F-52 : le PRD 026 est retenu (règle littérale plus note sur la sortie d'erreur, Q-01 (c)) ; issues 032-02 et 032-03 Abandonnées, 032-01 (F-50) inchangée ; décision de l'utilisateur | F-52 |
 | D-156 | 2026-12-09 | 2026-12-09 : PRD 008, 008-03 : CA-15 (cas ca29 à version fixée 1.36.0) et CA-11 (N fois une génération plus le coût constant du lancement) acceptés, PRD amendé ; décision de l'utilisateur | F-11 |
 | D-157 | 2026-12-09 | 2026-12-09 : PRD 033 : Q-02 (la suite reçoit la langue LC_ALL du lanceur, pas C) et Q-04 (signaux HUP, INT, QUIT, TERM par défaut) validées ; PRD validé ; décision de l'utilisateur | F-54 |
+| D-158 | 2026-12-09 | 2026-12-09 : PRD 021, 021-07 : plafond de taille du noyau de la skill deliver (ca15) relevé de 60 % à 61 % de la taille de départ pour loger la ligne RG-39 dans le noyau ; décision de l'utilisateur | F-42 |

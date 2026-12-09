@@ -793,5 +793,20 @@ VERDICT: CHANGEMENTS DEMANDÉS
 1
 0" cn_ab_sortie "BLOQUANT : aucun.
 MINEUR : un nom" "CHANGEMENTS DEMANDÉS"
+# Revue 1 de 026-01 : lettre accentuée collée au mot (famille minuscule et majuscule) et « néant » en parenthèse (RG-02 : seuls aucun et aucune valent en parenthèse) restent des constats
+verifier_exact "ca03_IMPORTANT « aucunéement » (lettre accentuée minuscule collée au mot) : reste un constat, abaissé" 0 "CONSIGNE 001-01 revue : En cours (SHA)
+VERDICT: CHANGEMENTS DEMANDÉS
+| 1 | IMPORTANT | aucunéement | ouvert | - |
+Note de la session : verdict abaissé (constat 1, IMPORTANT)" cn_ab_detail "IMPORTANT : aucunéement"
+verifier_exact "ca03_MINEUR « NÉANTé » (É majuscule puis lettre accentuée collée) : reste un constat, APPROUVÉ" 0 "CONSIGNE 001-01 revue : En revue (SHA)
+VERDICT: APPROUVÉ
+| 1 | MINEUR | NÉANTé | ouvert | - |" cn_ab_detail "MINEUR : NÉANTé"
+verifier_exact "ca03_BLOQUANT « (néant) » en parenthèse, texte réel : reste un constat, abaissé (RG-02)" 0 "CONSIGNE 001-01 revue : En cours (SHA)
+VERDICT: CHANGEMENTS DEMANDÉS
+| 1 | BLOQUANT | (néant) : injection SQL | ouvert | - |
+Note de la session : verdict abaissé (constat 1, BLOQUANT)" cn_ab_detail "BLOQUANT (néant) : injection SQL"
+verifier_exact "ca03_MINEUR « (néant) : x » : reste un constat, APPROUVÉ (RG-02)" 0 "CONSIGNE 001-01 revue : En revue (SHA)
+VERDICT: APPROUVÉ
+| 1 | MINEUR | (néant) : x | ouvert | - |" cn_ab_detail "MINEUR (néant) : x"
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

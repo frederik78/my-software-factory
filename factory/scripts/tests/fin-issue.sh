@@ -4,7 +4,7 @@
 
 if section "fin-issue.sh" \
   docs/prd/001-m.md factory/scripts/criteres-sans-test.sh factory/scripts/fin-issue.sh factory/scripts/lib-config.sh factory/scripts/lib-issues.sh \
-  factory/scripts/statuts.table factory/scripts/verify-clean.sh scripts/fin-issue.sh scripts/verify-clean.sh; then
+  factory/scripts/statuts.table factory/scripts/verify-clean.sh factory/scripts/tests/golden/ca07-fin-issue-resumes.txt scripts/fin-issue.sh scripts/verify-clean.sh; then
 FACTORY_REUSE_SUITE_RESULT=no; export FACTORY_REUSE_SUITE_RESULT # ces cas relancent fin-issue.sh sur le même commit : sans réutilisation (013-02)
 p="$(nouveau_projet)"; cd "$p" || exit 1
 git init -q .; printf 'args.txt\n' > .gitignore
@@ -275,6 +275,40 @@ for nom in TESTS_DIR DOSSIER_TESTS; do
   verifier "ca04_$nom avec .. dans .factory.conf : refusé (64)" 64 "^FIN-ISSUE ECHEC : TESTS_DIR doit être un chemin relatif" scripts/fin-issue.sh 001-01
   /bin/rm -f .factory.conf
 done
+# PRD 025, issue 025-02, CA-07 : les autres résumés ne changent pas d'un octet. Référence : la dernière ligne et le code de fin-issue.sh avant le PRD 025 (30a2c4e),
+# une ligne « <cas>|<code>|<dernière ligne> » par cas, le commit remplacé par <c>.
+v25_cas_reference() { # v25_cas_reference <fichier> : les cas, un par ligne « <cas>|<autorisation>|<commande de build> » ; rend « <cas>|<code>|<dernière ligne> »
+  local cas aut build derniere code
+  while IFS='|' read -r cas aut build; do
+    [ -n "$cas" ] || continue
+    fin_projet "$build"
+    derniere="$(env "FACTORY_END_ISSUE_ALLOWED_SKIPPED_TESTS=$aut" scripts/fin-issue.sh 001-01 2>&1 | tail -1 | sed -E 's/^(FIN-ISSUE OK 001-01 )[0-9a-f]+ /\1<c> /')"
+    env "FACTORY_END_ISSUE_ALLOWED_SKIPPED_TESTS=$aut" scripts/fin-issue.sh 001-01 >/dev/null 2>&1; code=$?
+    printf '%s|%s|%s\n' "$cas" "$code" "$derniere"
+  done < "$1"
+}
+cat > "$racine_tmp/v25-cas" <<'CAS'
+suite OK||echo 'TESTS OK : 120 vérifications'
+Maven sans ignoré||echo '[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0'
+Maven ignorés refusés||echo '[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 6'
+Maven ignorés autorisés|6|echo '[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 6'
+Maven en échec||echo '[INFO] Tests run: 7, Failures: 1, Errors: 1, Skipped: 0'; exit 1
+pytest sans ignoré||echo '= 5 passed in 0.1s ='
+pytest ignorés||echo '= 5 passed, 2 skipped in 0.1s ='
+jest sans ignoré||echo 'Tests:       5 passed, 5 total'
+jest ignorés||echo 'Tests:       1 skipped, 5 passed, 6 total'
+node:test sans ignoré||printf '# tests 5\n# pass 5\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n'
+node:test ignorés||printf 'ℹ tests 5\nℹ pass 4\nℹ fail 0\nℹ cancelled 0\nℹ skipped 1\nℹ todo 0\n'
+unittest sans ignoré||echo 'Ran 4 tests in 0.1s'; echo OK
+unittest ignorés||echo 'Ran 4 tests in 0.1s'; echo 'OK (skipped=1)'
+unittest en échec||echo 'Ran 4 tests in 0.1s'; echo 'FAILED (failures=1, errors=2)'
+résumé illisible d'un autre outil||echo bonjour
+résumé illisible, unknown|unknown|echo bonjour
+build rouge sans résumé||exit 3
+CAS
+v25_cas_reference "$racine_tmp/v25-cas" > "$racine_tmp/v25-actuel"
+verifier_exact "ca07_les_autres_resumes_donnent_la_meme_derniere_ligne_et_le_meme_code_qu_avant_le_prd_025" 0 "" diff "$ici/golden/ca07-fin-issue-resumes.txt" "$racine_tmp/v25-actuel"
+/bin/rm -f "$racine_tmp/v25-cas" "$racine_tmp/v25-actuel"
 # PRD 025, issue 025-01 : « TESTS EN ECHEC : x sur n » lu, jamais « illisible » ni accepté (CA-01 à CA-04, CS-01, CS-02)
 v25_derniere() { local s c; s="$("$@" 2>&1)"; c=$?; printf '%s\n' "$s" | tail -1; return $c; } # dernière ligne de la sortie, code de la commande
 v25_ech="FIN-ISSUE ECHEC : 3 test(s) en échec"
@@ -352,6 +386,11 @@ for r in 'TESTS PARTIELS 3 sections sur 40' 'TESTS PARTIELS' 'TESTS PARTIELS : x
 done
 v25_code=1; v25_double '%s' 'TESTS PARTIELS 3 sections sur 40'; v25_code=0
 verifier_exact "ca06_build en échec et suite partielle : les deux raisons, dans l'ordre" 1 "FIN-ISSUE ECHEC : build en échec (code 1) ; suite de tests partielle : aucun succès annoncé" v25_derniere scripts/fin-issue.sh 001-01
+# CA-08 : la dernière ligne « Tests : » est lue, même quand un résumé d'échec la précède
+v25_double '%s\nTests : %s' 'TESTS EN ECHEC : 3 sur 40' 'TESTS OK : 5 vérifications'
+verifier "ca08_résumé d'échec puis TESTS OK : le dernier est lu, succès" 0 "^FIN-ISSUE OK 001-01 .* : 5 tests, 0 échec, 0 ignoré$" v25_derniere scripts/fin-issue.sh 001-01
+v25_double '%s\nTests : %s' 'TESTS OK : 5 vérifications' 'TESTS PARTIELS 1 sections sur 40'
+verifier_exact "ca08_TESTS OK puis TESTS PARTIELS : le dernier est lu, refusé" 1 "$v25_partielle" v25_derniere scripts/fin-issue.sh 001-01
 if [ "$v20_reuse" = v20_absente ]; then unset FACTORY_REUSE_SUITE_RESULT; else FACTORY_REUSE_SUITE_RESULT="$v20_reuse"; fi
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

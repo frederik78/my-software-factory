@@ -3,7 +3,7 @@ id: 009-04
 titre: Règles de l'orchestrateur : aucun droit nouveau, documentation, version et non-régression
 prd: docs/prd/009-regles-orchestrateur-dans-la-factory.md
 besoin: F-14
-statut: À faire
+statut: En cours
 depend_de: [009-01, 009-02, 009-03]
 criteres: [CA-14, CA-15, CA-16, CA-17, CA-18, CA-19, CA-20, CS-05, CS-09]
 branche: feat/009-04-aucun-droit-documentation-version

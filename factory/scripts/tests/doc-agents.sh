@@ -222,10 +222,12 @@ o4_hors_liste() { # filtre : les fichiers qui ne figurent pas dans la liste des 
   done
 }
 o4_fusions() { git -C "$depot" log --merges --format=%H --grep="^Merge branch '[a-z]*/009-0"; } # les fusions des branches 009-0x, la plus récente d'abord
-o4_retraits_worktree() { # lignes retirées de worktree-issue.sh, avant le besoin -> fin du besoin (HEAD sur la branche 009-04, sinon la dernière fusion 009-0x), autres que l'en-tête (commentaires) et son usage
-  local avant fin; avant="$(o4_fusions | tail -n 1)^1"; fin="$(o4_fusions | head -n 1)"
-  case "$(git -C "$depot" rev-parse --abbrev-ref HEAD)" in */009-04-*) fin=HEAD ;; esac
-  git -C "$depot" diff "$avant" "$fin" -- factory/scripts/worktree-issue.sh | grep -E '^-' | grep -vE '^--- ' | grep -vE '^-#|^-usage\(\)'; return 0
+o4_retraits_worktree() { # lignes retirées de worktree-issue.sh, autres que l'en-tête (commentaires) et son usage : avant le besoin -> dernière fusion 009-0x, puis sur la branche 009-04 en cours
+  local fichier=factory/scripts/worktree-issue.sh avant fin mb
+  avant="$(o4_fusions | tail -n 1)^1"; fin="$(o4_fusions | head -n 1)"
+  { git -C "$depot" diff "$avant" "$fin" -- "$fichier"
+    case "$(git -C "$depot" rev-parse --abbrev-ref HEAD)" in */009-04-*) mb="$(git -C "$depot" merge-base develop HEAD)" && git -C "$depot" diff "$mb" HEAD -- "$fichier" ;; esac
+  } | grep -E '^-' | grep -vE '^--- ' | grep -vE '^-#|^-usage\(\)'; return 0
 }
 
 # --- CA-19 : non-régression (fichiers protégés, worktree-issue.sh) ; CA-20 : la liste de RG-17.

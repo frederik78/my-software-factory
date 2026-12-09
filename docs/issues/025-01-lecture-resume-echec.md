@@ -3,12 +3,12 @@ id: 025-01
 titre: fin-issue.sh : lecture du résumé d'échec « TESTS EN ECHEC x sur n »
 prd: docs/prd/025-fin-issue-resume-suite.md
 besoin: F-18
-statut: En revue
+statut: Fait
 depend_de: []
 criteres: [CA-01, CA-02, CA-03, CA-04, CS-01, CS-02]
 branche: feat/025-01-lecture-resume-echec
-commits: []
-revue:
+commits: [4a739fc, 0826117, f871e4e, 955c69f, 5ef222d, cb540b4]
+revue: docs/reviews/025-01.md
 ---
 
 ## Objectif
@@ -27,3 +27,4 @@ Un test par critère, RED constaté puis GREEN ; dernière ligne de fin-issue.sh
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - Zone partagée avec 020-02 (fin-issue.sh, noms de clés) : ne démarre qu'après la fusion de 020-02 ; la clé s'écrit alors END_ISSUE_ALLOWED_SKIPPED_TESTS et la valeur « unknown ».
+- 2026-12-09 : FIN-ISSUE OK 025-01 cb540b4 : 6346 tests, 0 échec, 0 ignoré

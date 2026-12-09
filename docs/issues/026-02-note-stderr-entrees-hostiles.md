@@ -3,7 +3,7 @@ id: 026-02
 titre: consigner.sh : note sur la sortie d'erreur, ligne « Aucun constat. », entrées hostiles
 prd: docs/prd/026-consigner-lignes-absence.md
 besoin: F-52
-statut: En cours
+statut: En revue
 depend_de: [026-01]
 criteres: [CA-08, CA-11, CS-01, CS-04]
 branche: feat/026-02-note-stderr-entrees-hostiles

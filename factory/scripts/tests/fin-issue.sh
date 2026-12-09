@@ -314,10 +314,10 @@ git rm -qf .factory.conf; git -c user.name=t -c user.email=t@t commit -qm conf
 v20_fin_projet "echo 'TESTS EN ECHEC : 3 sur 40'; true" # les arguments après -- vont au dernier mot, pas au résumé
 verifier "cs02_arguments de build après -- : FIN-ISSUE ECHEC" 1 "^FIN-ISSUE ECHEC : 3 test\(s\) en échec" v25_derniere env FACTORY_END_ISSUE_ALLOWED_SKIPPED_TESTS=unknown scripts/fin-issue.sh 001-01 -- -Dx=1 -Dignores=unknown
 verifier "cs02_variable END_ISSUE_ALLOWED_SKIPPED_TESTS : FIN-ISSUE ECHEC" 1 "^FIN-ISSUE ECHEC : 3 test\(s\) en échec" v25_derniere env END_ISSUE_ALLOWED_SKIPPED_TESTS=unknown scripts/fin-issue.sh 001-01
-# Résumés que verify-clean.sh ne laisse pas passer (il ne rend que des formes strictes) : doublure qui rend la ligne « Tests : » voulue, build à 0
+# Résumés que verify-clean.sh ne laisse pas passer (il ne rend que des formes strictes) : doublure qui rend la ligne « Tests : » voulue, build à 0 (ou au code v25_code)
 v25_double() { # v25_double <format printf de la ligne résumé> [arguments] : verify-clean.sh du projet rend « Tests : <ligne> » et le code 0
   garde_git v25_double || return $?
-  printf '#!/usr/bin/env bash\ncat .v25-sortie\nexit 0\n' > factory/scripts/verify-clean.sh
+  printf '#!/usr/bin/env bash\ncat .v25-sortie\nexit %s\n' "${v25_code:-0}" > factory/scripts/verify-clean.sh
   { printf 'Tests : '; printf "$@"; printf '\n'; } > .v25-sortie
   git add -A >/dev/null; git -c user.name=t -c user.email=t@t commit -qm "double $RANDOM" --allow-empty
 }
@@ -342,6 +342,16 @@ v25_hostile echappements 'TESTS EN ECHEC : 3 sur 40\033[31m\r'
 v25_hostile echappements_avant 'TESTS EN ECHEC : \033[31m3 sur 40\r'
 v25_hostile longueur 'TESTS EN ECHEC : 3 sur 40 %s' "$(head -c 10000 /dev/zero | tr '\0' 'a')"
 v25_hostile trente_chiffres 'TESTS EN ECHEC : 3 sur 123456789012345678901234567890'
+# PRD 025, issue 025-02 : « TESTS PARTIELS … » toujours refusé, avec son propre message (CA-05, CA-06)
+v25_partielle="FIN-ISSUE ECHEC : suite de tests partielle : aucun succès annoncé"
+for r in 'TESTS PARTIELS 3 sections sur 40' 'TESTS PARTIELS' 'TESTS PARTIELS : x'; do
+  v25_double '%s' "$r"
+  for a in unknown '' 5; do
+    verifier_exact "ca05_« $r » avec autorisation « $a » : suite partielle, refusée" 1 "$v25_partielle" v25_derniere env "FACTORY_END_ISSUE_ALLOWED_SKIPPED_TESTS=$a" scripts/fin-issue.sh 001-01
+  done
+done
+v25_code=1; v25_double '%s' 'TESTS PARTIELS 3 sections sur 40'; v25_code=0
+verifier_exact "ca06_build en échec et suite partielle : les deux raisons, dans l'ordre" 1 "FIN-ISSUE ECHEC : build en échec (code 1) ; suite de tests partielle : aucun succès annoncé" v25_derniere scripts/fin-issue.sh 001-01
 if [ "$v20_reuse" = v20_absente ]; then unset FACTORY_REUSE_SUITE_RESULT; else FACTORY_REUSE_SUITE_RESULT="$v20_reuse"; fi
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

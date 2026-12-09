@@ -387,7 +387,7 @@ besoins_flux() {
 # besoins_agreger : rapproche les issues des besoins en un seul passage (coût linéaire ; les valeurs sont des clés de tableau, jamais des motifs). Lit les refs fusionnées dans develop
 # (fus_refs, précédées d'une ligne « # » pour que le fichier ne soit jamais vide) puis le flux de besoins_flux. Écrit, séparés par CONSTAT_SEP :
 #   X <indice> <élément>                besoin listé d'une issue (rang de l'élément dans bes_el_textes) qui n'est l'identifiant d'aucune ligne du tableau
-#   Y <indice> <rang>                   issue rattachée au besoin contrôlé de ce rang
+#   Y <indice> <rang> <élément>         issue rattachée au besoin contrôlé de ce rang, par cet élément de sa liste (rang dans bes_el_textes : le premier de l'issue est le principal)
 #   S <rang> <n> <fait> <démarrées> <première démarrée> <première non terminée> <première non fusionnée> <fusion inconnue>
 #                                       un état par besoin contrôlé : issues non abandonnées, terminées, démarrées (y compris terminées), indice de la première démarrée,
 #                                       de la première ni terminée ni abandonnée et de la première terminée non fusionnée dans l'ordre des fichiers (vides s'il n'y en a pas),
@@ -401,7 +401,7 @@ besoins_agreger() {
       if (!($3 in connu)) { print "X", $2, $8; next }
       if (!($3 in rang_de)) next
       r = rang_de[$3]; classe = $4
-      print "Y", $2, r
+      print "Y", $2, r, $8
       if (classe != "A") n[r]++
       if (classe == "F") fait[r]++
       if (classe == "D" || classe == "F") { dem[r]++; if (!(r in premiere)) premiere[r] = $2 }
@@ -503,13 +503,14 @@ prd_chemin_valide() {
   return 1
 }
 
-# besoin_issue <indice d'issue> <rang du besoin> : pour une issue rattachée à un besoin contrôlé, A14 (PRD de l'issue non listé dans la colonne PRD du besoin, ou introuvable ;
-# les deux peuvent se cumuler) et A15 (besoin Abandonnée alors que l'issue est À faire, En cours ou En revue).
+# besoin_issue <indice d'issue> <rang du besoin> <élément> : pour une issue rattachée à un besoin contrôlé, A14 (PRD de l'issue non listé dans la colonne PRD du besoin principal,
+# ou introuvable ; les deux peuvent se cumuler ; PRD 023, RG-10 : seul le premier élément de la liste est comparé) et A15 (besoin Abandonnée alors que l'issue est À faire,
+# En cours ou En revue : un avis par besoin listé, RG-11).
 besoin_issue() {
   local prd="${iss_prds[$1]}" chemins="${bes_chemins[$(($2 - 1))]}" besoin objet statut
   constat_neutraliser "${bes_ids[$(($2 - 1))]}"; besoin="$neutre"
   constat_neutraliser "${iss_ids[$1]}"; objet="issue $neutre"
-  if [ -n "$prd" ]; then
+  if [ -n "$prd" ] && [ "$3" -eq "${iss_el_debut[$1]}" ]; then
     constat_neutraliser "$prd"
     if prd_chemin_valide "$prd"; then
       case " $chemins " in *" $prd "*) ;; *) constat_ajouter AVIS A14 2 "${iss_rangs[$1]}" "$objet" "PRD $neutre non listé dans le backlog pour le besoin $besoin" ;; esac
@@ -575,7 +576,7 @@ besoins_coherence() {
         constat_neutraliser "${iss_ids[$a]}"; objet="issue $neutre"
         constat_neutraliser "${bes_el_textes[$b]}"
         constat_ajouter ERREUR E12 2 "${iss_rangs[$a]}" "$objet" "besoin « $neutre » inconnu du backlog" ;;
-      Y) besoin_issue "$a" "$b" ;;
+      Y) besoin_issue "$a" "$b" "$c" ;;
       S) besoin_ecart "$a" "$b" "$c" "$d" "$e" "$f" "$g" "$h" ;;
     esac
   done < <(besoins_agreger)

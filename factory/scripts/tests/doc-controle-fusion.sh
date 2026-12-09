@@ -36,7 +36,7 @@ cf4_fin='^## |^### '
 verifier "ca21_readme_section_du_controle_de_fusion_existe" 0 "" cf4_dans $cf4_r "$cf4_t" "$cf4_fin" "scripts/controle-fusion.sh"
 verifier "ca21_readme_portee_fusion_controlee_sur_develop_seulement" 0 "" cf4_dans $cf4_r "$cf4_t" "$cf4_fin" "fusion contrôlée" "branche courante est \`develop\`" "HEAD détaché"
 verifier "ca21_readme_deux_hooks_pre_merge_commit_et_pre_commit" 0 "" cf4_dans $cf4_r "$cf4_t" "$cf4_fin" '`pre-merge-commit`' '`pre-commit`' "git commit" "fusion en cours"
-verifier "ca21_readme_comparaison_avant_apres_cle_et_avis_ignores" 0 "" cf4_dans $cf4_r "$cf4_t" "$cf4_fin" "état avant" "état après" "code et objet" "égalité littérale" "avis"
+verifier "ca21_readme_comparaison_avant_apres_cle_et_avis_ignores" 0 "" cf4_dans $cf4_r "$cf4_t" "$cf4_fin" "état avant" "état après" "son code et son objet" "égalité littérale" "avis"
 verifier "ca21_readme_messages_du_hook" 0 "" cf4_dans $cf4_r "$cf4_t" "$cf4_fin" 'STATUTS FUSION OK' 'STATUTS FUSION REFUSÉE : <n> nouvelle(s) erreur(s) de statut' 'contrôle impossible (<motif>)' 'contrôle absent de develop (factory/scripts/controle-fusion.sh)' "50 erreurs"
 verifier "ca21_readme_limite_de_rg_11_fusion_sans_hook" 0 "" cf4_dans $cf4_r "$cf4_t" "$cf4_fin" "avance rapide" '`--squash`' "rebase" "cherry-pick" "ne sont pas contrôlés" '`git merge --no-ff`'
 verifier "ca21_readme_limite_de_rg_20_contournements_de_no_verify_non_refuses" 0 "" cf4_dans $cf4_r "$cf4_t" "$cf4_fin" '`--no-ver`' '`-an`' '`git -c core.hooksPath=…`' '`git config core.hooksPath`' '`chmod -x`' 'suppression du hook' '`git -C <dossier> merge --no-verify`' "aucune règle de permission en plus"
@@ -61,7 +61,7 @@ verifier "ca21_version_$cf4_version" 0 "" test "$(lire_depot "$depot" factory/VE
 verifier "ca21_changelog_entree_de_la_version_suit_celle_de_develop" 0 "" test "$(lire_depot "$depot" factory/CHANGELOG.md | grep -E '^## ' | head -2 | tr '\n' ' ')" = "## $cf4_version ## 1.36.0 "
 verifier "ca21_changelog_dit_le_controle_ses_limites_la_regle_et_la_migration" 0 "" cf4_dans factory/CHANGELOG.md "^## $cf4_version\$" '^## 1\.36\.0$' "F-38" "PRD 018" '`scripts/controle-fusion.sh`' '`pre-merge-commit`' '`pre-commit`' "avance rapide" "Changement de comportement" '`--no-verify`' "factory/UPGRADE.md"
 verifier "ca21_upgrade_section_de_la_version_en_tete" 0 "" test "$(lire_depot "$depot" factory/UPGRADE.md | grep -E '^## ' | head -1 | grep -c "($cf4_version)\$")" = 1
-verifier "ca21_upgrade_commandes_hook_existant_et_regles_de_refus" 0 "" cf4_dans factory/UPGRADE.md "\($cf4_version\)\$" '^## ' '`./factory/init-projet.sh`' '`./factory/sync.sh`' "hook existant" "à la main" '`.claude/settings.json`' 'Bash(git merge *--no-verify*)' 'Bash(git commit *--no-verify*)' 'Bash(git commit -n*)' 'Bash(git commit * -n*)'
+verifier "ca21_upgrade_commandes_hook_existant_et_regles_de_refus" 0 "" cf4_dans factory/UPGRADE.md "[(]${cf4_version//./[.]}[)]\$" '^## ' '`./factory/init-projet.sh`' '`./factory/sync.sh`' "hook existant" "à la main" '`.claude/settings.json`' 'Bash(git merge *--no-verify*)' 'Bash(git commit *--no-verify*)' 'Bash(git commit -n*)' 'Bash(git commit * -n*)'
 
 # CS-05 : la règle « --no-verify réservé à l'utilisateur » à l'identique dans AGENTS.md, son modèle et la skill deliver (D-85), et la garde qui rejette les mutations.
 for cf4_f in AGENTS.md factory/templates/AGENTS.md factory/skills/deliver/SKILL.md; do

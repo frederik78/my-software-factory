@@ -8,7 +8,7 @@ depend_de: [013-06]
 criteres: [CA-27, CA-28, CA-29, CA-30, CA-31, CA-32, CA-33, CA-34, CS-10, CS-11]
 criteres_justification: le contrôle du bit exécutable et relancer-revue.sh se testent sur les mêmes dépôts jetables et partagent leur documentation ; 10 critères, à la limite indicative
 branche: feat/021-07-bit-executable-et-relancer-revue
-commits: []
+commits: [6a3e426, bd37196, 1023c82, d3d4bb7, 07f645c, 46e03cd, 4091e2f]
 revue:
 ---
 
@@ -29,3 +29,5 @@ Un test par critère, RED constaté puis GREEN : dépôts jetables avec changeme
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-29 : D-127 (amendement demandé par l'utilisateur) ; vérifié : 013-06 écrit RG-32 et RG-33 du PRD 013 dans le noyau et les briefs seulement (CA-36 du PRD 013), sans script de calcul : pas de doublon.
 - 2026-11-29 : zones partagées : `fin-issue.sh` (013-02), skill et `AGENTS.md` (021-06, 015-01, 018-04, 019-03, 020-04) : ne pas partir en même temps. Peut partir en parallèle de 021-01 à 021-05 (fichiers distincts), suites complètes une à la fois.
+- 2026-12-08 : developer : `fin-issue.sh` lit `git diff --raw -z` (mêmes modes et chemins que les lignes « mode change » de `--summary`, sans dé-échapper les noms) ; `base_par_defaut` déplacée de `worktree-issue.sh` dans `lib-issues.sh` ; `relancer-revue.sh` écrit les libellés `unique`/`parallele` du PRD alors que `config-factory.sh --mode-revue` rend `single`/`parallel` depuis le PRD 020 (traduction dans le script) ; fixture de `cs02_fin_issue` (suite.sh) : branche `develop` ajoutée, `fin-issue.sh` refusant désormais un dépôt sans base.
+- 2026-12-08 : developer : reste à livrer pour CA-34 (zones partagées, hors brief) : ligne RG-39 dans le noyau de la skill `deliver`, ligne de commande de `relancer-revue.sh` dans `AGENTS.md` et `factory/templates/AGENTS.md`, et la garde de texte (D-85) avec ses deux mutations.

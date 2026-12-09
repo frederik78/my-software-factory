@@ -28,3 +28,6 @@ Un test par critère, RED constaté puis GREEN ; dernière ligne de fin-issue.sh
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - Zone partagée avec 020-02 (fin-issue.sh, noms de clés) : ne démarre qu'après la fusion de 020-02 ; la clé s'écrit alors END_ISSUE_ALLOWED_SKIPPED_TESTS et la valeur « unknown ».
 - 2026-12-09 : FIN-ISSUE OK 025-01 cb540b4 : 6346 tests, 0 échec, 0 ignoré
+- 2026-12-09 : revue 1 APPROUVÉ ; MINEUR 1 : « TESTS EN ECHECXYZ » est refusé illisible (voulu) ; MINEUR 2 : le « ; true » de v25_sans_ok neutralise grep -c à 0 mais masque une erreur de grep (non corrigé).
+- 2026-12-09 : les formes illisibles de CA-04 et CS-01 sont atteintes par la doublure de verify-clean.sh, comme le PRD le prévoit ; le vrai verify-clean.sh n'émet que la forme stricte (écart au PRD non avéré).
+- 2026-12-09 : la clé d'autorisation lue est END_ISSUE_ALLOWED_SKIPPED_TESTS (nom après 020-02) ; cs02 teste aussi l'ancien nom FIN_ISSUE_IGNORES_AUTORISES.

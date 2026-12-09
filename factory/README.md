@@ -140,7 +140,7 @@ Pour savoir dans quel ordre les scripts s'exécutent pendant une livraison (et p
 | `./factory/init-projet.sh [--sans-claude]` | Initialise un projet (sans rien écraser) ; `--sans-claude` : ni `CLAUDE.md` ni `.claude/` |
 
 ### Détail des scripts
-Trente-deux scripts, en trois groupes : mise en place (3), contrôle et suivi d'une livraison (18), outils internes (11). L'ordre dans lequel ils s'enchaînent pendant une livraison est donné par le tableau « Ordre d'exécution d'une livraison », juste après ce paragraphe. Les `scripts/*.sh` à la racine d'un projet sont des liens vers `factory/scripts/` : la source est unique.
+Trente-trois scripts, en trois groupes : mise en place (3), contrôle et suivi d'une livraison (19), outils internes (11). L'ordre dans lequel ils s'enchaînent pendant une livraison est donné par le tableau « Ordre d'exécution d'une livraison », juste après ce paragraphe. Les `scripts/*.sh` à la racine d'un projet sont des liens vers `factory/scripts/` : la source est unique.
 
 **Ordre d'exécution d'une livraison**
 

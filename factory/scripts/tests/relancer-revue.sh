@@ -147,8 +147,13 @@ RELANCE 001-01 tour 2 : code-reviewer-conformite sur $(rr_plage "$rr_c1")" sh -c
 rr_motif_controle="$(printf '[\001-\010\013-\037\177]|\302[\200-\237]')"
 verifier_exact "cs11_aucun caractère de contrôle (C0, DEL, C1) dans la sortie" 0 "0" sh -c 'printf "%s\n" "$1" | LC_ALL=C grep -c -E "$2"; true' sh "$rr_sortie" "$rr_motif_controle"
 verifier_exact "cs11_la section « \$(touch marque) » n'a rien exécuté, l'état du dépôt est identique" 0 "$rr_avant" rr_etat_sans_marque
-{ printf 'VERDICT: CHANGEMENTS DEMANDÉS\n'; head -c 1048577 /dev/zero | tr '\000' 'x'; } | rr_revue
+rr_gros() { { printf 'VERDICT: CHANGEMENTS DEMANDÉS\n'; yes 'ligne de remplissage sans importance pour le calcul du tour de revue ...'; } | head -c "$1" | rr_revue; } # rr_gros <octets> : fichier de revue de cette taille exacte
+rr_gros 1048576
+verifier_exact "cs11_fichier de 1 Mio exactement : accepté (aucune itération : tour 1)" 0 "Tour : 1 (première)" sh -c 'scripts/relancer-revue.sh 001-01 | head -n 1'
+rr_gros 1048577
 verifier_exact "cs11_fichier de 1 Mio + 1 octet : illisible, code 1" 1 "RELANCE REFUSÉE 001-01 : fichier de revue illisible" rr_para 001-01
+{ printf 'VERDICT: CHANGEMENTS DEMANDÉS\n'; printf 'a\000b\n'; } | rr_revue
+verifier_exact "cs11_fichier de revue avec un octet NUL : illisible, code 1" 1 "RELANCE REFUSÉE 001-01 : fichier de revue illisible" rr_para 001-01
 verifier_exact "cs11_fichier de revue sans lecture hors du commit : un lien symbolique est illisible" 1 "RELANCE REFUSÉE 001-01 : fichier de revue illisible" sh -c 'rm -f docs/reviews/001-01.md && ln -s ../../README.md docs/reviews/001-01.md && git add -A && git -c user.name=t -c user.email=t@t commit -q -m lien && scripts/relancer-revue.sh 001-01'
 rr_depot complet; rr_orphelin="$(gd_ commit-tree 'HEAD^{tree}' -m orphelin)"; rr_voisin="$(gd_ commit-tree "$rr_base^{tree}" -p "$rr_base" -m voisin)"; rr_avant="$(rr_etat)"
 for rr_args in "../x" "-x" "001-01 --base" "001-01 --base --output=x" "001-01 --base zzz-inexistant" "001-01 --base $rr_orphelin" "001-01 --base $rr_voisin" "001-01 extra" "0001-01" ""; do

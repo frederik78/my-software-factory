@@ -8,7 +8,7 @@ depend_de: [013-06]
 criteres: [CA-27, CA-28, CA-29, CA-30, CA-31, CA-32, CA-33, CA-34, CS-10, CS-11]
 criteres_justification: le contrôle du bit exécutable et relancer-revue.sh se testent sur les mêmes dépôts jetables et partagent leur documentation ; 10 critères, à la limite indicative
 branche: feat/021-07-bit-executable-et-relancer-revue
-commits: [6a3e426, bd37196, 1023c82, d3d4bb7, 07f645c, 46e03cd, 4091e2f]
+commits: [6a3e426, bd37196, 1023c82, d3d4bb7, 07f645c, 46e03cd, 4091e2f, 9c4db87, c1626aa]
 revue:
 ---
 

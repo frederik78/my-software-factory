@@ -231,9 +231,9 @@ verifier "cs04_nettoyer 001-03 --branche relancé depuis un autre dossier : supp
 (cd "$w9c/develop" && scripts/worktree-issue.sh creer 001-04 >/dev/null 2>&1 && git -C "$w9c/feat-001-04-x" checkout -q --detach && gw merge -q --no-ff -m m feat/001-04-x)
 verifier_exact "ca12_nettoyer 001-04 (dossier sorti de sa branche) : sortie inchangée" 1 "Le dossier $w9c/feat-001-04-x n'est pas sur la branche feat/001-04-x (détaché) : ses commits seraient perdus, rien n'est supprimé (--force pour passer outre)." sh -c 'cd "$1" && scripts/worktree-issue.sh nettoyer 001-04' _ "$w9c/develop"
 verifier_exact "ca12_nettoyer 001-04 --force (dossier sorti de sa branche) : sortie inchangée" 0 "supprimé : $w9c/feat-001-04-x" sh -c 'cd "$1" && scripts/worktree-issue.sh nettoyer 001-04 --force' _ "$w9c/develop"
-# CS-04 : dossier cible qui est un lien symbolique vers le dossier de develop : reconnu par inode (et non par nom), refusé même avec --force.
+# CS-04 : dossier cible qui est un lien symbolique vers le dossier de develop : refusé même avec --force (depuis le PRD 027, tout lien symbolique cible est refusé avant la garde par inode).
 w9_issue "$w9c/main" 001-26 feat/lien; ln -s "$w9c/develop" "$w9c/feat-lien"
-verifier_exact "cs04_nettoyer 001-26 --branche --force (dossier cible = lien symbolique vers develop) : code 1, message exact" 1 "Le dossier $w9c/feat-lien est sur une branche protégée : rien n'est supprimé, même avec --force." sh -c 'cd "$1" && scripts/worktree-issue.sh nettoyer 001-26 --branche --force' _ "$w9c/main"
+verifier_exact "cs04_nettoyer 001-26 --branche --force (dossier cible = lien symbolique vers develop) : code 1, message exact" 1 "Le dossier cible de l'issue 001-26 est un lien symbolique : rien n'est créé ni supprimé." sh -c 'cd "$1" && scripts/worktree-issue.sh nettoyer 001-26 --branche --force' _ "$w9c/main"
 verifier "cs04_nettoyer 001-26 --branche --force (lien vers develop) : le lien, le dossier develop et la branche develop sont intacts" 0 "" test -L "$w9c/feat-lien" -a -d "$w9c/develop/docs" -a -n "$(git --git-dir="$w9c/.git" branch --list develop)"
 rm -f "$w9c/feat-lien"
 # CS-04 (constat 8) : dossier cible dont la branche active est un nom hors ASCII (alias possible de master sous APFS, worktree fait à la main) : refusé, même avec --force.
@@ -353,5 +353,110 @@ for w9b in 'MASTER' 'Main' 'develop' 'DEVELOP' 'main' 'master'; do
   verifier "cs07_creer 001-$w9n (branche: $w9b) : main, master et develop gardent leur commit" 0 "" test "$(git --git-dir="$w9c/.git" rev-parse -q --verify refs/heads/main) $(git --git-dir="$w9c/.git" rev-parse -q --verify refs/heads/master) $(git --git-dir="$w9c/.git" rev-parse -q --verify refs/heads/develop)" = "$w9_master $w9_master $w9_develop"
   verifier "cs07_creer 001-$w9n (branche: $w9b) : aucune issue démarrée (ni worktree ni branche)" 0 "" test "$(git --git-dir="$w9c/.git" worktree list | wc -l | tr -d ' ') $(git --git-dir="$w9c/.git" branch --list | wc -l | tr -d ' ')" = "$w9_avant"
 done
+# PRD 027, issue 027-01 : creer et nettoyer ne touchent que la branche que l'issue nomme exactement (casse, préfixes, lien symbolique, détaché).
+x27_etat() { # x27_etat <conteneur> : références, worktrees, contenu et nombre d'entrées du conteneur, avant / après un refus
+  git --git-dir="$1/.git" for-each-ref; git --git-dir="$1/.git" worktree list --porcelain
+  (cd "$1" && ls -A && find . -path ./.git -prune -o -print | LC_ALL=C sort | wc -l && cat cible-fichier 2>/dev/null)
+}
+x27_res() { # x27_res <dossier de lancement> <arguments> : « code sortie » (stdout et stderr mêlés)
+  local d="$1" r; shift; r="$(cd "$d" && scripts/worktree-issue.sh "$@" 2>&1)"; printf '%s %s' "$?" "$r"
+}
+x27_commit() { # x27_commit <conteneur> <branche> : crée la branche sur un commit absent de develop
+  local t; t="$(gw --git-dir="$1/.git" commit-tree -m x -p develop "develop^{tree}")" && git --git-dir="$1/.git" update-ref "refs/heads/$2" "$t"
+}
+x27_sha() { git --git-dir="$1/.git" rev-parse -q --verify "refs/heads/$2"; }
+x27_casse="Branche de l'en-tête de l'issue %s : une branche existante n'en diffère que par la casse ; rien n'est créé ni déplacé."
+x27_casse_n="Branche de l'en-tête de l'issue %s : seule une branche qui n'en diffère que par la casse existe ; rien n'est supprimé, même avec --force."
+x27_invalide="Branche invalide dans l'en-tête de l'issue %s (champ « branche »)."
+x27_lien="Le dossier cible de l'issue %s est un lien symbolique : rien n'est créé ni supprimé."
+x27_detache="Le dossier de l'issue %s est un worktree détaché dont le chemin réel n'est pas celui attendu : rien n'est supprimé, même avec --force."
+x27c="$(w9_conteneur)" || ko "ca01_conteneur bare jetable" "création impossible"
+x27d="$x27c/develop"
+# CA-01 : variante de casse de la branche de l'issue : creer refuse (code 1), rien n'est créé ni déplacé.
+x27_commit "$x27c" feat/y; x27_y="$(x27_sha "$x27c" feat/y)"
+x27n=0
+for x27b in 'FEAT/y' 'feat/Y' 'Feat/y'; do
+  x27n=$((x27n + 1)); x27i="002-0$x27n"; w9_issue "$x27d" "$x27i" "$x27b"; x27_av="$(x27_etat "$x27c")"
+  verifier "ca01_creer $x27i (branche: $x27b, feat/y existe) : code 1, message exact sans le champ branche:" 0 "" test "$(x27_res "$x27d" creer "$x27i")" = "1 $(printf "$x27_casse" "$x27i")"
+  verifier "ca01_creer $x27i (branche: $x27b) : aucun dossier ni branche créé, feat/y au même commit" 0 "" test "$(x27_etat "$x27c")" = "$x27_av" -a "$(x27_sha "$x27c" feat/y)" = "$x27_y"
+done
+git --git-dir="$x27c/.git" pack-refs --all; w9_issue "$x27d" 002-04 'FEAT/y'; x27_av="$(x27_etat "$x27c")"
+verifier "ca01_creer 002-04 (branche: FEAT/y, feat/y compactée) : code 1, message exact" 0 "" test "$(x27_res "$x27d" creer 002-04)" = "1 $(printf "$x27_casse" 002-04)"
+verifier "ca01_creer 002-04 (feat/y compactée) : rien créé, feat/y au même commit" 0 "" test "$(x27_etat "$x27c")" = "$x27_av" -a "$(x27_sha "$x27c" feat/y)" = "$x27_y"
+w9_issue "$x27d" 002-05 'feat/y'
+verifier "ca01_creer 002-05 (branche exacte feat/y existante) : « existe déjà » inchangé, code 1" 0 "" test "$(x27_res "$x27d" creer 002-05)" = "1 La branche feat/y existe déjà : reprenez-la (git worktree add <dossier> feat/y) ou supprimez-la."
+w9_issue "$x27d" 002-06 'feat/n'
+verifier "ca01_creer 002-06 (aucune variante) : la création réussit comme avant" 0 "" test "$(x27_res "$x27d" creer 002-06 | head -c1)" = "0" -a -d "$x27c/feat-n" -a -n "$(x27_sha "$x27c" feat/n)"
+# CA-02 : nettoyer refuse quand seule une variante de casse existe, avec ou sans --force, avec ou sans --branche.
+x27_commit "$x27c" feat/z; x27_z="$(x27_sha "$x27c" feat/z)"; mkdir "$x27c/feat-z" "$x27c/FEAT-z"; w9_issue "$x27d" 002-10 'FEAT/z'
+for x27o in "" "--force" "--branche" "--branche --force"; do
+  x27_av="$(x27_etat "$x27c")"
+  verifier "ca02_nettoyer 002-10 $x27o (branche: FEAT/z, seule feat/z existe) : code 1, message exact" 0 "" test "$(x27_res "$x27d" nettoyer 002-10 $x27o)" = "1 $(printf "$x27_casse_n" 002-10)"
+  verifier "ca02_nettoyer 002-10 $x27o : feat/z au même commit, aucun dossier supprimé" 0 "" test "$(x27_etat "$x27c")" = "$x27_av" -a "$(x27_sha "$x27c" feat/z)" = "$x27_z" -a -d "$x27c/feat-z"
+done
+w9_issue "$x27d" 002-11 'feat/m'; (cd "$x27d" && scripts/worktree-issue.sh creer 002-11 >/dev/null 2>&1 && gw -C "$x27c/feat-m" commit -q --allow-empty -m travail && gw merge -q --no-ff -m m feat/m)
+verifier "ca02_nettoyer 002-11 --branche (branche exacte fusionnée) : supprimée comme avant" 0 "" test "$(x27_res "$x27d" nettoyer 002-11 --branche | head -c1)" = "0" -a ! -e "$x27c/feat-m" -a -z "$(x27_sha "$x27c" feat/m)"
+w9_issue "$x27d" 002-12 'feat/u'; (cd "$x27d" && scripts/worktree-issue.sh creer 002-12 >/dev/null 2>&1 && gw -C "$x27c/feat-u" commit -q --allow-empty -m travail)
+verifier "ca02_nettoyer 002-12 --branche (branche exacte non fusionnée) : refus actuel inchangé" 0 "" test "$(x27_res "$x27d" nettoyer 002-12 --branche)" = "1 La branche feat/u n'est pas fusionnée dans develop : rien n'est supprimé (--force pour passer outre)." -a -d "$x27c/feat-u"
+# CA-03 : premier composant refs ou heads (casse ignorée) = nom invalide, code 64 ; refs ou heads ailleurs dans le nom : accepté.
+x27n=20
+for x27b in 'refs/heads/main' 'refs/x' 'heads/x' 'REFS/heads/x' 'Heads/x' 'refs'; do
+  x27n=$((x27n + 1)); x27i="002-$x27n"; w9_issue "$x27d" "$x27i" "$x27b"; x27_av="$(x27_etat "$x27c")"
+  verifier "ca03_creer $x27i (branche: $x27b) : code 64, message de branche invalide" 0 "" test "$(x27_res "$x27d" creer "$x27i")" = "64 $(printf "$x27_invalide" "$x27i")"
+  verifier "ca03_nettoyer $x27i --force --branche (branche: $x27b) : code 64, message de branche invalide" 0 "" test "$(x27_res "$x27d" nettoyer "$x27i" --force --branche)" = "64 $(printf "$x27_invalide" "$x27i")"
+  verifier "ca03_$x27i (branche: $x27b) : rien créé ni supprimé" 0 "" test "$(x27_etat "$x27c")" = "$x27_av"
+done
+x27n=30
+for x27b in 'feat/refs/x' 'refsx/y' 'headsup/z'; do
+  x27n=$((x27n + 1)); x27i="002-$x27n"; w9_issue "$x27d" "$x27i" "$x27b"
+  verifier "ca03_creer $x27i (branche: $x27b) : champ accepté, création réussie" 0 "" test "$(x27_res "$x27d" creer "$x27i" | head -c1)" = "0" -a -n "$(x27_sha "$x27c" "$x27b")"
+done
+# CA-04 : dossier cible lien symbolique (vers un dossier, un fichier, un autre worktree, ou pendant) : creer et nettoyer refusent, même avec --force.
+mkdir "$x27c/cible-dir"; printf 'contenu\n' > "$x27c/cible-dir/f"; printf 'fichier\n' > "$x27c/cible-fichier"
+w9_issue "$x27d" 002-40 'feat/lk'; w9_issue "$x27d" 002-41 'feat/lk2'; x27_commit "$x27c" feat/lk2; git --git-dir="$x27c/.git" worktree add -q "$x27c/feat-autre" feat/lk2 --detach 2>/dev/null
+for x27t in cible-dir cible-fichier feat-autre introuvable; do
+  /bin/rm -f "$x27c/feat-lk" "$x27c/feat-lk2"; ln -s "$x27c/$x27t" "$x27c/feat-lk"; ln -s "$x27c/$x27t" "$x27c/feat-lk2"; x27_av="$(x27_etat "$x27c")"
+  for x27o in "--force" "--branche --force"; do
+    verifier "ca04_nettoyer 002-41 $x27o (lien symbolique vers $x27t) : code 1, message de lien symbolique exact" 0 "" test "$(x27_res "$x27d" nettoyer 002-41 $x27o)" = "1 $(printf "$x27_lien" 002-41)"
+  done
+  verifier "ca04_creer 002-40 (lien symbolique vers $x27t) : code 1, message de lien symbolique exact" 0 "" test "$(x27_res "$x27d" creer 002-40)" = "1 $(printf "$x27_lien" 002-40)"
+  verifier "ca04_liens vers $x27t : liens, cibles et branches inchangés (contenu, nombre d'entrées)" 0 "" test "$(x27_etat "$x27c")" = "$x27_av" -a -L "$x27c/feat-lk" -a -L "$x27c/feat-lk2" -a -n "$(x27_sha "$x27c" feat/lk2)" -a -z "$(x27_sha "$x27c" feat/lk)"
+done
+/bin/rm -f "$x27c/feat-lk" "$x27c/feat-lk2"
+# CA-05 : worktree détaché enregistré par Git sous un chemin passant par un lien symbolique du conteneur : nettoyer --force refuse.
+x27_enregistrer() { printf '%s\n' "$2/.git" > "$1/.git/worktrees/$3/gitdir"; } # x27_enregistrer <conteneur> <chemin enregistré> <nom du worktree>
+ln -s "$x27c" "$(dirname "$x27c")/lnkc"; x27l="$(dirname "$x27c")/lnkc"
+w9_issue "$x27d" 002-50 'feat/dt'; x27_commit "$x27c" feat/dt; git --git-dir="$x27c/.git" worktree add -q --detach "$x27c/feat-dt" develop; x27_enregistrer "$x27c" "$x27l/feat-dt" feat-dt
+x27_av="$(x27_etat "$x27c")"
+verifier "ca05_préalable : Git enregistre le chemin passant par le lien symbolique" 0 "" test -n "$(git --git-dir="$x27c/.git" worktree list --porcelain | grep -Fx "worktree $x27l/feat-dt")"
+verifier "ca05_nettoyer 002-50 --force (détaché, chemin enregistré par un lien) : code 1, message exact" 0 "" test "$(x27_res "$x27d" nettoyer 002-50 --force)" = "1 $(printf "$x27_detache" 002-50)"
+verifier "ca05_nettoyer 002-50 --force --branche : rien supprimé (dossier, référence, worktree)" 0 "" test "$(x27_res "$x27d" nettoyer 002-50 --force --branche)" = "1 $(printf "$x27_detache" 002-50)" -a "$(x27_etat "$x27c")" = "$x27_av" -a -d "$x27c/feat-dt"
+w9_issue "$x27d" 002-51 'feat/dt2'; git --git-dir="$x27c/.git" branch feat/dt2 develop; git --git-dir="$x27c/.git" worktree add -q --detach "$x27c/feat-dt2" develop
+verifier "ca05_nettoyer 002-51 (détaché au chemin attendu, sans --force) : refus actuel « pas sur la branche » inchangé" 0 "" test "$(x27_res "$x27d" nettoyer 002-51)" = "1 Le dossier $x27c/feat-dt2 n'est pas sur la branche feat/dt2 (détaché) : ses commits seraient perdus, rien n'est supprimé (--force pour passer outre)."
+verifier "ca05_nettoyer 002-51 --force (détaché au chemin attendu) : supprimé comme avant" 0 "" test "$(x27_res "$x27d" nettoyer 002-51 --force)" = "0 supprimé : $x27c/feat-dt2" -a ! -e "$x27c/feat-dt2"
+# CS-01 : le nom n'est jamais un motif, une option ni une commande ; comparaison littérale.
+x27_commit "$x27c" 'feat/a.b'; x27_commit "$x27c" 'feat/$(touch-pwned)'; x27_commit "$x27c" 'feat/x{1}'; x27_commit "$x27c" 'feat/ÿ'
+x27_ab="$(x27_sha "$x27c" feat/a.b)"; w9_issue "$x27d" 002-60 'feat/axb'; w9_issue "$x27d" 002-61 'FEAT/A.B'; w9_issue "$x27d" 002-62 'feat/$(touch pwned)'; w9_issue "$x27d" 002-63 'feat/$(touch-pwned)'
+verifier "cs01_creer 002-60 (feat/axb, feat/a.b existe) : pas confondu avec feat/a.b (littéral), création réussie" 0 "" test "$(x27_res "$x27d" creer 002-60 | head -c1)" = "0" -a -n "$(x27_sha "$x27c" feat/axb)" -a -d "$x27c/feat-axb" -a "$(x27_sha "$x27c" feat/a.b)" = "$x27_ab"
+x27_av="$(x27_etat "$x27c")"
+verifier "cs01_creer 002-61 (FEAT/A.B) : variante de casse refusée, code 1, message exact" 0 "" test "$(x27_res "$x27d" creer 002-61)" = "1 $(printf "$x27_casse" 002-61)"
+verifier "cs01_nettoyer 002-61 --force --branche (FEAT/A.B) : variante de casse refusée, code 1, message exact" 0 "" test "$(x27_res "$x27d" nettoyer 002-61 --force --branche)" = "1 $(printf "$x27_casse_n" 002-61)"
+verifier "cs01_creer 002-62 (feat/\$(touch pwned)) : champ invalide, code 64" 0 "" test "$(x27_res "$x27d" creer 002-62)" = "64 $(printf "$x27_invalide" 002-62)"
+verifier "cs01_nettoyer 002-62 (feat/\$(touch pwned)) : champ invalide, code 64" 0 "" test "$(x27_res "$x27d" nettoyer 002-62 --force)" = "64 $(printf "$x27_invalide" 002-62)"
+verifier "cs01_creer 002-63 (feat/\$(touch-pwned)) : refusé comme hors ASCII, code 1, rien lancé" 0 "" test "$(x27_res "$x27d" creer 002-63 | head -c1)" = "1"
+verifier "cs01_nettoyer 002-63 --force (feat/\$(touch-pwned)) : refusé, code 1, rien supprimé" 0 "" test "$(x27_res "$x27d" nettoyer 002-63 --force | head -c1)" = "1" -a "$(x27_etat "$x27c")" = "$x27_av"
+verifier "cs01_aucune commande lancée : aucun fichier pwned créé" 0 "" test -z "$(find "$x27c" "$x27d" -name 'pwned*' 2>/dev/null)" -a -n "$(x27_sha "$x27c" 'feat/ÿ')" -a -n "$(x27_sha "$x27c" 'feat/x{1}')"
+# CS-02 : worktree de develop en rebase interrompu (HEAD détaché), enregistré sous un chemin qui désigne le dossier cible : jamais supprimé.
+x27r="$(w9_conteneur)" || ko "cs02_conteneur bare jetable" "création impossible"
+git --git-dir="$x27r/.git" worktree remove -f "$x27r/develop" >/dev/null 2>&1; git --git-dir="$x27r/.git" worktree add -q "$x27r/feat-rb" develop
+(cd "$x27r/feat-rb" && git checkout -q -b autre && printf 'b\n' > f && git add f && gw commit -qm b && git checkout -q develop && printf 'a\n' > f && git add f && gw commit -qm a && printf 'sale\n' > notes.txt && gw rebase autre >/dev/null 2>&1)
+ln -s "$x27r" "$(dirname "$x27r")/lnkr"; x27_enregistrer "$x27r" "$(dirname "$x27r")/lnkr/feat-rb" feat-rb
+w9_issue "$x27r/main" 002-70 'feat/rb'; git --git-dir="$x27r/.git" branch feat/rb autre; x27_av="$(x27_etat "$x27r")"; x27_f="$(cat "$x27r/feat-rb/f")"
+verifier "cs02_préalable : develop est en rebase interrompu (HEAD détaché, conflit) dans le dossier cible" 0 "" test -d "$x27r/.git/worktrees/feat-rb/rebase-merge" -a -z "$(git -C "$x27r/feat-rb" symbolic-ref -q HEAD)" -a -n "$(git -C "$x27r/feat-rb" ls-files -u)"
+verifier "cs02_nettoyer 002-70 --force --branche (develop en rebase sous un autre chemin) : code 1, rien supprimé" 0 "" test "$(x27_res "$x27r/main" nettoyer 002-70 --force --branche)" = "1 $(printf "$x27_detache" 002-70)" -a -d "$x27r/.git/worktrees/feat-rb/rebase-merge" -a -f "$x27r/feat-rb/notes.txt" -a "$(cat "$x27r/feat-rb/f")" = "$x27_f" -a -n "$(x27_sha "$x27r" develop)" -a -n "$(x27_sha "$x27r" feat/rb)"
+verifier "cs02_nettoyer 002-70 : références, worktrees et contenu du conteneur inchangés" 0 "" test "$(x27_etat "$x27r")" = "$x27_av"
+ln -s "$x27c/cible-dir" "$x27c/feat-lk"; ln -s "$x27c/cible-dir" "$x27c/feat-lk2"
+x27_sortie="$(x27_res "$x27c/develop" creer 002-40) $(x27_res "$x27c/develop" nettoyer 002-41 --force)"; /bin/rm -f "$x27c/feat-lk" "$x27c/feat-lk2"
+verifier "cs02_messages de refus sur lien symbolique : ni le chemin du lien, ni celui de sa cible, ni le champ branche:" 0 "" test -z "$(printf '%s' "$x27_sortie" | grep -F -e "$x27c" -e cible-dir -e 'feat/lk')"
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

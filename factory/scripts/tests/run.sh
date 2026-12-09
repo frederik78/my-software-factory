@@ -55,6 +55,7 @@ maj-skills.sh
 taille-revue.sh
 demarrer-issue.sh
 doc-revue-parallele.sh
+doc-controle-fusion.sh
 lancer-suite.sh
 )
 suite_outils=(reprise-branches.sh) # outils du dossier des tests : ni fichiers de tests, ni chargés (RG-08)

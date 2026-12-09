@@ -3,7 +3,7 @@
 [ "${suite_initialisee:-}" = "$$" ] || { suite_entete="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/entete.sh"; [ ! -L "$suite_entete" ] || { echo "GARDE-FOU : fichier de tests lien symbolique (lib/entete.sh) : arrêt de la suite" >&2; exit 2; }; [ -f "$suite_entete" ] && [ -r "$suite_entete" ] || { echo "GARDE-FOU : fichier de tests absent ou illisible (lib/entete.sh) : arrêt de la suite" >&2; exit 2; }; . "$suite_entete"; } # chargement : lib/entete.sh
 
 if section "contrôle de fusion : documentation, règle --no-verify, version et inventaire des tests (PRD 018, issue 018-04)" \
-  'factory/*' AGENTS.md .claude/settings.json docs/prd/018-fusion-sans-nouvelle-erreur.md docs/issues/018- scripts/criteres-sans-test.sh; then
+  'factory/*' AGENTS.md .claude/settings.json docs/prd/018-fusion-sans-nouvelle-erreur.md docs/issues/018- scripts/controle-fusion.sh scripts/criteres-sans-test.sh; then
 cf4_etat() { # cf4_etat : l'état du dépôt de travail (arbre et dossier de hooks)
   if depot_git "$depot"; then
     git -C "$depot" status --porcelain --untracked-files=all --ignored; local h; h="$(git -C "$depot" rev-parse --git-path hooks)"; case "$h" in /*) ;; *) h="$depot/$h" ;; esac

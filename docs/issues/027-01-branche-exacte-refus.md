@@ -3,7 +3,7 @@ id: 027-01
 titre: worktree-issue.sh : branche exacte, préfixes, lien symbolique, détaché
 prd: docs/prd/027-worktree-issue-branche-exacte.md
 besoin: F-20
-statut: En cours
+statut: En revue
 depend_de: []
 criteres: [CA-01, CA-02, CA-03, CA-04, CA-05, CS-01, CS-02]
 branche: feat/027-01-branche-exacte-refus

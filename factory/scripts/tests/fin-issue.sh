@@ -326,6 +326,12 @@ verifier "ca27_main absente, master présente : la base est master" 1 "bit exéc
 git branch -m master zzz
 verifier_exact "ca27_aucune base : FIN-ISSUE ECHEC base de l'issue introuvable (contrôle du bit exécutable)" 1 "FIN-ISSUE ECHEC : base de l'issue introuvable (contrôle du bit exécutable)" bx_derniere
 
+# vingt raisons au plus, puis « … et <m> autre(s) », puis la consigne une seule fois
+bx_projet; for bx_i in $(seq 1 22); do printf '#!/bin/sh\n' > "scripts/f$bx_i.sh"; chmod +x "scripts/f$bx_i.sh"; done; gd_ add -A; gd_ commit -q -m "22 scripts"; git branch -f develop HEAD
+for bx_i in $(seq 1 22); do chmod -x "scripts/f$bx_i.sh"; done; gd_ add -A; gd_ commit -q -m "22 retraits"
+bx_derniere_ligne="$(bx_derniere)"
+verifier_exact "ca27_vingt-deux changements : vingt raisons, « … et 2 autre(s) », la consigne une seule fois" 0 "20 1 1" sh -c 'l="$1"; printf "%s %s %s\n" "$(printf "%s" "$l" | grep -o "bit exécutable changé" | wc -l | tr -d " ")" "$(printf "%s" "$l" | grep -o "… et 2 autre(s) ; à corriger" | wc -l | tr -d " ")" "$(printf "%s" "$l" | grep -o "à corriger, ou à lister" | wc -l | tr -d " ")"' sh "$bx_derniere_ligne"
+
 # CA-28 : changements listés dans les Notes du commit HEAD
 bx_projet; bx_mode -x scripts/a.sh; bx_mode +x docs/b.md
 bx_notes "- note

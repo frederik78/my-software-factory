@@ -69,19 +69,6 @@ git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "Pas un dépôt Gi
 commande="${1:-}"; [ -n "$commande" ] || usage
 shift
 
-base_par_defaut() {
-  local ref
-  # Modèle de branches : develop est la base des branches de travail (main ne reçoit que les releases).
-  if git show-ref --verify --quiet refs/heads/develop; then echo develop; return; fi
-  if git show-ref --verify --quiet refs/remotes/origin/develop; then echo origin/develop; return; fi
-  ref="$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || true)"
-  if [ -n "$ref" ]; then echo "$ref"; return; fi
-  for ref in main master; do
-    if git show-ref --verify --quiet "refs/heads/$ref"; then echo "$ref"; return; fi
-  done
-  return 1
-}
-
 branche_de() { # branche_de <id> : champ « branche » de l'issue, sinon feat/<nom du fichier d'issue> ; code 1 = introuvable, 2 = branche invalide
   local f b
   f="$(issue_fichiers "$1" | grep -E "/$1(-[^/]*)?\.md$")"

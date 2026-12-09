@@ -869,7 +869,7 @@ s13_projet() { # s13_projet <projet> : la suite factice A, B, C, une issue au cr
   s13_abc | s13_ecrire "$1" && issue_id "$1" 001-01 "En cours" docs/prd/001-m.md "[CA-10]" "[]" || return 1
   printf 'void ca10_x() {}\n' > "$1/src/test/A.java"
   printf '%s\n' 'env -u FACTORY_TESTS_EN_COURS bash factory/scripts/tests/run.sh --section B' > "$1/.factory-verify"
-  (cd "$1" && git init -q -b feat/001-01-x . && git add -A && git -c user.name=s -c user.email=s@s commit -qm projet) >/dev/null 2>&1
+  (cd "$1" && git init -q -b feat/001-01-x . && git add -A && git -c user.name=s -c user.email=s@s commit -qm projet && git branch develop) >/dev/null 2>&1 # develop : la base de l'issue pour le contrôle du bit exécutable de fin-issue.sh (PRD 021, RG-33)
 }
 s13_projet "$s13_p" || exit 1
 s13_dans_projet() { (cd "$s13_p" && "$@"); } # s13_dans_projet <commande...> : lancée depuis le projet
@@ -1227,6 +1227,7 @@ d22_fichiers="suite.sh criteres-sans-test.sh etat-issues.sh dashboard.sh hook-ag
 d22_fichiers="$d22_fichiers release-en-attente.sh consigner.sh maj-skills.sh taille-revue.sh demarrer-issue.sh" # fichiers de tests ajoutés depuis 022-02, un par ligne : la ligne ci-dessus reste celle de 022-02 (CA-10 la compare à ses commits)
 d22_fichiers="$d22_fichiers doc-revue-parallele.sh" # fichier de tests ajouté par 006-07
 d22_fichiers="$d22_fichiers lancer-suite.sh" # fichier de tests ajouté par 021-01
+d22_fichiers="$d22_fichiers relancer-revue.sh" # fichier de tests ajouté par 021-07
 d22_compte() { grep -c -E -- "$1" "$2"; return 0; } # d22_compte <motif> <fichier> : nombre de lignes qui correspondent (0 compris)
 verifier_exact "ca09_run_sh_sans_section_ni_declaration_de_test" 0 "0" d22_compte '^(if section |[[:space:]]*(verifier|verifier_exact|verdict_cas|ok|ko) )' "$ici/run.sh"
 d22_liste() { suite_charges "$ici/run.sh" | grep -v '^lib/' | tr '\n' ' ' | sed 's/ $//'; } # la liste de chargement, sur une ligne

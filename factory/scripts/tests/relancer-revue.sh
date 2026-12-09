@@ -4,7 +4,7 @@
 
 if section "relancer-revue.sh (tour de revue, plage et relecteurs : CA-29 à CA-33, CS-11)" \
   factory/scripts/relancer-revue.sh scripts/relancer-revue.sh factory/scripts/taille-revue.sh scripts/taille-revue.sh factory/scripts/config-factory.sh scripts/config-factory.sh \
-  factory/scripts/lib-config.sh factory/scripts/lib-issues.sh docs/issues/ docs/issues/001-01-x.md docs/reviews docs/reviews/001-01.md; then
+  factory/scripts/lib-config.sh factory/scripts/lib-issues.sh docs/issues/ docs/issues/001-01-x.md docs/prd/001-m.md docs/reviews docs/reviews/001-01.md backlog.md docs/constats-recurrents.md; then
 # rr_* : dépôts jetables (develop de deux commits, branche feat/001-01-x avec le fichier de l'issue puis des commits de travail) et fichiers de revue fabriqués, commités (le script lit HEAD).
 rr_depot() { # rr_depot <complet|reduit> : $rr_d0 (premier commit de develop), $rr_base (pointe de develop), $rr_c1 et $rr_c2 (commits de travail) ; la revue sera REVUE COMPLETE (pom.xml) ou REVUE REDUITE (documentation)
   garde_git rr_depot || return $?
@@ -162,9 +162,9 @@ for rr_args in "../x" "-x" "001-01 --base" "001-01 --base --output=x" "001-01 --
 done
 verifier_exact "cs11_arguments invalides : aucun fichier marque, état du dépôt identique" 0 "$rr_avant" rr_etat_sans_marque
 fi
-if section "relancer-revue.sh : documentation et lien (CA-34, part de 021-07 hors skill et AGENTS.md)" \
+if section "relancer-revue.sh : documentation et lien (CA-34, README et en-têtes)" \
   factory/README.md factory/scripts/fin-issue.sh factory/scripts/relancer-revue.sh scripts/relancer-revue.sh; then
-# CA-34 (part livrée avec cette issue) : README, en-têtes des deux scripts, lien ; la ligne de la skill et la ligne de commande d'AGENTS.md et de son modèle sont livrées avec 021-06 et 018-04 (zones partagées).
+# CA-34 (part livrée avec cette issue) : README, en-têtes des deux scripts, lien ; la ligne de la skill et la ligne de commande des documents d'agents (modèle compris) sont livrées avec 021-06 et 018-04 (zones partagées).
 rr_readme="$(lire_depot "$depot" factory/README.md)"
 rr_ligne_readme="$(printf '%s\n' "$rr_readme" | grep -F '| `scripts/relancer-revue.sh <issue> [--base <commit>]` |')"
 verifier "ca34_README : une ligne décrit relancer-revue.sh" 0 "" test -n "$rr_ligne_readme"

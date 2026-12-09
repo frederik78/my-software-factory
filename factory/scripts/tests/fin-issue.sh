@@ -279,7 +279,7 @@ if [ "$v20_reuse" = v20_absente ]; then unset FACTORY_REUSE_SUITE_RESULT; else F
 fi
 if section "fin-issue.sh : bit exécutable (PRD 021, CA-27, CA-28, CS-10)" \
   factory/scripts/fin-issue.sh scripts/fin-issue.sh factory/scripts/verify-clean.sh scripts/verify-clean.sh factory/scripts/criteres-sans-test.sh factory/scripts/lib-config.sh \
-  factory/scripts/lib-issues.sh factory/scripts/lib-constats.sh factory/scripts/statuts.table; then
+  factory/scripts/lib-issues.sh factory/scripts/lib-constats.sh factory/scripts/statuts.table scripts/a.sh docs/b.md scripts/new.sh scripts/inconnu.sh scripts/A.sh docs/issues/001-01-x.md; then
 bx_reuse="${FACTORY_REUSE_SUITE_RESULT-bx_absente}" # valeur d'avant, rendue à la fin de la section
 FACTORY_REUSE_SUITE_RESULT=no; export FACTORY_REUSE_SUITE_RESULT
 bx_projet() { # bx_projet : dépôt jetable, develop avec scripts/a.sh (100755) et docs/b.md (100644), puis la branche feat/001-01-x où l'on se place
@@ -297,6 +297,7 @@ bx_mode() { # bx_mode <+x|-x> <chemin> : change le bit exécutable et le commite
   chmod "$1" "$2"; gd_ add -- "$2"; gd_ commit -q -m "mode $1 $2"
 }
 bx_notes() { # bx_notes <texte des Notes> : réécrit les Notes de l'issue et les commite
+  garde_git bx_notes || return $?
   pr_issue 001-01 "En cours" "" "[]" "$1"; gd_ add -A; gd_ commit -q -m notes
 }
 bx_fin() { scripts/fin-issue.sh 001-01 2>&1; } # sortie complète, code de fin-issue.sh

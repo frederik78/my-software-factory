@@ -972,13 +972,13 @@ doc_motifs() { # doc_motifs <fichier> <programme awk> <motif littéral...> : le 
   for motif in "$@"; do verifier "ca26_$f décrit « $motif »" 0 "" contient "$doc" "$motif"; done
 }
 passage_entete_script='/^set -uo pipefail/ { exit } { print }'
-motifs_dashboard=("par convention" "quelconque" "suivi d'un tiret" "prioritaire" "ambig" "empilée sur" "avancement" "à vérifier" "--boucle" "reste à jour")
+motifs_dashboard=("par convention" "quelconque" "suivi d'un tiret" "prioritaire" "ambig" "empilée sur" "avancement" "à vérifier" "--boucle" "recharge le code à chaque tour")
 doc_motifs factory/scripts/dashboard.sh "$passage_entete_script" "${motifs_dashboard[@]}"
 doc_motifs factory/scripts/etat-issues.sh "$passage_entete_script" "par convention" "ambig" "sur leur branche"
 doc_motifs factory/README.md '/^\| `scripts\/dashboard\.sh` \|/' "${motifs_dashboard[@]}"
-doc_motifs factory/README.md '/^\| `scripts\/dashboard\.sh \[--sortie/' "par convention" "empilée sur" "avancement" "reste à jour"
+doc_motifs factory/README.md '/^\| `scripts\/dashboard\.sh \[--sortie/' "par convention" "empilée sur" "avancement" "recharge le code à chaque tour"
 doc_motifs factory/README.md '/^\| `scripts\/etat-issues\.sh` \|/' "sur leur branche" "par convention"
-for f in AGENTS.md factory/templates/AGENTS.md; do doc_motifs "$f" '/^- `scripts\/dashboard\.sh/' "par convention" "reste à jour"; done
+for f in AGENTS.md factory/templates/AGENTS.md; do doc_motifs "$f" '/^- `scripts\/dashboard\.sh/' "par convention" "recharge le code à chaque tour"; done
 for f in docs/issues/README.md factory/templates/docs/issues/README.md; do doc_motifs "$f" '/^## État/ { p = 1 } p' "par convention" "sur leur branche"; done
 for f in docs/agents/issue-tracker.md factory/templates/docs/agents/issue-tracker.md; do doc_motifs "$f" '/ready-for-agent/' "sur leur branche"; done
 for f in factory/README.md docs/issues/README.md factory/templates/docs/issues/README.md; do # l'ancienne règle (dépendance Fait seulement dans le dossier courant) n'est plus décrite
@@ -1605,6 +1605,133 @@ verifier "cs05_échec immédiat permanent : un lancement et une ligne d'erreur p
 echo
 fi
 
+
+# ---------------------------------------------------------------------------------------------------------------------------------
+# PRD 008 / issue 008-03 : coût de la boucle (Git), documentation, version, inventaire des cas et non-régression.
+# Projet jetable et `git` de comptage pour CA-11 ; les autres cas lisent le dépôt (lire_depot) ; les comparaisons avec l'historique sont faites seulement avec Git.
+if section "dashboard.sh --boucle : coût Git, documentation, version, tests regroupés et non-régression (PRD 008, issue 008-03)" \
+  AGENTS.md docs/issues/008-03-cout-documentation-version.md factory/CHANGELOG.md factory/README.md factory/UPGRADE.md factory/VERSION \
+  factory/assets/pico.classless.min.css factory/scripts factory/scripts/dashboard.sh factory/scripts/etat-issues.sh factory/scripts/lib-besoins.sh \
+  factory/scripts/lib-config.sh factory/scripts/lib-constats.sh factory/scripts/lib-dependances.sh factory/scripts/lib-fusion.sh \
+  factory/scripts/lib-issues.sh factory/scripts/lib-preuves.sh factory/scripts/lib-verdict.sh factory/scripts/statuts.sh factory/scripts/statuts.table \
+  factory/scripts/tests factory/scripts/tests/dashboard.sh factory/scripts/tests/lib/entete.sh factory/templates/AGENTS.md scripts/dashboard.sh; then
+
+# ca11 : une boucle arrêtée après N générations fait N fois les appels Git d'une génération (mesurés dans le même projet) et n'écrit que la page.
+b3_projet() { # b3_projet : projet jetable (backlog, issues dont une sur sa branche et son worktree), vrai statuts.sh ; on s'y place
+  garde_git b3_projet || return $?
+  rat_depot
+  av_backlog "F-11=En cours" "F-12=À faire"
+  av_issue 008-91 F-11 "En cours" feat/008-91-x; av_issue 008-92 F-11 "À faire" ""
+  rat_commit
+  gd_ branch feat/008-91-x; gd_ worktree add -q "$racine_tmp/b3-wt.$RANDOM" feat/008-91-x
+}
+b3_etat() { # b3_etat : tout ce que la boucle ne doit pas écrire : fichiers du projet (hors .git), références, worktrees, index
+  find . -path ./.git -prune -o -type f -print | LC_ALL=C sort | while IFS= read -r f; do cksum "$f"; done
+  git for-each-ref; git worktree list --porcelain; cksum < "$(git rev-parse --git-dir)/index"
+}
+b3_attentes() { wc -l < "$racine_tmp/b3-sleep.log" | tr -d ' '; } # nombre d'attentes commencées (une par génération terminée), relu à chaque sondage
+b3_au_moins() { [ "$(b3_attentes)" -ge "$1" ]; }
+b3_boucle() { # b3_boucle <N> : N générations en boucle (git et sleep de comptage), puis arrêt ; range les appels Git dans b3_appels ; vrai si la boucle n'a écrit que la page
+  local n="$1" shim="$racine_tmp/b3-shim" avant apres
+  : > "$racine_tmp/b3-git.log"; : > "$racine_tmp/b3-sleep.log"; rm -rf "$racine_tmp/b3-sortie"; mkdir "$racine_tmp/b3-sortie"
+  avant="$(b3_etat)"
+  PATH="$shim:$PATH" b8_lancer --sortie "$racine_tmp/b3-sortie/boucle.html" --boucle 1
+  b8_attendre 100 b3_au_moins "$n" || { b8_arreter; echo "moins de $n générations"; return 1; }
+  b8_arreter
+  [ "$(b3_attentes)" = "$n" ] || { echo "$(b3_attentes) attentes au lieu de $n : la boucle a commencé un tour de plus"; return 1; }
+  b3_appels="$(wc -l < "$racine_tmp/b3-git.log" | tr -d ' ')"; apres="$(b3_etat)"
+  [ "$avant" = "$apres" ] || { diff <(printf '%s\n' "$avant") <(printf '%s\n' "$apres") | head -c 600; return 1; }
+  [ -z "$(git status --porcelain)" ] || { echo "arbre modifié : $(git status --porcelain | head -c 300)"; return 1; }
+  [ "$(ls -A "$racine_tmp/b3-sortie")" = "boucle.html" ] || { echo "fichiers de sortie inattendus : $(ls -A "$racine_tmp/b3-sortie" | tr '\n' ' ')"; return 1; }
+}
+b3_ca11() { # b3_ca11 <N> : la boucle de N générations coûte N fois une génération seule (même projet), plus un coût de lancement qui ne dépend pas de N
+  local n="$1" shim="$racine_tmp/b3-shim" g un fixe
+  b3_projet || return 1
+  mkdir -p "$shim"
+  printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s"\nexec "%s" "$@"\n' "$racine_tmp/b3-git.log" "$(command -v git)" > "$shim/git"
+  printf '#!/bin/sh\nprintf "x\\n" >> "%s"\nexec "%s" "$@"\n' "$racine_tmp/b3-sleep.log" "$(command -v sleep)" > "$shim/sleep"; chmod +x "$shim/git" "$shim/sleep"
+  : > "$racine_tmp/b3-git.log"; mkdir -p "$racine_tmp/b3-seule"
+  PATH="$shim:$PATH" scripts/dashboard.sh --sortie "$racine_tmp/b3-seule/seule.html" >/dev/null 2>&1 || { echo "génération seule en échec"; return 1; }
+  g="$(wc -l < "$racine_tmp/b3-git.log" | tr -d ' ')"; [ "$g" -gt 0 ] || { echo "aucun appel Git compté pour une génération"; return 1; }
+  b3_boucle 1 || return 1; un="$b3_appels"
+  b3_boucle "$n" || return 1
+  fixe=$((un - g)) # coût du lancement de la boucle elle-même (une fois), mesuré avec une seule génération
+  [ "$fixe" -ge 0 ] && [ "$b3_appels" = $((n * g + fixe)) ] || { echo "$b3_appels appels Git pour $n générations (une seule : $g, boucle d'une génération : $un) au lieu de $n x $g + $fixe"; return 1; }
+}
+verifier "ca11_coût Git : 3 générations en boucle = 3 fois les appels Git d'une génération seule (git de comptage), seules la page et son temporaire sont écrits" 0 "" b3_ca11 3
+
+# ca12 : documentation (RG-13) : la phrase de la boucle, au même mot près, aux endroits qui parlent de la boucle ; le rappel est supprimé.
+b3_phrase='la boucle recharge le code à chaque tour, sauf ses propres options (`--sortie`, `--attente`, `--boucle`, `--theme`, à relancer pour les changer)'
+b3_passage() { lire_depot "$depot" "$1" | awk "$2"; } # b3_passage <fichier> <programme awk>
+b3_a() { grep -qF -e "$2" <<<"$1"; } # b3_a <texte> <chaîne littérale> : sensible à la casse, jamais une expression
+b3_non_a() { ! b3_a "$@"; }
+b3_motif() { grep -qE -e "$2" <<<"$1"; } # b3_motif <texte> <motif grep -E>
+b3_readme_table="$(b3_passage factory/README.md '/^\| `scripts\/dashboard\.sh \[--sortie/')"
+b3_readme_para="$(b3_passage factory/README.md '/^\| `scripts\/dashboard\.sh` \|/')"
+b3_entete="$(b3_passage factory/scripts/dashboard.sh '/^set -uo pipefail/ { exit } { print }')"
+verifier "ca12_README, table des scripts : la phrase de la boucle, mot pour mot" 0 "" b3_a "$b3_readme_table" "$b3_phrase"
+verifier "ca12_README, paragraphe du dashboard : la phrase de la boucle, mot pour mot" 0 "" b3_a "$b3_readme_para" "$b3_phrase"
+verifier "ca12_README : la phrase n'apparaît qu'aux deux endroits qui parlent de la boucle" 0 "" test "$(lire_depot "$depot" factory/README.md | grep -cF -e "$b3_phrase")" = 2
+verifier "ca12_en-tête de dashboard.sh : la même phrase" 0 "" b3_a "$b3_entete" "$b3_phrase"
+for b3_f in AGENTS.md factory/templates/AGENTS.md; do
+  verifier "ca12_$b3_f : la ligne de dashboard.sh dit la même chose en une phrase" 0 "" b3_a "$(b3_passage "$b3_f" '/^- `scripts\/dashboard\.sh/')" "$b3_phrase"
+done
+for b3_t in "$b3_readme_table" "$b3_readme_para" "$b3_entete" "$(b3_passage AGENTS.md '/^- `scripts\/dashboard\.sh/')" "$(b3_passage factory/templates/AGENTS.md '/^- `scripts\/dashboard\.sh/')"; do
+  verifier "ca12_l'ancien rappel (« doit tourner pour que la page reste à jour », « ne reste à jour que ») et tout « relancez … après une mise à jour » ont disparu" 1 "" b3_motif "$b3_t" 'reste à jour|relanc[a-z]+ [^|.]*mise à jour'
+done
+verifier "ca12_README entier : aucun « relancez … après une mise à jour » sur une ligne qui parle de la boucle" 1 "" b3_motif "$(lire_depot "$depot" factory/README.md | grep -i 'boucle')" 'relanc[a-z]+ [^|.]*(après|apres) une mise à jour'
+b3_mut() { printf '%s\n' "$1" | sed "s/$2/$3/"; } # b3_mut <texte> <motif sed> <remplacement>
+verifier "ca12_mutation_sauf_inversé : « sauf ses propres options » devenu « avec ses propres options » fait échouer la garde" 0 "" b3_non_a "$(b3_mut "$b3_readme_table" 'sauf ses propres options' 'avec ses propres options')" "$b3_phrase"
+verifier "ca12_mutation_option_oubliée : sans « --theme » dans la liste des options, la garde échoue" 0 "" b3_non_a "$(b3_mut "$b3_readme_para" ', `--theme`' '')" "$b3_phrase"
+
+# ca13 : version suivante libre, CHANGELOG et UPGRADE (RG-14), compteurs du README.
+b3_livree=1.38.0 # version qui a livré 008-03 (1.37.0 : branche 018-04 en parallèle) : ses sections restent lues, la version courante pouvant être plus récente
+b3_v="$(lire_depot "$depot" factory/VERSION | head -n1)"; b3_cl="$(lire_depot "$depot" factory/CHANGELOG.md)"; b3_up="$(lire_depot "$depot" factory/UPGRADE.md)"
+b3_cl_v="$(printf '%s\n' "$b3_cl" | awk -v t="## $b3_livree" '$0 == t { p = 1; next } /^## / { p = 0 } p')"
+b3_up_v="$(printf '%s\n' "$b3_up" | awk -v v="($b3_livree)" 'index($0, v) && /^## / { p = 1; print; next } /^## / { p = 0 } p')"
+verifier "ca13_version : factory/VERSION ($b3_v) n'est pas inférieure à $b3_livree, et la section de $b3_livree est à sa place dans le CHANGELOG (au-dessus de 1.36.0)" 0 "" bash -c 'plus_grande() { [ "$1" != "$2" ] && [ "$(printf "%s\n%s\n" "$1" "$2" | sort -t. -k1,1n -k2,2n -k3,3n | tail -n1)" = "$1" ]; }; { [ "$1" = "$2" ] || plus_grande "$1" "$2"; } && printf "%s\n" "$3" | grep -qx "## $2" && plus_grande "$2" 1.36.0' _ "$b3_v" "$b3_livree" "$b3_cl"
+verifier "ca13_changelog : la section décrit le comportement (F-11, rechargement à chaque tour, erreur sans arrêt), aucune migration de données, la migration « remplacer factory/ » et la relance unique d'une boucle ancienne" 0 "" bash -c 'for m in "F-11" "recharge le code à chaque tour" "Génération en erreur" "Aucune donnée" "remplacer \`factory/\`" "relancée une fois"; do grep -qF -e "$m" <<<"$1" || { echo "absent : $m"; exit 1; }; done' _ "$b3_cl_v"
+verifier "ca13_upgrade : la section décrit le comportement, remplacer factory/, aucune clé ni donnée, et la boucle ancienne relancée une fois" 0 "" bash -c 'for m in "recharge le code à chaque tour" "Remplacez \`factory/\`" "aucune clé" "Aucune donnée" "relancée une fois"; do grep -qF -e "$m" <<<"$1" || { echo "absent : $m"; exit 1; }; done' _ "$b3_up_v"
+verifier "ca13_readme : la version qui livre le rechargement est citée à la ligne du dashboard, et le compteur « 273 vérifications » périmé a disparu" 0 "" bash -c 'grep -qF -e "($3)" <<<"$1" && ! grep -qE "[0-9]+ vérifications" <<<"$2"' _ "$b3_readme_para" "$(lire_depot "$depot" factory/README.md)" "$b3_livree"
+
+# ca14 : les cas de CA-01 à CA-11 et CS-01 à CS-05 figurent dans cette suite, leur nom contient l'identifiant, durées bornées, environnement isolé.
+b3_cas="$(lire_depot "$depot" factory/scripts/tests/dashboard.sh | awk '/^if section "dashboard.sh --boucle : une génération par tour/ { p = 1 } /^if section "dashboard.sh : dépendances entre besoins/ { p = 0 } p')"
+for b3_c in ca01 ca02 ca03 ca04 ca05 ca06 ca07 ca08 ca09 ca10 ca11 cs01 cs02 cs03 cs04 cs05; do
+  verifier "ca14_${b3_c} figure dans la suite : un cas dont le nom commence par l'identifiant" 0 "" b3_motif "$b3_cas" "^verifier(_exact)? \"${b3_c}_"
+done
+b3_entete_suite="$(lire_suite_depot "$depot" | head -n 60)"
+for b3_e in GIT_CONFIG_GLOBAL GIT_CONFIG_SYSTEM HOME; do
+  verifier "ca14_$b3_e isolé en tête de la suite (aucune configuration de l'utilisateur lue)" 0 "" b3_motif "$b3_entete_suite" "^export (.* )?$b3_e="
+done
+# Le seul « sleep 30 » est celui du contrôle de statuts doublé de ca09 (B8_LENT) : il est tué par le signal que le cas envoie, il n'est jamais attendu jusqu'au bout.
+verifier "ca14_durées bornées : toute boucle valide est lancée à 1 s, aucun sondage au-delà de 100 fois 0,2 s, aucune attente de 30 s" 0 "" bash -c '
+  ! grep -E -e "--boucle [0-9]+" <<<"$1" | grep -vE -e "--boucle (1|0|abc)( |$|\")" | grep -q . || { echo "boucle à plus de 1 s"; exit 1; }
+  ! grep -oE "b8_attendre [0-9]+" <<<"$1" | awk "\$2 > 100 { f = 1 } END { exit !f }" || { echo "sondage trop long"; exit 1; }
+  ! grep -v "B8_LENT" <<<"$1" | grep -qE "sleep [0-9]*[3-9][0-9]\b" || { echo "sleep de 30 s ou plus"; exit 1; }' _ "$b3_cas"
+
+# ca15 : la liste des cas de lecture de textes qui citaient l'ancienne phrase est justifiée dans l'issue, et plus aucun cas ne la cite.
+b3_issue="$(lire_depot "$depot" docs/issues/008-03-cout-documentation-version.md)"
+verifier "ca15_liste justifiée dans l'issue : une ligne CA-15 dans les Notes nomme les cas modifiés (ca26) et dit pourquoi" 0 "" b3_motif "$b3_issue" '^- [0-9-]+ : CA-15 .*ca26.*(citaient|ancienne phrase)'
+verifier "ca15_aucun cas de ca26 ne cherche plus « reste à jour » dans les passages du dashboard" 1 "" b3_motif "$(lire_depot "$depot" factory/scripts/tests/dashboard.sh | grep -E '^(motifs_dashboard=|doc_motifs |for f in AGENTS.md)')" 'reste à jour'
+
+# ca16 : la boucle livrée ne modifie, parmi les scripts, que les commentaires de l'en-tête de dashboard.sh (comparaison avec l'historique, commits de l'issue).
+b3_ca16() { # b3_ca16 : pour chaque commit de la ligne « commits: » de l'issue, aucun script de factory/scripts/*.sh autre que dashboard.sh, et aucune ligne qui n'est pas un commentaire dans dashboard.sh
+  depot_git "$depot" || { echo "historique Git absent (copie propre) : comparaison non faite"; return 0; }
+  local liste c f n=0 a b
+  liste="$(printf '%s\n' "$b3_issue" | sed -n 's/^commits: \[\(.*\)\]$/\1/p' | tr -d ',')"
+  for c in $liste; do
+    git -C "$depot" cat-file -e "$c^{commit}" 2>/dev/null || { echo "commit $c absent"; return 1; }
+    n=$((n + 1))
+    for f in $(git -C "$depot" diff-tree --no-commit-id --name-only -r "$c" -- 'factory/scripts/*' ':!factory/scripts/tests'); do
+      [ "$f" = factory/scripts/dashboard.sh ] || { echo "$c modifie $f"; return 1; }
+      a="$(git -C "$depot" show "$c^:$f" | grep -v '^#')"; b="$(git -C "$depot" show "$c:$f" | grep -v '^#')"
+      [ "$a" = "$b" ] || { echo "$c modifie une ligne de code de $f"; return 1; }
+    done
+  done
+  [ "$n" -gt 0 ] || { echo "aucun commit déclaré dans l'issue"; return 1; }
+}
+verifier "ca16_non-régression : les commits de l'issue ne changent que des commentaires de dashboard.sh (aucune ligne de code, aucun autre script) : page, statuts, etat-issues identiques" 0 "" b3_ca16
+fi
 
 if section "dashboard.sh : dépendances entre besoins sur la carte, documentation, version et non-régression (PRD 011, issue 011-03)" \
   AGENTS.md backlog.md docs/issues/ docs/issues/011-83-x.md docs/prd/011-dependances-entre-besoins.md docs/prd/p.md factory/CHANGELOG.md \

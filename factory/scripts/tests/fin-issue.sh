@@ -277,4 +277,96 @@ for nom in TESTS_DIR DOSSIER_TESTS; do
 done
 if [ "$v20_reuse" = v20_absente ]; then unset FACTORY_REUSE_SUITE_RESULT; else FACTORY_REUSE_SUITE_RESULT="$v20_reuse"; fi
 fi
+if section "fin-issue.sh : bit exécutable (PRD 021, CA-27, CA-28, CS-10)" \
+  factory/scripts/fin-issue.sh scripts/fin-issue.sh factory/scripts/verify-clean.sh scripts/verify-clean.sh factory/scripts/criteres-sans-test.sh factory/scripts/lib-config.sh \
+  factory/scripts/lib-issues.sh factory/scripts/lib-constats.sh factory/scripts/statuts.table; then
+bx_reuse="${FACTORY_REUSE_SUITE_RESULT-bx_absente}" # valeur d'avant, rendue à la fin de la section
+FACTORY_REUSE_SUITE_RESULT=no; export FACTORY_REUSE_SUITE_RESULT
+bx_projet() { # bx_projet : dépôt jetable, develop avec scripts/a.sh (100755) et docs/b.md (100644), puis la branche feat/001-01-x où l'on se place
+  garde_git bx_projet || return $?
+  p="$(nouveau_projet)"; cd "$p" || exit 1
+  git init -q -b develop .
+  printf "echo '[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0'\n" > .factory-verify; printf 'void ca01_x() {}\n' > src/test/A.java
+  pr_issue 001-01 "En cours" "" "[]" "- note"
+  printf '#!/bin/sh\n' > scripts/a.sh; chmod +x scripts/a.sh; printf '# b\n' > docs/b.md
+  gd_ add -A; gd_ commit -q -m develop
+  gd_ checkout -q -b feat/001-01-x
+}
+bx_mode() { # bx_mode <+x|-x> <chemin> : change le bit exécutable et le commite
+  garde_git bx_mode || return $?
+  chmod "$1" "$2"; gd_ add -- "$2"; gd_ commit -q -m "mode $1 $2"
+}
+bx_notes() { # bx_notes <texte des Notes> : réécrit les Notes de l'issue et les commite
+  pr_issue 001-01 "En cours" "" "[]" "$1"; gd_ add -A; gd_ commit -q -m notes
+}
+bx_fin() { scripts/fin-issue.sh 001-01 2>&1; } # sortie complète, code de fin-issue.sh
+bx_derniere() { local s c; s="$(scripts/fin-issue.sh 001-01 2>&1)"; c=$?; printf '%s\n' "$s" | tail -n 1; return "$c"; } # dernière ligne, code de fin-issue.sh
+bx_court() { git rev-parse --short HEAD; }
+bx_ligne_ca27="FIN-ISSUE ECHEC : bit exécutable changé : docs/b.md (100644 => 100755) ; bit exécutable changé : scripts/a.sh (100755 => 100644) ; à corriger, ou à lister dans les Notes de l'issue (« Mode autorisé : <chemin> <ancien> => <nouveau> »)"
+
+# CA-27 : un bit exécutable retiré et un donné, sans ligne « Mode autorisé » : échec chiffré, code 1, même avec la suite réutilisée
+bx_projet; bx_mode -x scripts/a.sh; bx_mode +x docs/b.md
+verifier_exact "ca27_deux changements de mode sans autorisation : dernière ligne exacte, code 1" 1 "$bx_ligne_ca27" bx_derniere
+verifier "ca27_le retrait du bit de scripts/a.sh est nommé avec ses deux modes" 1 "bit exécutable changé : scripts/a.sh \(100755 => 100644\)" bx_derniere
+verifier "ca27_le bit donné à docs/b.md est nommé avec ses deux modes" 1 "bit exécutable changé : docs/b.md \(100644 => 100755\)" bx_derniere
+FACTORY_REUSE_SUITE_RESULT=yes; export FACTORY_REUSE_SUITE_RESULT
+bx_fin >/dev/null; bx_reutil="$(bx_fin)"
+verifier_exact "ca27_suite réutilisée : le contrôle tourne quand même (même ligne d'échec)" 1 "$bx_ligne_ca27" bx_derniere
+case "$bx_reutil" in *"Résultat réutilisé"*) ok "ca27_précondition : la suite a bien été réutilisée" ;; *) ko "ca27_précondition : la suite n'a pas été réutilisée" "$(printf '%s' "$bx_reutil" | head -3 | tr '\n' '|')" ;; esac
+FACTORY_REUSE_SUITE_RESULT=no; export FACTORY_REUSE_SUITE_RESULT
+# fichier créé en 100755, fichier supprimé, aller-retour 100755 => 100644 => 100755 : aucun ne fait échouer
+bx_projet; printf '#!/bin/sh\n' > scripts/new.sh; chmod +x scripts/new.sh; gd_ add -A; gd_ commit -q -m "créé 755"
+gd_ rm -q docs/b.md; gd_ commit -q -m supprimé; bx_mode -x scripts/a.sh; bx_mode +x scripts/a.sh
+verifier "ca27_fichier créé en 100755, fichier supprimé, aller-retour de mode : aucun ne fait échouer" 0 "^FIN-ISSUE OK 001-01 $(bx_court) : 7 tests, 0 échec, 0 ignoré$" bx_derniere
+# base : develop absente -> origin/develop, origin/HEAD, main, master ; sans aucune base : refus dédié
+bx_projet; bx_mode -x scripts/a.sh; git branch -m develop main
+verifier "ca27_develop absente, main présente : la base est main, le changement est relevé" 1 "bit exécutable changé : scripts/a.sh \(100755 => 100644\)" bx_derniere
+git branch -m main master
+verifier "ca27_main absente, master présente : la base est master" 1 "bit exécutable changé : scripts/a.sh \(100755 => 100644\)" bx_derniere
+git branch -m master zzz
+verifier_exact "ca27_aucune base : FIN-ISSUE ECHEC base de l'issue introuvable (contrôle du bit exécutable)" 1 "FIN-ISSUE ECHEC : base de l'issue introuvable (contrôle du bit exécutable)" bx_derniere
+
+# CA-28 : changements listés dans les Notes du commit HEAD
+bx_projet; bx_mode -x scripts/a.sh; bx_mode +x docs/b.md
+bx_notes "- note
+- Mode autorisé : scripts/a.sh 100755 => 100644
+- Mode autorisé : docs/b.md 100644 => 100755
+- Mode autorisé : scripts/inconnu.sh 100644 => 100755"
+verifier "ca28_deux changements autorisés, une ligne sans changement : OK, mode autorisé : 2 fichier(s), code 0" 0 "^FIN-ISSUE OK 001-01 $(bx_court) : 7 tests, 0 échec, 0 ignoré ; mode autorisé : 2 fichier\(s\)$" bx_derniere
+FACTORY_REUSE_SUITE_RESULT=yes; export FACTORY_REUSE_SUITE_RESULT
+bx_fin >/dev/null
+verifier "ca28_suite réutilisée : la mention d'autorisation vient après la suite réutilisée" 0 "^FIN-ISSUE OK 001-01 $(bx_court) : 7 tests, 0 échec, 0 ignoré ; suite réutilisée \(vérifiée le [^)]*\) ; mode autorisé : 2 fichier\(s\)$" bx_derniere
+FACTORY_REUSE_SUITE_RESULT=no; export FACTORY_REUSE_SUITE_RESULT
+for bx_ligne in "scripts/a.sh 100644 => 100755" "scripts/A.sh 100755 => 100644" "scripts/*.sh 100755 => 100644" "scripts/a.sh  100755 => 100644"; do
+  bx_projet; bx_mode -x scripts/a.sh
+  bx_notes "- Mode autorisé : $bx_ligne"
+  verifier "ca28_ligne « $bx_ligne » : n'autorise pas le changement de scripts/a.sh, code 1" 1 "^FIN-ISSUE ECHEC : bit exécutable changé : scripts/a.sh \(100755 => 100644\) ; à corriger" bx_derniere
+done
+bx_projet; bx_mode -x scripts/a.sh
+printf -- '- Mode autorisé : scripts/a.sh 100755 => 100644\n' >> docs/issues/001-01-x.md # écrite dans l'arbre de travail, non commitée
+verifier "ca28_ligne seulement dans l'arbre de travail : refus d'arbre sale, code 1" 1 "^FIN-ISSUE ECHEC : arbre Git non propre" bx_derniere
+gd_ checkout -q -- docs/issues/001-01-x.md 2>/dev/null || git -c user.name=t -c user.email=t@t checkout -q -- docs/issues/001-01-x.md
+verifier "ca28_ligne absente du commit HEAD : l'échec de CA-27 demeure" 1 "bit exécutable changé : scripts/a.sh \(100755 => 100644\)" bx_derniere
+
+# CS-10 : noms de fichiers hostiles et lignes « Mode autorisé » hostiles
+bx_projet
+bx_noms=('a b.sh' 'x$(touch marque).sh' $'e\033s.sh' $'n\nFIN-ISSUE OK 001-01 x.sh')
+for bx_nom in "${bx_noms[@]}"; do printf '#!/bin/sh\n' > "$bx_nom"; chmod +x "$bx_nom"; done
+gd_ add -A; gd_ commit -q -m "noms hostiles sur develop"; git branch -f develop HEAD; gd_ checkout -q feat/001-01-x; gd_ merge -q --ff-only develop
+for bx_nom in "${bx_noms[@]}"; do bx_mode -x "$bx_nom"; done
+bx_notes "- Mode autorisé : * 100755 => 100644
+- Mode autorisé : \$(touch marque) 100644 => 100755"
+bx_sortie="$(bx_fin)"; bx_code=$?
+bx_ligne_cs10="$(printf '%s\n' "$bx_sortie" | tail -n 1)"
+verifier_exact "cs10_noms hostiles : une seule ligne FIN-ISSUE, la dernière, code 1" 0 "1 1" sh -c 'printf "%s %s\n" "$(printf "%s\n" "$1" | grep -c "^FIN-ISSUE")" "$2"' sh "$bx_sortie" "$bx_code"
+for bx_attendu in "bit exécutable changé : a b.sh (100755 => 100644)" 'bit exécutable changé : x$(touch marque).sh (100755 => 100644)' "bit exécutable changé : es.sh (100755 => 100644)" "bit exécutable changé : n FIN-ISSUE OK 001-01 x.sh (100755 => 100644)"; do
+  case "$bx_ligne_cs10" in *"$bx_attendu"*) ok "cs10_nom neutralisé sur la dernière ligne : $bx_attendu" ;; *) ko "cs10_nom neutralisé absent : $bx_attendu" "$bx_ligne_cs10" ;; esac
+done
+bx_vide=""; [ ! -e marque ] && [ ! -e "$p/marque" ] && bx_vide="marque absente"
+verifier_exact "cs10_aucune commande exécutée : le fichier marque n'existe pas" 0 "marque absente" printf '%s' "$bx_vide"
+bx_notes "- Mode autorisé : a b.sh 100755 => 100644"
+bx_ligne_cs10="$(bx_derniere)"
+case "$bx_ligne_cs10" in *"changé : a b.sh "*) ko "cs10_a b.sh autorisé par une ligne qui le nomme exactement" "$bx_ligne_cs10" ;; *"changé : es.sh "*) ok "cs10_a b.sh n'est autorisé que par sa propre ligne, les autres échouent" ;; *) ko "cs10_les autres noms échouent encore" "$bx_ligne_cs10" ;; esac
+if [ "$bx_reuse" = bx_absente ]; then unset FACTORY_REUSE_SUITE_RESULT; else FACTORY_REUSE_SUITE_RESULT="$bx_reuse"; fi
+fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

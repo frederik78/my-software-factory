@@ -144,6 +144,10 @@ case "$resume" in
     else
       ajoute "résumé de la suite de la factory illisible : aucun succès annoncé"
     fi ;;
+  "TESTS PARTIELS"*)
+    # Suite de la factory lancée sur quelques sections seulement (PRD 025) : jamais un succès, quel que soit le texte qui suit ; le résumé n'est pas recopié.
+    famille_suite="partielle"
+    ajoute "suite de tests partielle : aucun succès annoncé" ;;
   "TESTS OK : "*)
     total="$(printf '%s\n' "$resume" | sed -E 's/^TESTS OK : ([0-9]+).*/\1/')"; echecs=0; ignores=0 ;; # cette suite n'ignore aucun cas
   *passed*|*failed*)
@@ -156,7 +160,7 @@ esac
 
 [ "${echecs:-0}" -eq 0 ] || ajoute "$echecs test(s) en échec"
 if [ -n "$famille_suite" ]; then
-  : # famille de la suite de la factory : l'échec lu ou le refus « illisible » est déjà dans les raisons, l'autorisation ne s'y applique pas
+  : # famille de la suite de la factory : l'échec lu, le refus « illisible » ou « partielle » est déjà dans les raisons, l'autorisation ne s'y applique pas
 elif [ -z "$ignores" ]; then
   [ "$autorises" = "unknown" ] || ajoute "nombre de tests ignorés illisible dans le résumé (« ${resume:-rien} »), aucun succès annoncé"
 elif [ "$total" -eq 0 ]; then

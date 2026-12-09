@@ -362,6 +362,7 @@ x27_res() { # x27_res <dossier de lancement> <arguments> : « code sortie » (st
   local d="$1" r; shift; r="$(cd "$d" && scripts/worktree-issue.sh "$@" 2>&1)"; printf '%s %s' "$?" "$r"
 }
 x27_commit() { # x27_commit <conteneur> <branche> : crée la branche sur un commit absent de develop
+  garde_git x27_commit --git-dir="$1/.git" || return $?
   local t; t="$(gw --git-dir="$1/.git" commit-tree -m x -p develop "develop^{tree}")" && git --git-dir="$1/.git" update-ref "refs/heads/$2" "$t"
 }
 x27_sha() { git --git-dir="$1/.git" rev-parse -q --verify "refs/heads/$2"; }

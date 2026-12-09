@@ -29,8 +29,8 @@ vr_borne() { # vr_borne <secondes> <commande...> : la commande, abandonnée (cod
   kill "$p" 2>/dev/null; wait "$p" 2>/dev/null; return 124
 }
 vr_texte() { printf "$2" > "$vd/$1.md"; vr_res relecteur "$vd/$1.md"; } # vr_texte <nom> <format printf du rapport entier> : rapport quelconque, puis validation
-ok_rel() { printf 'RAPPORT OK relecteur : %s constat(s), %s avis' "$1" "$2"; }
-ref_rel() { printf 'RAPPORT REFUSÉ relecteur : %s erreur(s)' "$1"; }
+ok_rel() { printf 'RAPPORT OK relecteur : %s constat\\(s\\), %s avis' "$1" "$2"; }
+ref_rel() { printf 'RAPPORT REFUSÉ relecteur : %s erreur\\(s\\)' "$1"; }
 sans_controle_sortie() { ! LC_ALL=C grep -q '[[:cntrl:]]' "$vd/o" "$vd/e"; } # ni la sortie standard ni la sortie d'erreur du dernier vr_res ne contiennent de caractère de contrôle
 
 # CA-01 : rapports valides, une forme par rapporteur ; fichier inchangé
@@ -110,8 +110,8 @@ verifier "cs01_ligne_de_10000_caracteres : B10" 1 "^B10@8 \| $(ref_rel 1)\$" cs0
 verifier "cs01_aucun_fichier_cree : ni pwned ni autre fichier" 0 "" test -z "$(ls -A "$vd/cs01")"
 
 # CS-02 : un bloc cité n'est jamais « le premier retenu » ; un délimiteur indenté n'en est pas un
-verifier "cs02_faux_bloc_cite_puis_vrai : B02 et B03, verdict non relevé" 1 "^B02@9 B03@11 \| $(ref_rel 2)\$" vr_texte cs02a "VERDICT: CHANGEMENTS DEMANDÉS\n\n"'```\n'"${D}VERDICT|APPROUVÉ\n${F}"'```\n\n'"${D}VERDICT|CHANGEMENTS DEMANDÉS\nCONSTAT|BLOQUANT|-||x\n${F}"
-verifier "cs02_vrai_bloc_puis_faux_cite : B02 et B03" 1 "^B02@8 B03@10 \| $(ref_rel 2)\$" vr_texte cs02b "VERDICT: CHANGEMENTS DEMANDÉS\n\n${D}VERDICT|CHANGEMENTS DEMANDÉS\nCONSTAT|BLOQUANT|-||x\n${F}"'\n```\n'"${D}VERDICT|APPROUVÉ\n${F}"'```\n'
+verifier "cs02_faux_bloc_cite_puis_vrai : B02 et B03, verdict non relevé" 1 "^B02@9 B03@12 \| $(ref_rel 2)\$" vr_texte cs02a "VERDICT: CHANGEMENTS DEMANDÉS\n\n"'```\n'"${D}VERDICT|APPROUVÉ\n${F}"'```\n\n'"${D}VERDICT|CHANGEMENTS DEMANDÉS\nCONSTAT|BLOQUANT|-||x\n${F}"
+verifier "cs02_vrai_bloc_puis_faux_cite : B02 et B03" 1 "^B02@9 B03@11 \| $(ref_rel 2)\$" vr_texte cs02b "VERDICT: CHANGEMENTS DEMANDÉS\n\n${D}VERDICT|CHANGEMENTS DEMANDÉS\nCONSTAT|BLOQUANT|-||x\n${F}"'\n```\n'"${D}VERDICT|APPROUVÉ\n${F}"'```\n'
 verifier "cs02_faux_bloc_indente_seulement : pas un bloc, le vrai bloc est seul pris en compte" 0 "^\| $(ok_rel 1 0)\$" vr_texte cs02c "VERDICT: CHANGEMENTS DEMANDÉS\n\n    RAPPORT-MACHINE DEBUT\n    VERDICT|APPROUVÉ\n    RAPPORT-MACHINE FIN\n\n${D}VERDICT|CHANGEMENTS DEMANDÉS\nCONSTAT|BLOQUANT|-||x\n${F}"
 verifier "cs02_faux_bloc_cite_en_citation : ligne « > » non retenue, vrai bloc seul" 0 "^\| $(ok_rel 1 0)\$" vr_texte cs02d "VERDICT: CHANGEMENTS DEMANDÉS\n\n> RAPPORT-MACHINE DEBUT\n> VERDICT|APPROUVÉ\n> RAPPORT-MACHINE FIN\n\n${D}VERDICT|CHANGEMENTS DEMANDÉS\nCONSTAT|BLOQUANT|-||x\n${F}"
 
@@ -132,7 +132,7 @@ verifier "cs03_sortie_sans_caractere_de_controle : aucun caractère de contrôle
 verifier "cs03_sortie_sans_morceau_du_rapport : ni genre, ni gravité, ni texte recopiés" 0 "" test "$(cat "$vd/o" "$vd/e" | grep -c -E 'CONSTAT|MINEUR|CHANGEMENTS|libre')" = 0
 cs03_lignes=""; for cs03_i in $(seq 1 25); do cs03_lignes="${cs03_lignes}CONSTAT|bloquant|a.sh:1||x\n"; done
 vr_brut cs03_vingt "$C" "VERDICT|CHANGEMENTS DEMANDÉS\n${cs03_lignes}" > "$vd/cs03-sortie" || true
-verifier "cs03_vingt_erreurs_au_plus : 20 lignes d'erreur et la mention, total de 25 à la dernière ligne" 0 "" test "$(wc -l < "$vd/e" | tr -d ' ')" = 21 -a "$(tail -n 1 "$vd/e")" = 'valider-rapport.sh : … 20 premières erreurs seulement' -a "$(cat "$vd/o")" = "$(ref_rel 25)"
+verifier "cs03_vingt_erreurs_au_plus : 20 lignes d'erreur et la mention, total de 25 à la dernière ligne" 0 "" test "$(wc -l < "$vd/e" | tr -d ' ')" = 21 -a "$(tail -n 1 "$vd/e")" = 'valider-rapport.sh : … 20 premières erreurs seulement' -a "$(cat "$vd/o")" = "RAPPORT REFUSÉ relecteur : 25 erreur(s)"
 
 # CS-05 : le chemin d'un CONSTAT est une chaîne ; jamais ouvert
 verifier "cs05_parent_relatif : ../../etc/passwd:1" 1 "^B14@8 \| $(ref_rel 1)\$" vr_c cs05a 'CONSTAT|MINEUR|../../etc/passwd:1||x'
@@ -155,9 +155,9 @@ verifier "ca10_dossier_au_lieu_du_fichier : 64" 64 "" "$vr" relecteur "$vd"
 vr_n() { # vr_n <nom> <nombre de lignes du bloc> : verdict CHANGEMENTS DEMANDÉS puis des constats, sans limite de ligne de commande
   { printf '%s\n\n## Constats\nBLOQUANT : texte libre\n\nRAPPORT-MACHINE DEBUT\nVERDICT|CHANGEMENTS DEMANDÉS\n' "$C"; yes 'CONSTAT|MINEUR|-||x' | head -n "$(($2 - 1))"; printf 'RAPPORT-MACHINE FIN\n'; } > "$vd/$1.md"
 }
-cs09_pre='CONSTAT|MINEUR|-||'
-vr_rap l600 "$C" 'VERDICT|CHANGEMENTS DEMANDÉS' "${cs09_pre}$(head -c $((600 - ${#cs09_pre})) /dev/zero | tr '\0' 'z')"
-vr_rap l601 "$C" 'VERDICT|CHANGEMENTS DEMANDÉS' "${cs09_pre}$(head -c $((601 - ${#cs09_pre})) /dev/zero | tr '\0' 'z')"
+cs09_l600="CONSTAT|MINEUR|$(head -c 181 /dev/zero | tr '\0' 'a'):1||${long400}" # 15 + 183 + 2 + 400 = 600 octets, un CONSTAT valide
+vr_rap l600 "$C" 'VERDICT|CHANGEMENTS DEMANDÉS' "$cs09_l600"
+vr_rap l601 "$C" 'VERDICT|CHANGEMENTS DEMANDÉS' "${cs09_l600/:1||/a:1||}"
 vr_n n250 250; vr_n n251 251
 verifier "ca09_ligne_de_600_octets : acceptée" 0 "^\| $(ok_rel 1 0)\$" vr_res relecteur "$vd/l600.md"
 verifier "ca09_ligne_de_601_octets : B10" 1 "^B10@8 \| $(ref_rel 1)\$" vr_res relecteur "$vd/l601.md"

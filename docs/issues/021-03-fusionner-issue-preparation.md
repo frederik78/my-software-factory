@@ -28,3 +28,4 @@ Un test par critère, RED constaté puis GREEN, dans des dépôts jetables en st
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-29 : D-126 (Q-02) : la suite `avant-fusion` est `fin-issue.sh` puis la suite avec l'historique, en série sous un même verrou.
 - 2026-11-29 : dépend aussi, par 021-01, de la fin du PRD 013 (`consigner.sh`, forme du fichier de revue avec `Commit relu :`).
+- 2026-12-09 : `factory/README.md` : entrée de `fusionner-issue.sh` et compte de scripts (trente-deux, groupe de 18), exigés par ca34.

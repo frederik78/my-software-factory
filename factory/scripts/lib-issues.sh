@@ -516,6 +516,13 @@ critere_motif() {
   printf '(^|[^a-z])%s[-_ ]?0*%s([^0-9]|$)' "$lettres" "$numero"
 }
 
+# dossier_de_branche <branche> : chemin du dossier de travail où la branche est sortie (git worktree list --porcelain, lu comme des données), rien si elle n'est sortie nulle part.
+dossier_de_branche() {
+  git worktree list --porcelain | awk -v b="refs/heads/$1" '
+    /^worktree / { chemin = substr($0, 10); next }
+    $0 == "branch " b { print chemin; exit }'
+}
+
 # base_par_defaut : référence de la base des branches de travail, partagée par worktree-issue.sh, fin-issue.sh et relancer-revue.sh : develop, sinon origin/develop,
 # sinon origin/HEAD, sinon main, sinon master (code 1 si aucune n'existe).
 base_par_defaut() {

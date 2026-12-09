@@ -385,7 +385,7 @@ oo_lignes_cle() { lire_depot "$depot" "$1" | grep -c "^$2[[:space:]]*="; } # nom
 oo_regle() { # phrase propre à chaque clé : la règle qu'elle active et ce que la session fait à yes
   case "$1" in
     CLEANUP_AFTER_MERGE) echo "Règle 4 (nettoyage après fusion) : CLEANUP_AFTER_MERGE=yes autorise la session à supprimer, sans demande, le worktree et la branche d'une issue fusionnée, après une fusion (que vous avez demandée ou que la session a faite sous D-86) et vérifiée (scripts/worktree-issue.sh nettoyer)." ;;
-    AUTO_CLOSE_NEED) echo "Règle 3 (besoin clos) : AUTO_CLOSE_NEED=yes autorise la session à clore, sans demande, un besoin dont toutes les issues sont terminées et fusionnées (sur une branche docs/…, jamais fusionnée sans votre demande)." ;;
+    AUTO_CLOSE_NEED) echo "Règle 3 (besoin clos) : AUTO_CLOSE_NEED=yes autorise la session à clore, sans demande, un besoin dont toutes les issues sont terminées et fusionnées (sur une branche docs/…, que la session fusionne dès sa relecture, D-86)." ;;
     AUTO_START) echo "Règle 5 (démarrage) : AUTO_START=yes autorise la session à démarrer, sans demande, les issues démarrables (scripts/etat-issues.sh --prochaine), 2 ou 3 à la fois au plus." ;;
   esac
 }

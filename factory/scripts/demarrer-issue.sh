@@ -40,13 +40,6 @@ while IFS= read -r f; do
 done < <(issue_fichiers "$issue")
 { [ "$nombre" -eq 1 ] && [ ! -L "$fichier" ] && [ ! -L docs/issues ]; } || refus "issue introuvable"
 
-# Dossier de travail où la branche donnée est sortie (git worktree list --porcelain, lu comme des données) : rien si elle n'est sortie nulle part.
-dossier_de_branche() { # dossier_de_branche <branche>
-  git worktree list --porcelain | awk -v b="refs/heads/$1" '
-    /^worktree / { chemin = substr($0, 10); next }
-    $0 == "branch " b { print chemin; exit }'
-}
-
 statut="$(issue_champ "$fichier" statut)"
 case "$statut" in
   "À faire") ;;

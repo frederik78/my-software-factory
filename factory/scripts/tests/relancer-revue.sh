@@ -176,6 +176,6 @@ rr_entete_fin="$(lire_depot "$depot" factory/scripts/fin-issue.sh | sed -n '1,45
 verifier "ca34_en-tête de fin-issue.sh : le contrôle du bit exécutable" 0 "" contient_motif "$rr_entete_fin" '^# Bit exécutable \(PRD 021, RG-33, RG-34\)'
 verifier "ca34_en-tête de fin-issue.sh : la ligne Mode autorisé des Notes" 0 "" contient "$rr_entete_fin" '`- Mode autorisé : <chemin> <ancien> => <nouveau>`'
 verifier "ca34_en-tête de relancer-revue.sh : usage" 0 "" contient "$(lire_depot "$depot" factory/scripts/relancer-revue.sh | sed -n '1,12p')" 'Usage : scripts/relancer-revue.sh <issue> [--base <commit>]'
-verifier_exact "ca34_scripts/relancer-revue.sh est un lien vers factory/scripts/relancer-revue.sh" 0 "120000 blob" sh -c 'git -C "$1" ls-tree HEAD scripts/relancer-revue.sh | cut -c1-11; test "$(git -C "$1" show HEAD:scripts/relancer-revue.sh)" = "../factory/scripts/relancer-revue.sh"' sh "$depot"
+verifier_exact "ca34_scripts/relancer-revue.sh est un lien vers factory/scripts/relancer-revue.sh" 0 "../factory/scripts/relancer-revue.sh" readlink "$depot/scripts/relancer-revue.sh" # sur le disque : la copie propre de fin-issue.sh n'a pas de .git
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

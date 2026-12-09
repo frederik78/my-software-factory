@@ -172,7 +172,9 @@ verifier "ca34_README : relancer-revue.sh est en lecture seule et ne lance aucun
 verifier "ca34_README : relancer-revue.sh donne le tour, la plage et les relecteurs" 0 "" contient_motif "$rr_ligne_readme" "tour de revue vient, sur quelle plage, avec quels relecteurs"
 verifier "ca34_README : le contrôle du bit exécutable de fin-issue.sh" 0 "" contient "$rr_readme" "un fichier suivi qui a perdu ou gagné le bit"
 verifier "ca34_README : la ligne « Mode autorisé » des Notes" 0 "" contient "$rr_readme" '`- Mode autorisé : <chemin> <ancien> => <nouveau>`'
-verifier "ca34_en-tête de fin-issue.sh : bit exécutable et ligne Mode autorisé" 0 "" contient_motif "$(lire_depot "$depot" factory/scripts/fin-issue.sh | sed -n '1,45p')" '^# Bit exécutable .*Mode autorisé : <chemin> <ancien> => <nouveau>'
+rr_entete_fin="$(lire_depot "$depot" factory/scripts/fin-issue.sh | sed -n '1,45p')"
+verifier "ca34_en-tête de fin-issue.sh : le contrôle du bit exécutable" 0 "" contient_motif "$rr_entete_fin" '^# Bit exécutable \(PRD 021, RG-33, RG-34\)'
+verifier "ca34_en-tête de fin-issue.sh : la ligne Mode autorisé des Notes" 0 "" contient "$rr_entete_fin" '`- Mode autorisé : <chemin> <ancien> => <nouveau>`'
 verifier "ca34_en-tête de relancer-revue.sh : usage" 0 "" contient "$(lire_depot "$depot" factory/scripts/relancer-revue.sh | sed -n '1,12p')" 'Usage : scripts/relancer-revue.sh <issue> [--base <commit>]'
 verifier_exact "ca34_scripts/relancer-revue.sh est un lien vers factory/scripts/relancer-revue.sh" 0 "120000 blob" sh -c 'git -C "$1" ls-tree HEAD scripts/relancer-revue.sh | cut -c1-11; test "$(git -C "$1" show HEAD:scripts/relancer-revue.sh)" = "../factory/scripts/relancer-revue.sh"' sh "$depot"
 fi

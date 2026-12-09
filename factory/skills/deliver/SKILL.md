@@ -42,7 +42,7 @@ puis commite seulement si le passage est permis. Les transitions de besoin et le
 - Une erreur (`ERREUR …`, code de sortie 1) qui vise l'issue traitée ou son besoin arrête le passage : ne commite pas ce statut, remets le précédent et remonte l'erreur à la session (à l'utilisateur, dans la conversation).
 - Les autres constats (erreurs d'autres objets, avis) n'arrêtent rien : reporte-les dans ton compte rendu (étape 6).
 - **Règle 3 : clôture des besoins après fusion** (clé `BESOIN_FAIT_AUTO`, lue comme le dit la section « Après une fusion demandée : règles à clé (3, 4 et 5) ») : après chaque fusion (demandée par l'utilisateur ou faite sous D-86), lance `scripts/statuts.sh` ; tout besoin signalé « en retard : toutes les issues sont Fait et fusionnées dans develop (attendu : Fait) »
-  est clos dans `backlog.md` selon la table, sur une branche `docs/…`, seulement si `scripts/config-factory.sh --besoin-fait-auto` rend `oui` ; ne la fusionne pas sans demande de l'utilisateur.
+  est clos dans `backlog.md` selon la table, sur une branche `docs/…`, seulement si `scripts/config-factory.sh --besoin-fait-auto` rend `oui` ; la session fusionne cette branche dès sa relecture (D-86).
   Avec `non`, ou sur le code 64, tu ne le clos pas et tu proposes la clôture à l'utilisateur.
 
 ## 1. Développer

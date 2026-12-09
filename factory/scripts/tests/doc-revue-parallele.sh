@@ -83,14 +83,15 @@ for rp7_f in docs/reviews/README.md factory/templates/docs/reviews/README.md; do
 done
 
 # CA-29 : version, CHANGELOG, UPGRADE, README.
-rp7_v="$(lire_depot "$depot" factory/VERSION | tr -d ' \n')"
+rp7_v=1.36.0 # version qui a livré le PRD 006 : ses sections restent lues, la version courante pouvant être plus récente (PRD 008, issue 008-03)
+rp7_courante="$(lire_depot "$depot" factory/VERSION | tr -d ' \n')"
 rp7_sec() { lire_depot "$depot" "$1" | awk -v h="$2" 'index($0, h) == 1 && !d { d = 1; next } d && /^## / { exit } d'; } # contenu de la section dont le titre commence par h
 rp7_semver_sup() { awk -v a="$1" -v b="$2" 'BEGIN { na = split(a, x, "."); split(b, y, "."); for (i = 1; i <= 3; i++) { if (x[i] + 0 > y[i] + 0) exit 0; if (x[i] + 0 < y[i] + 0) exit 1 } exit 1 }'; } # vrai si a > b
-rp7_versions_plus_haute() { local h; for h in $(lire_depot "$depot" factory/CHANGELOG.md | sed -n 's/^## \([0-9][0-9.]*\)$/\1/p'); do [ "$h" = "$rp7_v" ] || rp7_semver_sup "$rp7_v" "$h" || { echo "$rp7_v n'est pas supérieure à $h"; return 1; }; done; }
-verifier "ca29_version_est_un_numero_x_y_z_superieur_a_1_35_0" 0 "" eval 'printf "%s" "$rp7_v" | grep -qE "^[0-9]+\.[0-9]+\.[0-9]+$" && rp7_semver_sup "$rp7_v" 1.35.0'
-verifier "ca29_changelog_commence_par_la_version" 0 "" test "$(lire_depot "$depot" factory/CHANGELOG.md | grep -m1 '^## ')" = "## $rp7_v"
+rp7_versions_plus_haute() { lire_depot "$depot" factory/CHANGELOG.md | awk -v v="## $rp7_v" '$0 == "## 1.35.0" { exit !a } $0 == v { a = 1 } END { exit !a }'; } # l'entrée de la version précède celle de 1.35.0
+verifier "ca29_version_est_un_numero_x_y_z_superieur_a_1_35_0" 0 "" eval 'printf "%s" "$rp7_courante" | grep -qE "^[0-9]+\.[0-9]+\.[0-9]+$" && { [ "$rp7_courante" = "$rp7_v" ] || rp7_semver_sup "$rp7_courante" "$rp7_v"; } && rp7_semver_sup "$rp7_v" 1.35.0'
+verifier "ca29_changelog_commence_par_la_version" 0 "" test "$(lire_depot "$depot" factory/CHANGELOG.md | grep -m1 '^## ')" = "## $rp7_courante"
 verifier "ca29_version_unique_et_superieure_a_toute_autre_du_changelog" 0 "" eval 'test "$(lire_depot "$depot" factory/CHANGELOG.md | grep -cx "## $rp7_v")" = 1 && rp7_versions_plus_haute'
-verifier "ca29_upgrade_a_une_section_de_la_version_avant_celle_de_1_35_0" 0 "" eval 'test "$(lire_depot "$depot" factory/UPGRADE.md | grep -E "^## .*\($rp7_v\)$" | wc -l | tr -d " ")" = 1 && lire_depot "$depot" factory/UPGRADE.md | awk -v v="($rp7_v)" "/^## /{ n++ } index(\$0, v) && /^## / { exit n != 1 }"'
+verifier "ca29_upgrade_a_une_section_de_la_version_avant_celle_de_1_35_0" 0 "" eval 'test "$(lire_depot "$depot" factory/UPGRADE.md | grep -E "^## .*\($rp7_v\)$" | wc -l | tr -d " ")" = 1 && lire_depot "$depot" factory/UPGRADE.md | awk -v v="($rp7_v)" "/^## /{ n++ } index(\$0, v) && /^## / { a = n } index(\$0, \"(1.35.0)\") && /^## / { exit !(a && a < n) }"'
 verifier "ca29_readme_mentionne_la_nouveaute_avec_la_version" 0 "" eval 'lire_depot "$depot" factory/README.md | grep -F "($rp7_v)" | grep -qiE "revue parallèle|relecteurs"'
 rp7_points=("MODE_REVUE=unique" "changement de comportement" "parallele" "AGENT_MODELE_CONFORMITE" "AGENT_EFFORT_SECURITE" "l'emporte sur l'entrée du rôle" "abaiss" "BLOQUANT" "IMPORTANT" "/code-review" 'docs/reviews/branche-<branche>.md' "### Relecteur" "./factory/sync.sh" "nouvelles enveloppes")
 rp7_upgrade() { lire_depot "$depot" factory/UPGRADE.md | awk -v v="($rp7_v)" 'index($0, v) && /^## / { d = 1; next } d && /^## / { exit } d'; }

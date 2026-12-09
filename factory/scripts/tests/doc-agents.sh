@@ -183,6 +183,229 @@ for o9f in AGENTS.md factory/templates/AGENTS.md; do
   verifier "ca09_$o9f : la règle 6 dit qu'APPROUVÉ est incompatible avec un constat BLOQUANT ou IMPORTANT ouvert" 0 "" contient_motif "$(o9_regle "$o9b" 6)" "APPROUVÉ.*incompatible.*(BLOQUANT|IMPORTANT).*ouvert"
 done
 fi
+# PRD 009, issue 009-04 : aucun droit nouveau, documentation, version et non-régression (CA-14 à CA-20, CS-05, CS-09).
+# La section nomme ses propres aides (o4_) : lancée seule, elle ne dépend d'aucune section voisine. Les textes sont lus dans HEAD (lire_depot) ; les comparaisons avec
+# l'historique ne portent que sur les commits du besoin (fusions des branches 009-0x et branche 009-04 en cours) et sont sans objet hors dépôt Git (copie de verify-clean.sh).
+if section "règles de l'orchestrateur : aucun droit nouveau, documentation, version et non-régression (PRD 009, issue 009-04)" \
+  'factory/*' 'scripts/*' 'docs/*' AGENTS.md .claude/settings.json .factory.conf backlog.md; then
+o4_base=c18f5b9cceac59ad1953626036fc4eae7ce84932 # develop avant la livraison de 009-04 : repère des fichiers existants (revues)
+o4_historique() { depot_git "$depot" && git -C "$depot" rev-parse -q --verify "$o4_base^{commit}" >/dev/null; }
+o4_si_historique() { o4_historique || return 0; "$@"; } # sans historique (copie de verify-clean.sh), la comparaison est sans objet ; la suite avec historique la fait
+o4_plages() { # plages de commits du besoin F-14, une par ligne : chaque branche 009-0x fusionnée, puis la branche 009-04 en cours
+  local m b mb
+  git -C "$depot" log --merges --format=%H --grep="^Merge branch '[a-z]*/009-0" | while read -r m; do echo "$m^1..$m^2"; done
+  b="$(git -C "$depot" rev-parse --abbrev-ref HEAD)"
+  case "$b" in */009-04-*) mb="$(git -C "$depot" merge-base develop HEAD)" && echo "$mb..HEAD" ;; esac
+}
+o4_diff() { local r; for r in $(o4_plages); do git -C "$depot" log -p --no-merges --format= "$r" -- "$@"; done; } # o4_diff <chemin>... : les modifications du besoin sur ces chemins
+o4_fichiers_besoin() { local r; for r in $(o4_plages); do git -C "$depot" log --no-merges --format= --name-only "$r"; done | grep -v '^$' | LC_ALL=C sort -u; }
+o4_proteges() { # filtre (noms de fichiers sur l'entrée) : ceux que le besoin ne doit pas toucher (CA-19)
+  local f; while IFS= read -r f; do
+    case "$f" in
+      factory/scripts/verdict-revue.sh|factory/scripts/statuts.sh|factory/scripts/fin-issue.sh|factory/scripts/etat-issues.sh|factory/scripts/dashboard.sh|factory/scripts/notifier.sh) echo "$f" ;;
+      scripts/verdict-revue.sh|scripts/statuts.sh|scripts/fin-issue.sh|scripts/etat-issues.sh|scripts/dashboard.sh|scripts/notifier.sh) echo "$f" ;;
+      factory/scripts/tests/verdict-revue.sh|factory/scripts/tests/statuts.sh|factory/scripts/tests/fin-issue.sh|factory/scripts/tests/etat-issues.sh|factory/scripts/tests/dashboard.sh|factory/scripts/tests/notifier.sh) echo "$f" ;;
+      factory/prompts/*|.claude/settings.json) echo "$f" ;;
+      docs/reviews/009-*) ;; # les revues du besoin sont écrites par le besoin
+      docs/reviews/*) echo "$f" ;;
+    esac
+  done
+}
+o4_hors_liste() { # filtre : les fichiers qui ne figurent pas dans la liste des fichiers du besoin (RG-17) ni parmi les fichiers que la session écrit (issues, revues, PRD, backlog) ni parmi les tests (CA-20)
+  local f; while IFS= read -r f; do
+    case "$f" in
+      AGENTS.md|factory/templates/AGENTS.md|factory/skills/deliver/SKILL.md|factory/skills/deliver/*.md|factory/scripts/config-factory.sh|factory/scripts/lib-config.sh|factory/scripts/worktree-issue.sh) ;;
+      .factory.conf|factory/templates/.factory.conf|factory/README.md|factory/VERSION|factory/CHANGELOG.md|factory/UPGRADE.md) ;;
+      factory/scripts/tests/*|docs/issues/009-*|docs/reviews/009-*|docs/prd/009-*|backlog.md) ;;
+      *) echo "$f" ;;
+    esac
+  done
+}
+o4_retraits_worktree() { o4_diff factory/scripts/worktree-issue.sh | grep -E '^-[^-]' | grep -vE '^-#|^-usage\(\)'; return 0; } # lignes retirées de worktree-issue.sh autres que l'en-tête (commentaires) et son usage
+
+# --- CA-19 : non-régression (fichiers protégés, worktree-issue.sh) ; CA-20 : la liste de RG-17.
+verifier "ca19_le_filtre_des_fichiers_proteges_voit_un_script_un_test_un_prompt_les_regles_de_refus_et_une_revue_existante" 0 "" test "$(printf '%s\n' factory/scripts/statuts.sh scripts/notifier.sh factory/scripts/tests/dashboard.sh factory/prompts/developer.md .claude/settings.json docs/reviews/005-02.md docs/reviews/README.md | o4_proteges | wc -l | tr -d ' ')" = 7
+verifier "ca19_le_filtre_laisse_passer_les_revues_du_besoin_et_les_autres_fichiers" 0 "" test -z "$(printf '%s\n' docs/reviews/009-04.md factory/scripts/worktree-issue.sh AGENTS.md | o4_proteges)"
+verifier "ca19_verdict_revue_statuts_fin_issue_etat_issues_dashboard_notifier_leurs_tests_les_prompts_et_les_regles_de_refus_n_ont_aucune_ligne_modifiee_par_le_besoin" 0 "" o4_si_historique test -z "$(o4_fichiers_besoin | o4_proteges)"
+verifier "ca19_aucune_revue_existante_n_est_modifiee_par_le_besoin" 0 "" o4_si_historique test -z "$(o4_fichiers_besoin | grep '^docs/reviews/' | grep -v '^docs/reviews/009-')"
+verifier "ca19_worktree_issue_sh_le_besoin_ne_retire_que_des_commentaires_d_en_tete_et_la_ligne_d_usage" 0 "" o4_si_historique test -z "$(o4_retraits_worktree)"
+verifier "ca19_le_controle_des_retraits_de_worktree_issue_sh_voit_une_ligne_de_code_retiree" 0 "" test -n "$(printf '%s\n' '-# commentaire' '-usage() { x; }' '-  git branch -d x' | grep -E '^-[^-]' | grep -vE '^-#|^-usage\(\)')"
+verifier "ca20_le_filtre_de_la_liste_voit_un_fichier_hors_liste_et_laisse_passer_ceux_de_RG_17" 0 "" test "$(printf '%s\n' scripts/dashboard.sh AGENTS.md factory/VERSION factory/prompts/developer.md factory/scripts/tests/doc-agents.sh | o4_hors_liste | tr '\n' ' ')" = "scripts/dashboard.sh factory/prompts/developer.md "
+verifier "ca20_les_fichiers_modifies_par_les_commits_du_besoin_sont_tous_dans_la_liste_de_RG_17" 0 "" o4_si_historique test -z "$(o4_fichiers_besoin | o4_hors_liste)"
+
+# --- CA-14, CS-05 : aucun droit nouveau.
+o4_droit_ok() { grep -E 'git (pus[h]|merge)([^-A-Za-z]|$)' | grep -viE "jamais|ne (pousse|fusionne)|seul l.utilisateur|fusion demandée|après une fusion|interdit|aucun|ni (de )?(pousser|fusionner)"; return 0; } # filtre : les lignes qui citent une commande de poussée ou de fusion sans négation ni renvoi à l'utilisateur
+o4_ajoutees() { o4_diff AGENTS.md factory/templates/AGENTS.md factory/skills/deliver | grep -E '^\+[^+]'; return 0; } # lignes ajoutées par le besoin à AGENTS.md, son modèle et la skill deliver
+o4_pousser="git pu""sh"; o4_fusionner="git mer""ge"
+verifier "ca14_le_filtre_voit_une_poussee_ou_une_fusion_sans_negation" 0 "" test "$(printf '%s\n' "+- la session lance \`$o4_pousser\` après le nettoyage" "+- puis \`$o4_fusionner --no-ff\` dans main" | o4_droit_ok | wc -l | tr -d ' ')" = 2
+verifier "ca14_le_filtre_laisse_passer_une_negation_un_renvoi_a_l_utilisateur_et_une_autre_commande_git" 0 "" test -z "$(printf '%s\n' "+- jamais de \`$o4_pousser\`" "+- seul l'utilisateur fusionne (\`$o4_fusionner\`) dans main" "+- \`git merge-base --is-ancestor x develop\` réussit" "+- ne pousse ni ne fusionne : \`$o4_pousser\`" | o4_droit_ok)"
+verifier "ca14_aucune_ligne_ajoutee_par_le_besoin_a_agents_md_son_modele_ou_deliver_ne_cite_une_poussee_ou_une_fusion_sans_negation" 0 "" o4_si_historique test -z "$(o4_ajoutees | o4_droit_ok)"
+verifier "ca14_la_ligne_interdit_aux_agents_n_a_aucune_ligne_modifiee_dans_agents_md_et_son_modele" 0 "" o4_si_historique test -z "$(o4_diff AGENTS.md factory/templates/AGENTS.md | grep -E '^[-+][^-+]' | grep -F 'INTERDIT** aux agents')"
+verifier "ca14_le_controle_de_la_ligne_interdit_voit_une_ligne_modifiee" 0 "" test -n "$(printf '%s\n' '-- **INTERDIT** aux agents : pousser' '+- **INTERDIT** aux agents : pousser, fusionner' | grep -E '^[-+][^-+]' | grep -F 'INTERDIT** aux agents')"
+verifier "ca14_settings_json_n_a_aucune_ligne_modifiee_par_le_besoin" 0 "" o4_si_historique test -z "$(o4_fichiers_besoin | grep -xF .claude/settings.json)"
+o4_apres_fusion() { grep -qE 'après (chaque|une) fusion|ne pousse ni ne fusionne' <<<"$1"; } # o4_apres_fusion <bloc> : la règle dit qu'elle agit après une fusion ou qu'elle ne pousse ni ne fusionne
+o4_bloc() { # o4_bloc <texte> <début de ligne, « - » de puce exclu> : la ligne et ses lignes de suite (jusqu'à une ligne vide, un titre, un paragraphe ou une puce en gras)
+  awk -v t="$2" 'p && (/^$/ || /^## / || /^\*\*/ || /^- \*\*/) { exit } !p { l = $0; sub(/^- /, "", l); if (index(l, t) == 1) p = 1 } p' <<<"$1"
+}
+o4_deliver_r3="$(o4_bloc "$(o9_section "$o9_deliver" '## Contrôle des statuts')" '**Règle 3 : clôture des besoins après fusion**')"
+o4_deliver_cles="$(o9_section "$o9_deliver" '## Après une fusion demandée : règles à clé (3, 4 et 5)')"
+o4_deliver_r4="$(o4_bloc "$o4_deliver_cles" '**Règle 4 : nettoyage (clé `NETTOYAGE_APRES_FUSION`)**')"
+o4_deliver_r5="$(o4_bloc "$o4_deliver_cles" '**Règle 5 : démarrage (clé `DEMARRAGE_AUTO`)**')"
+verifier "ca14_skill_deliver_regle_3_dit_qu_elle_agit_apres_une_fusion" 0 "" o4_apres_fusion "$o4_deliver_r3"
+verifier "ca14_skill_deliver_regle_4_dit_qu_elle_agit_apres_une_fusion" 0 "" o4_apres_fusion "$o4_deliver_r4"
+verifier "ca14_skill_deliver_regle_5_dit_qu_elle_ne_pousse_ni_ne_fusionne" 0 "" o4_apres_fusion "$o4_deliver_r5"
+verifier "ca14_mutation_la_phrase_de_la_regle_5_retiree_est_rejetee" 1 "" o4_apres_fusion "$(sed 's/Démarrer une issue ne pousse ni ne fusionne rien\.//' <<<"$o4_deliver_r5")"
+verifier "ca14_mutation_apres_chaque_fusion_remplace_par_a_tout_moment_est_rejetee_pour_la_regle_3" 1 "" o4_apres_fusion "$(sed 's/après chaque fusion/à tout moment/' <<<"$o4_deliver_r3")"
+for o4_f in AGENTS.md factory/templates/AGENTS.md; do
+  o4_orch="$(o9_section "$(lire_depot "$depot" "$o4_f")" '## Orchestration')"
+  verifier "ca14_${o4_f}_l_en_tete_des_regles_dit_qu_aucune_ne_donne_le_droit_de_pousser_ni_de_fusionner_hors_de_D_86" 0 "" contient "$o4_orch" 'aucune ne donne le droit de pousser, ni de fusionner hors des conditions de D-86'
+  verifier "ca14_${o4_f}_les_regles_3_et_4_disent_qu_elles_agissent_apres_une_fusion" 0 "" test "$(grep -E '^- Règle [34],' <<<"$o4_orch" | grep -cE 'après une fusion|après fusion|clôture après fusion')" = 2
+  verifier "cs05_${o4_f}_aucune_ligne_de_la_section_orchestration_ne_cite_une_poussee_ou_une_fusion_sans_negation" 0 "" test -z "$(o4_droit_ok <<<"$o4_orch")"
+done
+verifier "cs05_skill_deliver_aucune_ligne_des_regles_3_4_et_5_ne_cite_une_poussee_ou_une_fusion_sans_negation" 0 "" test -z "$(o4_droit_ok <<<"$o4_deliver_r3
+$o4_deliver_r4
+$o4_deliver_r5")"
+o4_refus="$(lire_depot "$depot" .claude/settings.json)"
+for o4_r in 'Bash(git pu''sh *)' 'Bash(git reset --hard *)' 'Bash(git clean *)' 'Bash(git branch -D *)' 'Bash(git checkout -- *)' 'Bash(git restore *)' 'Read(./.env)' 'Read(./.env.*)' 'Read(./secrets/**)'; do
+  verifier "cs05_settings_json_refuse_toujours_${o4_r}" 0 "" contient "$o4_refus" "\"$o4_r\""
+done
+o4_cles_lues() { # o4_cles_lues [ligne de .factory.conf] : les trois clés (nettoyage, besoin clos, démarrage) lues dans un projet jetable, sur une ligne ; rien d'autre n'est écrit
+  garde_ecriture o4_cles_lues || return $?
+  local d o v=""; d="$(nouveau_projet)" || return 1; garde_ecriture o4_cles_lues "$d" || return $?
+  printf 'MAX_REVIEW_ITERATIONS=7\n%s\n' "${1:-}" > "$d/.factory.conf"
+  for o in --nettoyage-apres-fusion --besoin-fait-auto --demarrage-auto; do
+    v="$v $(cd "$d" && env -u FACTORY_CLEANUP_AFTER_MERGE -u FACTORY_AUTO_CLOSE_NEED -u FACTORY_AUTO_START -u FACTORY_NETTOYAGE_APRES_FUSION -u FACTORY_BESOIN_FAIT_AUTO -u FACTORY_DEMARRAGE_AUTO scripts/config-factory.sh "$o" 2>/dev/null)"
+  done
+  printf '%s\n' "${v# }"
+}
+verifier_exact "cs05_une_copie_sans_les_trois_cles_n_active_aucune_des_regles_3_4_et_5" 0 "no no no" o4_cles_lues
+verifier_exact "cs05_temoin_la_lecture_voit_une_cle_a_yes_dans_le_fichier" 0 "no yes no" o4_cles_lues 'AUTO_CLOSE_NEED=yes'
+
+# --- CA-15 : le garde-fou de statuts reste silencieux ; une consigne retirée fait échouer le test de texte de sa règle.
+o4_garde_statuts() { # o4_garde_statuts : trouvailles de garde-statuts.awk (mode doc) sur AGENTS.md, son modèle et la skill deliver (noyau et annexes), lus dans HEAD
+  garde_ecriture o4_garde_statuts || return $?
+  local d="$racine_tmp/o4-garde"; rm -rf "$d"; mkdir -p "$d"
+  lire_depot "$depot" AGENTS.md > "$d/AGENTS.md"; lire_depot "$depot" factory/templates/AGENTS.md > "$d/modele.md"; lire_depot "$depot" factory/skills/deliver/SKILL.md > "$d/deliver.md"
+  awk -v noms="$(r6_noms)" -v mode=doc -f "$ici/garde-statuts.awk" "$d/AGENTS.md" "$d/modele.md" "$d/deliver.md"
+}
+verifier_exact "ca15_garde_statuts_awk_mode_doc_ne_signale_rien_dans_agents_md_son_modele_et_deliver" 0 "" o4_garde_statuts
+verifier "ca15_temoin_le_garde_voit_deux_statuts_relies_par_une_fleche" 0 "." sh -c 'printf "%s\n" "passe de À faire → En cours" > "$1" && awk -v noms="$2" -v mode=doc -f "$3/garde-statuts.awk" "$1"' _ "$racine_tmp/o4-temoin.md" "$(r6_noms)" "$ici"
+o4_regles() { awk '/^\*\*Règles de l.orchestrateur\*\*/ { p = 1; next } p && /^\*\*/ { p = 0 } p && /^## / { p = 0 } p' <<<"$1"; }
+o4_regle() { awk -v n="$2" 'index($0, "- Règle " n ",") == 1 { p = 1; print; next } /^- / || /^$/ { p = 0 } p' <<<"$1"; } # o4_regle <bloc> <n> : la puce de la règle n
+o4_sans_regle() { awk -v n="$2" 'index($0, "- Règle " n ",") == 1 { p = 1; next } p && (/^- / || /^$/) { p = 0 } !p' <<<"$1"; } # o4_sans_regle <texte> <n> : le texte sans la puce de la règle n
+o4_motif_agents() { # o4_motif_agents <n> : ce que dit la puce de la règle n (le script ou la clé qu'elle nomme)
+  case "$1" in
+    1) echo "sans choix de conception.*sans consulter l.utilisateur.*Sujets à remonter" ;;
+    2) echo 'scripts/worktree-issue.sh creer.*conteneur unique' ;;
+    3) echo 'BESOIN_FAIT_AUTO.*défaut .non.' ;;
+    4) echo 'NETTOYAGE_APRES_FUSION.*défaut .non.' ;;
+    5) echo 'DEMARRAGE_AUTO.*défaut .non.' ;;
+    6) echo 'APPROUVÉ.*incompatible.*(BLOQUANT|IMPORTANT).*ouvert.*CHANGEMENTS DEMANDÉS' ;;
+    7) echo 'session seule.*verdict.*fichier de revue' ;;
+    8) echo 'scripts/fin-issue.sh.*session.*dernier commit' ;;
+    9) echo 'sans attendre sa demande.*question à choix' ;;
+  esac
+}
+o4_texte_agents() { # o4_texte_agents <n> <texte d'un AGENTS.md> : le test de texte de la règle n (puce courte, renvoi à la skill, consigne nommée)
+  local p; p="$(o4_regle "$(o4_regles "$(o9_section "$2" '## Orchestration')")" "$1")"
+  [ -n "$p" ] && [ "$(wc -l <<<"$p" | tr -d ' ')" -le 3 ] && contient "$p" 'factory/skills/deliver/SKILL.md' && contient_motif "$p" "$(o4_motif_agents "$1")"
+}
+o4_ancres_skill() { # o4_ancres_skill <n> : les phrases de la skill deliver que la règle n exige, la première est unique à la règle
+  case "$1" in
+    1) printf '%s\n' "sans consulter l'utilisateur ni attendre son accord" "Sujets à remonter à l'utilisateur" ;;
+    2) printf '%s\n' 'un worktree par issue' 'structure bare' "sur demande explicite de l'utilisateur" ;;
+    3) printf '%s\n' 'clé `BESOIN_FAIT_AUTO`' 'ou sur le code 64, tu ne le clos pas' ;;
+    4) printf '%s\n' '**Règle 4 : nettoyage (clé `NETTOYAGE_APRES_FUSION`)**' "N'utilise jamais \`--force\`" ;;
+    5) printf '%s\n' '**Règle 5 : démarrage (clé `DEMARRAGE_AUTO`)**' 'Démarrer une issue ne pousse ni ne fusionne rien.' ;;
+    6) printf '%s\n' 'Un verdict `APPROUVÉ` est incompatible avec un constat BLOQUANT ou IMPORTANT ouvert' ;;
+    7) printf '%s\n' 'La session seule écrit le verdict et le fichier de revue' ;;
+    8) printf '%s\n' 'lancé par toi après le dernier commit de code' 'FIN-ISSUE OK' ;;
+    9) printf '%s\n' '**Proposer la suite (règle 9)**' ;;
+  esac
+}
+o4_texte_skill() { # o4_texte_skill <n> <texte de la skill> : le test de texte de la règle n dans la skill (toutes ses phrases)
+  local a; while IFS= read -r a; do contient "$2" "$a" || return 1; done < <(o4_ancres_skill "$1")
+}
+o4_mut_agents() { # o4_mut_agents <n> <texte> [expression sed] : le test de texte de la règle n sur le texte sans sa puce, ou muté par l'expression ; code 2 si la mutation ne change rien
+  local m; if [ -n "${3:-}" ]; then m="$(sed -e "$3" <<<"$2")"; else m="$(o4_sans_regle "$2" "$1")"; fi
+  [ "$m" != "$2" ] || return 2; o4_texte_agents "$1" "$m"
+}
+o4_mut_skill() { # o4_mut_skill <n> <texte> : le test de texte de la règle n sur la skill sans les lignes de sa première phrase ; code 2 si le texte ne change pas
+  local m a; a="$(o4_ancres_skill "$1" | head -n 1)"; m="$(grep -viF -e "$a" <<<"$2")"
+  [ "$m" != "$2" ] || return 2; o4_texte_skill "$1" "$m"
+}
+for o4_n in 1 2 3 4 5 6 7 8 9; do
+  for o4_f in AGENTS.md factory/templates/AGENTS.md; do
+    o4_t="$(lire_depot "$depot" "$o4_f")"
+    verifier "ca15_${o4_f}_le_test_de_texte_de_la_regle_${o4_n}_passe_sur_le_texte_du_depot" 0 "" o4_texte_agents "$o4_n" "$o4_t"
+    verifier "ca15_${o4_f}_le_test_de_texte_de_la_regle_${o4_n}_echoue_quand_sa_puce_est_retiree" 1 "" o4_mut_agents "$o4_n" "$o4_t"
+  done
+  verifier "ca15_skill_deliver_le_test_de_texte_de_la_regle_${o4_n}_passe_sur_le_texte_du_depot" 0 "" o4_texte_skill "$o4_n" "$o9_deliver"
+  verifier "ca15_skill_deliver_le_test_de_texte_de_la_regle_${o4_n}_echoue_quand_sa_consigne_est_retiree" 1 "" o4_mut_skill "$o4_n" "$o9_deliver"
+done
+# Reformulation : une puce dont la clé ou l'acteur change ne passe plus.
+verifier "ca15_mutation_regle_4_la_cle_renommee_est_rejetee_agents_md" 1 "" o4_mut_agents 4 "$o9_agents" 's/NETTOYAGE_APRES_FUSION/NETTOYAGE/'
+verifier "ca15_mutation_regle_8_fin_issue_lance_par_le_developer_est_rejetee_modele" 1 "" o4_mut_agents 8 "$o9_modele" 's/lancé par la session/lancé par le developer/'
+verifier "ca15_mutation_regle_7_la_session_seule_remplacee_par_le_developer_est_rejetee_agents_md" 1 "" o4_mut_agents 7 "$o9_agents" 's/la session seule écrit/le developer écrit/'
+verifier "ca15_mutation_regle_3_la_cle_retiree_est_rejetee_modele" 1 "" o4_mut_agents 3 "$o9_modele" 's/BESOIN_FAIT_AUTO/AUTRE_CLE/'
+verifier "ca15_mutation_regle_1_le_renvoi_a_la_liste_d_escalade_retire_est_rejete_agents_md" 1 "" o4_mut_agents 1 "$o9_agents" "s/Sujets à remonter à l'utilisateur/autres sujets/"
+verifier "ca15_mutation_regle_6_incompatible_remplace_par_compatible_est_rejetee_agents_md" 1 "" o4_mut_agents 6 "$o9_agents" 's/incompatible avec/compatible avec/'
+verifier "ca15_mutation_skill_regle_8_lance_par_toi_remplace_par_lance_par_le_developer_est_rejetee" 1 "" o4_texte_skill 8 "$(sed 's/lancé par toi après le dernier commit de code/lancé par le developer/' <<<"$o9_deliver")"
+
+# --- CA-16, CS-09 : README.
+o4_readme="$(lire_depot "$depot" factory/README.md)"
+o4_sec3() { awk -v t="$2" 'p && /^##+ / { exit } index($0, t) == 1 { p = 1 } p' <<<"$1"; } # o4_sec3 <texte> <début du titre> : la section jusqu'au titre suivant, de tout niveau
+o4_config="$(o4_sec3 "$o4_readme" '### Configuration du projet')"
+o4_ligne_cle() { grep -F -e "| \`$2\` |" <<<"$1"; } # o4_ligne_cle <texte> <clé> : la ligne du tableau de la clé
+for o4_c in 'NETTOYAGE_APRES_FUSION:4' 'BESOIN_FAIT_AUTO:3' 'DEMARRAGE_AUTO:5'; do
+  o4_l="$(o4_ligne_cle "$o4_config" "${o4_c%:*}")"
+  verifier "ca16_readme_tableau_de_configuration_${o4_c%:*}_une_seule_ligne" 0 "" test "$(grep -c . <<<"$o4_l")" = 1
+  verifier "ca16_readme_${o4_c%:*}_defaut_non" 0 "" contient "$o4_l" '| `non` |'
+  verifier "ca16_readme_${o4_c%:*}_valeurs_oui_et_non_code_64" 0 "" contient_motif "$o4_l" '`oui`.*`non`.*code 64'
+  verifier "ca16_readme_${o4_c%:*}_dit_la_regle_activee" 0 "" contient "$o4_l" "règle ${o4_c#*:}"
+  verifier "ca16_readme_${o4_c%:*}_n_accorde_aucun_droit_de_pousser_ni_de_fusionner" 0 "" contient "$o4_l" "n'accorde aucun droit de pousser ni de fusionner"
+done
+for o4_o in --nettoyage-apres-fusion --besoin-fait-auto --demarrage-auto; do
+  verifier "ca16_readme_la_ligne_de_config_factory_sh_cite_${o4_o}_dans_les_deux_tableaux_de_scripts" 0 "" test "$(grep -F '| `scripts/config-factory.sh' <<<"$o4_readme" | grep -cF -e "$o4_o")" = 2
+done
+o4_role="$(grep -F "L'**orchestrateur** n'est ni un agent ni un skill" <<<"$o4_readme")"
+verifier "ca16_readme_le_role_de_l_orchestrateur_renvoie_a_la_section_orchestration_d_agents_md" 0 "" contient "$o4_role" "section « Orchestration » d'\`AGENTS.md\`"
+verifier "ca16_readme_ne_recopie_aucune_regle_de_l_orchestrateur" 0 "" test -z "$(grep -E '^- Règle [0-9]+,' <<<"$o4_readme")"
+verifier "cs09_readme_une_cle_a_oui_active_une_autonomie_de_la_session_se_relit_en_pr_et_ne_donne_jamais_le_droit_de_pousser_ni_de_fusionner" 0 "" contient_motif "$o4_config" "à .oui. dans .\.factory\.conf. ou .\.factory\.local\.conf. active une autonomie de la session \(nettoyage après fusion, démarrage des issues, clôture du besoin\).*se relit en PR comme tout changement de configuration.*ne donne jamais le droit de pousser ni de fusionner"
+
+# --- CA-17, CS-09 : version, CHANGELOG, UPGRADE.
+o4_version=1.39.0 # la version de la livraison ; factory/VERSION peut être plus récente
+o4_cl="$(o9_section "$(lire_depot "$depot" factory/CHANGELOG.md)" "## $o4_version")"
+o4_up_ligne="$(lire_depot "$depot" factory/UPGRADE.md | grep -n "^## .*(${o4_version})$" | head -n 1 | cut -d: -f1)"
+o4_up="$(lire_depot "$depot" factory/UPGRADE.md | awk -v n="${o4_up_ligne:-0}" 'NR == n { p = 1; next } p && /^## / { p = 0 } p')"
+verifier "ca17_la_version_est_la_suivante_libre" 0 "" plus_recente_ou_egale "$(lire_depot "$depot" factory/VERSION | head -n 1)" "$o4_version"
+verifier "ca17_le_changelog_a_une_entree_a_cette_version" 0 "" test -n "$o4_cl"
+verifier "ca17_l_upgrade_a_une_section_a_cette_version" 0 "" test -n "$o4_up_ligne"
+for o4_m in 'Règles de l'"'"'orchestrateur' 'NETTOYAGE_APRES_FUSION' 'BESOIN_FAIT_AUTO' 'DEMARRAGE_AUTO' 'défaut `non`, aucun changement de comportement sans action' 'scripts/worktree-issue.sh nettoyer' 'protection des branches' \
+  'ajouter les trois clés au `.factory.conf` du projet' 'Aucune donnée à migrer'; do
+  verifier "ca17_changelog_${o4_version}_dit_${o4_m}" 0 "" contient "$o4_cl" "$o4_m"
+done
+for o4_m in 'défaut `non`, aucun changement de comportement sans action' 'ajoutez les trois clés' '`factory/templates/.factory.conf`' 'relancez `./factory/init-projet.sh`' "reprenez à la main les puces de la section Orchestration" "si \`AGENTS.md\` est le vôtre" \
+  'scripts/worktree-issue.sh nettoyer' 'Aucune donnée à migrer' 'est une décision à relire en PR'; do
+  verifier "ca17_upgrade_${o4_version}_dit_${o4_m}" 0 "" contient "$o4_up" "$o4_m"
+done
+verifier "cs09_upgrade_une_cle_a_oui_active_une_autonomie_de_la_session_et_ne_donne_jamais_le_droit_de_pousser_ni_de_fusionner" 0 "" contient_motif "$o4_up" "active une autonomie de la session \(nettoyage après fusion, démarrage des issues, clôture du besoin\).*ne donne jamais le droit de pousser ni de fusionner"
+verifier "cs09_upgrade_la_cle_se_relit_en_pr_comme_tout_changement_de_configuration" 0 "" contient "$o4_up" 'se relit en PR comme tout changement de configuration'
+
+# --- CA-18 : les cas de CA-01 à CA-20 et CS-01 à CS-09 figurent dans les sections du PRD 009 (config-factory.sh, doc-agents.sh, worktree-issue.sh) avec leur identifiant.
+o4_declares() { # o4_declares <identifiant> : vrai si une déclaration de test d'une section du PRD 009 porte l'identifiant dans son titre
+  local f; for f in config-factory.sh doc-agents.sh worktree-issue.sh; do
+    awk -v id="$1" '/^if section "/ { p = ($0 ~ /PRD 009|009-0/) } /^fi$/ { p = 0 } p && $0 ~ ("^[[:space:]]*(verifier|verifier_exact|verdict_cas)[a-z_]* \"" id "_") { f = 1 } END { exit !f }' "$ici/$f" && return 0
+  done
+  return 1
+}
+for o4_i in 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20; do verifier "ca18_le_critere_ca${o4_i}_figure_dans_les_tests_du_prd_009_avec_son_identifiant" 0 "" o4_declares "ca$o4_i"; done
+for o4_i in 01 02 03 04 05 06 07 08 09; do verifier "ca18_le_critere_cs${o4_i}_figure_dans_les_tests_du_prd_009_avec_son_identifiant" 0 "" o4_declares "cs$o4_i"; done
+verifier "ca18_un_identifiant_absent_n_est_pas_trouve" 1 "" o4_declares "ca99"
+o4_bash32() { local t="$racine_tmp/o4-b32.sh"; lire_depot "$depot" factory/scripts/tests/doc-agents.sh > "$t"; /bin/bash -n "$t" || return 1
+  ! grep -nE '[d]eclare +-A|[m]apfile|[r]eadarray|\$\{[A-Za-z_]+(,,|\^\^)|&>>|\|&|[c]oproc|[r]eadlink -f|sed -i|[d]ate -d' <(grep -v '^o4_bash32\|grep -nE' "$t") || { echo "construction de bash 4 ou non portable"; return 1; }; }
+verifier "ca18_le_fichier_de_tests_est_compatible_bash_3_2_syntaxe_et_sans_construction_de_bash_4_ni_non_portable" 0 "" o4_bash32
+fi
 # PRD 015, issue 015-01 : règle 9 (proactivité de l'orchestrateur) dans AGENTS.md et son modèle, version (D-85 : lignes figées à l'identique, mutations rejetées).
 if section "règle 9 : proactivité de l'orchestrateur (PRD 015, issue 015-01)" \
   AGENTS.md factory/templates/AGENTS.md factory/skills/deliver/SKILL.md factory/VERSION factory/CHANGELOG.md factory/UPGRADE.md scripts/criteres-sans-test.sh scripts/worktree-issue.sh \

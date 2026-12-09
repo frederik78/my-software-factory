@@ -394,7 +394,7 @@ verifier_exact "ca08_TESTS OK puis TESTS PARTIELS : le dernier est lu, refusé" 
 if [ "$v20_reuse" = v20_absente ]; then unset FACTORY_REUSE_SUITE_RESULT; else FACTORY_REUSE_SUITE_RESULT="$v20_reuse"; fi
 fi
 if section "fin-issue.sh : documentation, version et périmètre du PRD 025 (issue 025-02)" \
-  'factory/*' docs/prd/025-fin-issue-resume-suite.md docs/issues/025- scripts/criteres-sans-test.sh scripts/fin-issue.sh; then
+  'factory/*' backlog.md docs/prd/025-fin-issue-resume-suite.md docs/issues/025- scripts/criteres-sans-test.sh scripts/fin-issue.sh; then
 fi25_etat() { if depot_git "$depot"; then git -C "$depot" status --porcelain --untracked-files=all --ignored; else (cd "$depot" && find . -type f -exec cksum {} + | sort); fi; }
 fi25_etat_avant="$(fi25_etat)" # état au début de la section, comparé à celui de sa fin (CA-10)
 fi25_entete() { sed -n '/^set -uo pipefail$/q;p' "$depot/factory/scripts/fin-issue.sh"; } # l'en-tête (aide) : les lignes avant « set -uo pipefail »

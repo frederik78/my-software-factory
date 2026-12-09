@@ -177,5 +177,12 @@ verifier "ca34_en-tête de fin-issue.sh : le contrôle du bit exécutable" 0 "" 
 verifier "ca34_en-tête de fin-issue.sh : la ligne Mode autorisé des Notes" 0 "" contient "$rr_entete_fin" '`- Mode autorisé : <chemin> <ancien> => <nouveau>`'
 verifier "ca34_en-tête de relancer-revue.sh : usage" 0 "" contient "$(lire_depot "$depot" factory/scripts/relancer-revue.sh | sed -n '1,12p')" 'Usage : scripts/relancer-revue.sh <issue> [--base <commit>]'
 verifier_exact "ca34_scripts/relancer-revue.sh est un lien vers factory/scripts/relancer-revue.sh" 0 "../factory/scripts/relancer-revue.sh" readlink "$depot/scripts/relancer-revue.sh" # sur le disque : la copie propre de fin-issue.sh n'a pas de .git
+rr_ligne_cmd='- `scripts/relancer-revue.sh <issue> [--base <commit>]` : '
+rr_agents="$(lire_depot "$depot" AGENTS.md)"; rr_modele="$(lire_depot "$depot" factory/templates/AGENTS.md)"
+rr_la="$(printf '%s\n' "$rr_agents" | grep -F -e "$rr_ligne_cmd")"; rr_lm="$(printf '%s\n' "$rr_modele" | grep -F -e "$rr_ligne_cmd")"
+verifier "ca34_AGENTS.md : une ligne de commande décrit relancer-revue.sh (tour, plage, relecteurs ; lecture seule)" 0 "" contient_motif "$rr_la" 'tour.*plage.*relecteurs.*lecture seule'
+verifier "ca34_factory/templates/AGENTS.md : la même ligne de commande que AGENTS.md" 0 "" test -n "$rr_la" -a "$rr_la" = "$rr_lm"
+rr_modele_sans="$(printf '%s\n' "$rr_modele" | grep -v -F -e "$rr_ligne_cmd")"
+verifier "ca34_mutation : ligne retirée du modèle, rejetée (le modèle diffère d'AGENTS.md)" 1 "" test -n "$rr_la" -a "$rr_la" = "$(printf '%s\n' "$rr_modele_sans" | grep -F -e "$rr_ligne_cmd")"
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

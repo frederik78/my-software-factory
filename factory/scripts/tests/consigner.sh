@@ -743,10 +743,10 @@ Verdict du relecteur : APPROUVÉ
 Verdict du relecteur : APPROUVÉ" cn_ab_para "BLOQUANT : aucun.
 IMPORTANT : aucun.
 MINEUR (aucune action requise) :"
-verifier_exact "ca06_parallele : un IMPORTANT réel en plus, seul ce relecteur est abaissé (note dans sa section), global CHANGEMENTS DEMANDÉS" 0 "CONSIGNE 001-01 revue : En cours (SHA)
+verifier_exact "ca06_parallele : un IMPORTANT réel en plus, seul ce relecteur est abaissé (la note dans sa section, son verdict déclaré est écrit tel quel comme avant), global CHANGEMENTS DEMANDÉS" 0 "CONSIGNE 001-01 revue : En cours (SHA)
 VERDICT: CHANGEMENTS DEMANDÉS
 ### Relecteur : conformité et tests
-Verdict du relecteur : CHANGEMENTS DEMANDÉS
+Verdict du relecteur : APPROUVÉ
 Note de la session : verdict abaissé (constat 1, IMPORTANT)
 ### Relecteur : qualité
 Verdict du relecteur : APPROUVÉ

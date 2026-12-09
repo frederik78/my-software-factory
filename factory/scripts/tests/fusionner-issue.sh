@@ -112,6 +112,11 @@ fm_monde APPROUVÉ "CHANGEMENTS DEMANDÉS";                           fm_refus "
 fm_monde APPROUVÉ APPROUVÉ "$LIGNE_OUVERT";                         fm_refus "constat IMPORTANT ouvert" "constat ouvert (1, IMPORTANT)"
 fm_monde APPROUVÉ APPROUVÉ; fm_ecrire_dans "$fm_c/feat-001-01-x" code.txt "code modifié"; fm_apres="$(git -C "$fm_c/feat-001-01-x" rev-parse --short HEAD)"
 fm_refus "commit de code après le commit relu" "commit de code après le commit relu ($fm_apres)"
+# fusion d'une autre branche (non contenue dans develop) après le commit relu : refus, comme un commit de code (RG-15)
+fm_monde APPROUVÉ APPROUVÉ; git -C "$fm_c/feat-001-01-x" branch autre-branche develop
+git -C "$fm_c/feat-001-01-x" worktree add -q "$fm_c/autre" autre-branche; fm_ecrire_dans "$fm_c/autre" autre.txt "autre"
+gd_ -C "$fm_c/feat-001-01-x" merge -q --no-ff -m "Merge branch 'autre-branche'" autre-branche; fm_apres="$(git -C "$fm_c/feat-001-01-x" rev-parse --short HEAD)"
+fm_refus "fusion d'une autre branche après le commit relu" "commit de code après le commit relu ($fm_apres)"
 fm_monde APPROUVÉ APPROUVÉ; sed -i.bak 's/^Commit relu : .*/Commit relu : 0000000000000000000000000000000000000000/' "$fm_c/feat-001-01-x/docs/reviews/001-01.md"; rm "$fm_c/feat-001-01-x/docs/reviews/001-01.md.bak"
 gd_ -C "$fm_c/feat-001-01-x" commit -qam "docs: commit relu changé"
 fm_refus "commit relu absent" "commit relu absent ou illisible"

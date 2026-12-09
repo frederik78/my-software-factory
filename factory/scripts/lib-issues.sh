@@ -515,3 +515,10 @@ critere_motif() {
   numero="$(printf '%s' "$1" | sed -E 's/^[A-Za-z]+[-_ ]*0*([0-9]+).*/\1/')"
   printf '(^|[^a-z])%s[-_ ]?0*%s([^0-9]|$)' "$lettres" "$numero"
 }
+
+# dossier_de_branche <branche> : chemin du dossier de travail où la branche est sortie (git worktree list --porcelain, lu comme des données), rien si elle n'est sortie nulle part.
+dossier_de_branche() {
+  git worktree list --porcelain | awk -v b="refs/heads/$1" '
+    /^worktree / { chemin = substr($0, 10); next }
+    $0 == "branch " b { print chemin; exit }'
+}

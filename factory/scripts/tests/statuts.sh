@@ -2777,7 +2777,7 @@ TXT
 
 # ca25 : sur un dépôt dont toutes les issues ont un besoin scalaire (ou une valeur sans crochets), les sorties sont celles d'avant le besoin, octet pour octet (référence figée :
 # tests/golden/ca25-sorties.txt, produite par la version précédente, 7bda7ef). ms_sorties_ca25 : dépôt déterministe ; écrit sur la sortie standard statuts.sh (stdout, stderr, code), le corps
-# du dashboard (sans date, hash de commit remplacé), etat-issues.sh et les consignations demarrer, en-revue et besoin en-cours.
+# du dashboard (sans date, hash de commit, âge et débit hebdomadaire remplacés (ils dépendent de la date du jour)), etat-issues.sh et les consignations demarrer, en-revue et besoin en-cours.
 ms_sorties_ca25() {
   garde_ecriture ms_sorties_ca25 || return $?
   export GIT_AUTHOR_DATE="2026-11-18T10:00:00+0000" GIT_COMMITTER_DATE="2026-11-18T10:00:00+0000"
@@ -2802,7 +2802,7 @@ ms_sorties_ca25() {
   gd_ add -A; gd_ commit -qm fixtures
   printf '== statuts\n'; scripts/statuts.sh 2>&1; printf 'code %s\n' "$?"
   scripts/dashboard.sh --sortie "$racine_tmp/ca25.html" >/dev/null 2>&1
-  printf '== dashboard\n'; sed -n '/^<body>/,$p' "$racine_tmp/ca25.html" | grep -v '^<p>Généré le ' | sed -E 's/dernier commit : [0-9a-f]+ du/dernier commit : HASH du/'
+  printf '== dashboard\n'; sed -n '/^<body>/,$p' "$racine_tmp/ca25.html" | grep -v '^<p>Généré le ' | sed -E 's/dernier commit : [0-9a-f]+ du/dernier commit : HASH du/; s/âge : [0-9]+ j/âge : N j/; s/(d.abord\)) : .* \(total [0-9]+\)/\1 : DEBIT/'
   printf '== etat-issues\n'; scripts/etat-issues.sh
   gd_ checkout -q -b feat/023-01-x
   printf '== consigner\n'; scripts/consigner.sh demarrer 023-01 feat/023-01-x 2>&1 | sed -E 's/\([0-9a-f]{7,}\)/(SHA)/'

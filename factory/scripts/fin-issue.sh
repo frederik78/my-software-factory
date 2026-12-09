@@ -109,7 +109,7 @@ ajoute() { raisons="${raisons:+$raisons ; }$1"; }
 
 # Résumé de verify-clean.sh -> total, echecs, ignores (vides si illisibles).
 resume="$(printf '%s\n' "$sortie" | sed -n 's/^Tests : //p' | tail -1)"
-total=""; echecs=""; ignores=""
+total=""; echecs=""; ignores=""; famille_suite=""
 nombre_avant() { printf '%s\n' "$resume" | sed -nE "s/.*[^0-9]([0-9]+) $1.*/\\1/p;s/^([0-9]+) $1.*/\\1/p" | sed -n '1p'; }
 case "$resume" in
   "Tests run: "*)
@@ -133,6 +133,17 @@ case "$resume" in
     champ() { printf '%s\n' "$resume" | sed -nE "s/.*[ ,]$1 ([0-9]+).*/\\1/p"; }
     total="$(champ tests)"; f="$(champ fail)"; c_="$(champ cancelled)"; s_="$(champ skipped)"; t_="$(champ todo)"
     if [ -n "$total" ] && [ -n "$f" ] && [ -n "$s_" ]; then echecs=$(( f + ${c_:-0} )); ignores=$(( s_ + ${t_:-0} )); fi ;;
+  "TESTS EN ECHEC"*)
+    # Suite de la factory en échec (PRD 025) : « TESTS EN ECHEC : x sur n », deux entiers de 1 à 9 chiffres (liste blanche), 1 <= x <= n ; le texte après n est ignoré.
+    # Le résumé est du texte : jamais évalué, jamais un motif, jamais recopié. Famille illisible ou en échec : toujours refusée (voir plus bas), quelle que soit l'autorisation.
+    famille_suite="echec"
+    nombres="$(printf '%s\n' "$resume" | sed -nE 's/^TESTS EN ECHEC : ([0-9]{1,9}) sur ([0-9]{1,9})([^0-9].*)?$/\1 \2/p' | sed -n '1p')"
+    x_="${nombres%% *}"; n_="${nombres##* }"
+    if [ -n "$nombres" ] && [ $((10#$x_)) -ge 1 ] && [ $((10#$x_)) -le $((10#$n_)) ]; then
+      echecs=$((10#$x_))
+    else
+      ajoute "résumé de la suite de la factory illisible : aucun succès annoncé"
+    fi ;;
   "TESTS OK : "*)
     total="$(printf '%s\n' "$resume" | sed -E 's/^TESTS OK : ([0-9]+).*/\1/')"; echecs=0; ignores=0 ;; # cette suite n'ignore aucun cas
   *passed*|*failed*)
@@ -144,7 +155,9 @@ case "$resume" in
 esac
 
 [ "${echecs:-0}" -eq 0 ] || ajoute "$echecs test(s) en échec"
-if [ -z "$ignores" ]; then
+if [ -n "$famille_suite" ]; then
+  : # famille de la suite de la factory : l'échec lu ou le refus « illisible » est déjà dans les raisons, l'autorisation ne s'y applique pas
+elif [ -z "$ignores" ]; then
   [ "$autorises" = "unknown" ] || ajoute "nombre de tests ignorés illisible dans le résumé (« ${resume:-rien} »), aucun succès annoncé"
 elif [ "$total" -eq 0 ]; then
   ajoute "aucun test exécuté"

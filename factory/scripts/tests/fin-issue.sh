@@ -275,6 +275,73 @@ for nom in TESTS_DIR DOSSIER_TESTS; do
   verifier "ca04_$nom avec .. dans .factory.conf : refusé (64)" 64 "^FIN-ISSUE ECHEC : TESTS_DIR doit être un chemin relatif" scripts/fin-issue.sh 001-01
   /bin/rm -f .factory.conf
 done
+# PRD 025, issue 025-01 : « TESTS EN ECHEC : x sur n » lu, jamais « illisible » ni accepté (CA-01 à CA-04, CS-01, CS-02)
+v25_derniere() { local s c; s="$("$@" 2>&1)"; c=$?; printf '%s\n' "$s" | tail -1; return $c; } # dernière ligne de la sortie, code de la commande
+v25_ech="FIN-ISSUE ECHEC : 3 test(s) en échec"
+v25_illisible="FIN-ISSUE ECHEC : résumé de la suite de la factory illisible : aucun succès annoncé"
+printf '.factory.local.conf\n' >> .gitignore; : > .factory.local.conf
+v20_fin_projet "echo 'TESTS EN ECHEC : 3 sur 40'; exit 1"
+verifier_exact "ca01_build en échec : la raison lit x sur n, sans « illisible »" 1 "FIN-ISSUE ECHEC : build en échec (code 1) ; 3 test(s) en échec" v25_derniere scripts/fin-issue.sh 001-01
+v20_fin_projet "echo 'TESTS EN ECHEC : 3 sur 40'"
+printf 'END_ISSUE_ALLOWED_SKIPPED_TESTS=unknown\n' > .factory.conf; git add -A; git -c user.name=t -c user.email=t@t commit -qm conf
+verifier_exact "ca02_build à 0 et unknown dans .factory.conf : refusé, x test(s) en échec" 1 "$v25_ech" v25_derniere scripts/fin-issue.sh 001-01
+v25_sans_ok() { scripts/fin-issue.sh 001-01 2>&1 | grep -c '^FIN-ISSUE OK'; true; }
+verifier_exact "ca02_aucune ligne FIN-ISSUE OK" 0 "0" v25_sans_ok
+for a in '' 0 5 unknown; do
+  printf 'END_ISSUE_ALLOWED_SKIPPED_TESTS=%s\n' "$a" > .factory.conf; git add -A; git -c user.name=t -c user.email=t@t commit -qm conf
+  verifier_exact "ca03_autorisation « $a » dans .factory.conf : même refus" 1 "$v25_ech" v25_derniere scripts/fin-issue.sh 001-01
+done
+git rm -qf .factory.conf; git -c user.name=t -c user.email=t@t commit -qm conf
+for a in '' 0 5 unknown; do
+  printf 'END_ISSUE_ALLOWED_SKIPPED_TESTS=%s\n' "$a" > .factory.local.conf
+  verifier_exact "ca03_autorisation « $a » dans .factory.local.conf : même refus" 1 "$v25_ech" v25_derniere scripts/fin-issue.sh 001-01
+  verifier_exact "ca03_autorisation « $a » dans FACTORY_END_ISSUE_ALLOWED_SKIPPED_TESTS : même refus" 1 "$v25_ech" v25_derniere env "FACTORY_END_ISSUE_ALLOWED_SKIPPED_TESTS=$a" scripts/fin-issue.sh 001-01
+done
+: > .factory.local.conf
+for cas in "1 sur 1|1" "12 sur 345|12" "007 sur 345|7"; do
+  v20_fin_projet "echo 'TESTS EN ECHEC : ${cas%%|*}'"
+  verifier_exact "ca03_« ${cas%%|*} » : la raison dit ${cas##*|} test(s) en échec" 1 "FIN-ISSUE ECHEC : ${cas##*|} test(s) en échec" v25_derniere scripts/fin-issue.sh 001-01
+done
+# CS-02 : aucun moyen d'autoriser ne lève le refus (build à 0)
+v20_fin_projet "echo 'TESTS EN ECHEC : 3 sur 40'"
+for a in unknown inconnu 5 0 ''; do
+  printf 'FIN_ISSUE_IGNORES_AUTORISES=%s\n' "$a" > .factory.conf; git add -A; git -c user.name=t -c user.email=t@t commit -qm conf
+  verifier "cs02_ancien nom « $a » dans .factory.conf : FIN-ISSUE ECHEC" 1 "^FIN-ISSUE ECHEC : 3 test\(s\) en échec" v25_derniere scripts/fin-issue.sh 001-01
+  verifier "cs02_ancien nom « $a » en variable FIN_ISSUE_IGNORES_AUTORISES : FIN-ISSUE ECHEC" 1 "^FIN-ISSUE ECHEC : 3 test\(s\) en échec" v25_derniere env "FIN_ISSUE_IGNORES_AUTORISES=$a" scripts/fin-issue.sh 001-01
+  verifier "cs02_ancien nom « $a » en FACTORY_FIN_ISSUE_IGNORES_AUTORISES : FIN-ISSUE ECHEC" 1 "^FIN-ISSUE ECHEC : 3 test\(s\) en échec" v25_derniere env "FACTORY_FIN_ISSUE_IGNORES_AUTORISES=$a" scripts/fin-issue.sh 001-01
+done
+git rm -qf .factory.conf; git -c user.name=t -c user.email=t@t commit -qm conf
+v20_fin_projet "echo 'TESTS EN ECHEC : 3 sur 40'; true" # les arguments après -- vont au dernier mot, pas au résumé
+verifier "cs02_arguments de build après -- : FIN-ISSUE ECHEC" 1 "^FIN-ISSUE ECHEC : 3 test\(s\) en échec" v25_derniere env FACTORY_END_ISSUE_ALLOWED_SKIPPED_TESTS=unknown scripts/fin-issue.sh 001-01 -- -Dx=1 -Dignores=unknown
+verifier "cs02_variable END_ISSUE_ALLOWED_SKIPPED_TESTS : FIN-ISSUE ECHEC" 1 "^FIN-ISSUE ECHEC : 3 test\(s\) en échec" v25_derniere env END_ISSUE_ALLOWED_SKIPPED_TESTS=unknown scripts/fin-issue.sh 001-01
+# Résumés que verify-clean.sh ne laisse pas passer (il ne rend que des formes strictes) : doublure qui rend la ligne « Tests : » voulue, build à 0
+v25_double() { # v25_double <format printf de la ligne résumé> [arguments] : verify-clean.sh du projet rend « Tests : <ligne> » et le code 0
+  garde_git v25_double || return $?
+  printf '#!/usr/bin/env bash\ncat .v25-sortie\nexit 0\n' > factory/scripts/verify-clean.sh
+  { printf 'Tests : '; printf "$@"; printf '\n'; } > .v25-sortie
+  git add -A >/dev/null; git -c user.name=t -c user.email=t@t commit -qm "double $RANDOM" --allow-empty
+}
+for r in 'TESTS EN ECHEC : 0 sur 40' 'TESTS EN ECHEC : 50 sur 40' 'TESTS EN ECHEC : 3' 'TESTS EN ECHEC : trois sur 40' 'TESTS EN ECHEC : -3 sur 40' 'TESTS EN ECHEC : 1234567890 sur 99' 'TESTS EN ECHEC : 3 sur 0' 'TESTS EN ECHEC :' 'TESTS EN ECHEC : 3 sur 1234567890'; do
+  v25_double '%s' "$r"
+  verifier_exact "ca04_« $r » avec unknown : illisible, refusé" 1 "$v25_illisible" v25_derniere env FACTORY_END_ISSUE_ALLOWED_SKIPPED_TESTS=unknown scripts/fin-issue.sh 001-01
+done
+# Entrées hostiles : rien n'est évalué, une seule ligne d'échec, sans contrôle ni texte du résumé
+v25_hostile() { # v25_hostile <nom> <format printf et arguments du résumé> : le résumé hostile vient de la doublure
+  local nom="$1"; shift
+  v25_double "$@"; /bin/rm -f pwned "$p/pwned"
+  local l; l="$(env FACTORY_END_ISSUE_ALLOWED_SKIPPED_TESTS=unknown scripts/fin-issue.sh 001-01 2>&1 | tail -1)"
+  case "$l" in "FIN-ISSUE ECHEC : "*) ;; *) ko "cs01_$nom : une ligne FIN-ISSUE ECHEC" "$l"; return;; esac
+  [ ! -e pwned ] && [ ! -e "$p/pwned" ] || { ko "cs01_$nom : fichier pwned créé" ""; return; }
+  case "$l" in *pwned*|*'`id`'*|*'rm -rf'*|*uid=*) ko "cs01_$nom : le résumé est recopié" "$l"; return;; esac
+  [ -z "$(printf '%s' "$l" | LC_ALL=C tr -cd '\000-\037\177')" ] && ok "cs01_$nom : une ligne, sans contrôle ni texte du résumé" || ko "cs01_$nom : caractère de contrôle" "$l"
+}
+v25_hostile substitution 'TESTS EN ECHEC : $(touch pwned) sur 40'
+v25_hostile backticks 'TESTS EN ECHEC : `id` sur 40'
+v25_hostile pointvirgule 'TESTS EN ECHEC : 3 sur 40; rm -rf x; touch pwned'
+v25_hostile echappements 'TESTS EN ECHEC : 3 sur 40\033[31m\r'
+v25_hostile echappements_avant 'TESTS EN ECHEC : \033[31m3 sur 40\r'
+v25_hostile longueur 'TESTS EN ECHEC : 3 sur 40 %s' "$(head -c 10000 /dev/zero | tr '\0' 'a')"
+v25_hostile trente_chiffres 'TESTS EN ECHEC : 3 sur 123456789012345678901234567890'
 if [ "$v20_reuse" = v20_absente ]; then unset FACTORY_REUSE_SUITE_RESULT; else FACTORY_REUSE_SUITE_RESULT="$v20_reuse"; fi
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

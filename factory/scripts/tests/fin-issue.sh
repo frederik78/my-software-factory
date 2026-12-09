@@ -393,4 +393,43 @@ v25_double '%s\nTests : %s' 'TESTS OK : 5 vérifications' 'TESTS PARTIELS 1 sect
 verifier_exact "ca08_TESTS OK puis TESTS PARTIELS : le dernier est lu, refusé" 1 "$v25_partielle" v25_derniere scripts/fin-issue.sh 001-01
 if [ "$v20_reuse" = v20_absente ]; then unset FACTORY_REUSE_SUITE_RESULT; else FACTORY_REUSE_SUITE_RESULT="$v20_reuse"; fi
 fi
+if section "fin-issue.sh : documentation, version et périmètre du PRD 025 (issue 025-02)" \
+  'factory/*' docs/prd/025-fin-issue-resume-suite.md docs/issues/025- scripts/criteres-sans-test.sh scripts/fin-issue.sh; then
+fi25_etat() { if depot_git "$depot"; then git -C "$depot" status --porcelain --untracked-files=all --ignored; else (cd "$depot" && find . -type f -exec cksum {} + | sort); fi; }
+fi25_etat_avant="$(fi25_etat)" # état au début de la section, comparé à celui de sa fin (CA-10)
+fi25_entete() { sed -n '/^set -uo pipefail$/q;p' "$depot/factory/scripts/fin-issue.sh"; } # l'en-tête (aide) : les lignes avant « set -uo pipefail »
+fi25_dit() { local t; for t in "$@"; do fi25_entete | grep -qF -e "$t" || { echo "« $t » absent de l'en-tête de fin-issue.sh"; return 1; }; done; }
+verifier "ca09_l_en_tete_nomme_les_deux_familles_et_dit_qu_elles_sont_toujours_refusees" 0 "" fi25_dit 'TESTS EN ECHEC' 'TESTS PARTIELS' 'toujours refusé'
+verifier "ca09_l_en_tete_precise_la_portee_de_unknown" 0 "" fi25_dit "unknown : tolère un résumé sans nombre lisible d'un autre outil de test, jamais « TESTS EN ECHEC » ni « TESTS PARTIELS »"
+fi25_version() { lire_depot "$depot" factory/VERSION | head -n1; }
+verifier "ca09_version_au_moins_1_38_0" 0 "" plus_recente_ou_egale "$(fi25_version)" 1.38.0
+fi25_zone() { # fi25_zone <chemin> <ERE de début> <texte fixe>... : la section (jusqu'au « ## » suivant) contient chaque texte
+  local c="$1" a="$2" z t; shift 2
+  z="$(lire_depot "$depot" "$c" | awk -v a="$a" '$0 ~ a && !d { d = 1; print; next } d && /^## / { exit } d')"
+  [ -n "$z" ] || { echo "section « $a » absente de $c"; return 1; }
+  for t in "$@"; do grep -qF -e "$t" <<<"$z" || { echo "« $t » absent de la section « $a » de $c"; return 1; }; done
+}
+verifier "ca09_changelog_decrit_le_changement" 0 "" fi25_zone factory/CHANGELOG.md '^## 1\.38\.0$' 'F-18' 'PRD 025' 'TESTS EN ECHEC' 'TESTS PARTIELS' 'x test(s) en échec' 'suite de tests partielle : aucun succès annoncé' 'Changement de comportement'
+verifier "ca09_changelog_1_38_0_precede_1_37_0" 0 "" test "$(lire_depot "$depot" factory/CHANGELOG.md | grep -E '^## ' | grep -A1 -E '^## 1\.38\.0$' | tr '\n' ' ')" = "## 1.38.0 ## 1.37.0 "
+verifier "ca09_upgrade_decrit_le_changement" 0 "" fi25_zone factory/UPGRADE.md '^## .*\(1\.38\.0\)$' 'TESTS EN ECHEC' 'TESTS PARTIELS' 'Changement de comportement' 'unknown'
+verifier "ca09_upgrade_section_1_38_0_avant_1_37_0" 0 "" test "$(lire_depot "$depot" factory/UPGRADE.md | grep -E '^## .*\([0-9.]+\)$' | grep -o -E '\([0-9.]+\)$' | sed -n '1,2p' | tr '\n' ' ')" = "(1.38.0) (1.37.0) "
+# Périmètre (CS-03, CA-09 pour les prompts) : les fichiers modifiés par les commits du besoin, lus dans l'historique (sans historique : sans objet)
+fi25_historique() { depot_git "$depot" && git -C "$depot" rev-parse -q --verify develop >/dev/null; }
+fi25_plages() { # plages de commits du besoin, une par ligne : celle de chaque branche 025-0x fusionnée, puis celle de la branche 025-02 en cours
+  local m b mb
+  git -C "$depot" log --merges --format=%H --grep="^Merge branch '[a-z]*/025-0" | while read -r m; do echo "$m^1..$m^2"; done
+  b="$(git -C "$depot" rev-parse --abbrev-ref HEAD)"
+  case "$b" in */025-02-*) mb="$(git -C "$depot" merge-base develop HEAD)" && echo "$mb..HEAD" ;; esac
+}
+fi25_fichiers() { local r; for r in $(fi25_plages); do git -C "$depot" log --no-merges --format= --name-only "$r"; done | grep -v '^$' | LC_ALL=C sort -u; }
+fi25_hors_perimetre() { fi25_historique || return 0; local f; for f in $(fi25_fichiers); do
+    case "$f" in factory/scripts/fin-issue.sh|factory/scripts/tests/*|docs/*|factory/VERSION|factory/CHANGELOG.md|factory/UPGRADE.md|backlog.md) ;; *) echo "$f"; return 1 ;; esac; done; }
+verifier "cs03_les_commits_du_besoin_ne_modifient_que_les_fichiers_permis" 0 "" fi25_hors_perimetre
+fi25_prompts() { fi25_historique || return 0; ! fi25_fichiers | grep -E '^(factory/prompts/|factory/claude/|\.claude/)' ; }
+verifier "ca09_aucun_prompt_ni_regle_de_refus_modifie_par_les_commits_du_besoin" 0 "" fi25_prompts
+fi25_sans_test() { local i s r=0; for i in 025-01 025-02; do s="$(cd "$depot" && scripts/criteres-sans-test.sh $i)" || r=1; grep -q '^OK ' <<<"$s" || { echo "$s"; r=1; }; done; return $r; }
+verifier "ca10_criteres_sans_test_ne_rend_rien_pour_les_issues_025_01_et_025_02" 0 "" fi25_sans_test
+fi25_effets() { [ "$(fi25_etat)" = "$fi25_etat_avant" ] || { echo "dépôt de travail modifié depuis le début de la section"; return 1; }; }
+verifier "ca10_la_section_ne_modifie_aucun_fichier_du_depot_de_travail" 0 "" fi25_effets
+fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

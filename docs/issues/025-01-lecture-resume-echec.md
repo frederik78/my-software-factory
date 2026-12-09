@@ -3,7 +3,7 @@ id: 025-01
 titre: fin-issue.sh : lecture du résumé d'échec « TESTS EN ECHEC x sur n »
 prd: docs/prd/025-fin-issue-resume-suite.md
 besoin: F-18
-statut: À faire
+statut: En cours
 depend_de: []
 criteres: [CA-01, CA-02, CA-03, CA-04, CS-01, CS-02]
 branche: feat/025-01-lecture-resume-echec

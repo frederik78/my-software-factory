@@ -28,3 +28,8 @@ Un test par critère, RED puis GREEN ; cas de la revue 1 de 023-01 (trois consta
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - Zone partagée : consigner.sh (aucune autre issue en cours le touche à la création).
 - 2026-12-09 : FIN-ISSUE OK 026-01 399e571 : 6295 tests, 0 échec, 0 ignoré
+- 2026-12-09 : CA-03 et CA-06 : la note RG-12 sur la sortie d'erreur n'est pas testée ici, elle est livrée par 026-02.
+- 2026-12-09 : mode parallèle : un relecteur abaissé garde son verdict déclaré.
+- 2026-12-09 : « aucunéé » n'est pas un mot d'absence ; « aucun… » en est un. Une parenthèse non fermée vaut un texte vide ; la ligne r4 est ignorée (RG-01).
+- 2026-12-09 : MINEUR 3 (non corrigé) : sous bash 3.2, la locale UTF-8 donne une différence pour les lettres hors de la liste fermée.
+- 2026-12-09 : fin-issue a d'abord échoué sur ca25_non_regression (référence dépendante de la date du jour, échec aussi sur develop) ; corrigé par fix/ca25-golden-age (8870e4f), fusionné dans develop.

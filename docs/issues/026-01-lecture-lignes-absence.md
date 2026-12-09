@@ -3,12 +3,12 @@ id: 026-01
 titre: consigner.sh : lignes de gravité qui disent une absence
 prd: docs/prd/026-consigner-lignes-absence.md
 besoin: F-52
-statut: En revue
+statut: Fait
 depend_de: []
 criteres: [CA-01, CA-02, CA-03, CA-04, CA-05, CA-06, CA-07, CS-02]
 branche: feat/026-01-lecture-lignes-absence
-commits: []
-revue:
+commits: [136218e, 63b9182, fae0f59, b3d58f9, 1ab6cb3, 56bb587, 5d8e6ed, 22f280f, 399e571]
+revue: docs/reviews/026-01.md
 ---
 
 ## Objectif
@@ -27,3 +27,4 @@ Un test par critère, RED puis GREEN ; cas de la revue 1 de 023-01 (trois consta
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - Zone partagée : consigner.sh (aucune autre issue en cours le touche à la création).
+- 2026-12-09 : FIN-ISSUE OK 026-01 399e571 : 6295 tests, 0 échec, 0 ignoré

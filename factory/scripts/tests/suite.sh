@@ -1227,6 +1227,7 @@ d22_fichiers="suite.sh criteres-sans-test.sh etat-issues.sh dashboard.sh hook-ag
 d22_fichiers="$d22_fichiers release-en-attente.sh consigner.sh maj-skills.sh taille-revue.sh demarrer-issue.sh" # fichiers de tests ajoutés depuis 022-02, un par ligne : la ligne ci-dessus reste celle de 022-02 (CA-10 la compare à ses commits)
 d22_fichiers="$d22_fichiers doc-revue-parallele.sh" # fichier de tests ajouté par 006-07
 d22_fichiers="$d22_fichiers lancer-suite.sh" # fichier de tests ajouté par 021-01
+d22_fichiers="$d22_fichiers doc-controle-fusion.sh" # fichier de tests ajouté par 018-04
 d22_fichiers="$d22_fichiers fusionner-issue.sh" # fichier de tests ajouté par 021-03
 d22_compte() { grep -c -E -- "$1" "$2"; return 0; } # d22_compte <motif> <fichier> : nombre de lignes qui correspondent (0 compris)
 verifier_exact "ca09_run_sh_sans_section_ni_declaration_de_test" 0 "0" d22_compte '^(if section |[[:space:]]*(verifier|verifier_exact|verdict_cas|ok|ko) )' "$ici/run.sh"

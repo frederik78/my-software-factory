@@ -42,12 +42,12 @@ AGENT_MODEL_QUALITY=
 AGENT_EFFORT_QUALITY=
 AGENT_MODEL_SECURITY=
 AGENT_EFFORT_SECURITY=
-REVIEW_MODE=parallele
+REVIEW_MODE=parallel
 MAX_REVIEW_ITERATIONS=6
 MAX_CRITERIA_PER_ISSUE=10
-CLEANUP_AFTER_MERGE=non
-AUTO_CLOSE_NEED=non
-AUTO_START=non
+CLEANUP_AFTER_MERGE=no
+AUTO_CLOSE_NEED=no
+AUTO_START=no
 NOTIFICATION_COMMAND=
 NOTIFICATION_RECIPIENT=moi@example.com
 NOTIFICATION_SENDER=
@@ -55,7 +55,7 @@ END_ISSUE_BUILD_ARGUMENTS=
 END_ISSUE_ALLOWED_SKIPPED_TESTS=
 AGENTS_SILENCE_MINUTES=5
 AGENTS_REMOVAL_MINUTES=60
-DASHBOARD_THEME=clair
+DASHBOARD_THEME=light
 WIP_LIMIT_ISSUES_IN_PROGRESS=3
 WIP_LIMIT_ISSUES_IN_REVIEW=3
 WIP_LIMIT_NEEDS_IN_PROGRESS=3
@@ -90,16 +90,16 @@ mr_env_accepte() { FACTORY_REVIEW_MODE="$1" mr_accepte "$1"; }
 mr_env_refuse() { FACTORY_REVIEW_MODE="$1" mr_refuse "$1"; }
 mr_fichier() { printf 'REVIEW_MODE=%s\n' "$1" > "${2:-.factory.conf}"; }
 p="$(nouveau_projet)"; cd "$p" || exit 1
-verifier "ca01_sans REVIEW_MODE : parallele, code 0" 0 "" mr_accepte parallele
-mr_fichier unique
-verifier "ca01_REVIEW_MODE=unique dans .factory.conf : unique" 0 "" mr_accepte unique
-mr_fichier parallele .factory.local.conf
-verifier "ca01_.factory.local.conf l'emporte sur .factory.conf" 0 "" mr_accepte parallele
-verifier "ca01_FACTORY_REVIEW_MODE l'emporte sur les deux fichiers" 0 "" mr_env_accepte unique
+verifier "ca01_sans REVIEW_MODE : parallel, code 0" 0 "" mr_accepte parallel
+mr_fichier single
+verifier "ca01_REVIEW_MODE=single dans .factory.conf : single" 0 "" mr_accepte single
+mr_fichier parallel .factory.local.conf
+verifier "ca01_.factory.local.conf l'emporte sur .factory.conf" 0 "" mr_accepte parallel
+verifier "ca01_FACTORY_REVIEW_MODE l'emporte sur les deux fichiers" 0 "" mr_env_accepte single
 rm -f .factory.local.conf; mr_fichier ''
 verifier "ca01_REVIEW_MODE vide dans .factory.conf : refusé (64)" 0 "" mr_refuse ''
 verifier "ca01_FACTORY_REVIEW_MODE vide (variable définie) : refusé (64)" 0 "" mr_env_refuse ''
-for v in autre Parallele UNIQUE; do
+for v in autre Parallel SINGLE; do
   mr_fichier "$v"; verifier "ca01_REVIEW_MODE=$v dans .factory.conf : refusé (64), message sans la valeur" 0 "" mr_refuse "$v"
   rm -f .factory.conf; mr_fichier "$v" .factory.local.conf
   verifier "ca01_REVIEW_MODE=$v dans .factory.local.conf : refusé (64)" 0 "" mr_refuse "$v"
@@ -108,9 +108,9 @@ for v in autre Parallele UNIQUE; do
 done
 
 # CA-02
-rm -f .factory.local.conf; mr_fichier unique; printf 'AGENT_MODEL_SECURITY=opus\nAGENT_EFFORT_SECURITY=high\nAGENT_MODEL_QUALITY=haiku\n' >> .factory.conf
-ca02_liste() { scripts/config-factory.sh | grep -x -e 'REVIEW_MODE=unique' -e 'AGENT_MODEL_COMPLIANCE=' -e 'AGENT_EFFORT_COMPLIANCE=' -e 'AGENT_MODEL_QUALITY=haiku' -e 'AGENT_EFFORT_QUALITY=' -e 'AGENT_MODEL_SECURITY=opus' -e 'AGENT_EFFORT_SECURITY=high' | wc -l | tr -d ' '; }
-verifier "ca02_sans argument : REVIEW_MODE=unique et les six clés avec leurs valeurs effectives (7 lignes)" 0 "^7$" ca02_liste
+rm -f .factory.local.conf; mr_fichier single; printf 'AGENT_MODEL_SECURITY=opus\nAGENT_EFFORT_SECURITY=high\nAGENT_MODEL_QUALITY=haiku\n' >> .factory.conf
+ca02_liste() { scripts/config-factory.sh | grep -x -e 'REVIEW_MODE=single' -e 'AGENT_MODEL_COMPLIANCE=' -e 'AGENT_EFFORT_COMPLIANCE=' -e 'AGENT_MODEL_QUALITY=haiku' -e 'AGENT_EFFORT_QUALITY=' -e 'AGENT_MODEL_SECURITY=opus' -e 'AGENT_EFFORT_SECURITY=high' | wc -l | tr -d ' '; }
+verifier "ca02_sans argument : REVIEW_MODE=single et les six clés avec leurs valeurs effectives (7 lignes)" 0 "^7$" ca02_liste
 verifier "ca02_--mode-revue avec un argument de plus : usage (64)" 64 "^Usage" scripts/config-factory.sh --mode-revue x
 verifier "ca02_--max-iterations suivi de --mode-revue : usage (64)" 64 "^Usage" scripts/config-factory.sh --max-iterations --mode-revue
 verifier "ca02_--max-iterations inchangé (3 par défaut)" 0 "^3$" scripts/config-factory.sh --max-iterations
@@ -119,18 +119,18 @@ verifier "ca02_--max-criteres inchangé (10 par défaut)" 0 "^10$" scripts/confi
 # CS-01
 rm -f .factory.conf
 long="$(awk 'BEGIN { for (i = 0; i < 10000; i++) printf "a" }')"
-for v in 'parallele; touch marque' '$(touch marque)' '`touch marque`' 'unique parallele' '../x' "$long" PARALLELE; do
+for v in 'parallel; touch marque' '$(touch marque)' '`touch marque`' 'single parallel' '../x' "$long" PARALLEL; do
   mr_fichier "$v"; verifier "cs01_.factory.conf « ${v:0:24} » : 64, rien exécuté, valeur absente du message" 0 "" mr_refuse "$v"
   rm -f .factory.conf; mr_fichier "$v" .factory.local.conf
   verifier "cs01_.factory.local.conf « ${v:0:24} » : 64, rien exécuté, valeur absente du message" 0 "" mr_refuse "$v"
   rm -f .factory.local.conf
   verifier "cs01_FACTORY_REVIEW_MODE « ${v:0:24} » : 64, rien exécuté, valeur absente du message" 0 "" mr_env_refuse "$v"
 done
-verifier "cs01_FACTORY_REVIEW_MODE « unique, saut de ligne, AGENT_MODEL=x » : 64, rien sur la sortie standard" 0 "" mr_env_refuse $'unique\nAGENT_MODEL=x'
-verifier "cs01_FACTORY_REVIEW_MODE « unique » suivi d'un saut de ligne final : 64" 0 "" mr_env_refuse $'unique\n'
-verifier "cs01_FACTORY_REVIEW_MODE « Unique » avec espace final : 64" 0 "" mr_env_refuse 'Unique '
-printf '  REVIEW_MODE = unique  \n' > .factory.conf
-verifier "cs01_valeur valide avec espaces de bord dans .factory.conf : règle existante du lecteur (unique)" 0 "" mr_accepte unique
+verifier "cs01_FACTORY_REVIEW_MODE « single, saut de ligne, AGENT_MODEL=x » : 64, rien sur la sortie standard" 0 "" mr_env_refuse $'single\nAGENT_MODEL=x'
+verifier "cs01_FACTORY_REVIEW_MODE « single » suivi d'un saut de ligne final : 64" 0 "" mr_env_refuse $'single\n'
+verifier "cs01_FACTORY_REVIEW_MODE « Single » avec espace final : 64" 0 "" mr_env_refuse 'Single '
+printf '  REVIEW_MODE = single  \n' > .factory.conf
+verifier "cs01_valeur valide avec espaces de bord dans .factory.conf : règle existante du lecteur (single)" 0 "" mr_accepte single
 rm -f .factory.conf
 
 # CA-03, CA-04, CS-02 : enveloppes des trois relecteurs (prompts et entrées de factory/claude/roles.conf jetables : les vrais sont ceux des issues 006-02 et 006-08)
@@ -176,10 +176,10 @@ ca04_sans_ecriture() { # trois enveloppes, aucune avec Write ni Edit, même si u
   rm -rf .claude/agents; ./factory/sync-claude.sh >/dev/null 2>&1 || return 1
   champ_agent code-reviewer-conformite 'tools: Read, Glob, Grep, Bash' && champ_agent code-reviewer-qualite 'tools: Read, Glob, Grep' && champ_agent code-reviewer-securite 'tools: Read, Glob, Grep, Bash'
 }
-printf 'REVIEW_MODE=unique\n' > .factory.conf
-verifier "ca04_REVIEW_MODE=unique : les trois enveloppes sont générées, aucune avec Write ni Edit" 0 "" ca04_sans_ecriture
-printf 'REVIEW_MODE=parallele\n' > .factory.conf
-verifier "ca04_REVIEW_MODE=parallele : les trois enveloppes sont générées, aucune avec Write ni Edit" 0 "" ca04_sans_ecriture
+printf 'REVIEW_MODE=single\n' > .factory.conf
+verifier "ca04_REVIEW_MODE=single : les trois enveloppes sont générées, aucune avec Write ni Edit" 0 "" ca04_sans_ecriture
+printf 'REVIEW_MODE=parallel\n' > .factory.conf
+verifier "ca04_REVIEW_MODE=parallel : les trois enveloppes sont générées, aucune avec Write ni Edit" 0 "" ca04_sans_ecriture
 ca04_outil_refuse() { # ca04_outil_refuse <outil> : un relecteur qui déclare cet outil (casse comprise) ne l'a pas dans son enveloppe ; les autres outils restent
   prompt_relecteur securite opus high "Read, $1, mcp__savvy-progress__step, Grep"
   rm -rf .claude/agents; ./factory/sync-claude.sh >/dev/null 2>&1 || return 1
@@ -221,9 +221,9 @@ if section "PRD 009 / issue 009-01 : NETTOYAGE_APRES_FUSION, BESOIN_FAIT_AUTO, D
 # oo_* : cas de config-factory.sh --nettoyage-apres-fusion, --besoin-fait-auto, --demarrage-auto ; la configuration vient des fichiers du dépôt courant ou de FACTORY_<CLÉ>.
 oo_message() { # message exact attendu pour une valeur invalide (littéraux, sans la valeur)
   case "$1" in
-    CLEANUP_AFTER_MERGE) echo "CLEANUP_AFTER_MERGE invalide : oui ou non attendu (voir .factory.conf, .factory.local.conf, FACTORY_CLEANUP_AFTER_MERGE)." ;;
-    AUTO_CLOSE_NEED) echo "AUTO_CLOSE_NEED invalide : oui ou non attendu (voir .factory.conf, .factory.local.conf, FACTORY_AUTO_CLOSE_NEED)." ;;
-    AUTO_START) echo "AUTO_START invalide : oui ou non attendu (voir .factory.conf, .factory.local.conf, FACTORY_AUTO_START)." ;;
+    CLEANUP_AFTER_MERGE) echo "CLEANUP_AFTER_MERGE invalide : yes ou no attendu (voir .factory.conf, .factory.local.conf, FACTORY_CLEANUP_AFTER_MERGE)." ;;
+    AUTO_CLOSE_NEED) echo "AUTO_CLOSE_NEED invalide : yes ou no attendu (voir .factory.conf, .factory.local.conf, FACTORY_AUTO_CLOSE_NEED)." ;;
+    AUTO_START) echo "AUTO_START invalide : yes ou no attendu (voir .factory.conf, .factory.local.conf, FACTORY_AUTO_START)." ;;
   esac
 }
 oo_refuse() { # oo_refuse <clé> [VARIABLE=valeur...] : code 64, rien sur la sortie standard, message exact (donc sans la valeur), aucun fichier « marque »
@@ -241,51 +241,51 @@ oo_cas() { # oo_cas <clé> <env|conf|local> <valeur> <refus|valeur attendue> : l
   esac
   if [ "$attendu" = refus ]; then oo_refuse "$cle" ${args[@]+"${args[@]}"} || return 1; else oo_accepte "$cle" "$attendu" ${args[@]+"${args[@]}"} || return 1; fi
   for autre in $oo_cles; do
-    [ "$autre" = "$cle" ] || oo_accepte "$autre" non ${args[@]+"${args[@]}"} || return 1
+    [ "$autre" = "$cle" ] || oo_accepte "$autre" no ${args[@]+"${args[@]}"} || return 1
   done
   env ${args[@]+"${args[@]}"} scripts/config-factory.sh --max-iterations 2>&1 | grep_entier -x 3 || return 1
   [ ! -e marque ]
 }
 p="$(nouveau_projet)"; cd "$p" || exit 1
 
-# CA-01 : défaut non, trois niveaux, indépendance.
+# CA-01 : défaut no, trois niveaux, indépendance.
 for cle in $oo_cles; do
-  verifier "ca01_$cle : sans aucune configuration, non (code 0, sortie seule)" 0 "" oo_accepte "$cle" non
+  verifier "ca01_$cle : sans aucune configuration, no (code 0, sortie seule)" 0 "" oo_accepte "$cle" no
 done
 printf 'MAX_REVIEW_ITERATIONS=7\nNOTIFICATION_RECIPIENT=moi@example.com\n' > .factory.conf
 for cle in $oo_cles; do
-  verifier "ca01_$cle : .factory.conf sans les trois clés, non" 0 "" oo_accepte "$cle" non
+  verifier "ca01_$cle : .factory.conf sans les trois clés, no" 0 "" oo_accepte "$cle" no
 done
 for cle in $oo_cles; do
-  verifier "ca01_$cle=oui dans .factory.conf : oui, les deux autres restent à non" 0 "" oo_cas "$cle" conf oui oui
-  verifier "ca01_$cle=non dans .factory.conf : non" 0 "" oo_cas "$cle" conf non non
-  verifier "ca01_$cle=oui dans .factory.local.conf : oui, les deux autres restent à non" 0 "" oo_cas "$cle" local oui oui
-  verifier "ca01_FACTORY_$cle=oui : oui, les deux autres restent à non" 0 "" oo_cas "$cle" env oui oui
+  verifier "ca01_$cle=yes dans .factory.conf : yes, les deux autres restent à no" 0 "" oo_cas "$cle" conf yes yes
+  verifier "ca01_$cle=no dans .factory.conf : no" 0 "" oo_cas "$cle" conf no no
+  verifier "ca01_$cle=yes dans .factory.local.conf : yes, les deux autres restent à no" 0 "" oo_cas "$cle" local yes yes
+  verifier "ca01_FACTORY_$cle=yes : yes, les deux autres restent à no" 0 "" oo_cas "$cle" env yes yes
 done
 for cle in $oo_cles; do
-  printf 'AUTO_START=non\n%s=oui\nAUTO_CLOSE_NEED=non\nCLEANUP_AFTER_MERGE=non\n' "$cle" > .factory.conf; printf '%s=non\n' "$cle" > .factory.local.conf
-  verifier "ca01_$cle : .factory.local.conf (non) l'emporte sur .factory.conf (oui)" 0 "" oo_accepte "$cle" non
-  verifier "ca01_$cle : FACTORY_$cle (oui) l'emporte sur les deux fichiers (non)" 0 "" oo_accepte "$cle" oui "FACTORY_$cle=oui"
-  printf '%s=oui\n' "$cle" > .factory.local.conf; printf '%s=non\n' "$cle" > .factory.conf
-  verifier "ca01_$cle : .factory.local.conf (oui) l'emporte sur .factory.conf (non)" 0 "" oo_accepte "$cle" oui
-  verifier "ca01_$cle : FACTORY_$cle (non) l'emporte sur les deux fichiers (oui)" 0 "" oo_accepte "$cle" non "FACTORY_$cle=non"
+  printf 'AUTO_START=no\n%s=yes\nAUTO_CLOSE_NEED=no\nCLEANUP_AFTER_MERGE=no\n' "$cle" > .factory.conf; printf '%s=no\n' "$cle" > .factory.local.conf
+  verifier "ca01_$cle : .factory.local.conf (no) l'emporte sur .factory.conf (yes)" 0 "" oo_accepte "$cle" no
+  verifier "ca01_$cle : FACTORY_$cle (yes) l'emporte sur les deux fichiers (no)" 0 "" oo_accepte "$cle" yes "FACTORY_$cle=yes"
+  printf '%s=yes\n' "$cle" > .factory.local.conf; printf '%s=no\n' "$cle" > .factory.conf
+  verifier "ca01_$cle : .factory.local.conf (yes) l'emporte sur .factory.conf (no)" 0 "" oo_accepte "$cle" yes
+  verifier "ca01_$cle : FACTORY_$cle (no) l'emporte sur les deux fichiers (yes)" 0 "" oo_accepte "$cle" no "FACTORY_$cle=no"
   verifier "ca01_FACTORY_$cle vide (définie) l'emporte sur les fichiers et est refusée" 0 "" oo_refuse "$cle" "FACTORY_$cle="
 done
 rm -f .factory.conf .factory.local.conf
 
 # CA-02 : valeurs invalides refusées (environnement, fichiers), valeur valide rognée dans un fichier.
 for cle in $oo_cles; do
-  for v in Oui OUI NON Non true 1 vrai 'oui non' 'oui ' ' non' ''; do
+  for v in Yes YES NO No true 1 vrai 'yes no' 'yes ' ' no' ''; do
     verifier "ca02_FACTORY_$cle « $v » : 64, message sans la valeur, rien sur la sortie standard" 0 "" oo_cas "$cle" env "$v" refus
   done
-  for v in Oui OUI NON true 1 vrai 'oui non' ''; do
+  for v in Yes YES NO true 1 vrai 'yes no' ''; do
     verifier "ca02_$cle « $v » dans .factory.conf : 64, message sans la valeur" 0 "" oo_cas "$cle" conf "$v" refus
     verifier "ca02_$cle « $v » dans .factory.local.conf : 64, message sans la valeur" 0 "" oo_cas "$cle" local "$v" refus
   done
-  rm -f .factory.local.conf; printf '  %s = oui  \n' "$cle" > .factory.conf
-  verifier "ca02_$cle valide avec espaces de bord dans .factory.conf : rognée, oui" 0 "" oo_accepte "$cle" oui
-  printf '\t%s=non \r\n' "$cle" > .factory.conf
-  verifier "ca02_$cle valide avec tabulation, espace final et CRLF dans .factory.conf : rognée, non" 0 "" oo_accepte "$cle" non
+  rm -f .factory.local.conf; printf '  %s = yes  \n' "$cle" > .factory.conf
+  verifier "ca02_$cle valide avec espaces de bord dans .factory.conf : rognée, yes" 0 "" oo_accepte "$cle" yes
+  printf '\t%s=no \r\n' "$cle" > .factory.conf
+  verifier "ca02_$cle valide avec tabulation, espace final et CRLF dans .factory.conf : rognée, no" 0 "" oo_accepte "$cle" no
 done
 rm -f .factory.conf
 
@@ -299,7 +299,7 @@ AGENT_MODEL_QUALITY=
 AGENT_EFFORT_QUALITY=
 AGENT_MODEL_SECURITY=
 AGENT_EFFORT_SECURITY=
-REVIEW_MODE=parallele
+REVIEW_MODE=parallel
 MAX_REVIEW_ITERATIONS=3
 MAX_CRITERIA_PER_ISSUE=10
 NOTIFICATION_COMMAND=
@@ -309,7 +309,7 @@ END_ISSUE_BUILD_ARGUMENTS=
 END_ISSUE_ALLOWED_SKIPPED_TESTS=
 AGENTS_SILENCE_MINUTES=5
 AGENTS_REMOVAL_MINUTES=60
-DASHBOARD_THEME=clair
+DASHBOARD_THEME=light
 WIP_LIMIT_ISSUES_IN_PROGRESS=3
 WIP_LIMIT_ISSUES_IN_REVIEW=3
 WIP_LIMIT_NEEDS_IN_PROGRESS=3
@@ -324,14 +324,14 @@ REUSE_SUITE_RESULT=yes
 VERSION_FILE=" # REUSE_SUITE_RESULT : clé ajoutée par le PRD 013 (013-02), dernière de la liste
 liste_sans_nouvelles() { scripts/config-factory.sh | grep -v -x -e 'CLEANUP_AFTER_MERGE=.*' -e 'AUTO_CLOSE_NEED=.*' -e 'AUTO_START=.*'; }
 verifier_exact "ca03_sans option, sans clé : les autres lignes sont celles d'avant, dans le même ordre" 0 "$ancienne_liste" liste_sans_nouvelles
-verifier_exact "ca03_sans option, sans clé : CLEANUP_AFTER_MERGE=non, AUTO_CLOSE_NEED=non, AUTO_START=non" 0 "AUTO_CLOSE_NEED=non
-AUTO_START=non
-CLEANUP_AFTER_MERGE=non" nouvelles_lignes
-printf 'AUTO_START=oui\nMAX_REVIEW_ITERATIONS=6\nAUTO_CLOSE_NEED = non\n' > .factory.conf; printf 'CLEANUP_AFTER_MERGE=oui\n' > .factory.local.conf
-verifier_exact "ca03_sans option, trois niveaux : chaque clé a sa valeur effective" 0 "AUTO_CLOSE_NEED=non
-AUTO_START=non
-CLEANUP_AFTER_MERGE=oui" env FACTORY_AUTO_START=non sh -c 'scripts/config-factory.sh | grep -x -e "CLEANUP_AFTER_MERGE=.*" -e "AUTO_CLOSE_NEED=.*" -e "AUTO_START=.*" | sort'
-verifier_exact "ca03_sans option, valeur invalide : donnée telle que lue (comme les autres clés), code 0" 0 "AUTO_CLOSE_NEED=Oui" env FACTORY_AUTO_CLOSE_NEED=Oui sh -c 'scripts/config-factory.sh | grep -x "AUTO_CLOSE_NEED=.*"'
+verifier_exact "ca03_sans option, sans clé : CLEANUP_AFTER_MERGE=no, AUTO_CLOSE_NEED=no, AUTO_START=no" 0 "AUTO_CLOSE_NEED=no
+AUTO_START=no
+CLEANUP_AFTER_MERGE=no" nouvelles_lignes
+printf 'AUTO_START=yes\nMAX_REVIEW_ITERATIONS=6\nAUTO_CLOSE_NEED = no\n' > .factory.conf; printf 'CLEANUP_AFTER_MERGE=yes\n' > .factory.local.conf
+verifier_exact "ca03_sans option, trois niveaux : chaque clé a sa valeur effective" 0 "AUTO_CLOSE_NEED=no
+AUTO_START=no
+CLEANUP_AFTER_MERGE=yes" env FACTORY_AUTO_START=no sh -c 'scripts/config-factory.sh | grep -x -e "CLEANUP_AFTER_MERGE=.*" -e "AUTO_CLOSE_NEED=.*" -e "AUTO_START=.*" | sort'
+verifier_exact "ca03_sans option, valeur invalide : donnée telle que lue (comme les autres clés), code 0" 0 "AUTO_CLOSE_NEED=Yes" env FACTORY_AUTO_CLOSE_NEED=Yes sh -c 'scripts/config-factory.sh | grep -x "AUTO_CLOSE_NEED=.*"'
 rm -f .factory.conf .factory.local.conf
 for cle in $oo_cles; do
   verifier "ca03_$(oo_option "$cle") avec un argument de plus : usage (64)" 64 "^Usage" scripts/config-factory.sh "$(oo_option "$cle")" x
@@ -346,22 +346,22 @@ for cle in $oo_cles; do
 done
 verifier "ca03_--max-iterations inchangé (3 par défaut)" 0 "^3$" scripts/config-factory.sh --max-iterations
 verifier "ca03_--max-criteres inchangé (10 par défaut)" 0 "^10$" scripts/config-factory.sh --max-criteres
-verifier "ca03_--mode-revue inchangé (parallele par défaut)" 0 "^parallele$" scripts/config-factory.sh --mode-revue
+verifier "ca03_--mode-revue inchangé (parallel par défaut)" 0 "^parallel$" scripts/config-factory.sh --mode-revue
 verifier "ca03_l'usage cite les trois nouvelles options" 64 "nettoyage-apres-fusion.*besoin-fait-auto.*demarrage-auto" scripts/config-factory.sh --bidon
 
 # CS-01 : valeurs hostiles, jamais évaluées ni recopiées, sans effet sur les autres clés.
 long="$(awk 'BEGIN { for (i = 0; i < 10000; i++) printf "a" }')"
 for cle in $oo_cles; do
-  for v in 'oui; touch marque' '$(touch marque)' '`touch marque`' '../x' 'oui oui' 'OUI' 'Non ' "$long"; do
+  for v in 'yes; touch marque' '$(touch marque)' '`touch marque`' '../x' 'yes yes' 'YES' 'No ' "$long"; do
     for mode in conf local env; do
       verifier "cs01_$cle « ${v:0:22} » ($mode) : 64, aucun fichier marque, valeur absente du message, rien sur la sortie standard" 0 "" oo_cas "$cle" "$mode" "$v" refus
     done
   done
-  for v in $'non\nMAX_REVIEW_ITERATIONS=9' $'non\n' $'oui\n' $'oui\r'; do
+  for v in $'no\nMAX_REVIEW_ITERATIONS=9' $'no\n' $'yes\n' $'yes\r'; do
     verifier "cs01_FACTORY_$cle avec saut de ligne ou retour chariot (« $(printf '%s' "${v:0:12}" | tr '\n\r' '||') ») : 64, MAX_REVIEW_ITERATIONS inchangée" 0 "" oo_cas "$cle" env "$v" refus
   done
 done
-printf 'CLEANUP_AFTER_MERGE=$(touch marque)\nAUTO_CLOSE_NEED=oui; touch marque\nAUTO_START=`touch marque`\n' > .factory.conf
+printf 'CLEANUP_AFTER_MERGE=$(touch marque)\nAUTO_CLOSE_NEED=yes; touch marque\nAUTO_START=`touch marque`\n' > .factory.conf
 verifier "cs01_sans option, trois valeurs hostiles : liste affichée telle que lue (code 0), rien exécuté" 0 "" sh -c 'scripts/config-factory.sh >/dev/null 2>&1; [ ! -e marque ]'
 rm -f .factory.conf marque
 fi
@@ -371,22 +371,22 @@ if section "PRD 009 / issue 009-01 : .factory.conf, modèle et défauts (CA-04, 
   .factory.conf docs/ factory/scripts/config-factory.sh factory/scripts/etat-issues.sh factory/scripts/lib-config.sh factory/scripts/lib-issues.sh \
   factory/scripts/statuts.table factory/scripts/worktree-issue.sh factory/templates/.factory.conf scripts/config-factory.sh scripts/etat-issues.sh \
   scripts/worktree-issue.sh; then
-# Transition (PRD 020, issue 020-01) : le .factory.conf de ce dépôt et le modèle portent encore les anciens noms jusqu'à l'issue 020-02 ; les cas qui les lisent gardent ces noms.
-oo_cles_depot="NETTOYAGE_APRES_FUSION BESOIN_FAIT_AUTO DEMARRAGE_AUTO"
-oo_nouveau() { case "$1" in NETTOYAGE_APRES_FUSION) echo CLEANUP_AFTER_MERGE ;; BESOIN_FAIT_AUTO) echo AUTO_CLOSE_NEED ;; DEMARRAGE_AUTO) echo AUTO_START ;; esac; }
-oo_accepte_modele() { # oo_accepte_modele <ancien nom> <valeur attendue> : comme oo_accepte, mais la sortie d'erreur ne porte que les avertissements de transition du modèle
-  oo_lancer "$(oo_nouveau "$1")"; [ "$oo_code" -eq 0 ] && [ "$(cat "$p/oo-out")" = "$2" ] && ! grep -qv '^AVERTISSEMENT : clé ' "$p/oo-err"
+# Le .factory.conf de ce dépôt et le modèle portent les nouveaux noms et les nouvelles valeurs (PRD 020, issue 020-02) : aucun avertissement.
+oo_cles_depot="CLEANUP_AFTER_MERGE AUTO_CLOSE_NEED AUTO_START"
+oo_nouveau() { echo "$1"; }
+oo_accepte_modele() { # oo_accepte_modele <clé> <valeur attendue> : comme oo_accepte, sortie d'erreur vide
+  oo_lancer "$(oo_nouveau "$1")"; [ "$oo_code" -eq 0 ] && [ "$(cat "$p/oo-out")" = "$2" ] && [ ! -s "$p/oo-err" ]
 }
 nouvelles_lignes_sans_avertissement() { nouvelles_lignes 2>/dev/null; }
 oo_bloc() { # oo_bloc <chemin> <clé> : les lignes de commentaire contiguës juste au-dessus de la ligne « clé= » (rien si la clé est absente)
   lire_depot "$depot" "$1" | awk -v k="$2" '/^#/ { b = b $0 "\n"; next } index($0, k "=") == 1 { printf "%s", b; exit } { b = "" }'
 }
 oo_lignes_cle() { lire_depot "$depot" "$1" | grep -c "^$2[[:space:]]*="; } # nombre de lignes qui affectent la clé
-oo_regle() { # phrase propre à chaque clé : la règle qu'elle active et ce que la session fait à oui
+oo_regle() { # phrase propre à chaque clé : la règle qu'elle active et ce que la session fait à yes
   case "$1" in
-    NETTOYAGE_APRES_FUSION) echo "Règle 4 (nettoyage après fusion) : NETTOYAGE_APRES_FUSION=oui autorise la session à supprimer, sans demande, le worktree et la branche d'une issue fusionnée, après une fusion (que vous avez demandée ou que la session a faite sous D-86) et vérifiée (scripts/worktree-issue.sh nettoyer)." ;;
-    BESOIN_FAIT_AUTO) echo "Règle 3 (besoin clos) : BESOIN_FAIT_AUTO=oui autorise la session à clore, sans demande, un besoin dont toutes les issues sont terminées et fusionnées (sur une branche docs/…, jamais fusionnée sans votre demande)." ;;
-    DEMARRAGE_AUTO) echo "Règle 5 (démarrage) : DEMARRAGE_AUTO=oui autorise la session à démarrer, sans demande, les issues démarrables (scripts/etat-issues.sh --prochaine), 2 ou 3 à la fois au plus." ;;
+    CLEANUP_AFTER_MERGE) echo "Règle 4 (nettoyage après fusion) : CLEANUP_AFTER_MERGE=yes autorise la session à supprimer, sans demande, le worktree et la branche d'une issue fusionnée, après une fusion (que vous avez demandée ou que la session a faite sous D-86) et vérifiée (scripts/worktree-issue.sh nettoyer)." ;;
+    AUTO_CLOSE_NEED) echo "Règle 3 (besoin clos) : AUTO_CLOSE_NEED=yes autorise la session à clore, sans demande, un besoin dont toutes les issues sont terminées et fusionnées (sur une branche docs/…, que la session fusionne dès sa relecture, D-86)." ;;
+    AUTO_START) echo "Règle 5 (démarrage) : AUTO_START=yes autorise la session à démarrer, sans demande, les issues démarrables (scripts/etat-issues.sh --prochaine), 2 ou 3 à la fois au plus." ;;
   esac
 }
 oo_commentaire_dit() { # oo_commentaire_dit <chemin> <clé> <phrase exacte> : le commentaire de la clé contient la phrase (texte fixe)
@@ -396,32 +396,32 @@ for f in .factory.conf factory/templates/.factory.conf; do
   for cle in $oo_cles_depot; do
     verifier "ca04_$f : $cle a un commentaire juste au-dessus" 0 "" test -n "$(oo_bloc $f $cle)"
     verifier "ca04_$f : $cle est affectée une seule fois" 0 "" test "$(oo_lignes_cle $f $cle)" = 1
-    verifier "ca04_$f : le commentaire de $cle dit la règle activée et ce que la session fait à oui" 0 "" oo_commentaire_dit $f $cle "$(oo_regle $cle)"
-    verifier "ca04_$f : le commentaire de $cle dit que non est le défaut" 0 "" oo_commentaire_dit $f $cle "Défaut : non (la session propose l'action à l'utilisateur)."
+    verifier "ca04_$f : le commentaire de $cle dit la règle activée et ce que la session fait à yes" 0 "" oo_commentaire_dit $f $cle "$(oo_regle $cle)"
+    verifier "ca04_$f : le commentaire de $cle dit que no est le défaut" 0 "" oo_commentaire_dit $f $cle "Défaut : no (la session propose l'action à l'utilisateur)."
     verifier "ca04_$f : le commentaire de $cle dit que la clé ne donne le droit ni de pousser ni de fusionner" 0 "" oo_commentaire_dit $f $cle "Cette clé ne donne le droit ni de pousser ni de fusionner : l'utilisateur pousse et fusionne dans main ; la session ne fusionne dans develop que sous D-86."
   done
 done
 for cle in $oo_cles_depot; do
-  verifier "ca04_.factory.conf de ce dépôt : $cle=oui" 0 "" test "$(lire_depot "$depot" .factory.conf | grep -c "^$cle=oui\$")" = 1
-  verifier "ca04_modèle de .factory.conf : $cle=non" 0 "" test "$(lire_depot "$depot" factory/templates/.factory.conf | grep -c "^$cle=non\$")" = 1
+  verifier "ca04_.factory.conf de ce dépôt : $cle=yes" 0 "" test "$(lire_depot "$depot" .factory.conf | grep -c "^$cle=yes\$")" = 1
+  verifier "ca04_modèle de .factory.conf : $cle=no" 0 "" test "$(lire_depot "$depot" factory/templates/.factory.conf | grep -c "^$cle=no\$")" = 1
 done
 p="$(nouveau_projet)"; cd "$p" || exit 1
 lire_depot "$depot" factory/templates/.factory.conf > .factory.conf
 verifier "ca04_copie du modèle non modifiée : le fichier copié n'est pas vide" 0 "" test -s .factory.conf
 for cle in $oo_cles_depot; do
-  verifier "ca04_copie du modèle : valeur effective de $cle = non" 0 "" oo_accepte_modele "$cle" non
+  verifier "ca04_copie du modèle : valeur effective de $cle = no" 0 "" oo_accepte_modele "$cle" no
 done
-verifier_exact "ca04_copie du modèle : la liste donne trois non" 0 "AUTO_CLOSE_NEED=non
-AUTO_START=non
-CLEANUP_AFTER_MERGE=non" nouvelles_lignes_sans_avertissement
+verifier_exact "ca04_copie du modèle : la liste donne trois no" 0 "AUTO_CLOSE_NEED=no
+AUTO_START=no
+CLEANUP_AFTER_MERGE=no" nouvelles_lignes_sans_avertissement
 verifier "ca04_copie du modèle : la liste complète est acceptée sans erreur (code 0)" 0 "" sh -c 'scripts/config-factory.sh >/dev/null 2>&1'
 for cle in $oo_cles_depot; do
   nouveau="$(oo_nouveau "$cle")"
-  verifier "cs03_$cle : défaut non dans factory/scripts/lib-config.sh (clé $nouveau)" 0 "" test "$(lire_depot "$depot" factory/scripts/lib-config.sh | grep -Ec "^${nouveau}_DEFAUT=non( |\$)")" = 1
+  verifier "cs03_$cle : défaut no dans factory/scripts/lib-config.sh (clé $nouveau)" 0 "" test "$(lire_depot "$depot" factory/scripts/lib-config.sh | grep -Ec "^${nouveau}_DEFAUT=no( |\$)")" = 1
   verifier "cs03_$cle : scripts/config-factory.sh lit ce défaut (clé $nouveau)" 0 "" test "$(lire_depot "$depot" factory/scripts/config-factory.sh | grep -cF "$nouveau) echo \"\$${nouveau}_DEFAUT\" ;;")" = 1
-  verifier "cs03_$cle : aucun défaut à oui dans les deux scripts" 0 "" test "$(for f in factory/scripts/lib-config.sh factory/scripts/config-factory.sh; do lire_depot "$depot" $f; done | grep -Ec "($cle|$nouveau)(_DEFAUT)?[[:space:]]*=[[:space:]]*oui")" = 0
-  verifier "cs03_$cle : oui n'est pas écrit dans le modèle (aucune affectation)" 0 "" test "$(lire_depot "$depot" factory/templates/.factory.conf | grep -v "^[[:space:]]*#" | grep -Ec "$cle[[:space:]]*=[[:space:]]*oui")" = 0
-  verifier "cs03_$cle : oui est écrit dans le .factory.conf de ce dépôt" 0 "" test "$(lire_depot "$depot" .factory.conf | grep -Ec "^$cle=oui\$")" = 1
+  verifier "cs03_$cle : aucun défaut à yes dans les deux scripts" 0 "" test "$(for f in factory/scripts/lib-config.sh factory/scripts/config-factory.sh; do lire_depot "$depot" $f; done | grep -Ec "($cle|$nouveau)(_DEFAUT)?[[:space:]]*=[[:space:]]*yes")" = 0
+  verifier "cs03_$cle : yes n'est pas écrit dans le modèle (aucune affectation)" 0 "" test "$(lire_depot "$depot" factory/templates/.factory.conf | grep -v "^[[:space:]]*#" | grep -Ec "$cle[[:space:]]*=[[:space:]]*yes")" = 0
+  verifier "cs03_$cle : yes est écrit dans le .factory.conf de ce dépôt" 0 "" test "$(lire_depot "$depot" .factory.conf | grep -Ec "^$cle=yes\$")" = 1
 done
 fi
 if section "PRD 016 / issue 016-01 : clés de limites, de seuils et d'historique (CA-01)" \
@@ -592,8 +592,8 @@ t20_refus() { # t20_refus <ancien> <valeur> <option> <message attendu> : 64, rie
   [ "$t20_code" -eq 64 ] && [ ! -s "$p/t20-out" ] && [ "$(tail -n 1 "$p/t20-err")" = "$4" ]
 }
 verifier "ca09_MAX_ITERATIONS_REVUE=0 (ancien nom) : 64, message au nouveau nom et FACTORY_MAX_REVIEW_ITERATIONS" 0 "" t20_refus MAX_ITERATIONS_REVUE 0 --max-iterations "MAX_REVIEW_ITERATIONS invalide : entier >= 1 attendu (voir .factory.conf, .factory.local.conf, FACTORY_MAX_REVIEW_ITERATIONS)."
-verifier "ca09_MODE_REVUE=Unique (ancien nom) : 64, message au nouveau nom, valeur non recopiée" 0 "" t20_refus MODE_REVUE Unique --mode-revue "REVIEW_MODE invalide : unique ou parallele attendu (voir .factory.conf, .factory.local.conf, FACTORY_REVIEW_MODE)."
-verifier "ca09_DEMARRAGE_AUTO=peut-être (ancien nom) : 64, message au nouveau nom, valeur non recopiée" 0 "" t20_refus DEMARRAGE_AUTO "peut-être" --demarrage-auto "AUTO_START invalide : oui ou non attendu (voir .factory.conf, .factory.local.conf, FACTORY_AUTO_START)."
+verifier "ca09_MODE_REVUE=Unique (ancien nom) : 64, message au nouveau nom, valeur non recopiée" 0 "" t20_refus MODE_REVUE Unique --mode-revue "REVIEW_MODE invalide : single ou parallel attendu (voir .factory.conf, .factory.local.conf, FACTORY_REVIEW_MODE)."
+verifier "ca09_DEMARRAGE_AUTO=peut-être (ancien nom) : 64, message au nouveau nom, valeur non recopiée" 0 "" t20_refus DEMARRAGE_AUTO "peut-être" --demarrage-auto "AUTO_START invalide : yes ou no attendu (voir .factory.conf, .factory.local.conf, FACTORY_AUTO_START)."
 rm -f .factory.conf
 
 # CS-01 : valeurs hostiles sous l'ancien et le nouveau nom, en fichier et en variable : jamais exécutées, refus des valeurs numériques et de fonctions, affichage tel quel
@@ -645,6 +645,93 @@ printf 'XMAX_ITERATIONS_REVUE=9\nMAX_REVIEW_ITERATIONSX=9\n' > .factory.local.co
 verifier_exact "cs04_noms voisins dans .factory.local.conf : défaut 3, sans avertissement" 0 "3" scripts/config-factory.sh --max-iterations
 verifier_exact "cs04_FACTORY_MAX_ITERATIONS_REVUEX et FACTORY_MAX_REVIEW_ITERATIONSX : défaut 3, sans avertissement" 0 "3" env FACTORY_MAX_ITERATIONS_REVUEX=9 FACTORY_MAX_REVIEW_ITERATIONSX=9 scripts/config-factory.sh --max-iterations
 rm -f .factory.conf .factory.local.conf
+fi
+
+if section "PRD 020 / issue 020-02 : valeurs anglaises et leur transition, configuration du dépôt (CA-10, CS-05, CA-15)" \
+  factory/scripts/config-factory.sh factory/scripts/lib-config.sh factory/scripts/tests scripts/config-factory.sh .factory.conf factory/templates/.factory.conf; then
+p="$(nouveau_projet)"; cd "$p" || exit 1
+# CA-10 : valeurs anglaises sans avertissement, anciennes valeurs traduites avec l'avertissement de RG-09, toute autre valeur refusée (64, jamais yes ni parallel par accident)
+v20_message() { # v20_message <clé> <attendu : « yes ou no », « single ou parallel »...>
+  printf '%s invalide : %s attendu (voir .factory.conf, .factory.local.conf, FACTORY_%s).' "$1" "$2" "$1"
+}
+v20_avert() { printf 'AVERTISSEMENT : valeur %s obsolète pour %s : écrivez %s' "$1" "$2" "$3"; }
+for spec in CLEANUP_AFTER_MERGE:--nettoyage-apres-fusion AUTO_CLOSE_NEED:--besoin-fait-auto AUTO_START:--demarrage-auto; do
+  cle="${spec%%:*}"; option="${spec#*:}"; rm -f .factory.conf .factory.local.conf
+  verifier_exact "ca10_$cle sans réglage : no" 0 "no" scripts/config-factory.sh "$option"
+  verifier_exact "ca10_$cle=yes : accepté, sans avertissement" 0 "yes" env "FACTORY_$cle=yes" scripts/config-factory.sh "$option"
+  verifier_exact "ca10_$cle=no : accepté, sans avertissement" 0 "no" env "FACTORY_$cle=no" scripts/config-factory.sh "$option"
+  verifier_exact "ca10_$cle=oui (ancienne valeur) : yes, avec l'avertissement de RG-09" 0 "$(v20_avert oui "$cle" yes)
+yes" env "FACTORY_$cle=oui" scripts/config-factory.sh "$option"
+  verifier_exact "ca10_$cle=non (ancienne valeur) : no, avec l'avertissement de RG-09" 0 "$(v20_avert non "$cle" no)
+no" env "FACTORY_$cle=non" scripts/config-factory.sh "$option"
+  printf '%s=oui\n' "$cle" > .factory.conf
+  verifier_exact "ca10_$cle=oui dans .factory.conf : yes, un seul avertissement" 0 "$(v20_avert oui "$cle" yes)
+yes" scripts/config-factory.sh "$option"
+  rm -f .factory.conf
+  for v in Yes YES No NO Oui 'oui ' 'yes ' ' no' $'yes\n' $'oui\n' 'yes no' '' true 1; do
+    verifier_exact "ca10_$cle=« $(printf '%s' "$v" | tr '\n' '~') » : refusé (64), message au nouveau nom, jamais yes" 64 "$(v20_message "$cle" "yes ou no")" env "FACTORY_$cle=$v" scripts/config-factory.sh "$option"
+  done
+done
+rm -f .factory.conf .factory.local.conf
+verifier_exact "ca10_REVIEW_MODE sans réglage : parallel" 0 "parallel" scripts/config-factory.sh --mode-revue
+verifier_exact "ca10_REVIEW_MODE=single : accepté, sans avertissement" 0 "single" env FACTORY_REVIEW_MODE=single scripts/config-factory.sh --mode-revue
+verifier_exact "ca10_REVIEW_MODE=parallel : accepté, sans avertissement" 0 "parallel" env FACTORY_REVIEW_MODE=parallel scripts/config-factory.sh --mode-revue
+verifier_exact "ca10_REVIEW_MODE=unique (ancienne valeur) : single, avec l'avertissement de RG-09" 0 "$(v20_avert unique REVIEW_MODE single)
+single" env FACTORY_REVIEW_MODE=unique scripts/config-factory.sh --mode-revue
+verifier_exact "ca10_REVIEW_MODE=parallele (ancienne valeur) : parallel, avec l'avertissement de RG-09" 0 "$(v20_avert parallele REVIEW_MODE parallel)
+parallel" env FACTORY_REVIEW_MODE=parallele scripts/config-factory.sh --mode-revue
+for v in Single PARALLEL Unique 'unique ' $'parallel\n' $'single\n' 'single parallel' '' auto; do
+  verifier_exact "ca10_REVIEW_MODE=« $(printf '%s' "$v" | tr '\n' '~') » : refusé (64), message au nouveau nom" 64 "$(v20_message REVIEW_MODE "single ou parallel")" env "FACTORY_REVIEW_MODE=$v" scripts/config-factory.sh --mode-revue
+done
+verifier_exact "ca10_sans option : les valeurs par défaut sont no, no, no, parallel et light" 0 "REVIEW_MODE=parallel
+CLEANUP_AFTER_MERGE=no
+AUTO_CLOSE_NEED=no
+AUTO_START=no
+DASHBOARD_THEME=light" sh -c 'scripts/config-factory.sh | grep -E "^(REVIEW_MODE|CLEANUP_AFTER_MERGE|AUTO_CLOSE_NEED|AUTO_START|DASHBOARD_THEME)="'
+printf 'REVIEW_MODE=unique\nCLEANUP_AFTER_MERGE=oui\n' > .factory.conf
+verifier_exact "ca10_sans option : la liste affiche la valeur telle qu'elle est lue (RG-06), sans la valider ni avertir" 0 "REVIEW_MODE=unique
+CLEANUP_AFTER_MERGE=oui" sh -c 'scripts/config-factory.sh | grep -E "^(REVIEW_MODE|CLEANUP_AFTER_MERGE)="'
+rm -f .factory.conf
+
+# CS-05 : au même niveau, le nouveau nom l'emporte ; une valeur vide plus prioritaire est refusée, jamais lue comme yes
+printf 'BESOIN_FAIT_AUTO=oui\nAUTO_CLOSE_NEED=no\n' > .factory.conf
+verifier_exact "cs05_BESOIN_FAIT_AUTO=oui et AUTO_CLOSE_NEED=no au même niveau : no, ligne « ignorée », jamais yes" 0 "AVERTISSEMENT : clé BESOIN_FAIT_AUTO ignorée (.factory.conf) : AUTO_CLOSE_NEED y est aussi définie, supprimez BESOIN_FAIT_AUTO
+no" scripts/config-factory.sh --besoin-fait-auto
+printf 'AUTO_CLOSE_NEED=\n' > .factory.local.conf; printf 'BESOIN_FAIT_AUTO=oui\n' > .factory.conf
+verifier_exact "cs05_AUTO_CLOSE_NEED= (vide) dans .factory.local.conf, BESOIN_FAIT_AUTO=oui dans .factory.conf : 64, rien sur la sortie standard" 64 "$(v20_message AUTO_CLOSE_NEED "yes ou no")" scripts/config-factory.sh --besoin-fait-auto
+rm -f .factory.conf .factory.local.conf
+
+# CA-15 : .factory.conf de ce dépôt et son modèle n'emploient que les nouveaux noms et valeurs ; valeurs effectives = traductions de celles d'avant
+v20_anciens="$(scripts/config-factory.sh --correspondance | awk '{print $1}' | tr '\n' ' ')"
+v20_lignes_cle() { lire_depot "$depot" "$1" | grep -E '^[[:space:]]*[A-Z_]+[[:space:]]*='; } # v20_lignes_cle <fichier du dépôt> : les lignes de clé (hors commentaires et lignes vides)
+v20_ancien_nom() { # v20_ancien_nom <fichier> : vrai si une ligne de clé porte un ancien nom
+  local l k; while IFS= read -r l; do k="${l%%=*}"; k="${k//[[:space:]]/}"; case " $v20_anciens " in *" $k "*) return 0 ;; esac; done < <(v20_lignes_cle "$1"); return 1
+}
+v20_ancienne_valeur() { # v20_ancienne_valeur <fichier> : vrai si une clé à valeur fixe porte une ancienne valeur (oui, non, unique, parallele, clair, sombre, inconnu)
+  v20_lignes_cle "$1" | grep -Eq '^[[:space:]]*(CLEANUP_AFTER_MERGE|AUTO_CLOSE_NEED|AUTO_START|REVIEW_MODE|DASHBOARD_THEME|END_ISSUE_ALLOWED_SKIPPED_TESTS)[[:space:]]*=[[:space:]]*(oui|non|unique|parallele|clair|sombre|inconnu)[[:space:]]*$'
+}
+for f in .factory.conf factory/templates/.factory.conf; do
+  verifier "ca15_$f : aucune ligne de clé n'emploie un ancien nom" 1 "" v20_ancien_nom "$f"
+  verifier "ca15_$f : aucune ligne de clé n'emploie une ancienne valeur" 1 "" v20_ancienne_valeur "$f"
+done
+v20_effectif() { # v20_effectif : config-factory.sh sur le .factory.conf du dépôt, sortie d'erreur vide
+  garde_ecriture v20_effectif || return $?
+  lire_depot "$depot" .factory.conf > .factory.conf
+  scripts/config-factory.sh > "$p/v20-out" 2> "$p/v20-err" || return 1
+  [ ! -s "$p/v20-err" ] && for l in MAX_REVIEW_ITERATIONS=3 CLEANUP_AFTER_MERGE=yes AUTO_CLOSE_NEED=yes AUTO_START=yes REVIEW_MODE=parallel TESTS_DIR=factory/scripts/tests AGENTS_SILENCE_MINUTES=5 AGENTS_REMOVAL_MINUTES=60 END_ISSUE_ALLOWED_SKIPPED_TESTS= NOTIFICATION_COMMAND= BASH_TEST_FUNCTIONS="verifier verdict_cas" MAX_CRITERIA_PER_ISSUE=10; do
+    grep -qxF "$l" "$p/v20-out" || return 1
+  done
+}
+verifier "ca15_.factory.conf de ce dépôt : valeurs effectives traduites (3, yes, parallel, factory/scripts/tests…), sortie d'erreur vide" 0 "" v20_effectif
+rm -f .factory.conf
+v20_modele() { # v20_modele : le modèle copié tel quel donne la configuration par défaut, sans avertissement
+  garde_ecriture v20_modele || return $?
+  lire_depot "$depot" factory/templates/.factory.conf > .factory.conf
+  scripts/config-factory.sh > "$p/v20-out" 2> "$p/v20-err" || return 1
+  [ ! -s "$p/v20-err" ] && grep -qxF REVIEW_MODE=parallel "$p/v20-out" && grep -qxF CLEANUP_AFTER_MERGE=no "$p/v20-out" && grep -qxF AUTO_START=no "$p/v20-out" && grep -qxF DASHBOARD_THEME=light "$p/v20-out"
+}
+verifier "ca15_modèle de .factory.conf copié : valeurs par défaut en anglais, sortie d'erreur vide" 0 "" v20_modele
+rm -f .factory.conf
 fi
 
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

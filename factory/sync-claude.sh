@@ -4,10 +4,10 @@
 #  - rôles  : une enveloppe .claude/agents/<rôle>.md par prompt de factory/prompts/ ayant un `name:` (l'orchestrateur n'a pas de prompt : c'est la
 #             session principale, décrite dans AGENTS.md). L'en-tête du prompt, indépendant de l'outil, ne porte que name, description et skills ;
 #             outils, modèle et effort du rôle sont dans son entrée de factory/claude/roles.conf (PRD 006, D-60), que seul ce script lit.
-#             Modèle et effort : entrée du rôle, sinon AGENT_MODELE et AGENT_EFFORT (voir lib-config.sh) ; valeur vide = champ absent, l'agent hérite de la session.
-#             Exception : les trois relecteurs (code-reviewer-conformite, -qualite, -securite) ont chacun deux clés (AGENT_MODELE_<RÔLE>, AGENT_EFFORT_<RÔLE>)
+#             Modèle et effort : entrée du rôle, sinon AGENT_MODEL et AGENT_EFFORT (voir lib-config.sh) ; valeur vide = champ absent, l'agent hérite de la session.
+#             Exception : les trois relecteurs (code-reviewer-conformite, -qualite, -securite) ont chacun deux clés (AGENT_MODEL_<RÔLE>, AGENT_EFFORT_<RÔLE> ; RÔLE = COMPLIANCE, QUALITY, SECURITY)
 #             qui l'emportent sur leur entrée. Les enveloppes des rôles de revue (ces trois relecteurs et le code-reviewer) n'ont jamais Write, Edit,
-#             MultiEdit, NotebookEdit, Agent ni Task, quel que soit MODE_REVUE ; un rôle de revue sans autre outil est refusé (code 64).
+#             MultiEdit, NotebookEdit, Agent ni Task, quel que soit REVIEW_MODE ; un rôle de revue sans autre outil est refusé (code 64).
 #             Les outils ne se règlent que dans roles.conf (aucune clé de configuration). Toute incohérence entre roles.conf et les prompts (code 1)
 #             et toute valeur invalide (code 64) arrêtent le script avant la moindre écriture.
 #  - suivi de progression : si le plugin savvy-progress est installé, son outil est ajouté aux agents et leur consigne l'utilise.
@@ -34,15 +34,17 @@ effort_valide() { # effort_valide <clé> <valeur>
   effort_forme "$2" && return 0
   echo "$1 invalide : low, medium, high, xhigh, max ou vide attendu (voir .factory.conf, .factory.local.conf, FACTORY_$1)." >&2; exit 64
 }
-modele_defaut="$(config_valeur AGENT_MODELE "$AGENT_MODELE_DEFAUT")"
+modele_defaut="$(config_valeur AGENT_MODEL "$AGENT_MODEL_DEFAUT")"
 effort_defaut="$(config_valeur AGENT_EFFORT "$AGENT_EFFORT_DEFAUT")"
-modele_valide AGENT_MODELE "$modele_defaut"
+modele_valide AGENT_MODEL "$modele_defaut"
 effort_valide AGENT_EFFORT "$effort_defaut"
-# Les six clés des relecteurs (PRD 006) : validées toutes, avant toute écriture, même si le prompt du rôle est absent ; valeur vide = pas de surcharge.
-# Lues sans perdre un saut de ligne final (config_valeur_exacte) : « opus » suivi d'un saut de ligne reste invalide.
-for role in CONFORMITE QUALITE SECURITE; do
-  config_valeur_exacte "AGENT_MODELE_$role" ""; modele_valide "AGENT_MODELE_$role" "$CONFIG_VALEUR"; printf -v "modele_surcharge_$role" '%s' "$CONFIG_VALEUR"
-  config_valeur_exacte "AGENT_EFFORT_$role" ""; effort_valide "AGENT_EFFORT_$role" "$CONFIG_VALEUR"; printf -v "effort_surcharge_$role" '%s' "$CONFIG_VALEUR"
+# Les six clés des relecteurs (PRD 006, noms du PRD 020) : validées toutes, avant toute écriture, même si le prompt du rôle est absent ; valeur vide = pas de surcharge.
+# Lues sans perdre un saut de ligne final (config_valeur_exacte) : « opus » suivi d'un saut de ligne reste invalide. Le suffixe de la clé est celui du nom anglais du rôle
+# (conformite = COMPLIANCE, qualite = QUALITY, securite = SECURITY) ; les variables internes gardent le suffixe du rôle (CONFORMITE, QUALITE, SECURITE), clé de relecteur().
+for role in CONFORMITE:COMPLIANCE QUALITE:QUALITY SECURITE:SECURITY; do
+  suffixe="${role#*:}"; role="${role%%:*}"
+  config_valeur_exacte "AGENT_MODEL_$suffixe" ""; modele_valide "AGENT_MODEL_$suffixe" "$CONFIG_VALEUR"; printf -v "modele_surcharge_$role" '%s' "$CONFIG_VALEUR"
+  config_valeur_exacte "AGENT_EFFORT_$suffixe" ""; effort_valide "AGENT_EFFORT_$suffixe" "$CONFIG_VALEUR"; printf -v "effort_surcharge_$role" '%s' "$CONFIG_VALEUR"
 done
 
 # Valeur d'un champ de l'en-tête YAML (entre les deux premières lignes `---`).
@@ -159,7 +161,7 @@ generes=()
 a=0
 while [ "$a" -lt "$nb_agents" ]; do
   e="${agents_entree[a]}"; nom="${noms_roles[e]}"; desc="${agents_desc[a]}"; skills="${agents_skills[a]}"; outils="${outils_roles[e]}"
-  # Précédence d'un relecteur : sa clé de configuration, puis son entrée de roles.conf, puis AGENT_MODELE / AGENT_EFFORT (exception à « l'entrée l'emporte »).
+  # Précédence d'un relecteur : sa clé de configuration, puis son entrée de roles.conf, puis AGENT_MODEL / AGENT_EFFORT (exception à « l'entrée l'emporte »).
   modele="${modeles_roles[e]}"; effort="${efforts_roles[e]}"; role="$(relecteur "$nom")"
   if [ -n "$role" ]; then
     surcharge="modele_surcharge_$role"; [ -z "${!surcharge}" ] || modele="${!surcharge}"

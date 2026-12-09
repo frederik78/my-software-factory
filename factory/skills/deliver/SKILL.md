@@ -12,7 +12,7 @@ Huit annexes dans le dossier de ce skill, sans en-tête de skill : lis chacune s
 - Mode parallèle : `factory/skills/deliver/parallele.md` (étapes 3 bis et 3 ter) ; lis-la seulement si `scripts/config-factory.sh --mode-revue` rend `parallele` ; sinon, ne la lis pas.
 - Revue externe : `factory/skills/deliver/revue-externe.md` (étape 4 bis) ; lis-la seulement si l'utilisateur te transmet un retour de revue de PR ; sinon, ne la lis pas.
 - Sans sous-agents : `factory/skills/deliver/sans-sous-agents.md` ; lis-la seulement si l'outil ne lance pas de sous-agent ; sinon, ne la lis pas.
-- Règles à clé et issues en parallèle : `factory/skills/deliver/apres-fusion.md` ; lis-la seulement après une fusion (demandée ou faite sous D-86), après la clôture d'une issue ou pour lancer plusieurs issues ensemble ; sinon, ne la lis pas.
+- Règles à clé et issues en parallèle : `factory/skills/deliver/apres-fusion.md` ; lis-la seulement avant ou après une fusion (demandée ou faite sous D-86), après la clôture d'une issue ou pour lancer plusieurs issues ensemble ; sinon, ne la lis pas.
 - Recueil des constats récurrents : `factory/skills/deliver/recueil-constats.md` ; lis-la seulement à l'étape 5, avant de lancer `scripts/fin-issue.sh` ; sinon, ne la lis pas.
 - Worktrees et correctif urgent : `factory/skills/deliver/worktrees-hotfix.md` ; lis-la seulement pour créer le worktree d'une issue (point 3 de l'étape 0) ou pour un correctif urgent sur une release ; sinon, ne la lis pas.
 - Brief et rapport du developer : `factory/skills/deliver/brief-rapport.md` ; lis-la seulement aux étapes 1 et 2 ; sinon, ne la lis pas.

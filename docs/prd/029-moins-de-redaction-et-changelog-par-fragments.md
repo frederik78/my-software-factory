@@ -98,7 +98,7 @@ Réservé à la session (D-124) ; seul script qui écrit les fichiers de version
 ### 2.7 Documentation et version
 - **RG-38 (F-25)** Écrits par l'issue de documentation : `AGENTS.md` et son modèle (ligne de commande `scripts/assembler-release.sh` ; règle « une issue n'écrit jamais un fichier de version : elle dépose un fragment ; `assembler-release.sh` est réservé à la session et ne tague ni ne pousse » ; étape 6 de la séquence d'un besoin) ; le gabarit `docs/issues/_template.md` (Notes : ligne `Fragment`) ; `factory/prompts/developer.md` (interdit : modifier un fichier de version ; obligation : écrire le fragment) et ses briefs ; la skill `deliver` ; `factory/README.md` (§ « Après toute modification », format du fragment, assemblage, limites) ; `docs/changelog/README.md` (format) ; `factory/UPGRADE.md` et `CHANGELOG.md` de la version qui livre le besoin (par un fragment, RG-40) ; liens `scripts/` posés par `init-projet.sh`.
 - **RG-39 (F-43)** `AGENTS.md` et son modèle : une ligne de commande par script (`brief.sh`, `point-de-reprise.sh`, option `--resume`), identique dans les deux ; la skill `deliver` : « Lancer un agent : `scripts/brief.sh <issue> <rôle>`, puis compléter les marqueurs » à l'étape de lancement du developer et des relecteurs, et « Reprendre : `scripts/point-de-reprise.sh` » à la fin de session ; les modèles de `factory/prompts/briefs/` restent la source des textes (un seul endroit, plus de copie dans la skill) ; `factory/README.md`.
-- **RG-40 (version du PRD)** La dernière issue de ce PRD livrée suit la règle de F-25 (fragment), sauf transition décidée en Q-04.
+- **RG-40 (version du PRD)** La dernière issue de ce PRD livrée suit la règle de F-25 (fragment), sauf transition décidée en Q-04 (tranchée, section 8).
 
 ## 3. Modèle de données (point de vue métier)
 - **Brief** : rôle, issue, champs déduits, champs de jugement (marqueurs), extrait de PRD (donnée), plage et relecteurs d'un tour ; calculé à chaque appel, jamais écrit.
@@ -136,7 +136,7 @@ Les valeurs recopiées dans un message sont neutralisées et coupées à 120 car
 - Deux fragments au même niveau et même puce : recopiés tous deux (aucun dédoublonnage).
 - Fragment ajouté puis retiré dans la même plage, ou issue qui annule son propre changement : la plage nette décide (comme le bit exécutable, PRD 021).
 - Première exécution d'`assembler-release.sh` sur un dépôt dont `CHANGELOG.md` n'a pas de titre `# Historique des versions` : refus `fichier de version illisible`.
-- Une issue en cours au moment de la mise en service (déjà branchée, avec sa propre montée de version) : voir Q-04.
+- Une issue en cours au moment de la mise en service (déjà branchée, avec sa propre montée de version) : voir Q-04 (tranchée : conversion à la main par la session).
 
 ## 6. Critères d'acceptation
 
@@ -248,19 +248,17 @@ Aucune ressource par utilisateur. Écriture : `assembler-release.sh` écrit seul
 
 Décisions du 2026-12-08 : Q-04 tranchée par l'utilisateur (toute issue fusionnée après 029-01 passe au fragment ; la session convertit à la main les montées de version en vol et amende le PRD 021 ; 029-01 se livre à l'ancienne). Les autres questions retiennent la recommandation, appliquée dans les critères ci-dessus (revue par l'utilisateur à la validation du PRD, Q-05 comprise).
 
-| Question | Besoin | Lecture retenue du PRD | Statut |
+| Question | Besoin | Réponse retenue | Appliquée dans |
 |---|---|---|---|
 | Q-01 | F-43 | `point-de-reprise.sh` écrit sur la sortie standard seulement ; la session le copie dans sa mémoire | RG-18, hors-périmètre |
 | Q-02 | F-25 | fragments dans `docs/changelog/<issue>.md` | RG-25, CA-01 à CA-08, CA-19 |
 | Q-03 | F-25 | le niveau (`majeure`, `mineure`, `correctif`) est une borne basse du numéro, la session fixe la version | RG-27, RG-31, RG-33 |
-| Q-04 | F-25 | à décider : issues déjà spécifiées qui écrivent la version (PRD 021, RG-32 ; 021-06) | RG-40, cas limites |
+| Q-04 | F-25 | tranchée par l'utilisateur : toute issue fusionnée après 029-01 passe au fragment ; la session convertit à la main les montées de version en vol et amende le PRD 021 | RG-40, cas limites |
 | Q-05 | F-25 | `release-en-attente.sh` rappelle aussi les fragments en attente | CA-20 |
 | Q-06 | F-25 | le fragment est obligatoire quand la plage touche `factory/`, exemption par ligne de Notes | RG-25, RG-28, CA-02 |
 | Q-07 | F-25 | `assembler-release.sh` ne commite pas ; il refuse `develop` et `main` | RG-32, RG-35 |
 | Q-08 | F-43 | un brief incomplet est produit (code 0) avec marqueurs, sans refus | RG-07, RG-12, CA-25 |
 | Q-09 | F-43 | `--resume` liste les issues En cours, En revue et Fait non fusionnées seulement | RG-23, CA-43 |
-
-Les réponses seront consignées dans cette section par la session ; chaque du texte disparaît alors.
 
 ## 9. Découpage prévisible
 Ordre de livraison : F-25 d'abord (la mise en service du fragment évite que les issues F-43 écrivent encore la version), puis F-43. Chaque issue vise 10 critères au plus ; chaque CA et CS figure dans exactement une issue (vérifié par `scripts/couverture-prd.sh`).

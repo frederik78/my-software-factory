@@ -192,15 +192,15 @@ Décisions du 2026-12-08 : Q-05 tranchée par l'utilisateur (jscpd et PMD instal
 
 | Question | Besoin | Réponse |
 |---|---|---|
-| Q-01 refuser ou retirer un outil non autorisé ; version | F-22 | à poser |
-| Q-02 liste blanche fixe ou extensible ; casse ; outil de suivi | F-22 | à poser |
-| Q-03 où déclarer le refus de `claude` | F-22 | à poser |
-| Q-04 motifs de refus, risque résiduel de `Bash` | F-22 | à poser |
-| Q-05 jscpd et PMD : dépendances, licences, installation | F-40 | à poser |
-| Q-06 nom, unité et valeur du seuil | F-40 | à poser |
-| Q-07 valeur par stack, défaut sans clé | F-40 | à poser |
-| Q-08 intégration à la CI | F-40 | à poser |
-| Q-09 périmètre, réglages de l'outil dans le dépôt, durée | F-40 | à poser |
+| Q-01 refuser ou retirer un outil non autorisé ; version | F-22 | refus avec message (aucun retrait silencieux) ; RG-02 |
+| Q-02 liste blanche fixe ou extensible ; casse ; outil de suivi | F-22 | liste blanche fixe, définie une seule fois, sans clé ; RG-01, RG-06 |
+| Q-03 où déclarer le refus de `claude` | F-22 | refus de `claude` déclaré seulement dans l'enveloppe des relecteurs ; RG-07 |
+| Q-04 motifs de refus, risque résiduel de `Bash` | F-22 | motifs de refus déclarés, risque résiduel de `Bash` dit clairement ; RG-07, RG-08 |
+| Q-05 jscpd et PMD : dépendances, licences, installation | F-40 | tranchée par l'utilisateur : jscpd et PMD installés, version épinglée, jamais téléchargés par la factory ; RG-14 |
+| Q-06 nom, unité et valeur du seuil | F-40 | recommandation retenue ; RG-10 à RG-13 |
+| Q-07 valeur par stack, défaut sans clé | F-40 | recommandation retenue ; défaut `none` sans clé ; RG-10, RG-15 |
+| Q-08 intégration à la CI | F-40 | chaque `ci.yml` reçoit un pas pour le contrôle du code dupliqué ; CA-23 |
+| Q-09 périmètre, réglages de l'outil dans le dépôt, durée | F-40 | recommandation retenue ; RG-16 |
 
 ## 9. Découpage proposé (à faire valider après les réponses ; rien n'est publié)
 - **030-01** (sans dépendance) : liste blanche des outils d'un rôle de revue, RG-01 à RG-06 ; CA-01 à CA-07, CS-01, CS-02 (9 critères).

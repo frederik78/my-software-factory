@@ -23,7 +23,7 @@
 **Écart avec le backlog à relayer** : la ligne de F-49 dit « aucun nouveau statut d'issue (le cycle reste À faire, En cours, En revue, Fait) » ; F-51 ajoute `En test`. La ligne de F-49 est à amender par l'utilisateur (Q-09).
 
 **Points à ne pas manquer**
-- Les définitions de `En test` et `Fait` changent le sens de `Fait` : l'écriture de `Fait` passe après la fusion (Q-01, choix de conception à trancher avant le découpage).
+- Les définitions de `En test` et `Fait` changent le sens de `Fait` : son écriture passe après la fusion (Q-01, tranchée : étape `consigner.sh fait`).
 - Les questions de cadrage sont tranchées (section 9) : Q-01 par l'utilisateur, les autres par la recommandation retenue.
 
 Besoins : F-47 (P2, demandé le 2026-12-02), F-51 (P2, demandé le 2026-12-05, lié à F-49). Décisions liées : D-12 (la carte d'un besoin affiche le compte de ses issues par statut effectif), D-19 (cycle des besoins : `En revue` quand toutes les issues sont `Fait`, `Fait` quand toutes les branches sont fusionnées dans `develop`), D-23 (statut inconnu = erreur, sans correction automatique), D-86 (fusion par la session), D-124 à D-126 (`lancer-suite.sh` : une suite à la fois, journal). Le « produit » est la factory (scripts bash) : scripts, codes E/A et textes de messages sont ici des contrats ; aucune autre structure de code n'est décrite. Contraintes : bash 3.2 de macOS et bash 5, aucune dépendance ajoutée. Pas d'ADR (aucune décision structurante : le cycle reste défini une seule fois dans `factory/scripts/statuts.table`).

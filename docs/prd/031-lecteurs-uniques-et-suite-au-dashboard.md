@@ -198,10 +198,10 @@ Pour tous les critères : un dépôt de test minimal (un `backlog.md`, des issue
 - **CS-06** Given des issues dont l'identifiant vaut `-x`, `../001-01`, `001-01;touch marque`, `001-01 `, `0001-01`, `001-1`, `００１-０１` (chiffres larges) et un identifiant vide, avec un worktree sur leur branche When le dashboard est généré Then le double n'est jamais appelé avec un de ces identifiants, `marque` n'existe pas, les cartes n'ont pas de ligne de suite.
 - **CS-07** Given une génération avec un journal et un verrou réels présents dans le dépôt de test When on compare les fichiers du dépôt avant et après Then rien n'a changé (ni `.factory/suites/`, ni le verrou, ni `backlog.md`, ni une issue), seul le fichier de sortie est écrit, et le double n'a été appelé qu'avec `etat` (jamais `lancer` ni `executer`), au plus deux fois par carte à worktree.
 
-## 8. QUESTIONS (à poser à l'utilisateur)
+## 8. Questions et réponses du cadrage
 Décisions du 2026-12-08 : Q-11 tranchée par l'utilisateur (F-49 reste indépendant de F-51 ; la carte d'une issue, y compris `En test`, affiche la suite) ; toutes les autres retiennent la recommandation, appliquée dans le texte ci-dessus (revue par l'utilisateur à la validation du PRD).
 
-| Q | Besoin | Question | Options | Recommandation |
+| Q | Besoin | Question | Options | Réponse retenue |
 |---|---|---|---|---|
 | Q-01 | F-46 | Un fichier d'issue refusé (lien symbolique, plus de 1 Mio, illisible) : que montre le dashboard ? (aujourd'hui sa carte est produite avec les valeurs lues) | (a) aucune carte, E14 déjà visible dans « Contrôle des statuts » ; (b) une carte minimale dans la colonne « (autre) » (`fichier d'issue illisible (<motif>)`, nom du fichier) ; (c) comme (a) avec une ligne de compte dans la section « Issues » | (a) : c'est le « refus » de `statuts.sh` (fichier non contrôlé) ; seul changement visible, à écrire dans UPGRADE |
 | Q-02 | F-46 | `backlog.md` refusé (lien symbolique, plus de 1 Mio, illisible) : que montre le dashboard ? | (a) `Backlog illisible (<motif>)` à la place des colonnes de besoins ; (b) section « Besoins » vide sans texte ; (c) la génération échoue (code 1, aucune page écrite) | (a) : un échec (c) arrêterait la boucle de pilotage pour un fichier que `statuts.sh` signale déjà |
@@ -229,4 +229,4 @@ Chaque critère CA/CS (CA-01 à CA-21, CS-01 à CS-07) figure dans exactement un
 
 Seams de test : tests de scripts dans `factory/scripts/tests/dashboard.sh` (dépôts jetables, comme les cas existants), `statuts.sh` et `consigner.sh` pour la non-régression ; page de référence (`golden/`) construite sur la version précédente (comme CA-25 du PRD 023) ; double de `lancer-suite.sh` placé dans le dépôt de test (aucune suite réelle) ; mesure CS-04 comme le cas de volume du PRD 016 (CS-04) ; contrôle de CA-09 par lecture du texte des scripts, avec mutation.
 
-## QUESTIONS : Q-01 à Q-13 (section 8)
+## QUESTIONS : aucune

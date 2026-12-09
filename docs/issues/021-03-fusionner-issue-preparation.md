@@ -7,7 +7,7 @@ statut: En cours
 depend_de: [021-01]
 criteres: [CA-11, CA-12, CA-13, CA-14, CS-04, CS-06]
 branche: feat/021-03-fusionner-issue-preparation
-commits: []
+commits: [c7e3974, 5f30907, a47ab2a, a15c9ed, eb50272, 2acc2a6, 144705a, 9b95eac]
 revue:
 ---
 

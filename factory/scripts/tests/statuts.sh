@@ -1445,7 +1445,7 @@ for etape in '## 0. Préparer' '## 3. Relire' '## 4. Corriger' '## 5. Terminer';
   verifier "ca33_skill deliver : l'étape « $etape » renvoie au contrôle (scripts/statuts.sh)" 0 "" contient "$(d5_titre "$deliver_d5" "$etape")" 'scripts/statuts.sh'
 done
 verifier "ca33_skill deliver : la définition de fini (étape 5) exige le contrôle avant Fait" 0 "" contient "$(d5_titre "$deliver_d5" '## 5. Terminer')" 'aucune erreur ne vise'
-for motif in "après chaque fusion (demandée par l'utilisateur ou faite sous D-86)" 'lance `scripts/statuts.sh`' 'en retard : toutes les issues sont Fait et fusionnées dans develop (attendu : Fait)' 'est clos dans `backlog.md` selon la table' 'branche `docs/' 'la session fusionne cette branche dès sa relecture, D-86'; do
+for motif in "après chaque fusion (demandée par l'utilisateur ou faite sous D-86)" 'lance `scripts/statuts.sh`' 'en retard : toutes les issues sont Fait et fusionnées dans develop (attendu : Fait)' 'est clos dans `backlog.md` selon la table' 'branche `docs/' 'la session fusionne cette branche dès sa relecture (D-86)'; do
   verifier "ca33_skill deliver, clôture des besoins après fusion : « $motif »" 0 "" contient "$controle_d5" "$motif"
 done
 f09_fin() { git -C "$depot" log --no-merges --format=%H -E --grep='004-0[1-6]' -- factory/scripts/fin-issue.sh; } # commits de F-09 (sujet citant 004-01 à 004-06) qui touchent fin-issue.sh

@@ -4,6 +4,13 @@
 
 if section "contrôle de fusion : documentation, règle --no-verify, version et inventaire des tests (PRD 018, issue 018-04)" \
   'factory/*' AGENTS.md .claude/settings.json docs/prd/018-fusion-sans-nouvelle-erreur.md docs/issues/018- scripts/criteres-sans-test.sh; then
+cf4_etat() { # cf4_etat : l'état du dépôt de travail (arbre et dossier de hooks)
+  if depot_git "$depot"; then
+    git -C "$depot" status --porcelain --untracked-files=all --ignored; local h; h="$(git -C "$depot" rev-parse --git-path hooks)"; case "$h" in /*) ;; *) h="$depot/$h" ;; esac
+    ls -lA "$h" 2>/dev/null; cat "$h"/* 2>/dev/null | cksum
+  else (cd "$depot" && find . -type f -exec cksum {} + | sort); fi
+}
+cf4_etat_avant="$(cf4_etat)" # état au début de la section, comparé à celui de sa fin (CA-22)
 cf4_regle='`--no-verify` réservé à l'"'"'utilisateur : un agent, session comprise, ne l'"'"'emploie jamais ; un refus du contrôle de fusion est remonté à l'"'"'utilisateur avec son message, sans contournement' # RG-10, texte unique (D-85)
 cf4_version=1.37.0 # version libre suivante : factory/VERSION de develop vaut 1.36.0 au départ de l'issue
 cf4_dans() { # cf4_dans <chemin> <ERE de début> <ERE de fin> <texte fixe>... : la zone (de la ligne de début à la précédente de fin) contient chaque texte
@@ -87,17 +94,7 @@ cf4_inventaire() { # cf4_inventaire : rend les critères du PRD 018 (CA-01 à CA
 verifier "ca22_inventaire_ca_01_a_ca_21_et_cs_01_a_cs_07_figurent_dans_la_suite" 0 "" cf4_inventaire
 cf4_sans_test() { local i s r=0; for i in 018-01 018-02 018-03 018-04; do s="$(cd "$depot" && scripts/criteres-sans-test.sh $i)" || r=1; grep -q '^OK ' <<<"$s" || { echo "$s"; r=1; }; done; return $r; }
 verifier "ca22_criteres_sans_test_ne_rend_rien_pour_les_issues_018_01_a_018_04" 0 "" cf4_sans_test
-cf4_etat() { # cf4_etat : l'état du dépôt de travail (arbre et dossier de hooks)
-  if depot_git "$depot"; then
-    git -C "$depot" status --porcelain --untracked-files=all --ignored; local h; h="$(git -C "$depot" rev-parse --git-path hooks)"; case "$h" in /*) ;; *) h="$depot/$h" ;; esac
-    ls -la "$h" 2>/dev/null; cat "$h"/* 2>/dev/null | cksum
-  else (cd "$depot" && find . -type f -exec cksum {} + | sort); fi
-}
-cf4_effets() { # cf4_effets : ce fichier de tests, lancé seul, ne change ni l'arbre de travail ni le dossier de hooks (l'enfant saute ce cas, sans quoi il se relancerait sans fin)
-  local avant apres; avant="$(cf4_etat)"
-  CF4_ENFANT=1 bash "$ici/doc-controle-fusion.sh" >/dev/null 2>&1 || return 1
-  apres="$(cf4_etat)"; [ "$avant" = "$apres" ] || { echo "état modifié"; return 1; }
-}
-if [ -z "${CF4_ENFANT:-}" ]; then verifier "ca22_le_lancement_seul_ne_modifie_ni_l_arbre_de_travail_ni_le_dossier_de_hooks" 0 "" cf4_effets; fi
+cf4_effets() { [ "$(cf4_etat)" = "$cf4_etat_avant" ] || { echo "arbre de travail ou dossier de hooks modifié depuis le début de la section"; return 1; }; } # état de la fin de la section = état du début
+verifier "ca22_la_section_ne_modifie_ni_l_arbre_de_travail_ni_le_dossier_de_hooks" 0 "" cf4_effets
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

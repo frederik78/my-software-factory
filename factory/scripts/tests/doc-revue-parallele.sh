@@ -5,7 +5,8 @@
 if section "revue parallèle : documentation, version et non-régression (PRD 006, issue 006-07)" \
   'factory/*' AGENTS.md .factory.conf docs/reviews/README.md docs/prd/006-revue-parallele.md 'docs/reviews/*' docs/reviews backlog.md docs/issues/006- scripts/statuts.sh scripts/verdict-revue.sh scripts/config-factory.sh scripts/etat-issues.sh scripts/fin-issue.sh scripts/dashboard.sh; then
 rp7_trois="code-reviewer-conformite code-reviewer-qualite code-reviewer-securite"
-rp7_cles="AGENT_MODELE_CONFORMITE AGENT_EFFORT_CONFORMITE AGENT_MODELE_QUALITE AGENT_EFFORT_QUALITE AGENT_MODELE_SECURITE AGENT_EFFORT_SECURITE"
+rp7_cles="AGENT_MODEL_COMPLIANCE AGENT_EFFORT_COMPLIANCE AGENT_MODEL_QUALITY AGENT_EFFORT_QUALITY AGENT_MODEL_SECURITY AGENT_EFFORT_SECURITY"
+rp7_cles_readme="AGENT_MODELE_CONFORMITE AGENT_EFFORT_CONFORMITE AGENT_MODELE_QUALITE AGENT_EFFORT_QUALITE AGENT_MODELE_SECURITE AGENT_EFFORT_SECURITE" # noms encore cités par factory/README.md jusqu'à l'issue 020-04
 rp7_base=079bc8cbfb741b8892216969cab46267a8015440 # parent du premier commit de F-02 (issue 006-01 en cours)
 rp7_ligne() { lire_depot "$depot" "$1" | awk -v s="$2" 'index($0, s) == 1 { print; exit }'; } # première ligne du fichier qui commence par le texte (fixe)
 rp7_cite() { # rp7_cite <chemin> <début de ligne> <texte fixe>... : la ligne cite chaque texte
@@ -44,7 +45,7 @@ done
 rp7_r=factory/README.md
 verifier "ca26_readme_section_roles_liste_les_trois_relecteurs" 0 "" rp7_dans $rp7_r '^## 1\. ' '^## 2\. ' code-reviewer-conformite code-reviewer-qualite code-reviewer-securite
 verifier "ca26_readme_tableau_mode_revue_defaut_valeurs_et_code_64" 0 "" rp7_ligne_cite $rp7_r '| `MODE_REVUE`' '`parallele`' '`unique`' 64
-for rp7_k in $rp7_cles; do
+for rp7_k in $rp7_cles_readme; do
   verifier "ca26_readme_tableau_${rp7_k}_defaut_vide_et_code_64" 0 "" rp7_ligne_cite $rp7_r "| \`$rp7_k\`" "vide" 64 "${rp7_k%_*}"
 done
 verifier "ca26_readme_exception_de_precedence_la_cle_du_role_l_emporte_sur_roles_conf" 0 "" rp7_dans $rp7_r '^### Configuration du projet' '^## 7\. ' "la clé du rôle l'emporte sur l'entrée du rôle dans \`factory/claude/roles.conf\`"
@@ -58,16 +59,16 @@ rp7_bloc() { # rp7_bloc <chemin> <clé> : les lignes de commentaire (#) qui pré
 }
 rp7_bloc_cite() { local b t c="$1" k="$2"; shift 2; b="$(rp7_bloc "$c" "$k")"; [ -n "$b" ] || { echo "aucun commentaire au-dessus de $k dans $c"; return 1; }
   for t in "$@"; do grep -qF -e "$t" <<<"$b" || { echo "« $t » absent du commentaire de $k dans $c"; return 1; }; done; }
-rp7_cles_connues() { local k t; t="$(lire_depot "$depot" factory/scripts/lib-config.sh)"; for k in MODE_REVUE $rp7_cles; do grep -q -e "^$k " <<<"$t" || { echo "$k inconnue de lib-config.sh"; return 1; }; done; }
+rp7_cles_connues() { local k t; t="$(lire_depot "$depot" factory/scripts/lib-config.sh)"; for k in REVIEW_MODE $rp7_cles; do grep -Eq -e "(^| )$k( |\$)" <<<"$t" || { echo "$k inconnue de lib-config.sh"; return 1; }; done; }
 rp7_valeur() { lire_depot "$depot" "$1" | grep -x -e "$2"; }
 for rp7_f in .factory.conf factory/templates/.factory.conf; do
   rp7_n="$(printf '%s' "$rp7_f" | tr -c 'A-Za-z0-9\n' '_')"
-  verifier "ca27_${rp7_n}_mode_revue_parallele_present" 0 "" rp7_valeur "$rp7_f" "MODE_REVUE=parallele"
-  verifier "ca27_${rp7_n}_commentaire_de_mode_revue_dit_les_deux_valeurs_et_le_retour_a_l_ancien_comportement" 0 "" rp7_bloc_cite "$rp7_f" MODE_REVUE "unique" "parallele" "MODE_REVUE=unique" "ancien"
+  verifier "ca27_${rp7_n}_mode_revue_parallele_present" 0 "" rp7_valeur "$rp7_f" "REVIEW_MODE=parallel"
+  verifier "ca27_${rp7_n}_commentaire_de_mode_revue_dit_les_deux_valeurs_et_le_retour_a_l_ancien_comportement" 0 "" rp7_bloc_cite "$rp7_f" REVIEW_MODE "single" "parallel" "REVIEW_MODE=single" "ancien"
   for rp7_k in $rp7_cles; do
     verifier "ca27_${rp7_n}_${rp7_k}_documentee_a_valeur_vide" 0 "" rp7_valeur "$rp7_f" "$rp7_k="
   done
-  verifier "ca27_${rp7_n}_commentaire_des_six_cles_dit_la_precedence_et_roles_conf" 0 "" rp7_bloc_cite "$rp7_f" AGENT_MODELE_CONFORMITE "factory/claude/roles.conf" "AGENT_MODELE" "l'emporte" "vide" "./factory/sync.sh"
+  verifier "ca27_${rp7_n}_commentaire_des_six_cles_dit_la_precedence_et_roles_conf" 0 "" rp7_bloc_cite "$rp7_f" AGENT_MODEL_COMPLIANCE "factory/claude/roles.conf" "AGENT_MODEL" "l'emporte" "vide" "./factory/sync.sh"
   verifier "ca27_${rp7_n}_ne_dit_plus_que_l_en_tete_d_un_prompt_l_emporte" 1 "" grep -qF "L'en-tête d'un prompt" <(lire_depot "$depot" "$rp7_f")
   verifier "ca27_${rp7_n}_les_six_cles_sont_des_cles_connues_de_lib_config" 0 "" rp7_cles_connues
 done
@@ -82,14 +83,15 @@ for rp7_f in docs/reviews/README.md factory/templates/docs/reviews/README.md; do
 done
 
 # CA-29 : version, CHANGELOG, UPGRADE, README.
-rp7_v="$(lire_depot "$depot" factory/VERSION | tr -d ' \n')"
+rp7_v=1.36.0 # version qui a livré le PRD 006 : ses sections restent lues, la version courante pouvant être plus récente (PRD 008, issue 008-03)
+rp7_courante="$(lire_depot "$depot" factory/VERSION | tr -d ' \n')"
 rp7_sec() { lire_depot "$depot" "$1" | awk -v h="$2" 'index($0, h) == 1 && !d { d = 1; next } d && /^## / { exit } d'; } # contenu de la section dont le titre commence par h
 rp7_semver_sup() { awk -v a="$1" -v b="$2" 'BEGIN { na = split(a, x, "."); split(b, y, "."); for (i = 1; i <= 3; i++) { if (x[i] + 0 > y[i] + 0) exit 0; if (x[i] + 0 < y[i] + 0) exit 1 } exit 1 }'; } # vrai si a > b
-rp7_versions_plus_haute() { local h; for h in $(lire_depot "$depot" factory/CHANGELOG.md | sed -n 's/^## \([0-9][0-9.]*\)$/\1/p'); do [ "$h" = "$rp7_v" ] || rp7_semver_sup "$rp7_v" "$h" || { echo "$rp7_v n'est pas supérieure à $h"; return 1; }; done; }
-verifier "ca29_version_est_un_numero_x_y_z_superieur_a_1_35_0" 0 "" eval 'printf "%s" "$rp7_v" | grep -qE "^[0-9]+\.[0-9]+\.[0-9]+$" && rp7_semver_sup "$rp7_v" 1.35.0'
-verifier "ca29_changelog_commence_par_la_version" 0 "" test "$(lire_depot "$depot" factory/CHANGELOG.md | grep -m1 '^## ')" = "## $rp7_v"
+rp7_versions_plus_haute() { lire_depot "$depot" factory/CHANGELOG.md | awk -v v="## $rp7_v" '$0 == "## 1.35.0" { exit !a } $0 == v { a = 1 } END { exit !a }'; } # l'entrée de la version précède celle de 1.35.0
+verifier "ca29_version_est_un_numero_x_y_z_superieur_a_1_35_0" 0 "" eval 'printf "%s" "$rp7_courante" | grep -qE "^[0-9]+\.[0-9]+\.[0-9]+$" && { [ "$rp7_courante" = "$rp7_v" ] || rp7_semver_sup "$rp7_courante" "$rp7_v"; } && rp7_semver_sup "$rp7_v" 1.35.0'
+verifier "ca29_changelog_commence_par_la_version" 0 "" test "$(lire_depot "$depot" factory/CHANGELOG.md | grep -m1 '^## ')" = "## $rp7_courante"
 verifier "ca29_version_unique_et_superieure_a_toute_autre_du_changelog" 0 "" eval 'test "$(lire_depot "$depot" factory/CHANGELOG.md | grep -cx "## $rp7_v")" = 1 && rp7_versions_plus_haute'
-verifier "ca29_upgrade_a_une_section_de_la_version_avant_celle_de_1_35_0" 0 "" eval 'test "$(lire_depot "$depot" factory/UPGRADE.md | grep -E "^## .*\($rp7_v\)$" | wc -l | tr -d " ")" = 1 && lire_depot "$depot" factory/UPGRADE.md | awk -v v="($rp7_v)" "/^## /{ n++ } index(\$0, v) && /^## / { exit n != 1 }"'
+verifier "ca29_upgrade_a_une_section_de_la_version_avant_celle_de_1_35_0" 0 "" eval 'test "$(lire_depot "$depot" factory/UPGRADE.md | grep -E "^## .*\($rp7_v\)$" | wc -l | tr -d " ")" = 1 && lire_depot "$depot" factory/UPGRADE.md | awk -v v="($rp7_v)" "/^## /{ n++ } index(\$0, v) && /^## / { a = n } index(\$0, \"(1.35.0)\") && /^## / { exit !(a && a < n) }"'
 verifier "ca29_readme_mentionne_la_nouveaute_avec_la_version" 0 "" eval 'lire_depot "$depot" factory/README.md | grep -F "($rp7_v)" | grep -qiE "revue parallèle|relecteurs"'
 rp7_points=("MODE_REVUE=unique" "changement de comportement" "parallele" "AGENT_MODELE_CONFORMITE" "AGENT_EFFORT_SECURITE" "l'emporte sur l'entrée du rôle" "abaiss" "BLOQUANT" "IMPORTANT" "/code-review" 'docs/reviews/branche-<branche>.md' "### Relecteur" "./factory/sync.sh" "nouvelles enveloppes")
 rp7_upgrade() { lire_depot "$depot" factory/UPGRADE.md | awk -v v="($rp7_v)" 'index($0, v) && /^## / { d = 1; next } d && /^## / { exit } d'; }

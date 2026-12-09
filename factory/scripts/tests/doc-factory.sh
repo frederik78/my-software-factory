@@ -14,15 +14,17 @@ passage_modele='/^# Traçabilité critères -> tests/{p=1} p'
 for ancre in "factory/scripts/criteres-sans-test.sh|$passage_entete" "factory/README.md|$passage_puce" "AGENTS.md|$passage_commande" "factory/templates/AGENTS.md|$passage_commande" "factory/templates/.factory.conf|$passage_modele"; do
   f="${ancre%%|*}"; doc="$(lire_depot "$depot" "$f" | awk "${ancre#*|}")"
   verifier "ca22_$f : le passage existe" 0 "" test -n "$doc"
-  for motif in 'TESTS_BASH_FONCTIONS' 'DOSSIER_TESTS' 'FACTORY_DOSSIER_TESTS' 'verifier "' 'verdict_cas' 'priorité'; do
+  # Les deux fichiers de la factory décrivent les clés sous leurs noms anglais (PRD 020, issue 020-02) ; les documents actifs suivent à l'issue 020-04.
+  case "$f" in factory/scripts/criteres-sans-test.sh|factory/templates/.factory.conf) noms_cles="BASH_TEST_FUNCTIONS TESTS_DIR FACTORY_TESTS_DIR" ;; *) noms_cles="TESTS_BASH_FONCTIONS DOSSIER_TESTS FACTORY_DOSSIER_TESTS" ;; esac
+  for motif in $noms_cles 'verifier "' 'verdict_cas' 'priorité'; do
     verifier "ca22_$f décrit « $motif »" 0 "" contient "$doc" "$motif"
   done
   if [ "$f" = factory/scripts/criteres-sans-test.sh ]; then # l'en-tête précise l'effet d'une valeur vide, différent pour chaque clé
-    verifier "ca22_$f : TESTS_BASH_FONCTIONS vide = invalide" 0 "" contient "$doc" 'une valeur vide (quelle que soit la source) est invalide'
+    verifier "ca22_$f : BASH_TEST_FUNCTIONS vide = invalide" 0 "" contient "$doc" 'une valeur vide (quelle que soit la source) est invalide'
   fi
   if [ "$f" = factory/templates/.factory.conf ]; then # le modèle porte aussi les lignes de clés, avec leurs défauts
-    verifier "ca22_$f : ligne de clé DOSSIER_TESTS=" 0 "" contient_motif "$doc" '^DOSSIER_TESTS='
-    verifier "ca22_$f : ligne de clé TESTS_BASH_FONCTIONS=verifier verdict_cas" 0 "" contient_motif "$doc" '^TESTS_BASH_FONCTIONS=verifier verdict_cas$'
+    verifier "ca22_$f : ligne de clé TESTS_DIR=" 0 "" contient_motif "$doc" '^TESTS_DIR='
+    verifier "ca22_$f : ligne de clé BASH_TEST_FUNCTIONS=verifier verdict_cas" 0 "" contient_motif "$doc" '^BASH_TEST_FUNCTIONS=verifier verdict_cas$'
   fi
 done
 # CA-23 : tous les cas de CA-01 à CA-20 et CA-25 figurent dans cette suite, leur nom contient l'identifiant ; variables isolées en tête.

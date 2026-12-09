@@ -22,13 +22,14 @@
 #   par exemple `verifier "ca10_x" 0 "" commande` ; le premier argument entre " ou ' est le titre, il doit contenir l'identifiant du critère. Rien d'autre ne compte :
 #   appel en milieu de ligne, argument sans guillemets, commentaire, définition `verifier() {`, texte d'un document ici (<<EOF).
 # Deux clés de configuration (lib-config.sh ; le fichier n'est jamais exécuté ni sourcé) :
-#   DOSSIER_TESTS : dossier des tests, chemin relatif à la racine du dépôt (fin-issue.sh refuse un chemin absolu ou contenant « .. »). Défaut : détection du premier
+#   TESTS_DIR : dossier des tests, chemin relatif à la racine du dépôt (fin-issue.sh refuse un chemin absolu ou contenant « .. »). Défaut : détection du premier
 #     dossier existant parmi src/test, tests, test. Un dossier configuré absent : message, code 64, sans repli. La valeur est un chemin, jamais une option.
-#   TESTS_BASH_FONCTIONS : noms des fonctions de test bash, séparés par des espaces (1 à 20 noms, [A-Za-z_][A-Za-z0-9_]*, 64 caractères au plus).
+#   BASH_TEST_FUNCTIONS : noms des fonctions de test bash, séparés par des espaces (1 à 20 noms, [A-Za-z_][A-Za-z0-9_]*, 64 caractères au plus).
 #     Défaut : verifier verdict_cas. Elle REMPLACE le défaut ; validée avant toute lecture des tests (invalide : message sur stderr, code 64).
-#   Ordre de priorité, du plus fort au plus faible : variable d'environnement (DOSSIER_TESTS pour le dossier seulement, vide = ignorée), FACTORY_<CLÉ> (FACTORY_DOSSIER_TESTS, FACTORY_TESTS_BASH_FONCTIONS), .factory.local.conf
-#   (non versionné), .factory.conf, défaut. Pour DOSSIER_TESTS, une valeur vide dans FACTORY_DOSSIER_TESTS, .factory.local.conf ou .factory.conf impose la détection du dossier ;
-#   pour TESTS_BASH_FONCTIONS, une valeur vide (quelle que soit la source) est invalide : message, code 64.
+#   Ordre de priorité, du plus fort au plus faible : variable d'environnement (TESTS_DIR pour le dossier seulement, vide = ignorée), FACTORY_<CLÉ> (FACTORY_TESTS_DIR, FACTORY_BASH_TEST_FUNCTIONS), .factory.local.conf
+#   (non versionné), .factory.conf, défaut. Pour TESTS_DIR, une valeur vide dans FACTORY_TESTS_DIR, .factory.local.conf ou .factory.conf impose la détection du dossier ;
+#   pour BASH_TEST_FUNCTIONS, une valeur vide (quelle que soit la source) est invalide : message, code 64.
+#   Anciens noms DOSSIER_TESTS et TESTS_BASH_FONCTIONS : encore lus, avec un avertissement d'une ligne sur la sortie d'erreur (lib-config.sh, PRD 020).
 #   Dans fin-issue.sh, le contrôle s'exécute dans une extraction du commit : seul le .factory.conf commité compte (jamais .factory.local.conf), les variables d'environnement
 #   s'appliquent. Valeur effective : scripts/config-factory.sh.
 # Limites connues de la lecture des fichiers bash : en cas de doute le script signale MANQUE plutôt qu'un faux OK (détection prudente des documents ici et des guillemets :

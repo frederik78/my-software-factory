@@ -23,7 +23,7 @@
 #      (au moins un fichier ; le nombre de lignes ne compte pas).
 #   3. Un fichier binaire : REVUE COMPLETE. 4. Au moins 50 lignes ajoutées et retirées au total : REVUE COMPLETE. 5. Sinon (moins de 50 lignes) : REVUE REDUITE.
 #   Un renommage compte ses deux chemins. <base> qui n'est pas un ancêtre de HEAD : REVUE COMPLETE. Seule la plage de commits est lue, jamais l'arbre de travail.
-# Dossier des tests : DOSSIER_TESTS résolu par config_dossier_tests (lib-config.sh), exactement comme criteres-sans-test.sh (variable, FACTORY_DOSSIER_TESTS, .factory.local.conf,
+# Dossier des tests : TESTS_DIR résolu par config_dossier_tests (lib-config.sh), exactement comme criteres-sans-test.sh (variable, FACTORY_TESTS_DIR, .factory.local.conf,
 #   .factory.conf, sinon détection de src/test, tests, test). La valeur est un chemin relatif sans « .. » (jamais évalué ni passé comme option) ; un dossier configuré absent : code 64.
 # Ce que le classement ne voit pas : une entrée externe nouvelle (option, argument, clé, variable lue, lecture de fichier, appel réseau) dans moins de 50 lignes ; la session lit
 #   alors le diff (skill deliver, annexe du mode parallèle, RG-24). Le rapport du developer n'est jamais une preuve de classement.

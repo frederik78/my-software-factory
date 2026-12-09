@@ -221,7 +221,12 @@ o4_hors_liste() { # filtre : les fichiers qui ne figurent pas dans la liste des 
     esac
   done
 }
-o4_retraits_worktree() { o4_diff factory/scripts/worktree-issue.sh | grep -E '^-[^-]' | grep -vE '^-#|^-usage\(\)'; return 0; } # lignes retirées de worktree-issue.sh autres que l'en-tête (commentaires) et son usage
+o4_fusions() { git -C "$depot" log --merges --format=%H --grep="^Merge branch '[a-z]*/009-0"; } # les fusions des branches 009-0x, la plus récente d'abord
+o4_retraits_worktree() { # lignes retirées de worktree-issue.sh, avant le besoin -> fin du besoin (HEAD sur la branche 009-04, sinon la dernière fusion 009-0x), autres que l'en-tête (commentaires) et son usage
+  local avant fin; avant="$(o4_fusions | tail -n 1)^1"; fin="$(o4_fusions | head -n 1)"
+  case "$(git -C "$depot" rev-parse --abbrev-ref HEAD)" in */009-04-*) fin=HEAD ;; esac
+  git -C "$depot" diff "$avant" "$fin" -- factory/scripts/worktree-issue.sh | grep -E '^-' | grep -vE '^--- ' | grep -vE '^-#|^-usage\(\)'; return 0
+}
 
 # --- CA-19 : non-régression (fichiers protégés, worktree-issue.sh) ; CA-20 : la liste de RG-17.
 verifier "ca19_le_filtre_des_fichiers_proteges_voit_un_script_un_test_un_prompt_les_regles_de_refus_et_une_revue_existante" 0 "" test "$(printf '%s\n' factory/scripts/statuts.sh scripts/notifier.sh factory/scripts/tests/dashboard.sh factory/prompts/developer.md .claude/settings.json docs/reviews/005-02.md docs/reviews/README.md | o4_proteges | wc -l | tr -d ' ')" = 7
@@ -229,7 +234,7 @@ verifier "ca19_le_filtre_laisse_passer_les_revues_du_besoin_et_les_autres_fichie
 verifier "ca19_verdict_revue_statuts_fin_issue_etat_issues_dashboard_notifier_leurs_tests_les_prompts_et_les_regles_de_refus_n_ont_aucune_ligne_modifiee_par_le_besoin" 0 "" o4_si_historique test -z "$(o4_fichiers_besoin | o4_proteges)"
 verifier "ca19_aucune_revue_existante_n_est_modifiee_par_le_besoin" 0 "" o4_si_historique test -z "$(o4_fichiers_besoin | grep '^docs/reviews/' | grep -v '^docs/reviews/009-')"
 verifier "ca19_worktree_issue_sh_le_besoin_ne_retire_que_des_commentaires_d_en_tete_et_la_ligne_d_usage" 0 "" o4_si_historique test -z "$(o4_retraits_worktree)"
-verifier "ca19_le_controle_des_retraits_de_worktree_issue_sh_voit_une_ligne_de_code_retiree" 0 "" test -n "$(printf '%s\n' '-# commentaire' '-usage() { x; }' '-  git branch -d x' | grep -E '^-[^-]' | grep -vE '^-#|^-usage\(\)')"
+verifier "ca19_le_controle_des_retraits_de_worktree_issue_sh_voit_une_ligne_de_code_retiree" 0 "" test -n "$(printf '%s\n' '--- a/x' '-# commentaire' '-usage() { x; }' '-  git branch -d x' | grep -E '^-' | grep -vE '^--- ' | grep -vE '^-#|^-usage\(\)')"
 verifier "ca20_le_filtre_de_la_liste_voit_un_fichier_hors_liste_et_laisse_passer_ceux_de_RG_17" 0 "" test "$(printf '%s\n' scripts/dashboard.sh AGENTS.md factory/VERSION factory/prompts/developer.md factory/scripts/tests/doc-agents.sh | o4_hors_liste | tr '\n' ' ')" = "scripts/dashboard.sh factory/prompts/developer.md "
 verifier "ca20_les_fichiers_modifies_par_les_commits_du_besoin_sont_tous_dans_la_liste_de_RG_17" 0 "" o4_si_historique test -z "$(o4_fichiers_besoin | o4_hors_liste)"
 
@@ -240,10 +245,10 @@ o4_pousser="git pu""sh"; o4_fusionner="git mer""ge"
 verifier "ca14_le_filtre_voit_une_poussee_ou_une_fusion_sans_negation" 0 "" test "$(printf '%s\n' "+- la session lance \`$o4_pousser\` après le nettoyage" "+- puis \`$o4_fusionner --no-ff\` dans main" | o4_droit_ok | wc -l | tr -d ' ')" = 2
 verifier "ca14_le_filtre_laisse_passer_une_negation_un_renvoi_a_l_utilisateur_et_une_autre_commande_git" 0 "" test -z "$(printf '%s\n' "+- jamais de \`$o4_pousser\`" "+- seul l'utilisateur fusionne (\`$o4_fusionner\`) dans main" "+- \`git merge-base --is-ancestor x develop\` réussit" "+- ne pousse ni ne fusionne : \`$o4_pousser\`" | o4_droit_ok)"
 verifier "ca14_aucune_ligne_ajoutee_par_le_besoin_a_agents_md_son_modele_ou_deliver_ne_cite_une_poussee_ou_une_fusion_sans_negation" 0 "" o4_si_historique test -z "$(o4_ajoutees | o4_droit_ok)"
-verifier "ca14_la_ligne_interdit_aux_agents_n_a_aucune_ligne_modifiee_dans_agents_md_et_son_modele" 0 "" o4_si_historique test -z "$(o4_diff AGENTS.md factory/templates/AGENTS.md | grep -E '^[-+][^-+]' | grep -F 'INTERDIT** aux agents')"
-verifier "ca14_le_controle_de_la_ligne_interdit_voit_une_ligne_modifiee" 0 "" test -n "$(printf '%s\n' '-- **INTERDIT** aux agents : pousser' '+- **INTERDIT** aux agents : pousser, fusionner' | grep -E '^[-+][^-+]' | grep -F 'INTERDIT** aux agents')"
+verifier "ca14_la_ligne_interdit_aux_agents_n_a_aucune_ligne_modifiee_dans_agents_md_et_son_modele" 0 "" o4_si_historique test -z "$(o4_diff AGENTS.md factory/templates/AGENTS.md | grep -E '^[-+]' | grep -vE '^(\+\+\+|---) ' | grep -F 'INTERDIT** aux agents')"
+verifier "ca14_le_controle_de_la_ligne_interdit_voit_une_ligne_modifiee" 0 "" test "$(printf '%s\n' '--- a/AGENTS.md' '+++ b/AGENTS.md' '-- **INTERDIT** aux agents : pousser' '+- **INTERDIT** aux agents : pousser, fusionner' | grep -E '^[-+]' | grep -vE '^(\+\+\+|---) ' | grep -cF 'INTERDIT** aux agents')" = 2
 verifier "ca14_settings_json_n_a_aucune_ligne_modifiee_par_le_besoin" 0 "" o4_si_historique test -z "$(o4_fichiers_besoin | grep -xF .claude/settings.json)"
-o4_apres_fusion() { grep -qE 'après (chaque|une) fusion|ne pousse ni ne fusionne' <<<"$1"; } # o4_apres_fusion <bloc> : la règle dit qu'elle agit après une fusion ou qu'elle ne pousse ni ne fusionne
+o4_apres_fusion() { grep -qE -e "$2" <<<"$1"; } # o4_apres_fusion <bloc> <motif> : le bloc de la règle dit qu'elle agit après une fusion (règles 3 et 4) ou qu'elle ne pousse ni ne fusionne (règle 5)
 o4_bloc() { # o4_bloc <texte> <début de ligne, « - » de puce exclu> : la ligne et ses lignes de suite (jusqu'à une ligne vide, un titre, un paragraphe ou une puce en gras)
   awk -v t="$2" 'p && (/^$/ || /^## / || /^\*\*/ || /^- \*\*/) { exit } !p { l = $0; sub(/^- /, "", l); if (index(l, t) == 1) p = 1 } p' <<<"$1"
 }
@@ -251,11 +256,11 @@ o4_deliver_r3="$(o4_bloc "$(o9_section "$o9_deliver" '## Contrôle des statuts')
 o4_deliver_cles="$(o9_section "$o9_deliver" '## Après une fusion demandée : règles à clé (3, 4 et 5)')"
 o4_deliver_r4="$(o4_bloc "$o4_deliver_cles" '**Règle 4 : nettoyage (clé `NETTOYAGE_APRES_FUSION`)**')"
 o4_deliver_r5="$(o4_bloc "$o4_deliver_cles" '**Règle 5 : démarrage (clé `DEMARRAGE_AUTO`)**')"
-verifier "ca14_skill_deliver_regle_3_dit_qu_elle_agit_apres_une_fusion" 0 "" o4_apres_fusion "$o4_deliver_r3"
-verifier "ca14_skill_deliver_regle_4_dit_qu_elle_agit_apres_une_fusion" 0 "" o4_apres_fusion "$o4_deliver_r4"
-verifier "ca14_skill_deliver_regle_5_dit_qu_elle_ne_pousse_ni_ne_fusionne" 0 "" o4_apres_fusion "$o4_deliver_r5"
-verifier "ca14_mutation_la_phrase_de_la_regle_5_retiree_est_rejetee" 1 "" o4_apres_fusion "$(sed 's/Démarrer une issue ne pousse ni ne fusionne rien\.//' <<<"$o4_deliver_r5")"
-verifier "ca14_mutation_apres_chaque_fusion_remplace_par_a_tout_moment_est_rejetee_pour_la_regle_3" 1 "" o4_apres_fusion "$(sed 's/après chaque fusion/à tout moment/' <<<"$o4_deliver_r3")"
+verifier "ca14_skill_deliver_regle_3_dit_qu_elle_agit_apres_une_fusion" 0 "" o4_apres_fusion "$o4_deliver_r3" 'après chaque fusion \(demandée par l.utilisateur ou faite sous D-86\)'
+verifier "ca14_skill_deliver_regle_4_dit_qu_elle_agit_apres_une_fusion" 0 "" o4_apres_fusion "$o4_deliver_r4" 'après une fusion demandée et vérifiée'
+verifier "ca14_skill_deliver_regle_5_dit_qu_elle_ne_pousse_ni_ne_fusionne" 0 "" o4_apres_fusion "$o4_deliver_r5" 'Démarrer une issue ne pousse ni ne fusionne rien'
+verifier "ca14_mutation_la_phrase_de_la_regle_5_retiree_est_rejetee" 1 "" o4_apres_fusion "$(sed 's/Démarrer une issue ne pousse ni ne fusionne rien\.//' <<<"$o4_deliver_r5")" 'Démarrer une issue ne pousse ni ne fusionne rien' 
+verifier "ca14_mutation_apres_chaque_fusion_remplace_par_a_tout_moment_est_rejetee_pour_la_regle_3" 1 "" o4_apres_fusion "$(sed 's/après chaque fusion/à tout moment/' <<<"$o4_deliver_r3")" 'après chaque fusion \(demandée par l.utilisateur ou faite sous D-86\)' 
 for o4_f in AGENTS.md factory/templates/AGENTS.md; do
   o4_orch="$(o9_section "$(lire_depot "$depot" "$o4_f")" '## Orchestration')"
   verifier "ca14_${o4_f}_l_en_tete_des_regles_dit_qu_aucune_ne_donne_le_droit_de_pousser_ni_de_fusionner_hors_de_D_86" 0 "" contient "$o4_orch" 'aucune ne donne le droit de pousser, ni de fusionner hors des conditions de D-86'

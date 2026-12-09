@@ -34,7 +34,7 @@ ref_rel() { printf 'RAPPORT REFUSÉ relecteur : %s erreur\\(s\\)' "$1"; }
 sans_controle_sortie() { ! LC_ALL=C grep -q '[[:cntrl:]]' "$vd/o" "$vd/e"; } # ni la sortie standard ni la sortie d'erreur du dernier vr_res ne contiennent de caractère de contrôle
 
 # CA-01 : rapports valides, une forme par rapporteur ; fichier inchangé
-vr_rap unique "$C" 'VERDICT|CHANGEMENTS DEMANDÉS' 'CONSTAT|BLOQUANT|factory/scripts/a.sh:42|A03|le garde-fou manque ; ajouter le test' 'CONSTAT|IMPORTANT|docs/x.md:7||message trop bavard' 'CONSTAT|MINEUR|-|A05|nom à revoir'
+vr_rap unique "$C" 'VERDICT|CHANGEMENTS DEMANDÉS' 'CONSTAT|BLOQUANT|src/x/a.sh:42|A03|le garde-fou manque ; ajouter le test' 'CONSTAT|IMPORTANT|src/y.txt:7||message trop bavard' 'CONSTAT|MINEUR|-|A05|nom à revoir'
 vr_rap conformite "$C" 'VERDICT|CHANGEMENTS DEMANDÉS' 'CONSTAT|IMPORTANT|a.sh:1||x'
 vr_rap qualite "$C" 'VERDICT|CHANGEMENTS DEMANDÉS' 'CONSTAT|MINEUR|b/c.sh:2||x'
 vr_rap securite "$A" 'VERDICT|APPROUVÉ'

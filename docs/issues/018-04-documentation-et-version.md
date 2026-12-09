@@ -3,7 +3,7 @@ id: 018-04
 titre: Contrôle de fusion : documentation, règle --no-verify et version
 prd: docs/prd/018-fusion-sans-nouvelle-erreur.md
 besoin: F-38
-statut: À faire
+statut: En cours
 depend_de: [018-03, 015-01]
 criteres: [CA-21, CA-22, CS-05]
 branche: feat/018-04-documentation-et-version

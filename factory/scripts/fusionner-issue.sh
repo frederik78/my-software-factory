@@ -9,7 +9,7 @@
 #   (fichiers non suivis non ignorés compris) ; ligne de tête du fichier de revue autre que APPROUVÉ (lue par lib-verdict.sh, comme scripts/verdict-revue.sh) ; verdict de la dernière itération autre
 #   que APPROUVÉ ; constat BLOQUANT ou IMPORTANT « ouvert » au tableau « Suivi des constats » (statut lu dans sa colonne) ; commit relu absent ou non ancêtre de HEAD ; commit de code après le
 #   commit relu : un commit de <commit relu>..HEAD (première filiation) qui modifie autre chose que les fichiers de suivi de l'issue (son fichier d'issue, son fichier de revue, backlog.md) et qui
-#   n'est pas une fusion de develop faite par ce script. La branche déjà dans develop, issue à « Fait » : « FUSION DÉJÀ FAITE <issue> : <branche> est déjà dans develop », code 0, rien fait.
+#   n'est pas une fusion de develop faite par ce script ; une fusion dont chaque parent secondaire est dans develop est tolérée sans regarder son contenu (limite connue : une fusion qui y glisse un changement de code n'est pas détectée). La branche déjà dans develop, issue à « Fait » : « FUSION DÉJÀ FAITE <issue> : <branche> est déjà dans develop », code 0, rien fait.
 # Develop dans la branche (RG-16) : si develop n'est pas un ancêtre de HEAD, elle y est fusionnée (git merge --no-ff, dans le dossier de l'issue). Conflit : git merge --abort (branche, index et arbre
 #   comme avant), « FUSION CONFLIT <issue> : develop ne se fusionne pas dans <branche>, fusion annulée » puis « Fichiers en conflit : <liste> » (noms neutralisés, 20 au plus puis « … et <m> autre(s) »), code 2.
 # Suite (RG-17, RG-18) : l'état de la suite avant-fusion sur le HEAD est lu par scripts/lancer-suite.sh etat ; aucune suite : lancée par lancer-suite.sh lancer avant-fusion <issue> (fin-issue.sh puis la suite
@@ -140,7 +140,7 @@ done < <(git -C "$dossier" rev-list --first-parent --reverse "$commit_relu..HEAD
 
 # Develop dans la branche (RG-16).
 if ! git -C "$dossier" merge-base --is-ancestor refs/heads/develop HEAD; then
-  if ! git -C "$dossier" merge --no-ff --no-edit -m "Merge branch 'develop' into $branche" develop >/dev/null 2>&1; then
+  if ! git -C "$dossier" merge --no-ff --no-edit -m "Merge branch 'develop' into $branche" refs/heads/develop >/dev/null 2>&1; then
     liste=""; nb=0
     while IFS= read -r -d '' chemin; do
       nb=$((nb + 1))

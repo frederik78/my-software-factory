@@ -3,7 +3,7 @@ id: 025-02
 titre: fin-issue.sh : suite partielle, non-régression, documentation et version
 prd: docs/prd/025-fin-issue-resume-suite.md
 besoin: F-18
-statut: À faire
+statut: En cours
 depend_de: [025-01]
 criteres: [CA-05, CA-06, CA-07, CA-08, CA-09, CA-10, CS-03]
 branche: feat/025-02-suite-partielle-doc-version

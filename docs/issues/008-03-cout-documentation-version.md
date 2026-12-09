@@ -3,12 +3,12 @@ id: 008-03
 titre: Boucle du dashboard : coût, documentation, version et non-régression
 prd: docs/prd/008-boucle-dashboard-code-a-jour.md
 besoin: F-11
-statut: En revue
+statut: Fait
 depend_de: [008-01, 008-02]
 criteres: [CA-11, CA-12, CA-13, CA-14, CA-15, CA-16]
 branche: feat/008-03-cout-documentation-version
-commits: [5fa60e1, a2803ac, aa1e5b4, 6461a4b]
-revue:
+commits: [0ff203f, 5fa60e1, a2803ac, aa1e5b4, 8178bc9, 6461a4b, 9d6f3c5, f8058f7, 743805b, d6c0275, b5fe370]
+revue: docs/reviews/008-03.md
 ---
 
 ## Objectif
@@ -34,3 +34,4 @@ Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-12-08 : `ca14` : le seul `sleep 30` de la suite (contrôle de statuts doublé de `ca09`, repéré par `B8_LENT`) est exclu de la garde de durée : il est tué par le signal du cas et jamais attendu.
 - 2026-12-08 : compteur « 273 vérifications » du README (ligne « Éprouvé ») remplacé par une formule sans nombre (au moins un cas par critère), pour ne plus périmer.
 - 2026-12-08 : écart avec CA-15 (« seuls changent les cas de lecture de textes qui citaient l'ancienne phrase ») : les cas `ca29` de `factory/scripts/tests/doc-revue-parallele.sh` (issue 006-07) lisaient la version COURANTE comme celle qui a livré le PRD 006 (10 échecs avec 1.38.0, constatés par `run.sh --section version --section documentation`) ; ils lisent maintenant 1.36.0 en constante (comme `b3_livree` ici), la version courante devant être au moins 1.36.0 (6461a4b). Toute montée de version, dont 1.37.0 de 018-04, aurait cassé ces cas.
+- 2026-12-09 : FIN-ISSUE OK 008-03 b5fe370 : 6389 tests, 0 échec, 0 ignoré

@@ -3,12 +3,12 @@ id: 027-02
 titre: init-projet.sh : jamais d'écriture à travers un lien symbolique
 prd: docs/prd/027-worktree-issue-branche-exacte.md
 besoin: F-20
-statut: En revue
+statut: Fait
 depend_de: []
 criteres: [CA-06, CA-07, CA-08, CS-03]
 branche: feat/027-02-init-projet-liens-symboliques
-commits: []
-revue:
+commits: [0370a54, 92f3f82, 8484c32, 8bb3d8a, 858c4c7, e3a5dd1, 3b284da, 9b25d02, db936ad, c3d5bbf, 16559c1, 0cf758b, e041bb8, 358bcbf, 7bf25a2, add153b, ccf2035, 1a1b5e3, 00d4794, 1981785, 045d4db]
+revue: docs/reviews/027-02.md
 ---
 
 ## Objectif
@@ -35,3 +35,4 @@ Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - Décision de l'utilisateur : continuer puis code 1 avec le nombre de refus (Q-03).
 - 2026-12-10, revue 2 APPROUVÉ, mineurs laissés : M3 (référence `init-projet-avant.sh` sans consigne de mise à jour), M4 (Windows sans vrais liens non vérifié), M5 (`.claude/agents` non lisible, mode 0300 : théorique), M6 (tableau des entrées incomplet).
 - 2026-12-10, décision de l'utilisateur : tout `*.md` en lien sous `.claude/agents` est refusé, même un agent personnel ; à écrire dans la documentation (027-03).
+- 2026-12-10 : FIN-ISSUE OK 027-02 045d4db : 7633 tests, 0 échec, 0 ignoré

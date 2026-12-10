@@ -3,7 +3,7 @@ id: 035-01
 titre: Copie propre de verify-clean.sh sans rsync, échec fermé, noms hostiles, secrets
 prd: docs/prd/035-independance-os-et-suites-en-conteneur.md
 besoin: F-55
-statut: À faire
+statut: En cours
 depend_de: []
 criteres: [CA-01, CA-02, CA-03, CA-04, CA-05, CS-01]
 branche: feat/035-01-copie-propre-sans-rsync

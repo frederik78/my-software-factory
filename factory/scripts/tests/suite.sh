@@ -1464,4 +1464,63 @@ for d22_i in 022-01 022-02; do
 done
 unset FACTORY_REUSE_SUITE_RESULT
 fi
+
+if section "run.sh : refus en administrateur (PRD 035, issue 035-02)"; then
+# run.sh réel et sa bibliothèque, liste de chargement réduite à z.sh, dans un dépôt jetable ; « id » est doublé par un faux exécutable en tête de PATH
+# (il ne répond qu'à « id -u »), « mktemp » par un témoin : un refus ne crée aucun dossier temporaire et ne lance aucune vérification.
+ad_d="$(mktemp -d "$racine_tmp/ad.XXXXXX")" && ad_t="$ad_d/depot/factory/scripts/tests" && mkdir -p "$ad_t/lib" "$ad_d/bin" "$ad_d/sans-id" "$ad_d/tmp" &&
+  cp "$ici"/lib/*.sh "$ad_t/lib/" && s22_liste "$ici/run.sh" z.sh > "$ad_t/run.sh" || exit 1
+s22_fichier > "$ad_t/z.sh" <<'EOF_AD_Z'
+@section "Z" autre/z.md
+verifier "z1" 0 "" touch "$AD_TEMOIN"
+@fi
+EOF_AD_Z
+git -C "$ad_d/depot" init -q -b develop . && git -C "$ad_d/depot" add -A && git -C "$ad_d/depot" -c user.name=a -c user.email=a@a commit -qm base || exit 1
+printf '#!/bin/sh\n[ "$*" = -u ] || exit 9\ncat "$AD_UID"\nexit "${AD_ID_CODE:-0}"\n' > "$ad_d/bin/id"
+printf '#!/bin/sh\n: > "$AD_MKTEMP"\nexec %s "$@"\n' "$(command -v mktemp)" > "$ad_d/bin/mktemp"
+chmod +x "$ad_d/bin/id" "$ad_d/bin/mktemp"
+for ad_o in bash dirname; do ln -s "$(command -v "$ad_o")" "$ad_d/sans-id/$ad_o"; done; cp "$ad_d/bin/mktemp" "$ad_d/sans-id/mktemp"
+ad_observer() { # ad_observer <PATH> <fichier de tests> [arguments...] : « stdout=[…] stderr=[…] verification=<oui|non> mktemp=<oui|non> », code du fichier lancé
+  local chemin="$1" f="$2" c v=non m=non; shift 2
+  rm -f "$ad_d/temoin" "$ad_d/mktemp"
+  (cd "$ad_d/depot" && AD_UID="$ad_d/uid" AD_TEMOIN="$ad_d/temoin" AD_MKTEMP="$ad_d/mktemp" TMPDIR="$ad_d/tmp" \
+    env -u FACTORY_TESTS_EN_COURS PATH="$chemin" bash "factory/scripts/tests/$f" "$@" > "$ad_d/stdout" 2> "$ad_d/stderr"); c=$?
+  [ ! -e "$ad_d/temoin" ] || v=oui; [ ! -e "$ad_d/mktemp" ] || m=oui
+  printf 'stdout=[%s] stderr=[%s] verification=%s mktemp=%s' "$(cat "$ad_d/stdout")" "$(cat "$ad_d/stderr")" "$v" "$m"
+  return "$c"
+}
+ad_run() { printf '%s\n' "$1" > "$ad_d/uid"; shift; ad_observer "$ad_d/bin:$PATH" run.sh "$@"; } # ad_run <valeur rendue par id -u> [arguments de run.sh...]
+ad_refus='stdout=[] stderr=[Suite refusée : lancer en utilisateur non administrateur (les vérifications de droits ne sont pas fiables en administrateur).] verification=non mktemp=non'
+
+verifier_exact "ca06_suite_complete_en_administrateur : message RG-03 sur la sortie d'erreur, code 64, rien lancé ni écrit" 64 "$ad_refus" ad_run 0
+verifier_exact "ca06_section_en_administrateur : même refus" 64 "$ad_refus" ad_run 0 --section Z
+verifier_exact "ca06_touchees_en_administrateur : même refus" 64 "$ad_refus" ad_run 0 --touchees HEAD
+verifier_exact "ca06_lister_sections_en_administrateur : même refus" 64 "$ad_refus" ad_run 0 --lister-sections
+ad_seul() { printf '0\n' > "$ad_d/uid"; ad_observer "$ad_d/bin:$PATH" z.sh; }
+verifier_exact "ca06_fichier_de_tests_lance_seul_en_administrateur : même refus" 64 "$ad_refus" ad_seul
+
+verifier_exact "ca07_section_en_utilisateur : sortie, résumé et code d'avant, sans le message RG-03" 0 "stdout=[Sélection : 1 section(s) sur 1 (1)
+Z
+  ok   z1
+
+TESTS PARTIELS OK : 1 vérifications, 1 section(s) sur 1] stderr=[] verification=oui mktemp=oui" ad_run 501 --section Z
+verifier_exact "ca07_suite_complete_en_utilisateur_1000 : sortie et code d'avant" 0 "stdout=[Z
+  ok   z1
+
+TESTS OK : 1 vérifications] stderr=[] verification=oui mktemp=oui" ad_run 1000
+
+for ad_cas in 'zero|0' 'vide|' 'lettres|abc' 'zero_et_espace|0 ' 'double_zero|00' 'negatif|-1' 'commande|1000;touch marque' \
+  'zero_initial|0501' 'espace_avant| 501' 'deux_lignes|501'$'\n''0' 'chiffre_non_ascii|١'; do
+  verifier_exact "cs02_id_rend_${ad_cas%%|*} : refus, code 64, aucune vérification" 64 "$ad_refus" ad_run "${ad_cas#*|}"
+done
+ad_echec() { AD_ID_CODE=1 ad_run 501; }
+verifier_exact "cs02_id_en_echec_avec_un_nombre_affiche : identifiant illisible, même refus" 64 "$ad_refus" ad_echec
+ad_absent() { ad_observer "$ad_d/sans-id" run.sh; }
+verifier_exact "cs02_id_absent_du_PATH : même refus" 64 "$ad_refus" ad_absent
+ad_fonction() { printf '0\n' > "$ad_d/uid"; ( id() { echo 501; }; export -f id; ad_observer "$ad_d/bin:$PATH" run.sh ); }
+verifier_exact "cs02_fonction_id_heritee_de_l_environnement : ignorée, l'exécutable id est lu, refus" 64 "$ad_refus" ad_fonction
+ad_marques() { find "$ad_d" -name marque; }
+verifier_exact "cs02_aucun_fichier_marque : la valeur de id n'est jamais exécutée" 0 "" ad_marques
+rm -rf "$ad_d"
+fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

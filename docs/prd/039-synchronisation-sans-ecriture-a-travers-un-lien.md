@@ -56,16 +56,16 @@ Aucune autre écriture ni suppression dans les deux scripts. `.gitignore`, `.git
 - **RG-05** `.claude` en lien : refusé une seule fois ; ni lien `skills`, ni enveloppes, ni réglages locaux ; rien n'est examiné à travers lui.
 - **RG-06** `.claude/agents` en lien : refusé ; `.claude/skills` et les réglages locaux sont traités normalement.
 - **RG-07** Une enveloppe `.claude/agents/<rôle>.md` en lien : refusée ; les autres enveloppes sont écrites.
-- **RG-08** [À CLARIFIER Q-01] Lecture retenue : comme D-167, **tout** fichier `*.md` en lien sous `.claude/agents` (extension en toute casse), même un agent que la factory n'écrit pas, est signalé `refusé` et compté. Les enveloppes de la factory qui ne sont pas des liens sont tout de même écrites (différence assumée avec `init-projet.sh`, qui ne lance alors aucune configuration Claude).
+- **RG-08** Comme D-167, **tout** fichier `*.md` en lien sous `.claude/agents` (extension en toute casse), même un agent que la factory n'écrit pas, est signalé `refusé` et compté. Les enveloppes de la factory qui ne sont pas des liens sont tout de même écrites (différence assumée avec `init-projet.sh`, qui ne lance alors aucune configuration Claude).
 
 ### 2.3 Liens de la factory
-- **RG-09** `.claude/skills` et `.agents/skills` : absent, il est créé ; lien vers `../factory/skills`, le résultat est le même qu'aujourd'hui (relançable, sans message de refus). [À CLARIFIER Q-04] Lecture retenue : un lien qui vise autre chose est remplacé par le lien de la factory, comme aujourd'hui, sans toucher ni citer l'ancienne cible ; ce n'est pas un refus.
+- **RG-09** `.claude/skills` et `.agents/skills` : absent, il est créé ; lien vers `../factory/skills`, le résultat est le même qu'aujourd'hui (relançable, sans message de refus). Un lien qui vise autre chose est remplacé par le lien de la factory, comme aujourd'hui, sans toucher ni citer l'ancienne cible ; ce n'est pas un refus.
 
 ### 2.4 Liens déjà protégés aujourd'hui
-- **RG-10** [À CLARIFIER Q-02] Lecture retenue : le comportement actuel est gardé pour un hook en lien (conservé, signalé, code 0, PRD 018) et pour `.claude/settings.local.json` en lien (avertissement avec le bloc à ajouter, `agents actifs`, code 0) ; ils ne comptent pas comme des refus. La lecture actuelle du contenu visé par `settings.local.json`, qui n'écrit rien et ne recopie rien, est gardée : c'est la seule exception à RG-02.
+- **RG-10** Le comportement actuel est gardé pour un hook en lien (conservé, signalé, code 0, PRD 018) et pour `.claude/settings.local.json` en lien (avertissement avec le bloc à ajouter, `agents actifs`, code 0) ; ils ne comptent pas comme des refus. La lecture actuelle du contenu visé par `settings.local.json`, qui n'écrit rien et ne recopie rien, est gardée : c'est la seule exception à RG-02.
 
 ### 2.5 Dossier de hooks
-- **RG-11** [À CLARIFIER Q-03] Lecture retenue : si `<dossier Git commun>/hooks` est un lien symbolique, aucun hook n'est posé ni remplacé ; une seule ligne `refusé`, un refus compté. `core.hooksPath` réglé et « hors dépôt Git » restent inchangés (rien n'est écrit, code 0) et passent avant ce contrôle.
+- **RG-11** Si `<dossier Git commun>/hooks` est un lien symbolique, aucun hook n'est posé ni remplacé ; une seule ligne `refusé`, un refus compté. `core.hooksPath` réglé et « hors dépôt Git » restent inchangés (rien n'est écrit, code 0) et passent avant ce contrôle.
 
 ### 2.6 Sortie et code
 - **RG-12** Chaque refus produit sur la sortie standard la ligne `refusé     <chemin> : lien symbolique, rien n'est écrit` (même forme que `init-projet.sh`). `<chemin>` désigne le lien, jamais sa cible ; ses caractères de contrôle sont remplacés par `?`.
@@ -74,7 +74,7 @@ Aucune autre écriture ni suppression dans les deux scripts. `.gitignore`, `.git
 - **RG-15** Les autres échecs sont inchangés : option inconnue (64), configuration ou `roles.conf` invalide (64 ou 1, avant toute écriture), et `sync.sh` s'arrête alors comme aujourd'hui. Seuls les refus de liens laissent continuer.
 
 ### 2.7 Appelants
-- **RG-16** (`worktree-issue.sh creer`) [À CLARIFIER Q-05] Lecture retenue : quand la synchronisation refuse un lien, les lignes `refusé` sont visibles de l'appelant ; le dossier et la branche sont gardés ; les lignes `dossier :`, `branche :`, `base :` sont affichées ; un message dit que le dossier est créé mais sa configuration incomplète ; code 1. Tout autre échec de la synchronisation garde le comportement actuel.
+- **RG-16** (`worktree-issue.sh creer`) Quand la synchronisation refuse un lien, les lignes `refusé` sont visibles de l'appelant ; le dossier et la branche sont gardés ; les lignes `dossier :`, `branche :`, `base :` sont affichées ; un message dit que le dossier est créé mais sa configuration incomplète ; code 1. Tout autre échec de la synchronisation garde le comportement actuel.
 - **RG-17** (`init-projet.sh`) Un refus de la synchronisation ne coupe pas `init-projet.sh` : il va jusqu'à son résumé et ses indications, puis sort en code 1. Ses propres contrôles et messages (PRD 027, issue 027-02) sont inchangés.
 
 ### 2.8 Non-régression, portabilité, documentation
@@ -177,11 +177,11 @@ Les scripts lancés comme commandes dans des dépôts jetables (classique et bar
 | D-163 | Besoin séparé P1, hors 027-02 | ce document |
 | PRD 027, Q-03 (a) | Continuer puis code 1 avec le nombre de refus | RG-13 |
 | PRD 027, RG-09, RG-10 | Aucune écriture à travers un lien, parents compris, cible jamais citée | RG-01, RG-02, RG-12 |
-| D-167 (prise pour 027-02) | Tout `.md` en lien sous `.claude/agents` refusé | RG-08, à confirmer ici (Q-01) |
+| D-167 (prise pour 027-02) | Tout `.md` en lien sous `.claude/agents` refusé | RG-08, confirmé ici (Q-01) |
+| Q-01 (utilisateur, 2026-12-10) | Un agent personnel en lien est refusé, comme à l'installation | RG-08 |
+| Q-02 (utilisateur, 2026-12-10) | Hook ou `settings.local.json` en lien : avertissement actuel, code 0 | RG-10 |
+| Q-03 (utilisateur, 2026-12-10) | Dossier de hooks en lien : rien posé, refus, code 1 | RG-11 |
+| Q-04 (utilisateur, 2026-12-10) | Lien `skills` visant ailleurs : remplacé en silence | RG-09 |
+| Q-05 (utilisateur, 2026-12-10) | `creer` : dossier gardé, informations affichées, code 1 | RG-16 |
 
-## 11. QUESTIONS
-- **Q-01** Un fichier d'agent personnel en raccourci, que la factory n'écrit pas, doit-il être refusé ? (a) oui, comme D-167 (retenu) ; (b) non, seulement les fichiers que la factory écrit. Recommandation : (a), une seule règle pour l'installation et la synchronisation. Effet : tant que ce raccourci existe, la commande sort en code 1.
-- **Q-02** Les raccourcis déjà protégés (un hook Git, le fichier des réglages locaux) : (a) garder l'avertissement actuel et le code 0 (retenu) ; (b) les compter comme des refus, code 1. Recommandation : (a), rien n'est écrit et des personnes partagent ces fichiers volontairement.
-- **Q-03** Si tout le dossier des hooks Git est un raccourci : (a) ne rien y poser, refus et code 1 (retenu) ; (b) ne rien y poser, simple avertissement, code 0 ; (c) écrire dedans comme aujourd'hui. Recommandation : (a) ; qui veut son propre dossier de hooks a le réglage Git `core.hooksPath`.
-- **Q-04** Si `.claude/skills` ou `.agents/skills` pointe ailleurs que vers les skills de la factory : (a) le remplacer en silence, comme aujourd'hui (retenu) ; (b) le remplacer et le dire ; (c) le garder et le refuser. Recommandation : (a), rien n'est écrit chez la cible.
-- **Q-05** Quand la création d'un dossier de travail rencontre un refus : (a) garder le dossier, afficher ses informations et sortir en code 1 (retenu) ; (b) garder le dossier, avertir, code 0 ; (c) laisser comme aujourd'hui (message d'échec sans les informations). Recommandation : (a).
+## QUESTIONS : aucune

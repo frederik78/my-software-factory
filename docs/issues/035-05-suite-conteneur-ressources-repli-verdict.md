@@ -27,3 +27,8 @@ Un test par critère, RED constaté puis GREEN ; `scripts/criteres-sans-test.sh 
 
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
+- 2026-12-10, décision de l'utilisateur (D-164), à inscrire au PRD 035 à la clôture : message `SUITE ECHEC : code 0 sans ligne de succès` ; repli seulement sans repère de démarrage et avec un code 1 à 127 ; 20 s au plus pour `info`, `image inspect`, `ps`, `rm` ; `--pids-limit 4096` ; copies et conteneurs restés supprimés selon leur propre échéance.
+- 2026-12-10 : RG-15 cite « image de la factory sans l'outillage de ce projet », la section 4 « projet autre que la factory » (retenue) ; à corriger au PRD.
+- 2026-12-10 : limite : si tout le groupe de processus est tué ou la machine redémarre, le conteneur n'est arrêté qu'au lancement suivant.
+- 2026-12-10, à prouver avec 035-07 : format des étiquettes de `ps` sous Docker et Podman réels, repère de démarrage, suffisance de 4096 processus.
+- 2026-12-10, correctifs de la revue 1 (1d5e5ba, 7daff61, d1f205c) : section `suite-conteneur.sh` 184 → 195 vérifications ; RED puis GREEN pour les constats 3 et 4 (2 échecs, puis 0) ; 6 mutations toutes tuées.

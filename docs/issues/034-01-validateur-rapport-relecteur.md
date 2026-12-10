@@ -3,12 +3,12 @@ id: 034-01
 titre: Validateur, rapport de relecteur
 prd: docs/prd/034-rapports-lisibles-par-machine.md
 besoin: F-53
-statut: En revue
+statut: Fait
 depend_de: []
 criteres: [CA-01, CA-02, CA-03, CA-04, CA-05, CA-06, CS-01, CS-02, CS-03, CS-05]
 branche: feat/034-01-validateur-rapport-relecteur
-commits: []
-revue:
+commits: [e5a0c01, 651fd3a, b3f310f, 2831e09, 9566700, 8ad84a7, 6f11924, d98467f, bd84e1f, 8dc64f1, 956c934, 0764160, 56cbc1a, 91f61bc]
+revue: docs/reviews/034-01.md
 ---
 
 ## Objectif
@@ -30,3 +30,4 @@ Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-12-10, revue 2 APPROUVÉ, mineurs non corrigés : la première ligne du rapport est plus stricte que `lib-verdict.sh` (aucun faux APPROUVÉ, à trancher) ; branche `-*) usage` redondante ; commentaire d'ordre des lignes du bloc à corriger ; un rapport passé par lien symbolique est lu.
 - 2026-12-10, à rattacher à 034-02 (CA-10) : signaler B12 même s'il y a d'autres erreurs ; comparer les messages par égalité exacte. Une partie du périmètre de 034-02 (bornes, avis V01, usage 64) est déjà livrée ici.
 - 2026-12-10 : mutations de la revue 2 non exécutées (commande refusée par les permissions, non contournée).
+- 2026-12-10 : FIN-ISSUE OK 034-01 91f61bc : 7511 tests, 0 échec, 0 ignoré

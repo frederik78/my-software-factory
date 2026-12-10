@@ -141,12 +141,31 @@ elif [ -n "$version" ]; then
   fi
 fi
 
-# sync.sh écrit .agents/ et, sans --sans-claude, .claude/ (liens, enveloppes d'agents, réglages) : il n'est pas lancé à travers un lien symbolique.
+# sync.sh écrit .agents/ et, sans --sans-claude, .claude/ (liens, enveloppes d'agents, réglages). Il ne contrôle pas ces liens lui-même : ils sont refusés ici,
+# avant de le lancer. sync-claude.sh réécrit .claude/agents/<rôle>.md à travers un lien : tout *.md en lien (extension en toute casse, pour les systèmes qui
+# l'ignorent) suffit à ne pas lancer la configuration Claude. Le nom vient du projet : ses caractères de contrôle sont neutralisés avant affichage.
 if [ -L .agents ]; then
   refuser .agents
 else
   sync_option=""
-  if [ "$sans_claude" -eq 1 ] || [ -L .claude ] || [ -L .claude/agents ]; then sync_option="--sans-claude"; fi # .claude est un lien : refusé plus haut (réglages), jamais écrit ici
+  if [ "$sans_claude" -eq 1 ]; then
+    sync_option="--sans-claude"
+  else
+    refus_avant=$refus
+    if [ -L .claude ]; then
+      : # déjà refusé à la copie des réglages ; on ne regarde pas au travers
+    elif [ -L .claude/agents ]; then
+      refuser .claude/agents
+    else
+      for agent in .claude/agents/*.[mM][dD]; do
+        if [ -L "$agent" ]; then refuser "${agent//[[:cntrl:]]/?}"; fi
+      done
+    fi
+    if [ -L .claude ] || [ "$refus" -gt "$refus_avant" ]; then
+      sync_option="--sans-claude"
+      echo "à faire    configuration Claude non installée (liens, enveloppes d'agents, réglages locaux) : remplacez les liens symboliques refusés sous .claude puis relancez ce script"
+    fi
+  fi
   ./factory/sync.sh $sync_option
 fi
 

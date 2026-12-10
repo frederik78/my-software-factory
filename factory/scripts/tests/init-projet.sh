@@ -77,6 +77,7 @@ for comp in docs .claude scripts docs/issues; do
   printf '%s\n' "$sortie" | grep_entier -xF "$(refus "$dest")" && ok "$nom : destination refusée" || ko "$nom : ligne refusé pour $dest" "$(printf '%s' "$sortie" | grep refus | head -3)"
   printf '%s\n' "$sortie" | grep_entier -E '^créé +AGENTS.md$' && [ -f AGENTS.md ] && ok "$nom : les autres fichiers sont créés" || ko "$nom : autres fichiers"
   [ "$code" -eq 1 ] && ok "$nom : code 1" || ko "$nom : code $code au lieu de 1"
+  [ "$comp" != .claude ] || { printf '%s\n' "$sortie" | grep_entier -xF "à faire    configuration Claude non installée (liens, enveloppes d'agents, réglages locaux) : remplacez les liens symboliques refusés sous .claude puis relancez ce script" && ok "$nom : configuration Claude non installée, dit" || ko "$nom : ligne configuration Claude"; }
 done
 nouveau_lien; ln -s "$hors/gi" .gitignore; ln -s "$hors/fv" .factory-version
 avant="$(snap "$hors")"; lancer_init --stack java-maven
@@ -88,6 +89,31 @@ avant="$(snap "$hors")"; lancer_init --stack java-maven
 [ "$(snap "$hors")" = "$avant" ] && ok "ca07_liens_resolus_gitignore_factory_version : fichiers cibles intacts (pas d'ajout ni de redirection)" || ko "ca07_liens_resolus_gitignore_factory_version : cibles modifiées" "$(cat "$hors/gi" "$hors/fv" | tr '\n' ' ')"
 nouveau_lien; ln -s "$hors" .agents; avant="$(snap "$hors")"; lancer_init
 [ "$(snap "$hors")" = "$avant" ] && ok "ca07_agents_lien : rien n'est écrit hors du projet (sync.sh non lancé à travers le lien)" || ko "ca07_agents_lien" "$(snap "$hors" | tr '\n' ' ')"
+
+# CA-07 / CS-03 : une enveloppe d'agent en lien symbolique est refusée AVANT la synchronisation Claude (qui écrirait à travers elle)
+claude_absent="à faire    configuration Claude non installée (liens, enveloppes d'agents, réglages locaux) : remplacez les liens symboliques refusés sous .claude puis relancez ce script"
+resume_de() { printf '%s\n' "$sortie" | grep_entier -E "factory/START-A-PROJECT\.md, $1 refusé\(s\)\$"; }
+for cas in pendant existant extension_majuscule; do
+  nouveau_lien; mkdir -p .claude/agents; agent=.claude/agents/developer.md
+  [ "$cas" != extension_majuscule ] || agent=.claude/agents/Developer.MD
+  [ "$cas" = pendant ] || { printf 'contenu hors\n' > "$hors/agent"; touch -t 202001010000 "$hors/agent"; }
+  ln -s "$hors/agent" "$agent"
+  avant="$(snap "$hors"; ls -l "$hors")"; lancer_init; nom="cs03_agent_lien_$cas"
+  [ "$(snap "$hors"; ls -l "$hors")" = "$avant" ] && [ -L "$agent" ] && ok "$nom : rien n'est écrit hors du projet" || ko "$nom : écriture hors du projet" "$(snap "$hors" | tr '\n' ' ')"
+  printf '%s\n' "$sortie" | grep_entier -xF "$(refus "$agent")" && printf '%s\n' "$sortie" | grep_entier -xF "$claude_absent" && ok "$nom : lignes refusé et configuration Claude non installée" || ko "$nom : lignes" "$(printf '%s' "$sortie" | grep -i 'refus\|claude')"
+  [ "$code" -eq 1 ] && resume_de 1 && [ ! -e .claude/skills ] && ! printf '%s' "$sortie" | grep_entier -F -- "$hors" && ok "$nom : code 1, 1 refusé au résumé, synchronisation Claude non lancée, cible non citée" || ko "$nom : code $code" "$(printf '%s' "$sortie" | grep 'fichier(s)')"
+done
+nouveau_lien; mkdir -p .claude/agents; ln -s "$hors/a" .claude/agents/developer.md; ln -s "$hors/b" .claude/agents/$'x\nfaux\033.md'; lancer_init
+printf '%s\n' "$sortie" | grep_entier -xF "$(refus '.claude/agents/x?faux?.md')" && [ "$code" -eq 1 ] && resume_de 2 && [ ! -e "$hors/b" ] && ok "cs03_agent_lien_nom_hostile : caractères de contrôle neutralisés, 2 refusés" || ko "cs03_agent_lien_nom_hostile : code $code" "$(printf '%s' "$sortie" | grep -i 'refus\|faux')"
+nouveau_lien; mkdir -p .claude/agents; ln -s "$hors/a" .claude/agents/developer.md; lancer_init --sans-claude
+[ "$code" -eq 0 ] && [ ! -e "$hors/a" ] && ! printf '%s' "$sortie" | grep_entier -F "refusé" && ok "ca07_agent_lien_sans_claude : rien n'y est écrit, ni refus ni code 1" || ko "ca07_agent_lien_sans_claude : code $code"
+for cas in dossier_hors pendant; do
+  nouveau_lien; mkdir .claude; vise="$hors"; [ "$cas" = dossier_hors ] || vise="$hors/inexistant"; ln -s "$vise" .claude/agents
+  avant="$(snap "$hors")"; lancer_init; nom="ca07_claude_agents_lien_$cas"
+  [ "$(snap "$hors")" = "$avant" ] && ok "$nom : rien n'est créé hors du projet" || ko "$nom : écriture hors du projet" "$(snap "$hors" | tr '\n' ' ')"
+  printf '%s\n' "$sortie" | grep_entier -xF "$(refus .claude/agents)" && printf '%s\n' "$sortie" | grep_entier -xF "$claude_absent" && ok "$nom : lignes refusé et configuration Claude non installée" || ko "$nom : lignes" "$(printf '%s' "$sortie" | grep -i 'refus\|claude')"
+  [ "$code" -eq 1 ] && resume_de 1 && ok "$nom : code 1 et 1 refusé au résumé" || ko "$nom : code $code" "$(printf '%s' "$sortie" | grep 'fichier(s)')"
+done
 
 # CA-08 : sortie identique à la référence sans lien, résumé et code avec refus
 normaliser() { sed -e "s|$proj|<P>|g" -e "s|$(cd "$proj" && pwd)|<P>|g" -e "s|$(cd "$proj" && pwd -P)|<P>|g"; } # le chemin du projet (aussi résolu : /private/var sous macOS) devient <P>

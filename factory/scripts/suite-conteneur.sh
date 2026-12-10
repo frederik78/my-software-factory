@@ -97,6 +97,7 @@ interrompre() {
 }
 
 # minuter <secondes> : durée maximale de la suite. Processus à part, qui survit à un lanceur tué par KILL : au terme, il le note, supprime le conteneur et arrête le client.
+# Le client n'est tué que si le lanceur vit encore : sinon il a pu finir depuis longtemps et son numéro être celui d'un programme étranger.
 minuter() {
   trap - EXIT HUP INT TERM
   local attente=""
@@ -105,7 +106,7 @@ minuter() {
   wait "$attente" || exit 0
   : > "$temporaire/depasse"
   supprimer_conteneur "$nom"
-  kill -KILL "$client" 2>/dev/null
+  ! kill -0 "$$" 2>/dev/null || kill -KILL "$client" 2>/dev/null
 }
 
 # Orphelins laissés par un lancement tué : supprimés au démarrage suivant. L'échéance notée par chaque lancement protège une suite en cours dont la durée est plus longue.

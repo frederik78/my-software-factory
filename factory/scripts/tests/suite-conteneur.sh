@@ -420,6 +420,14 @@ sct_tue() { # sct_tue [VARIABLE=valeur...] : KILL pendant que le faux conteneur 
 }
 sct_survie() { sct_tue && sct_jusqu_a sct_mort "$sct_att.pid"; }
 verifier "ca14_lanceur tué par KILL : au terme de la durée, le conteneur est quand même supprimé par son nom" 0 "" sct_survie
+sct_numero() { # le client vit encore après le terme : son numéro, que plus personne ne garde (il a pu être réattribué), n'est pas visé
+  local vivant=1
+  sct_tue FAUX_RM_SANS_EFFET=1 || return 1
+  sleep 2; ! sct_mort "$sct_att.pid" || vivant=0
+  : > "$sct_att"; sct_jusqu_a sct_mort "$sct_att.pid"
+  [ "$vivant" -eq 1 ] || { echo "client tué par son numéro après la mort du lanceur"; return 1; }
+}
+verifier "ca14_lanceur tué par KILL : le minuteur ne tue aucun processus par son numéro" 0 "" sct_numero
 rm -rf "$sct_d/tmp"; mkdir "$sct_d/tmp"
 
 # CA-18 : HUP, INT ou TERM pendant que le conteneur attend : conteneur supprimé par son nom, client arrêté, copie supprimée, code du signal

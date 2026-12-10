@@ -9,8 +9,10 @@
 # Copie (RG-11) : un dépôt neuf dans un dossier temporaire « factory-suite-<12 hex> » (droits 700) : le commit HEAD, extrait, et son historique ; ni fichier ignoré ou non suivi,
 #   les étiquettes de version vX.Y.Z (la suite contrôle les versions publiées) ; ni crochet, ni remote, ni branche, ni autre étiquette, ni configuration Git de la machine. Le sous-dossier « depot » est seul monté, en lecture seule ; il reste lisible par
 #   l'utilisateur 1000 du conteneur (le dossier 700 qui le contient le cache aux autres utilisateurs de la machine). Le conteneur en fait sa copie de travail, jetable.
-# Conteneur : nom « factory-suite-<12 hex> » aléatoire, utilisateur 1000, sans réseau, image jamais tirée d'un registre, seule la variable FACTORY_EN_CONTENEUR=1 transmise
-#   (les variables de proxy sont retirées de l'environnement du moteur : podman les transmet de lui-même). Sortie : « SUITE EN CONTENEUR : <nom> », puis celle du conteneur.
+# Conteneur : nom « factory-suite-<12 hex> » aléatoire, utilisateur 1000, sans réseau, image jamais tirée d'un registre. Aucune valeur de la machine n'est transmise :
+#   seule FACTORY_EN_CONTENEUR=1 a une valeur. Les variables de proxy sont données vides (sinon docker ajoute les « proxies » de ~/.docker/config.json) et retirées de
+#   l'environnement du moteur (podman transmet les siennes de lui-même). Limite : « construire » ne les neutralise pas, la construction a besoin du réseau ; docker et
+#   podman peuvent y employer les proxys de la machine. Sortie : « SUITE EN CONTENEUR : <nom> », puis celle du conteneur.
 #   À la fin : conteneur supprimé par son nom, copie supprimée.
 # Moteur : docker ou podman (CONTAINER_SUITE_ENGINE, voir config_moteur_conteneur) ; les deux reçoivent les mêmes sous-commandes et les mêmes arguments.
 #   Podman n'est pas vérifié sous un vrai moteur.
@@ -98,6 +100,8 @@ preparer_copie() { # preparer_copie <commit>
 # Programme du conteneur : texte fixe ; la commande et ses arguments arrivent en paramètres positionnels, jamais dans le texte.
 PROGRAMME='cp -R /source /travail/depot && cd /travail/depot && git config core.fileMode true && exec "$@"'
 
+VARIABLES_PROXY="http_proxy https_proxy ftp_proxy no_proxy all_proxy HTTP_PROXY HTTPS_PROXY FTP_PROXY NO_PROXY ALL_PROXY"
+
 commande_suite() { # commande_suite : la suite, avec ses arguments, est dans $suite_machine (la même commande dans le conteneur et, en repli, sur la machine)
   local commit
   commit="$(git rev-parse --verify -q 'HEAD^{commit}')" || refus "aucun commit à tester"
@@ -110,9 +114,11 @@ commande_suite() { # commande_suite : la suite, avec ses arguments, est dans $su
   preparer_copie "$commit"
   echo "SUITE EN CONTENEUR : $nom"
   lance=1
+  local variable vides=()
+  for variable in $VARIABLES_PROXY; do vides+=(--env "$variable="); done
   (
-    unset http_proxy https_proxy ftp_proxy no_proxy all_proxy HTTP_PROXY HTTPS_PROXY FTP_PROXY NO_PROXY ALL_PROXY
-    exec "$moteur" run --name "$nom" --pull=never --user 1000:1000 --network none --env FACTORY_EN_CONTENEUR=1 \
+    unset $VARIABLES_PROXY
+    exec "$moteur" run --name "$nom" --pull=never --user 1000:1000 --network none --env FACTORY_EN_CONTENEUR=1 "${vides[@]}" \
       -v "$temporaire/depot:/source:ro" "$IMAGE" bash -c "$PROGRAMME" suite-conteneur "${suite_machine[@]}" </dev/null
   )
 }

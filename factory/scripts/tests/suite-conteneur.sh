@@ -187,10 +187,10 @@ for sct_b in 'feat/035-x;touch${IFS}marque' '$(touch${IFS}marque)'; do
   sct_git checkout -qb "$sct_b" || exit 1
   verifier "cs05_branche « $sct_b » et secrets : verifier, code 0" 0 "" sct docker "${sct_secrets[@]}" -- verifier
   verifier_exact "cs05_branche « $sct_b » : aucune valeur de la machine ni nom de branche dans les arguments du moteur" 1 "" grep -E 'secret-essai|035-x|marque|maison' "$sct_d/appels"
-  verifier_exact "cs05_branche « $sct_b » : les quatre appels, arguments exacts (nom aléatoire, utilisateur 1000, sans réseau, une seule variable, montage ro)" 0 \
+  verifier_exact "cs05_branche « $sct_b » : les quatre appels, arguments exacts (nom aléatoire, utilisateur 1000, sans réseau, une variable et des proxys vides, montage ro)" 0 \
     "docker info
 docker image inspect factory-suite:local
-docker run --name factory-suite-X --pull=never --user 1000:1000 --network none --env FACTORY_EN_CONTENEUR=1 -v TMP/factory-suite-X/depot:/source:ro factory-suite:local bash -c cp -R /source /travail/depot && cd /travail/depot && git config core.fileMode true && exec \"\$@\" suite-conteneur scripts/verify-clean.sh
+docker run --name factory-suite-X --pull=never --user 1000:1000 --network none --env FACTORY_EN_CONTENEUR=1 --env http_proxy= --env https_proxy= --env ftp_proxy= --env no_proxy= --env all_proxy= --env HTTP_PROXY= --env HTTPS_PROXY= --env FTP_PROXY= --env NO_PROXY= --env ALL_PROXY= -v TMP/factory-suite-X/depot:/source:ro factory-suite:local bash -c cp -R /source /travail/depot && cd /travail/depot && git config core.fileMode true && exec \"\$@\" suite-conteneur scripts/verify-clean.sh
 docker rm -f factory-suite-X" sct_normaliser "$sct_d/appels"
   verifier_exact "cs05_branche « $sct_b » : le conteneur et le dossier temporaire ont un seul nom, de la forme factory-suite-<12 hex>" 0 "1" sh -c 'printf "%s\n" "$1" | grep -cxE "factory-suite-[0-9a-f]{12}"' sh "$(sct_noms)"
   verifier "cs05_branche « $sct_b » : le nom change à chaque lancement" 1 "" test "$(sct_noms)" = "$sct_premier"
@@ -198,6 +198,22 @@ docker rm -f factory-suite-X" sct_normaliser "$sct_d/appels"
   verifier_exact "cs05_branche « $sct_b » : aucune variable de proxy dans l'environnement du « run » (podman les transmettrait)" 1 "" grep -iE '^[a-z_]*proxy=' "$sct_d/cap/env-run"
   verifier_exact "cs05_branche « $sct_b » : aucun fichier « marque »" 0 "" find "$sct_p" "$sct_d" -name marque
   sct_git checkout -q develop
+done
+# Docker ajoute de lui-même les proxys de ~/.docker/config.json à un conteneur, sauf pour une variable déjà donnée : chacune est forcée à vide, par les deux moteurs
+sct_env() { awk 'p == "--env" { print } { p = $0 }' "$sct_d/cap/args-run"; }
+for sct_c in docker podman; do
+  verifier "cs05_$sct_c, proxys de la machine : code 0" 0 "" sct "$sct_c" "${sct_secrets[@]}" -- historique
+  verifier_exact "cs05_$sct_c : les variables données au conteneur sont FACTORY_EN_CONTENEUR=1 et dix variables de proxy vides" 0 "FACTORY_EN_CONTENEUR=1
+http_proxy=
+https_proxy=
+ftp_proxy=
+no_proxy=
+all_proxy=
+HTTP_PROXY=
+HTTPS_PROXY=
+FTP_PROXY=
+NO_PROXY=
+ALL_PROXY=" sct_env
 done
 verifier "cs05_construire avec les mêmes secrets : code 0" 0 "" sct docker "${sct_secrets[@]}" -- construire
 verifier_exact "cs05_construire : aucune valeur de la machine dans les arguments" 1 "" grep -E 'secret-essai|maison' "$sct_d/appels"

@@ -3,7 +3,7 @@ id: 035-04
 titre: suite-conteneur.sh, première partie , image et construire, copie du commit, moteur Docker ou Podman (faux moteurs), secrets et noms
 prd: docs/prd/035-independance-os-et-suites-en-conteneur.md
 besoin: F-55
-statut: En cours
+statut: En revue
 depend_de: [035-03, 035-01]
 criteres: [CA-13, CA-15, CA-34, CS-05]
 branche: feat/035-04-suite-conteneur-image-copie-moteur

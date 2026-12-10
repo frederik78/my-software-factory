@@ -12,7 +12,7 @@
 # La prochaine issue prête suit la même règle que etat-issues.sh --prochaine, calculée sans relancer ce script (les branches locales sont lues une seule fois par génération). À la limite de travail en cours des issues (WIP_LIMIT_ISSUES_IN_PROGRESS), aucune n’est prête : « aucune : limite de travail en cours atteinte (<compte>/<limite>) » (PRD 016, RG-13).
 # Avancement des besoins : la carte d'un besoin affiche le compte de ses issues par statut effectif (« 5/6 Fait · 1 En cours ») et « à vérifier : <motif> » si le statut du backlog diverge ;
 # backlog.md et les fichiers d'issue ne sont jamais modifiés, la seule écriture est le fichier de sortie.
-# La page ne reste à jour que si --boucle <secondes> tourne (sinon une seule génération) : lancez-le et laissez-le tourner.
+# Sans --boucle <secondes>, une seule génération ; avec, la boucle recharge le code à chaque tour, sauf ses propres options (`--sortie`, `--attente`, `--boucle`, `--theme`, à relancer pour les changer).
 # Chaque Kanban défile dans un viewport (70vh, en-têtes fixes) ; la colonne « Fait » va de la plus récente à la moins récente (date du dernier commit du fichier de l'issue).
 # Descriptif des cartes : premier paragraphe de « ## Objectif » (issue), colonne « Décisions » du backlog (besoin) ; rien si vide.
 # Colonnes du tableau des besoins lues par leur nom d'en-tête (ID, Besoin, Priorité, Statut, PRD, Décisions, Dépend de), quelle que soit leur position ; l'en-tête est

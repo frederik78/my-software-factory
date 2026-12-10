@@ -89,13 +89,13 @@ Identifiants au format `CA-xx` (convention de `scripts/couverture-prd.sh`). Les 
 - **CA-10** Given une boucle en cours de plusieurs tours, dont certains en erreur, When un lecteur relit la page en continu (au moins 50 lectures), Then chaque lecture est une page HTML complète (se termine par `</html>`), jamais vide ni tronquée.
 
 ### Coût
-- **CA-11** Given une boucle arrêtée après N générations, When on compte les appels Git avec un `git` de comptage, Then leur nombre est N fois celui d'une génération seule (mesuré dans le même projet), et seules la page et son temporaire sont écrits : `backlog.md`, issues, références, index et worktrees identiques octet pour octet (garde cs06 existante inchangée).
+- **CA-11** Given une boucle arrêtée après N générations, When on compte les appels Git avec un `git` de comptage, Then leur nombre est N fois celui d'une génération seule (mesuré dans le même projet), plus le coût constant du lancement (un appel `git rev-parse --git-common-dir`, déjà dans `develop`), et seules la page et son temporaire sont écrits : `backlog.md`, issues, références, index et worktrees identiques octet pour octet (garde cs06 existante inchangée).
 
 ### Documentation, version, tests
 - **CA-12** Given `factory/README.md`, When on le lit, Then la phrase du rappel « relancez … après une mise à jour » n'existe plus, et une phrase dit que la boucle recharge le code à chaque tour, sauf ses propres options, aux deux endroits qui parlent de la boucle ; l'en-tête de `scripts/dashboard.sh` dit la même chose.
 - **CA-13** Given le dépôt après livraison, When on lit `factory/VERSION`, `factory/CHANGELOG.md` et `factory/UPGRADE.md`, Then la version est la suivante libre, le CHANGELOG et UPGRADE décrivent le comportement, la migration « remplacer `factory/` » et la relance unique d'une boucle ancienne ; et les compteurs ou listes du README qui citent la version ou le nombre de vérifications sont à jour.
 - **CA-14** Given `factory/scripts/tests/run.sh`, When on le lance, Then les cas de CA-01 à CA-11 et CS-01 à CS-05 y figurent, leur nom contient l'identifiant, ils passent avec des projets jetables, `GIT_CONFIG_GLOBAL`, `GIT_CONFIG_SYSTEM` et `HOME` isolés, sans réseau, et leur durée totale est bornée (boucle à 1 s, sondage borné, aucun cas n'attend 30 s).
-- **CA-15** Given le dépôt avant et après, When on exécute la suite complète, Then elle passe, et seuls changent les cas de lecture de textes qui citaient l'ancienne phrase du README (liste justifiée dans l'issue).
+- **CA-15** Given le dépôt avant et après, When on exécute la suite complète, Then elle passe, et seuls changent les cas de lecture de textes qui citaient l'ancienne phrase du README ou qui prenaient la version courante pour celle d'un PRD livré (liste justifiée dans l'issue ; amendement du 2026-12-09).
 - **CA-16** Given la boucle livrée, When on la compare à la version précédente, Then le contenu de la page, les statuts, `statuts.sh`, `etat-issues.sh` et les autres scripts n'ont aucune ligne modifiée, hors ceux que RG-13 désigne.
 
 ## 6. Sécurité (owasp-check)

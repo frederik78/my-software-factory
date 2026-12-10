@@ -96,7 +96,7 @@ if ! grep -qx '.factory.local.conf' .gitignore 2>/dev/null; then
   echo "à faire    .gitignore : ajoutez la ligne .factory.local.conf (configuration personnelle, à ne pas versionner)"
 fi
 if [ -f "$pile/gitignore.append" ]; then
-  if [ "$gitignore_cree" -eq 1 ] && [ ! -L .gitignore ]; then
+  if [ "$gitignore_cree" -eq 1 ]; then
     cat "$pile/gitignore.append" >> .gitignore; echo "complété   .gitignore (lignes de la stack $stack)"
   else
     echo "à faire    .gitignore existait déjà : ajoutez-y les lignes de $pile/gitignore.append"

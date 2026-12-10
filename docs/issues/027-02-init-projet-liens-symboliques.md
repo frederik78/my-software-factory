@@ -26,4 +26,10 @@ Un test par critère, RED puis GREEN ; sortie identique à l'octet sans lien ; s
 
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
+- 2026-12-10, preuve avant / après (revue 1, B1 et I1) : 14 échecs sur 118 avant, 119/119 après ; I2 : 2 échecs sur 122 avant, 122/122 après. RED d'origine (avant 92f3f82) non rejoué.
+- 2026-12-10, mutations : dossiers parents, destination pendante, `scripts/`, `.factory-version`, `.claude`, cible dans le message (revue 1) ; `.claude/agents`, ligne « refusé » `.agents`, `.gitignore` (developer) : toutes tuées.
+- 2026-12-10 : un lien `*.md` sous `.claude/agents` bloque toute la configuration Claude (seul moyen sans modifier `sync-claude.sh`) ; avec `--sans-claude`, ces liens ne sont ni refusés ni comptés.
+- 2026-12-10 : `.agents` en lien : `sync.sh` n'est pas lancé, le script le dit (ni hooks ni configuration Claude).
+- 2026-12-10, décision de l'utilisateur : la même écriture à travers un lien par `sync.sh` et `sync-claude.sh` lancés seuls fait l'objet d'un besoin séparé P1.
+- 2026-12-10, entrées externes : destinations des modèles, dossiers parents, `.gitignore`, `.factory-version`, `.agents`, `.claude/agents` et ses `*.md` (tests `ca06_*`, `ca07_*`, `cs03_*`).
 - Décision de l'utilisateur : continuer puis code 1 avec le nombre de refus (Q-03).

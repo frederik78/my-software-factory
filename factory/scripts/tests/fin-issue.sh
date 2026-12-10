@@ -344,4 +344,31 @@ v25_hostile longueur 'TESTS EN ECHEC : 3 sur 40 %s' "$(head -c 10000 /dev/zero |
 v25_hostile trente_chiffres 'TESTS EN ECHEC : 3 sur 123456789012345678901234567890'
 if [ "$v20_reuse" = v20_absente ]; then unset FACTORY_REUSE_SUITE_RESULT; else FACTORY_REUSE_SUITE_RESULT="$v20_reuse"; fi
 fi
+if section "PRD 035 / issue 035-03 : fin-issue.sh refuse une configuration de suite en conteneur invalide (CS-03)" \
+  factory/scripts/fin-issue.sh factory/scripts/lib-config.sh scripts/fin-issue.sh; then
+p="$(nouveau_projet)"; cd "$p" || exit 1
+git init -q .; printf 'build-lance.txt\nappels\n' > .gitignore
+issue_id "$p" 001-01 "En cours" docs/prd/001-m.md "[CA-10]" "[]"
+fin_projet "touch '$p/build-lance.txt'; echo '[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0'"
+fc_bin="$(mktemp -d "$racine_tmp/moteurs.XXXXXX")"; faux_moteur "$fc_bin/docker"; faux_moteur "$fc_bin/podman"
+fc_cas() { # fc_cas <clé> <valeur> <message attendu> : 64, message exact seul, rien sur la sortie standard, build non lancé, moteur non appelé, aucun fichier « marque »
+  local code
+  /bin/rm -f build-lance.txt marque; : > "$fc_bin/appels"
+  env "PATH=$fc_bin:$PATH" "FAUX_JOURNAL=$fc_bin/appels" FACTORY_REUSE_SUITE_RESULT=no "FACTORY_$1=$2" scripts/fin-issue.sh 001-01 > "$fc_bin/out" 2> "$fc_bin/err"; code=$?
+  [ "$code" -eq 64 ] && [ ! -s "$fc_bin/out" ] && [ "$(cat "$fc_bin/err")" = "$3" ] && [ ! -e build-lance.txt ] && [ ! -e marque ] && [ ! -s "$fc_bin/appels" ] && return 0
+  echo "code $code ; $(head -c 300 "$fc_bin/out") ; $(head -c 300 "$fc_bin/err")"; return 1
+}
+fc_long="$(awk 'BEGIN { for (i = 0; i < 100000; i++) printf "a" }')"
+while IFS='|' read -r cle message; do
+  for v in 'yes;touch marque' '$(touch marque)' '`touch marque`' '*' '--help' 'YES' ' yes' $'yes\nno' '' "$fc_long"; do
+    verifier "cs03_fin-issue.sh, FACTORY_$cle=« $(printf '%s' "${v:0:20}" | tr '\n' '~') » : 64, aucune suite" 0 "" fc_cas "$cle" "$v" "$message"
+  done
+done <<'MESSAGES'
+CONTAINER_SUITE|CONTAINER_SUITE invalide : yes ou no attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE).
+CONTAINER_SUITE_CPUS|CONTAINER_SUITE_CPUS invalide : entier entre 1 et 64 attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_CPUS).
+CONTAINER_SUITE_MEMORY|CONTAINER_SUITE_MEMORY invalide : 1 à 4 chiffres sans zéro initial suivis de m ou g, de 512m à 256g, attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_MEMORY).
+CONTAINER_SUITE_TIMEOUT|CONTAINER_SUITE_TIMEOUT invalide : entier entre 1 et 720 attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_TIMEOUT).
+CONTAINER_SUITE_ENGINE|CONTAINER_SUITE_ENGINE invalide : auto, docker ou podman attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_ENGINE).
+MESSAGES
+fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

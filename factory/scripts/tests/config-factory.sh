@@ -868,6 +868,32 @@ verifier "ca32_un fichier « docker » non exécutable n'est pas un moteur : auc
 chmod +x "$sc_bin/rkt/rkt"; rm -f "$sc_bin/rkt/docker"
 sc_hors_liste() { : > "$FAUX_JOURNAL"; sc_option --moteur-conteneur 64 "" "$(sc_message CONTAINER_SUITE_ENGINE)" "PATH=$sc_bin/rkt:$sc_bin/base" FACTORY_CONTAINER_SUITE_ENGINE=rkt && sc_appels ""; }
 verifier "ca32_moteur hors liste blanche (rkt, pourtant sur le PATH) : 64, jamais appelé" 0 "" sc_hors_liste
+
+# CS-03 : valeurs hostiles pour chacune des cinq clés, lues par les deux options ; fin-issue.sh et lancer-suite.sh : dans leurs fichiers de tests
+sc_long="$(awk 'BEGIN { for (i = 0; i < 100000; i++) printf "a" }')"
+sc_cs03() { # sc_cs03 <env|conf|local> <clé> <valeur> : 64 et le message exact par les deux options, rien sur la sortie standard, aucun appel au moteur, aucun fichier « marque »
+  local option args=()
+  rm -f .factory.conf .factory.local.conf marque; : > "$FAUX_JOURNAL"
+  case "$1" in env) args=("FACTORY_$2=$3") ;; conf) printf '%s=%s\n' "$2" "$3" > .factory.conf ;; local) printf '%s=%s\n' "$2" "$3" > .factory.local.conf ;; esac
+  for option in --suite-conteneur --moteur-conteneur; do
+    sc_option "$option" 64 "" "$(sc_message "$2")" "PATH=$sc_bin/docker:$sc_bin/podman:$PATH" ${args[@]+"${args[@]}"} || return 1
+  done
+  [ ! -e marque ] && sc_appels ""
+}
+for cle in CONTAINER_SUITE CONTAINER_SUITE_CPUS CONTAINER_SUITE_MEMORY CONTAINER_SUITE_TIMEOUT CONTAINER_SUITE_ENGINE; do
+  for v in 'yes;touch marque' '$(touch marque)' '`touch marque`' '*' '--help' 'YES' ' yes' $'yes\nno' '' "$sc_long"; do
+    verifier "cs03_FACTORY_$cle=« $(printf '%s' "${v:0:20}" | tr '\n' '~') » : 64, message sans la valeur, rien exécuté, moteur non appelé" 0 "" sc_cs03 env "$cle" "$v"
+  done
+  # dans un fichier, une valeur tient sur une ligne et ses espaces de bord sont retirés par le lecteur (règle existante) : « deux lignes » et « espace initial » ne valent que pour la variable
+  for v in 'yes;touch marque' '$(touch marque)' '`touch marque`' '*' '--help' 'YES' '' "$sc_long"; do
+    for mode in conf local; do
+      verifier "cs03_$cle=« ${v:0:20} » ($mode) : 64, message sans la valeur, rien exécuté, moteur non appelé" 0 "" sc_cs03 "$mode" "$cle" "$v"
+    done
+  done
+done
+printf 'CONTAINER_SUITE=$(touch marque)\nCONTAINER_SUITE_CPUS=`touch marque`\nCONTAINER_SUITE_ENGINE=yes;touch marque\n' > .factory.conf
+verifier "cs03_liste sans option, valeurs hostiles : affichées telles que lues (code 0), rien exécuté" 0 "" sh -c 'scripts/config-factory.sh >/dev/null 2>&1 && [ ! -e marque ]'
+rm -f .factory.conf marque
 fi
 
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

@@ -70,6 +70,22 @@ verifier "ca03_m10_texte_401_caracteres : un de trop" 1 "^B16@8 \| $(ref_rel 1)\
 verifier "ca03_m11_texte_avec_barre : six champs" 1 "^B08@8 \| $(ref_rel 1)\$" vr_c m11 'CONSTAT|MINEUR|a.sh:1||a|b'
 verifier "ca03_m12_quatre_champs : un champ de moins" 1 "^B08@8 \| $(ref_rel 1)\$" vr_c m12 'CONSTAT|MINEUR|a.sh:1|x'
 
+# CA-03 (suite) : texte compté en caractères (pas en octets), chemins et espaces de bord
+rep() { local i out=""; for i in $(seq 1 "$2"); do out="$out$1"; done; printf '%s' "$out"; } # rep <texte> <n> : le texte répété n fois
+verifier "ca02_texte_accentue_250_caracteres_500_octets : accepté, la borne se compte en caractères" 0 "^\| $(ok_rel 1 0)\$" vr_c ca02acc "CONSTAT|MINEUR|-||$(rep é 250)"
+verifier "ca02_texte_accentue_400_caracteres_550_octets : borne atteinte, accepté" 0 "^\| $(ok_rel 1 0)\$" vr_c ca02acc400 "CONSTAT|MINEUR|-||$(rep é 150)$(rep x 250)"
+verifier "ca03_texte_accentue_401_caracteres : B16" 1 "^B16@8 \| $(ref_rel 1)\$" vr_c ca03acc401 "CONSTAT|MINEUR|-||é$(rep x 400)"
+verifier "ca03_chemin_segment_vide : a//b.sh:1" 1 "^B14@8 \| $(ref_rel 1)\$" vr_c ca03seg 'CONSTAT|MINEUR|a//b.sh:1||x'
+verifier "ca03_chemin_se_finit_par_barre : a/:1" 1 "^B14@8 \| $(ref_rel 1)\$" vr_c ca03barre 'CONSTAT|MINEUR|a/:1||x'
+verifier "ca03_ligne_zero_de_tete : a.sh:001" 1 "^B14@8 \| $(ref_rel 1)\$" vr_c ca03zero 'CONSTAT|MINEUR|a.sh:001||x'
+verifier "ca03_ligne_de_sept_chiffres : a.sh:1234567" 1 "^B14@8 \| $(ref_rel 1)\$" vr_c ca03sept 'CONSTAT|MINEUR|a.sh:1234567||x'
+verifier "ca03_ligne_de_six_chiffres : a.sh:999999 accepté" 0 "^\| $(ok_rel 1 0)\$" vr_c ca03six 'CONSTAT|MINEUR|a.sh:999999||x'
+verifier "ca03_deux_deux_points : a.sh:1:2" 1 "^B14@8 \| $(ref_rel 1)\$" vr_c ca03deux 'CONSTAT|MINEUR|a.sh:1:2||x'
+verifier "ca03_chemin_avec_tiret_au_milieu : a-b.sh:1 accepté" 0 "^\| $(ok_rel 1 0)\$" vr_c ca03tiret 'CONSTAT|MINEUR|a-b.sh:1||x'
+verifier "ca03_texte_espace_de_tete : B16" 1 "^B16@8 \| $(ref_rel 1)\$" vr_c ca03esph 'CONSTAT|MINEUR|-|| x'
+verifier "ca03_texte_espace_de_fin : B16" 1 "^B16@8 \| $(ref_rel 1)\$" vr_c ca03espf 'CONSTAT|MINEUR|-||x '
+verifier "ca03_texte_fait_d_espaces : B16" 1 "^B16@8 \| $(ref_rel 1)\$" vr_c ca03espaces 'CONSTAT|MINEUR|-||   '
+
 # CA-04 : rapport sans bloc, ancien format valide, lignes de gravité dans le texte : B01, aucun repli sur le texte
 printf 'VERDICT: CHANGEMENTS DEMANDÉS\n\n## Constats\nBLOQUANT : le garde-fou manque (a.sh:1)\nIMPORTANT : aucun.\nMINEUR : aucun.\n' > "$vd/b1.md"
 verifier "ca04_b1_rapport_sans_bloc : B01, aucune ligne lue comme un constat" 1 "^B01@0 \| $(ref_rel 1)\$" vr_res relecteur "$vd/b1.md"
@@ -98,6 +114,12 @@ verifier "ca06_verdict_egal_approuve : accepté" 0 "^\| $(ok_rel 0 0)\$" vr_t ea
 verifier "ca06_verdict_egal_changements : accepté" 0 "^\| $(ok_rel 1 0)\$" vr_t ec "$C" 'VERDICT|CHANGEMENTS DEMANDÉS' 'CONSTAT|MINEUR|-||x'
 verifier "ca06_genre_inconnu : B07" 1 "^B07@8 \| $(ref_rel 1)\$" vr_c gi 'COMMITS|1'
 verifier "ca06_genre_en_minuscules : B07" 1 "^B07@8 \| $(ref_rel 1)\$" vr_c gm 'constat|MINEUR|-||x'
+
+# CA-06 (suite) : première ligne lue à la lettre du PRD (« égale la première ligne VERDICT: ») ; comportement figé, écart avec lib-verdict.sh à trancher
+verifier "ca06_premiere_ligne_en_minuscules : verdict: approuvé refusé (B12)" 1 "^B12@1 \| $(ref_rel 1)\$" vr_t pl1 'verdict: approuvé' 'VERDICT|APPROUVÉ'
+verifier "ca06_premiere_ligne_espace_avant_deux_points : VERDICT : APPROUVÉ refusé (B12)" 1 "^B12@1 \| $(ref_rel 1)\$" vr_t pl2 'VERDICT : APPROUVÉ' 'VERDICT|APPROUVÉ'
+verifier "ca06_premiere_ligne_en_crlf : refusée (B12)" 1 "^B12@7 \| $(ref_rel 1)\$" vr_t pl3 "$(printf 'VERDICT: APPROUVÉ\r')" 'VERDICT|APPROUVÉ'
+verifier "ca06_deux_lignes_verdict_dans_le_texte : acceptées (verdict-revue.sh rendrait INCONNU)" 0 "^\| $(ok_rel 0 0)\$" vr_texte pl4 "${V}VERDICT: CHANGEMENTS DEMANDÉS\n\n${D}VERDICT|APPROUVÉ\n${F}"
 
 # CS-01 : texte hostile lu comme du texte ; rien n'est exécuté ni créé ; ligne de 10 000 caractères refusée (B10)
 mkdir -p "$vd/cs01"

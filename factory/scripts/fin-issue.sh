@@ -5,15 +5,16 @@
 # Usage : scripts/fin-issue.sh <issue> [-- <arguments pour la commande de build>]
 #         <issue> = chemin du fichier, ou id (ex. 001-03)
 # Configuration (lib-config.sh, jamais exécutée) :
-#   FIN_ISSUE_ARGUMENTS           arguments de build propres au poste, séparés par « | », espaces gardés ; placés avant ceux de la ligne de commande
-#   FIN_ISSUE_IGNORES_AUTORISES   vide : aucun test ignoré admis ; n : au plus n ; inconnu : tolère un résumé sans nombre lisible
+#   END_ISSUE_BUILD_ARGUMENTS        arguments de build propres au poste, séparés par « | », espaces gardés ; placés avant ceux de la ligne de commande
+#   END_ISSUE_ALLOWED_SKIPPED_TESTS  vide : aucun test ignoré admis ; n : au plus n ; unknown : tolère un résumé sans nombre lisible (ancienne valeur « inconnu » : encore lue, avec un avertissement)
+# Anciens noms (FIN_ISSUE_ARGUMENTS, FIN_ISSUE_IGNORES_AUTORISES, DOSSIER_TESTS) : encore lus, avec un avertissement (lib-config.sh, PRD 020).
 # Arbre propre exigé, fichiers non suivis non ignorés compris : verify-clean.sh les copie, ils seraient testés sans être dans le commit annoncé.
 # Tests ignorés lus dans la ligne « Tests : … » de verify-clean.sh : Maven, pytest (deselected et xfailed comptés), unittest, jest, node:test, suite de la factory. Autre résumé, ou plusieurs types de résumé dans le même journal (Maven puis jest) : illisible, donc échec.
 # Critères lus dans le commit (git archive), pas dans l'arbre : un test dans un fichier ignoré ne couvre rien. Fichiers marqués skip-worktree ou assume-unchanged : refusés.
 # La ligne OK signale les arguments de build et une autorisation venue de l'environnement : ils peuvent réduire ce qui a été vérifié.
 # Résultat gardé (PRD 013) : verify-clean.sh peut réutiliser le résultat d'un build réussi pour le même commit (arbre propre, même commande et mêmes arguments) ; tous les contrôles de ce script restent faits,
 # et la ligne OK finit alors par « ; suite réutilisée (vérifiée le <date>) », après les autres notes. La date est lue sur la première ligne de verify-clean.sh, au format strict, jamais ailleurs.
-# Limite : DOSSIER_TESTS doit rester dans le dépôt, mais seul le chemin est contrôlé, et « lien/ » avec une barre finale passe par un lien versionné vers l'extérieur (OK) alors que « lien » donne ECHEC.
+# Limite : TESTS_DIR doit rester dans le dépôt, mais seul le chemin est contrôlé, et « lien/ » avec une barre finale passe par un lien versionné vers l'extérieur (OK) alors que « lien » donne ECHEC.
 # Limite : un préfixe d'identifiant qui ne vise qu'une issue, ou un chemin absolu, est accepté ; l'id affiché reste celui de l'issue.
 # Dernière ligne : « FIN-ISSUE OK <id> <commit> : … » ou « FIN-ISSUE ECHEC : <raisons> ».
 # Code de sortie : 0 succès, 1 échec, 64 erreur d'usage ou de configuration.
@@ -50,20 +51,28 @@ fi
 id="$(issue_champ "$fichier" id)"; id="${id:-$issue_arg}"
 
 # Les critères sont lus dans le commit : un dossier de tests qui en sort contournerait ce contrôle.
-# Les quatre sources sont contrôlées, même celle qu'une plus prioritaire masque ou que l'extraction ignorerait (.factory.local.conf) :
-# les valeurs sont des données non fiables, lues comme du texte (jamais évaluées) et jamais recopiées dans le message.
-for source_dossier in "${DOSSIER_TESTS:-}" "${FACTORY_DOSSIER_TESTS:-}" "$(config_fichier_valeur .factory.local.conf DOSSIER_TESTS)" "$(config_fichier_valeur .factory.conf DOSSIER_TESTS)"; do
+# Les sources sont contrôlées sous le nouveau comme sous l'ancien nom, même celle qu'une plus prioritaire masque ou que l'extraction ignorerait (.factory.local.conf) :
+# les valeurs sont des données non fiables, lues comme du texte (jamais évaluées) et jamais recopiées dans le message. Lecture directe des fichiers (config_fichier_valeur) :
+# aucun avertissement de nom ici, c'est la lecture de la valeur effective (criteres-sans-test.sh) qui l'écrit.
+for source_dossier in "${TESTS_DIR:-}" "${DOSSIER_TESTS:-}" "${FACTORY_TESTS_DIR:-}" "${FACTORY_DOSSIER_TESTS:-}" \
+  "$(config_fichier_valeur .factory.local.conf TESTS_DIR)" "$(config_fichier_valeur .factory.local.conf DOSSIER_TESTS)" \
+  "$(config_fichier_valeur .factory.conf TESTS_DIR)" "$(config_fichier_valeur .factory.conf DOSSIER_TESTS)"; do
   case "$source_dossier" in
-    /*|..|../*|*/..|*/../*) echo "FIN-ISSUE ECHEC : DOSSIER_TESTS doit être un chemin relatif à l'intérieur du dépôt"; exit 64 ;;
+    /*|..|../*|*/..|*/../*) echo "FIN-ISSUE ECHEC : TESTS_DIR doit être un chemin relatif à l'intérieur du dépôt"; exit 64 ;;
   esac
 done
 
-autorises="$(config_valeur FIN_ISSUE_IGNORES_AUTORISES "")"
+# Lue sans perdre un saut de ligne final (config_valeur_exacte, sans sous-shell : l'avertissement de nom reste dédupliqué) : « unknown » suivi d'un saut de ligne reste invalide.
+config_valeur_exacte END_ISSUE_ALLOWED_SKIPPED_TESTS "" || exit 64
+autorises="$CONFIG_VALEUR"
 case "$autorises" in
-  ''|inconnu) ;;
-  *[!0-9]*) echo "FIN_ISSUE_IGNORES_AUTORISES invalide : vide, entier >= 0 ou « inconnu » attendu." >&2; exit 64 ;;
+  '') ;;
+  *[!0-9]*)
+    config_fixe_traduire END_ISSUE_ALLOWED_SKIPPED_TESTS "$autorises" || { echo "END_ISSUE_ALLOWED_SKIPPED_TESTS invalide : vide, entier >= 0 ou « unknown » attendu." >&2; exit 64; }
+    autorises="$CONFIG_FIXE" ;;
 esac
-conf="$(config_valeur FIN_ISSUE_ARGUMENTS "")"
+config_valeur_exacte END_ISSUE_BUILD_ARGUMENTS "" || exit 64
+conf="$CONFIG_VALEUR"
 conf_args=()
 [ -z "$conf" ] || IFS='|' read -r -a conf_args <<< "$conf"
 
@@ -100,7 +109,7 @@ ajoute() { raisons="${raisons:+$raisons ; }$1"; }
 
 # Résumé de verify-clean.sh -> total, echecs, ignores (vides si illisibles).
 resume="$(printf '%s\n' "$sortie" | sed -n 's/^Tests : //p' | tail -1)"
-total=""; echecs=""; ignores=""
+total=""; echecs=""; ignores=""; famille_suite=""
 nombre_avant() { printf '%s\n' "$resume" | sed -nE "s/.*[^0-9]([0-9]+) $1.*/\\1/p;s/^([0-9]+) $1.*/\\1/p" | sed -n '1p'; }
 case "$resume" in
   "Tests run: "*)
@@ -124,6 +133,17 @@ case "$resume" in
     champ() { printf '%s\n' "$resume" | sed -nE "s/.*[ ,]$1 ([0-9]+).*/\\1/p"; }
     total="$(champ tests)"; f="$(champ fail)"; c_="$(champ cancelled)"; s_="$(champ skipped)"; t_="$(champ todo)"
     if [ -n "$total" ] && [ -n "$f" ] && [ -n "$s_" ]; then echecs=$(( f + ${c_:-0} )); ignores=$(( s_ + ${t_:-0} )); fi ;;
+  "TESTS EN ECHEC"*)
+    # Suite de la factory en échec (PRD 025) : « TESTS EN ECHEC : x sur n », deux entiers de 1 à 9 chiffres (liste blanche), 1 <= x <= n ; le texte après n est ignoré.
+    # Le résumé est du texte : jamais évalué, jamais un motif, jamais recopié. Famille illisible ou en échec : toujours refusée (voir plus bas), quelle que soit l'autorisation.
+    famille_suite="echec"
+    nombres="$(printf '%s\n' "$resume" | sed -nE 's/^TESTS EN ECHEC : ([0-9]{1,9}) sur ([0-9]{1,9})([^0-9].*)?$/\1 \2/p' | sed -n '1p')"
+    x_="${nombres%% *}"; n_="${nombres##* }"
+    if [ -n "$nombres" ] && [ $((10#$x_)) -ge 1 ] && [ $((10#$x_)) -le $((10#$n_)) ]; then
+      echecs=$((10#$x_))
+    else
+      ajoute "résumé de la suite de la factory illisible : aucun succès annoncé"
+    fi ;;
   "TESTS OK : "*)
     total="$(printf '%s\n' "$resume" | sed -E 's/^TESTS OK : ([0-9]+).*/\1/')"; echecs=0; ignores=0 ;; # cette suite n'ignore aucun cas
   *passed*|*failed*)
@@ -135,13 +155,15 @@ case "$resume" in
 esac
 
 [ "${echecs:-0}" -eq 0 ] || ajoute "$echecs test(s) en échec"
-if [ -z "$ignores" ]; then
-  [ "$autorises" = "inconnu" ] || ajoute "nombre de tests ignorés illisible dans le résumé (« ${resume:-rien} »), aucun succès annoncé"
+if [ -n "$famille_suite" ]; then
+  : # famille de la suite de la factory : l'échec lu ou le refus « illisible » est déjà dans les raisons, l'autorisation ne s'y applique pas
+elif [ -z "$ignores" ]; then
+  [ "$autorises" = "unknown" ] || ajoute "nombre de tests ignorés illisible dans le résumé (« ${resume:-rien} »), aucun succès annoncé"
 elif [ "$total" -eq 0 ]; then
   ajoute "aucun test exécuté"
 elif [ "$ignores" -gt 0 ]; then
   case "$autorises" in
-    ''|inconnu) ajoute "$ignores test(s) ignoré(s), non autorisé(s) par FIN_ISSUE_IGNORES_AUTORISES" ;;
+    ''|unknown) ajoute "$ignores test(s) ignoré(s), non autorisé(s) par END_ISSUE_ALLOWED_SKIPPED_TESTS" ;;
     *) [ "$ignores" -le "$autorises" ] || ajoute "$ignores test(s) ignoré(s), $autorises autorisé(s)" ;;
   esac
 fi
@@ -153,12 +175,12 @@ fi
 # Ce qui peut réduire la vérification se lit dans la ligne de résultat.
 note=""
 if [ "${#conf_args[@]}" -gt 0 ]; then
-  if [ -n "${FACTORY_FIN_ISSUE_ARGUMENTS+x}" ]; then source_conf="environnement"; else source_conf="configuration"; fi
+  if [ -n "${FACTORY_END_ISSUE_BUILD_ARGUMENTS+x}" ] || [ -n "${FACTORY_FIN_ISSUE_ARGUMENTS+x}" ]; then source_conf="environnement"; else source_conf="configuration"; fi
   note="$note ; arguments : ${conf_args[*]} ($source_conf)"
 fi
 [ "${#args[@]}" -eq 0 ] || note="$note ; arguments : ${args[*]} (ligne de commande)"
 [ -z "${COMMANDE_VERIFY:-}" ] || note="$note ; commande de build venue de COMMANDE_VERIFY"
-[ -z "${FACTORY_FIN_ISSUE_IGNORES_AUTORISES:-}" ] || note="$note ; autorisation d'ignorés venue de l'environnement"
+[ -z "${FACTORY_END_ISSUE_ALLOWED_SKIPPED_TESTS:-}${FACTORY_FIN_ISSUE_IGNORES_AUTORISES:-}" ] || note="$note ; autorisation d'ignorés venue de l'environnement"
 
 # Réutilisation : la première ligne de verify-clean.sh la dit ; la date n'est reprise que dans sa forme stricte (liste blanche de caractères).
 reutilise="$(printf '%s\n' "$sortie" | head -1 | sed -n -E 's/^Résultat réutilisé : commit [0-9a-f]+, vérifié le ([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z)$/\1/p')"

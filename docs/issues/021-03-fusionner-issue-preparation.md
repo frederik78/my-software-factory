@@ -3,12 +3,12 @@ id: 021-03
 titre: Procédures de deliver en scripts : fusionner-issue.sh, préparation (préconditions, develop dans la branche, suite)
 prd: docs/prd/021-procedures-deliver-en-scripts.md
 besoin: F-42
-statut: À faire
+statut: Fait
 depend_de: [021-01]
 criteres: [CA-11, CA-12, CA-13, CA-14, CS-04, CS-06]
 branche: feat/021-03-fusionner-issue-preparation
-commits: []
-revue:
+commits: [4c52aa3, c7e3974, 5f30907, a47ab2a, a15c9ed, eb50272, a559075, 4323915, 2acc2a6, 144705a, 9b95eac, c3f3192, 8feb7e9, c254a2a, 86ef303, 2529303, d898b37, 68cb3fe, 4142361, bde7ced]
+revue: docs/reviews/021-03.md
 ---
 
 ## Objectif
@@ -28,3 +28,5 @@ Un test par critère, RED constaté puis GREEN, dans des dépôts jetables en st
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-11-29 : D-126 (Q-02) : la suite `avant-fusion` est `fin-issue.sh` puis la suite avec l'historique, en série sous un même verrou.
 - 2026-11-29 : dépend aussi, par 021-01, de la fin du PRD 013 (`consigner.sh`, forme du fichier de revue avec `Commit relu :`).
+- 2026-12-09 : `factory/README.md` : entrée de `fusionner-issue.sh` et compte de scripts (trente-deux, groupe de 18), exigés par ca34.
+- 2026-12-09 : FIN-ISSUE OK 021-03 68cb3fe : 6265 tests, 0 échec, 0 ignoré

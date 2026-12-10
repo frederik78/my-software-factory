@@ -270,7 +270,7 @@ w9_bloc() { # w9_bloc <texte> <début de ligne, « - » de puce exclu> : la lign
 w9_regle3="$(w9_bloc "$(o9_section "$o9_deliver" '## Contrôle des statuts')" '**Règle 3 : clôture des besoins après fusion**')"
 # CA-10 : règle 3 (clé BESOIN_FAIT_AUTO), écrite une seule fois, rendue conditionnelle.
 for w9m in "après chaque fusion (demandée par l'utilisateur ou faite sous D-86), lance \`scripts/statuts.sh\`" 'clé `BESOIN_FAIT_AUTO`' 'en retard : toutes les issues sont Fait et fusionnées dans develop (attendu : Fait)' \
-  'est clos dans `backlog.md` selon la table, sur une branche `docs/…`, seulement si `scripts/config-factory.sh --besoin-fait-auto` rend `oui`' "ne la fusionne pas sans demande de l'utilisateur" \
+  'est clos dans `backlog.md` selon la table, sur une branche `docs/…`, seulement si `scripts/config-factory.sh --besoin-fait-auto` rend `oui`' 'la session fusionne cette branche dès sa relecture (D-86)' \
   "Avec \`non\`, ou sur le code 64, tu ne le clos pas et tu proposes la clôture à l'utilisateur."; do
   verifier "ca10_skill deliver, règle 3 : « $w9m »" 0 "" contient "$w9_regle3" "$w9m"
 done

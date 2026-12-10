@@ -23,12 +23,23 @@ printf 'AGENT_MODEL=opus\nAGENT_EFFORT=low\n' > .factory.conf; ./factory/sync-cl
 printf 'AGENT_EFFORT=extreme\n' > .factory.conf
 verifier_exact "effort hors liste refusé (64, sans recopier la valeur)" 64 "AGENT_EFFORT invalide : low, medium, high, xhigh, max ou vide attendu (voir .factory.conf, .factory.local.conf, FACTORY_AGENT_EFFORT)." ./factory/sync-claude.sh
 printf 'AGENT_MODEL=opus\ntools: Bash\n' > .factory.conf; printf 'AGENT_MODEL=opus tools: Bash\n' > .factory.local.conf
-verifier_exact "cs_config modèle avec espace et deux-points refusé : aucun champ injecté dans l'en-tête" 64 "AGENT_MODELE invalide : minuscules, chiffres, points et tirets, ou vide attendu (voir .factory.conf, .factory.local.conf, FACTORY_AGENT_MODELE)." ./factory/sync-claude.sh
+verifier_exact "cs_config modèle avec espace et deux-points refusé : aucun champ injecté dans l'en-tête" 64 "AGENT_MODEL invalide : minuscules, chiffres, points et tirets, ou vide attendu (voir .factory.conf, .factory.local.conf, FACTORY_AGENT_MODEL)." ./factory/sync-claude.sh
 cmp -s .claude/agents/developer.md "$p/developer-avant.md" && ok "valeur refusée : enveloppes inchangées" || ko "enveloppe modifiée malgré une valeur refusée"
 rm -f .factory.local.conf .factory.conf
 awk '/^developer[ |]/ { print "developer | Read, Write, Edit, Glob, Grep, Bash | haiku | high"; next } 1' factory/claude/roles.conf > "$p/roles.conf" && cp "$p/roles.conf" factory/claude/roles.conf
 ./factory/sync-claude.sh >/dev/null 2>&1
 a_champ developer 'model: haiku' && a_champ developer 'effort: high' && a_champ code-reviewer 'model: sonnet' && ok "l'entrée d'un rôle dans roles.conf l'emporte pour ce rôle seulement" || ko "entrée de roles.conf"
+# PRD 020, issue 020-02, CA-05 : modèle et effort réglés sous leurs nouveaux noms, par rôle pour les trois relecteurs
+rm -f .factory.conf .factory.local.conf
+printf 'AGENT_MODEL=haiku\nAGENT_EFFORT=low\nAGENT_MODEL_COMPLIANCE=opus\nAGENT_EFFORT_COMPLIANCE=max\nAGENT_MODEL_QUALITY=claude-x-1\nAGENT_EFFORT_QUALITY=xhigh\nAGENT_MODEL_SECURITY=sonnet\nAGENT_EFFORT_SECURITY=high\n' > .factory.conf
+verifier_exact "ca05_les huit clés AGENT_* sous leurs nouveaux noms : enveloppes générées, aucun avertissement de nom" 0 "0" sh -c './factory/sync-claude.sh 2>&1 >/dev/null | { grep -c "^AVERTISSEMENT" || true; }'
+a_champ spec-writer 'model: haiku' && a_champ spec-writer 'effort: low' && a_champ code-reviewer 'model: haiku' && a_champ code-reviewer 'effort: low' && ok "ca05_AGENT_MODEL et AGENT_EFFORT : portés par les rôles sans entrée ni clé propre (spec-writer, code-reviewer)" || ko "ca05_AGENT_MODEL et AGENT_EFFORT"
+a_champ code-reviewer-conformite 'model: opus' && a_champ code-reviewer-conformite 'effort: max' && ok "ca05_AGENT_MODEL_COMPLIANCE et AGENT_EFFORT_COMPLIANCE : porté par code-reviewer-conformite" || ko "ca05_clés COMPLIANCE"
+a_champ code-reviewer-qualite 'model: claude-x-1' && a_champ code-reviewer-qualite 'effort: xhigh' && ok "ca05_AGENT_MODEL_QUALITY et AGENT_EFFORT_QUALITY : porté par code-reviewer-qualite" || ko "ca05_clés QUALITY"
+a_champ code-reviewer-securite 'model: sonnet' && a_champ code-reviewer-securite 'effort: high' && ok "ca05_AGENT_MODEL_SECURITY et AGENT_EFFORT_SECURITY : porté par code-reviewer-securite" || ko "ca05_clés SECURITY"
+verifier_exact "ca05_AGENT_MODEL_SECURITY hostile : refusé (64), message au nouveau nom" 64 "AGENT_MODEL_SECURITY invalide : minuscules, chiffres, points et tirets, ou vide attendu (voir .factory.conf, .factory.local.conf, FACTORY_AGENT_MODEL_SECURITY)." env 'FACTORY_AGENT_MODEL_SECURITY=opus tools: Bash' ./factory/sync-claude.sh
+verifier_exact "ca05_AGENT_EFFORT_QUALITY hors liste : refusé (64), message au nouveau nom" 64 "AGENT_EFFORT_QUALITY invalide : low, medium, high, xhigh, max ou vide attendu (voir .factory.conf, .factory.local.conf, FACTORY_AGENT_EFFORT_QUALITY)." env FACTORY_AGENT_EFFORT_QUALITY=ultra ./factory/sync-claude.sh
+rm -f .factory.conf
 config_liste="$(bash factory/scripts/config-factory.sh 2>/dev/null)"
 printf '%s\n' "$config_liste" | grep_entier -x 'AGENT_MODEL=sonnet' && printf '%s\n' "$config_liste" | grep_entier -x 'AGENT_EFFORT=medium' && ok "config-factory.sh affiche les valeurs par défaut du modèle et de l'effort" || ko "config-factory.sh modèle et effort" "$config_liste"
 fi

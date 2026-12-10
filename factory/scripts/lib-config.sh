@@ -46,13 +46,13 @@ CONFIG_CLES="AGENT_MODEL AGENT_EFFORT AGENT_MODEL_COMPLIANCE AGENT_EFFORT_COMPLI
 
 AGENT_MODEL_DEFAUT=sonnet
 AGENT_EFFORT_DEFAUT=medium
-REVIEW_MODE_DEFAUT=parallele       # unique = un seul code-reviewer ; parallele = trois relecteurs (PRD 006)
-CLEANUP_AFTER_MERGE_DEFAUT=non # règles de l'orchestrateur (PRD 009) : oui ou non ; non = la session propose l'action, sans la faire
-AUTO_CLOSE_NEED_DEFAUT=non
-AUTO_START_DEFAUT=non
+REVIEW_MODE_DEFAUT=parallel       # single = un seul code-reviewer ; parallel = trois relecteurs (PRD 006)
+CLEANUP_AFTER_MERGE_DEFAUT=no # règles de l'orchestrateur (PRD 009) : yes ou no ; no = la session propose l'action, sans la faire
+AUTO_CLOSE_NEED_DEFAUT=no
+AUTO_START_DEFAUT=no
 AGENTS_SILENCE_MINUTES_DEFAUT=5   # bandeau « Agents actifs » de dashboard.sh
 AGENTS_REMOVAL_MINUTES_DEFAUT=60
-DASHBOARD_THEME_DEFAUT=clair      # thème de dashboard.sh : clair, sombre ou auto
+DASHBOARD_THEME_DEFAUT=light      # thème de dashboard.sh : light, dark ou auto
 # Limites de travail en cours, seuils d'âge (jours) et historique lu (PRD 016, RG-01) : entiers décimaux, voir config_entier.
 WIP_LIMIT_ISSUES_IN_PROGRESS_DEFAUT=3   # 0 = sans limite
 WIP_LIMIT_ISSUES_IN_REVIEW_DEFAUT=3
@@ -65,9 +65,22 @@ HISTORY_COMMITS_DEFAUT=1000             # 1 à 100000
 BASH_TEST_FUNCTIONS_DEFAUT="verifier verdict_cas"   # fonctions dont un appel déclare un test dans les .sh (criteres-sans-test.sh)
 REUSE_SUITE_RESULT_DEFAUT=yes     # résultat gardé de verify-clean.sh (PRD 013) : yes ou no ; une autre valeur vaut no, avec un avertissement
 TESTS_DIR_DEFAUT=             # dossier des tests (criteres-sans-test.sh) ; vide = détection automatique (src/test, tests, test)
-# Anciens noms de défauts, encore lus par des lecteurs que l'issue 020-02 migre (sync-claude.sh, dashboard.sh) ; à retirer avec elle.
-AGENT_MODELE_DEFAUT="$AGENT_MODEL_DEFAUT"
-AGENTS_RETRAIT_MINUTES_DEFAUT="$AGENTS_REMOVAL_MINUTES_DEFAUT"
+
+# Valeurs fixes (PRD 020, RG-08 et RG-09), une seule table « CLÉ ancienne nouvelle » : la nouvelle valeur (anglaise) est acceptée telle quelle ; l'ancienne valeur exacte
+# (casse comprise) est traduite avec un avertissement (config_fixe_traduire). Une ligne dont l'ancienne et la nouvelle valeur sont égales (auto) n'a rien à traduire.
+# END_ISSUE_ALLOWED_SKIPPED_TESTS accepte aussi vide et un entier : ils ne sont pas des valeurs fixes et restent l'affaire de fin-issue.sh.
+CONFIG_VALEURS="CLEANUP_AFTER_MERGE oui yes
+CLEANUP_AFTER_MERGE non no
+AUTO_CLOSE_NEED oui yes
+AUTO_CLOSE_NEED non no
+AUTO_START oui yes
+AUTO_START non no
+REVIEW_MODE unique single
+REVIEW_MODE parallele parallel
+DASHBOARD_THEME clair light
+DASHBOARD_THEME sombre dark
+DASHBOARD_THEME auto auto
+END_ISSUE_ALLOWED_SKIPPED_TESTS inconnu unknown"
 
 # Rappel de release (PRD 019) : fichier de version de develop (chemin relatif à la racine du dépôt, lu par release-en-attente.sh). Vide = pas de rappel.
 CONFIG_CLES="$CONFIG_CLES VERSION_FILE"
@@ -120,6 +133,30 @@ config_avertir() {
   esac
 }
 
+# config_avertir_valeur <clé> <ancienne> <nouvelle> : ligne de RG-09, une fois par clé et par commande ; seules des valeurs de la table CONFIG_VALEURS y sont recopiées.
+config_avertir_valeur() {
+  local marque="|valeur|$1|"
+  case "$CONFIG_AVERTIS" in *"$marque"*) return 0 ;; esac
+  CONFIG_AVERTIS="$CONFIG_AVERTIS$marque"
+  printf 'AVERTISSEMENT : valeur %s obsolète pour %s : écrivez %s\n' "$2" "$1" "$3" >&2
+}
+
+# config_fixe_traduire <clé> <valeur> : met dans CONFIG_FIXE la valeur anglaise de <valeur> (clé désignée par son nom anglais) ; code 0 si <valeur> est une valeur anglaise de la table
+# ou, avec l'avertissement de RG-09, une ancienne valeur exacte ; code 1 sinon (CONFIG_FIXE vide). Égalité exacte, comme texte : vide, casse, espaces et saut de ligne sont refusés,
+# la valeur n'est jamais évaluée. Ne s'appelle pas dans une substitution de commande : l'avertissement doit rester dédupliqué dans le shell appelant.
+config_fixe_traduire() {
+  local cle ancien nouveau trouve="" ancienne=""
+  CONFIG_FIXE=""
+  while read -r cle ancien nouveau; do
+    [ "$cle" = "$1" ] || continue
+    if [ "$2" = "$nouveau" ]; then CONFIG_FIXE="$nouveau"; return 0; fi
+    if [ "$2" = "$ancien" ]; then trouve="$nouveau"; ancienne="$ancien"; fi
+  done <<< "$CONFIG_VALEURS"
+  [ -n "$trouve" ] || return 1
+  config_avertir_valeur "$1" "$ancienne" "$trouve"
+  CONFIG_FIXE="$trouve"
+}
+
 # config_lire <clé> <défaut> : range la valeur effective de la clé dans CONFIG_VALEUR (variable FACTORY_<clé>, sinon .factory.local.conf, sinon .factory.conf, sinon le défaut).
 # La clé se désigne par son nom anglais ou son ancien nom. À chaque niveau, le nouveau nom est lu d'abord, puis l'ancien (une valeur vide présente compte) ; un niveau plus
 # prioritaire l'emporte quel que soit le nom employé. Valeur prise sous l'ancien nom, ou ancien nom présent en même temps que le nouveau au même niveau : avertissement.
@@ -162,31 +199,27 @@ config_valeur_exacte() {
   config_lire "$1" "$2"
 }
 
-# config_mode_revue : affiche le mode de revue (REVIEW_MODE) : exactement « unique » ou « parallele » (défaut), sinon code 64 ; « single » et « parallel » sont lus
-# comme tels (valeurs anglaises de la table, traduction des anciennes valeurs : issue 020-02).
-# La valeur est une donnée non fiable : comparée comme texte, jamais évaluée ni recopiée dans le message (vide, casse et espaces refusés).
+# config_mode_revue : affiche le mode de revue (REVIEW_MODE) : exactement « single » ou « parallel » (défaut), sinon code 64 ; les anciennes valeurs exactes « unique » et
+# « parallele » valent leur traduction, avec l'avertissement de RG-09 (config_fixe_traduire). La valeur est une donnée non fiable : comparée comme texte, jamais évaluée ni
+# recopiée dans le message (vide, casse, espaces et saut de ligne refusés).
 config_mode_revue() {
   config_valeur_exacte REVIEW_MODE "$REVIEW_MODE_DEFAUT" || return $?
-  case "$CONFIG_VALEUR" in
-    unique|parallele|single|parallel) printf '%s\n' "$CONFIG_VALEUR" ;;
-    *) echo "REVIEW_MODE invalide : unique ou parallele attendu (voir .factory.conf, .factory.local.conf, FACTORY_REVIEW_MODE)." >&2; return 64 ;;
-  esac
+  config_fixe_traduire REVIEW_MODE "$CONFIG_VALEUR" || { echo "REVIEW_MODE invalide : single ou parallel attendu (voir .factory.conf, .factory.local.conf, FACTORY_REVIEW_MODE)." >&2; return 64; }
+  printf '%s\n' "$CONFIG_FIXE"
 }
 
-# config_oui_non <clé> : affiche la valeur de CLEANUP_AFTER_MERGE, AUTO_CLOSE_NEED ou AUTO_START (désignées par leur nom anglais ou leur ancien nom) : exactement « oui » ou « non »
-# (défaut : non, clé absente comprise), sinon code 64 ; « yes » et « no » sont lus comme tels (issue 020-02 : traduction des anciennes valeurs). Même règle que config_mode_revue :
-# la valeur est une donnée non fiable, comparée comme texte, jamais évaluée ni recopiée dans le message (vide, casse, espaces, saut de ligne et valeur multi-mots refusés).
-# Sûr par défaut : une valeur invalide n'est jamais « oui » ni « yes ».
+# config_oui_non <clé> : affiche la valeur de CLEANUP_AFTER_MERGE, AUTO_CLOSE_NEED ou AUTO_START (désignées par leur nom anglais ou leur ancien nom) : exactement « yes » ou « no »
+# (défaut : no, clé absente comprise), sinon code 64 ; les anciennes valeurs exactes « oui » et « non » valent leur traduction, avec l'avertissement de RG-09. Même règle que
+# config_mode_revue : la valeur est une donnée non fiable, comparée comme texte, jamais évaluée ni recopiée dans le message (vide, casse, espaces, saut de ligne et valeur multi-mots
+# refusés). Sûr par défaut : une valeur invalide n'est jamais « yes ».
 config_oui_non() {
   local defaut cle
-  config_resoudre "$1" || { echo "Clé oui/non inconnue : $1" >&2; return 64; }
+  config_resoudre "$1" || { echo "Clé yes/no inconnue : $1" >&2; return 64; }
   cle="$CONFIG_NOUVEAU"; defaut="${cle}_DEFAUT"
-  case "$cle" in CLEANUP_AFTER_MERGE|AUTO_CLOSE_NEED|AUTO_START) ;; *) echo "Clé oui/non inconnue : $1" >&2; return 64 ;; esac
+  case "$cle" in CLEANUP_AFTER_MERGE|AUTO_CLOSE_NEED|AUTO_START) ;; *) echo "Clé yes/no inconnue : $1" >&2; return 64 ;; esac
   config_valeur_exacte "$cle" "${!defaut}" || return $?
-  case "$CONFIG_VALEUR" in
-    oui|non|yes|no) printf '%s\n' "$CONFIG_VALEUR" ;;
-    *) echo "$cle invalide : oui ou non attendu (voir .factory.conf, .factory.local.conf, FACTORY_$cle)." >&2; return 64 ;;
-  esac
+  config_fixe_traduire "$cle" "$CONFIG_VALEUR" || { echo "$cle invalide : yes ou no attendu (voir .factory.conf, .factory.local.conf, FACTORY_$cle)." >&2; return 64; }
+  printf '%s\n' "$CONFIG_FIXE"
 }
 
 # config_entier <clé> <min> <max> : met dans CONFIG_ENTIER la valeur de la clé (défaut : <clé>_DEFAUT), un entier décimal entre <min> et <max> ; sinon écrit sur la sortie

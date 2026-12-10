@@ -27,3 +27,8 @@ Un test par critère, RED constaté puis GREEN ; `scripts/criteres-sans-test.sh 
 
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
+
+- 2026-12-10 : décision de l'utilisateur : le conteneur reçoit les variables de proxy vides (`--env NOM=`) pour neutraliser `~/.docker/config.json` ; écart de lettre avec RG-12 et CS-05 (« seule FACTORY_EN_CONTENEUR=1 »), PRD à ajuster à la clôture du besoin. `construire` peut employer les proxys de la machine. Preuve sous un vrai moteur : 035-07.
+- 2026-12-10 : décision de l'utilisateur : la copie reçoit les étiquettes `vX.Y.Z` (et les commits qu'elles atteignent), aucune autre étiquette ni branche.
+- 2026-12-10 : choix du developer : copie en HEAD détaché sans branche ; noms de branche de CS-05 écrits avec `${IFS}` (Git refuse l'espace) ; suite en lien symbolique refusée ; image `factory-suite:local` ; liste d'outils de RG-10 non réduite.
+- 2026-12-10 : reste à 035-05 : `--rm`, `--cap-drop ALL`, `no-new-privileges`, `--pids-limit`, `--cpus`, `--memory`, durée maximale, repli complet.

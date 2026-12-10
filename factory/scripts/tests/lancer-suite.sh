@@ -139,8 +139,9 @@ ls_sans_setsid() { # ls_sans_setsid : dossier de liens vers les outils nécessai
   printf '%s' "$d"
 }
 ls_avec_setsid() { # ls_avec_setsid : dossier d'une doublure de setsid (perl) qui consigne son usage ; son chemin suivi du PATH ordinaire sur la sortie standard
+  # Enveloppe en bash et non en sh : comme le vrai setsid (binaire), elle transmet tout l'environnement ; dash (le sh de Debian) retire les variables au nom invalide (« A B », CS-02).
   local d="$racine_tmp/ls.bin.avec"; mkdir -p "$d"
-  printf '#!/bin/sh\necho utilise >> "%s/ls.setsid"\nexec perl -MPOSIX -e '"'"'POSIX::setsid(); exec @ARGV'"'"' -- "$@"\n' "$racine_tmp" > "$d/setsid"; chmod +x "$d/setsid"
+  printf '#!/usr/bin/env bash\necho utilise >> "%s/ls.setsid"\nexec perl -MPOSIX -e '"'"'POSIX::setsid(); exec @ARGV'"'"' -- "$@"\n' "$racine_tmp" > "$d/setsid"; chmod +x "$d/setsid"
   printf '%s:%s' "$d" "$PATH"
 }
 for ls_variante in avec sans; do
@@ -431,14 +432,17 @@ SONDE variable interne fils : []" ls_lignes "variable interne"
   done
 done
 
-# CA-04 : la suite reçoit la langue du lanceur (fr_FR.UTF-8, absente, vide) ; les messages du script sont ceux d'avant
+# CA-04 : la suite reçoit la langue du lanceur (fr_FR.UTF-8, absente, vide) ; les messages du script sont ceux d'avant. La locale n'est pas supposée installée : sans elle, bash avertit à son propre
+# démarrage, avant la première ligne du script ; cet avertissement, relevé sur un « bash -c : » dans le même environnement (vide si la locale est là), est la seule ligne admise avant « SUITE LANCÉE ».
 for ls_variante in avec sans; do
   if [ "$ls_variante" = avec ]; then ls_chemin="$(ls_avec_setsid)"; else ls_chemin="$(ls_sans_setsid)"; fi
   for ls_langue in fr_FR.UTF-8 absente vide; do
     case "$ls_langue" in absente) ls_arg=(-u LC_ALL) ; ls_attendue="[] []" ;; vide) ls_arg=(LC_ALL=) ; ls_attendue="[définie] []" ;; *) ls_arg=("LC_ALL=$ls_langue") ; ls_attendue="[définie] [$ls_langue]" ;; esac
+    ls_bash="$(env "${ls_arg[@]}" PATH="$ls_chemin" bash -c : 2>&1)"
     ls_sonde fin-issue "$ls_chemin" "${ls_arg[@]}"
     verifier_exact "ca04_$ls_variante setsid, LC_ALL $ls_langue chez le lanceur : la suite reçoit la même langue" 0 "SONDE langue : $ls_attendue" ls_lignes "langue"
-    verifier_exact "ca04_$ls_variante setsid, LC_ALL $ls_langue : SUITE LANCÉE et SUITE FIN inchangés" 0 "SUITE LANCÉE : fin-issue 001-01 sur $ls_court ; journal : $ls_journal
+    verifier_exact "ca04_$ls_variante setsid, LC_ALL $ls_langue : SUITE LANCÉE et SUITE FIN inchangés" 0 "${ls_bash:+$ls_bash
+}SUITE LANCÉE : fin-issue 001-01 sur $ls_court ; journal : $ls_journal
 SUITE FIN : OK" sh -c 'cat "$1"; tail -n 1 "$2"' sh "$racine_tmp/ls.sortie" "$ls_journal"
   done
 done

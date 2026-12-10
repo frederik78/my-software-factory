@@ -3,12 +3,12 @@ id: 035-03
 titre: Clés CONTAINER_SUITE et réglages , lecture, priorité, validation, choix du moteur, config-factory.sh, .factory.conf, modèle
 prd: docs/prd/035-independance-os-et-suites-en-conteneur.md
 besoin: F-55
-statut: En revue
+statut: Fait
 depend_de: []
 criteres: [CA-09, CA-10, CA-11, CA-12, CA-32, CS-03]
 branche: feat/035-03-cles-suite-conteneur
-commits: []
-revue:
+commits: [d198848, d2bdb06, 800f53d, 175b8ef, e3bb7a6, f12f0fd, 20c3582, e96f9af, 7113706, fd0529c, 0dc6dca, 1834a9b, 15a2809]
+revue: docs/reviews/035-03.md
 ---
 
 ## Objectif
@@ -27,3 +27,4 @@ Un test par critère, RED constaté puis GREEN ; `scripts/criteres-sans-test.sh 
 
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
+- 2026-12-10 : FIN-ISSUE OK 035-03 15a2809 : 6985 tests, 0 échec, 0 ignoré

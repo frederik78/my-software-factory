@@ -556,7 +556,8 @@ verifier "ca10_en_tete_le_worktree_detache_au_chemin_inattendu_est_refuse" 0 "" 
 verifier "ca10_en_tete_ces_refus_valent_meme_avec_force" 0 "" d27_dit "$d27_entete" "Refus (code 1, rien n'est créé, déplacé ni supprimé, même avec --force)"
 verifier "ca10_en_tete_dit_comment_la_fusion_sur_origin_est_lue" 0 "" d27_dit "$d27_entete" "nettoyer ne lit origin/<base> qu'après un fetch de cette seule branche, réécrite avec le commit reçu" "distant injoignable ou branche absente du distant : aucune conclusion à partir d'origin"
 verifier "ca10_en_tete_la_limite_des_noms_hors_ascii" 0 "" d27_dit "$d27_entete" "Limite : une branche locale existante au nom hors ASCII que le système de fichiers confond avec un nom ASCII (\`feat/ſy\` et \`feat/sy\` sous APFS) n'est pas détectée."
-d27_usage() { (cd "$depot" && factory/scripts/worktree-issue.sh danser 2>&1); }
+d27_p="$(nouveau_projet)"; git -C "$d27_p" init -q .
+d27_usage() { (cd "$d27_p" && scripts/worktree-issue.sh danser 2>&1); } # projet jetable : en copie propre, le dépôt n'a pas de .git
 verifier "ca10_usage_affiche_l_en_tete_entier_sans_le_code" 0 "" eval 'u="$(d27_usage)"; grep -qF "Code de sortie : " <<<"$u" && grep -qF "n'\''est pas détectée." <<<"$u" && ! grep -qF "set -uo" <<<"$u"'
 d27_version="$(lire_depot "$depot" factory/VERSION | head -n1)"
 d27_cl="$(lire_depot "$depot" factory/CHANGELOG.md | awk '/^## 1\.41\.0$/ { p = 1; next } /^## / { p = 0 } p')"

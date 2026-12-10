@@ -3,7 +3,7 @@ id: 035-03
 titre: Clés CONTAINER_SUITE et réglages , lecture, priorité, validation, choix du moteur, config-factory.sh, .factory.conf, modèle
 prd: docs/prd/035-independance-os-et-suites-en-conteneur.md
 besoin: F-55
-statut: En revue
+statut: En cours
 depend_de: []
 criteres: [CA-09, CA-10, CA-11, CA-12, CA-32, CS-03]
 branche: feat/035-03-cles-suite-conteneur

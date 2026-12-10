@@ -33,3 +33,5 @@ Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-12-10, décision de l'utilisateur : la même écriture à travers un lien par `sync.sh` et `sync-claude.sh` lancés seuls fait l'objet d'un besoin séparé P1.
 - 2026-12-10, entrées externes : destinations des modèles, dossiers parents, `.gitignore`, `.factory-version`, `.agents`, `.claude/agents` et ses `*.md` (tests `ca06_*`, `ca07_*`, `cs03_*`).
 - Décision de l'utilisateur : continuer puis code 1 avec le nombre de refus (Q-03).
+- 2026-12-10, revue 2 APPROUVÉ, mineurs laissés : M3 (référence `init-projet-avant.sh` sans consigne de mise à jour), M4 (Windows sans vrais liens non vérifié), M5 (`.claude/agents` non lisible, mode 0300 : théorique), M6 (tableau des entrées incomplet).
+- Décision en attente de l'utilisateur : tout `*.md` en lien sous `.claude/agents` est refusé, même un agent personnel ; recommandation : garder la règle et l'écrire dans la documentation (027-03).

@@ -327,5 +327,145 @@ rm -f "$ls_journal"; printf 'sortie\nSUITE FIN : ECHEC (code \033[31m)\n' > "$ls
 ls_etat="$(ls_cmd etat fin-issue 001-01 2>&1)"
 verifier_exact "cs02_dernière ligne qui ressemble à une ligne de fin sans l'être (contrôle) : ECHEC (interrompue), sans caractère de contrôle" 0 "SUITE TERMINÉE : fin-issue 001-01 sur $ls_court : ECHEC (interrompue) ; journal : $ls_journal" sh -c 'printf "%s\n" "$1" | tr -d "\033"' sh "$ls_etat"
 verifier_exact "cs02_etat sur cette dernière ligne : aucun caractère de contrôle écrit" 0 "0" sh -c 'printf "%s" "$1" | LC_ALL=C grep -c "[[:cntrl:]]"; true' sh "$ls_etat"
+# PRD 033 (issue 033-01) : sondes. Les suites factices ci-dessous (ls_ecrire_sondes) consignent dans le journal les dispositions de HUP, INT, QUIT et TERM (pour la suite et pour un fils),
+# la variable interne, la langue, et déposent leur environnement complet (perl, valeurs binaires sûres) dans un fichier du dossier temporaire de la suite de tests.
+ls_disp='for my $s (qw(HUP INT QUIT TERM)) { my $v = $SIG{$s}; printf "%s=%s ", $s, defined $v && length $v ? $v : "DEFAULT" } print "\n"'
+ls_dump='print map { "$_=$ENV{$_}\0" } grep { !/^(_|SHLVL|PWD|OLDPWD)$/ } sort keys %ENV' # l'environnement, sans les quatre variables que bash réécrit lui-même à chaque exécution
+ls_perl="$(command -v perl)"
+ls_ecrire_sondes() { # ls_ecrire_sondes : remplace les trois suites factices du projet courant par des sondes (une même suite, trois noms)
+  local corps
+  corps="$(cat <<'FAKE'
+#!/usr/bin/env bash
+disp='for my $s (qw(HUP INT QUIT TERM)) { my $v = $SIG{$s}; printf "%s=%s ", $s, defined $v && length $v ? $v : "DEFAULT" } print "\n"'
+echo "SONDE signaux suite : $(perl -e "$disp")"
+echo "SONDE signaux fils : $(sh -c 'perl -e "$1"' sh "$disp")"
+echo "SONDE variable interne : [${LANCER_SUITE_EXECUTEUR+présente}]"
+echo "SONDE variable interne fils : [$(sh -c 'echo "${LANCER_SUITE_EXECUTEUR+présente}"')]"
+echo "SONDE langue : [${LC_ALL+définie}] [${LC_ALL-}]"
+[ -z "${FAKE_SORTIE:-}" ] || perl -e 'print map { "$_=$ENV{$_}\0" } grep { !/^(_|SHLVL|PWD|OLDPWD)$/ } sort keys %ENV' > "$FAKE_SORTIE-$(basename "$0")"
+if [ -n "${FAKE_EXECUTER:-}" ]; then scripts/lancer-suite.sh executer fin-issue 001-01 >/dev/null 2>&1; echo "SONDE executer : code $?"; fi
+FAKE
+)"
+  rm -f scripts/fin-issue.sh scripts/verify-clean.sh suite-historique.sh
+  { printf '%s\n' "$corps"; echo 'echo "FIN-ISSUE OK $1 abc1234 : sonde"'; } > scripts/fin-issue.sh
+  { printf '%s\n' "$corps"; echo 'echo "VERIFY OK"'; } > scripts/verify-clean.sh
+  printf '%s\n' "$corps" > suite-historique.sh
+  chmod +x scripts/fin-issue.sh scripts/verify-clean.sh suite-historique.sh
+}
+ls_sonde_journal() { # ls_sonde_journal <type> : chemin du journal de la suite de ce type
+  case "$1" in
+    fin-issue|avant-fusion) printf '%s/feat-001-01-x/.factory/suites/001-01-%s-%s.log' "$ls_c" "$ls_court" "$1" ;;
+    docs) printf '%s/docs-x/.factory/suites/docs-x-%s-docs.log' "$ls_c" "$ls_court" ;;
+    develop) printf '%s/develop/.factory/suites/develop-%s-develop.log' "$ls_c" "$ls_court" ;;
+  esac
+}
+ls_sonde() { # ls_sonde <type> <PATH> [argument de env...] : référence de l'environnement du lanceur, puis lance la suite sonde, attend sa fin et le rendu du verrou ; $ls_journal, $ls_cible, $racine_tmp/ls.sortie (sortie de lancer)
+  local type="$1" chemin="$2" commun args; shift 2
+  commun=("$@" PATH="$chemin" FAKE_SORTIE="$racine_tmp/ls.env")
+  case "$type" in fin-issue|avant-fusion) ls_cible=001-01 ;; docs) ls_cible=docs/x ;; develop) ls_cible=develop ;; esac
+  args=(lancer "$type"); [ "$type" = develop ] || args+=("$ls_cible")
+  ls_journal="$(ls_sonde_journal "$type")"
+  rm -f "$racine_tmp"/ls.env-* "$racine_tmp/ls.sortie"
+  env "${commun[@]}" "$ls_perl" -e "$ls_dump" > "$racine_tmp/ls.env-ref"
+  env "${commun[@]}" scripts/lancer-suite.sh "${args[@]}" > "$racine_tmp/ls.sortie" 2>&1
+  ls_attendre "$ls_journal"; ls_libre
+}
+ls_attendu_signaux() { # ls_attendu_signaux <nombre de sondes> : les lignes de signaux attendues dans le journal (une paire par sonde)
+  local i=0
+  while [ "$i" -lt "$1" ]; do
+    printf 'SONDE signaux suite : HUP=DEFAULT INT=DEFAULT QUIT=DEFAULT TERM=DEFAULT \nSONDE signaux fils : HUP=DEFAULT INT=DEFAULT QUIT=DEFAULT TERM=DEFAULT \n'; i=$((i + 1))
+  done
+}
+ls_lignes() { grep "^SONDE $1" "$ls_journal"; } # ls_lignes <début de ligne> : les lignes de sonde du journal courant
+ls_hostiles=('FAKE_H1=$(touch marque)' 'FAKE_H2=`touch marque`' 'FAKE_H3=*' 'FAKE_H4=--help' "FAKE_H5=ligne un
+ligne deux" 'FAKE_H6=a  b ' 'FAKE_VIDE=' 'A B=x' "FAKE_H7=$(head -c 100000 /dev/zero | tr '\0' 'x')" 'HOME=/nulle/part/ls' 'COMMANDE_VERIFY=echo hostile' 'FAKE_ZZ=1')
+ls_envs_identiques() { # ls_envs_identiques <script> [retirer] : l'environnement de la suite est celui du lanceur, sauf la variable <retirer> (silencieux si identique)
+  perl -0ne 'BEGIN { $r = shift @ARGV } print unless defined $r && $r ne "" && /^\Q$r\E=/' "${2:-}" "$racine_tmp/ls.env-ref" | cmp - "$racine_tmp/ls.env-$1"
+}
+
+# CA-01 et CA-02 : HUP, INT, QUIT et TERM par défaut pour la suite et pour un fils, pour chaque type, avec (CA-01) et sans (CA-02) setsid ; la ligne SUITE FIN : OK
+ls_base; ls_ecrire_sondes; ls_pret
+git --git-dir="$ls_c/.git" worktree add -q -b docs/x "$ls_c/docs-x" develop
+ls_court="$(ls_court)"
+for ls_type in fin-issue avant-fusion docs develop; do
+  case "$ls_type" in avant-fusion) ls_n=2 ;; *) ls_n=1 ;; esac
+  for ls_variante in avec sans; do
+    if [ "$ls_variante" = avec ]; then ls_chemin="$(ls_avec_setsid)"; else ls_chemin="$(ls_sans_setsid)"; fi
+    ls_sonde "$ls_type" "$ls_chemin"
+    if [ "$ls_variante" = avec ]; then
+    verifier_exact "ca01_$ls_type avec setsid : HUP, INT, QUIT, TERM par défaut pour la suite et pour un fils ($ls_n sonde)" 0 "$(ls_attendu_signaux "$ls_n")" ls_lignes "signaux"
+    verifier_exact "ca01_$ls_type avec setsid : le journal finit par SUITE FIN : OK" 0 "SUITE FIN : OK" tail -n 1 "$ls_journal"
+    else
+    verifier_exact "ca02_$ls_type sans setsid : HUP, INT, QUIT, TERM par défaut pour la suite et pour un fils ($ls_n sonde)" 0 "$(ls_attendu_signaux "$ls_n")" ls_lignes "signaux"
+    verifier_exact "ca02_$ls_type sans setsid : le journal finit par SUITE FIN : OK" 0 "SUITE FIN : OK" tail -n 1 "$ls_journal"
+    fi
+  done
+done
+
+# CA-03, CS-02 et CS-03 : la variable interne n'est ni dans la suite ni dans ses fils (absente, vide, 0 ou 1 chez le lanceur) ; tout le reste de l'environnement (dont des valeurs hostiles) arrive octet pour octet
+for ls_variante in avec sans; do
+  if [ "$ls_variante" = avec ]; then ls_chemin="$(ls_avec_setsid)"; else ls_chemin="$(ls_sans_setsid)"; fi
+  for ls_etat in absente vide 0 1; do
+    case "$ls_etat" in absente) ls_arg=(-u LANCER_SUITE_EXECUTEUR) ;; vide) ls_arg=(LANCER_SUITE_EXECUTEUR=) ;; *) ls_arg=("LANCER_SUITE_EXECUTEUR=$ls_etat") ;; esac
+    rm -f "$ls_c/feat-001-01-x/marque" marque
+    ls_sonde fin-issue "$ls_chemin" "${ls_arg[@]}" "${ls_hostiles[@]}"
+    verifier_exact "ca03_$ls_variante setsid, variable interne $ls_etat chez le lanceur : absente de la suite et de son fils" 0 "SONDE variable interne : []
+SONDE variable interne fils : []" ls_lignes "variable interne"
+    verifier_exact "cs02_$ls_variante setsid, variable interne $ls_etat : l'environnement de la suite est celui du lanceur, sans LANCER_SUITE_EXECUTEUR, sans variable perdue, ajoutée ni modifiée" 0 "" ls_envs_identiques fin-issue.sh LANCER_SUITE_EXECUTEUR
+    verifier_exact "cs03_$ls_variante setsid, variable interne $ls_etat : valeurs hostiles reçues octet pour octet, rien évalué (aucun fichier « marque »)" 0 "absent" sh -c 'if [ -e "$1/feat-001-01-x/marque" ] || [ -e marque ]; then echo présent; else echo absent; fi' sh "$ls_c"
+  done
+done
+
+# CA-04 : la suite reçoit la langue du lanceur (fr_FR.UTF-8, absente, vide) ; les messages du script sont ceux d'avant
+for ls_variante in avec sans; do
+  if [ "$ls_variante" = avec ]; then ls_chemin="$(ls_avec_setsid)"; else ls_chemin="$(ls_sans_setsid)"; fi
+  for ls_langue in fr_FR.UTF-8 absente vide; do
+    case "$ls_langue" in absente) ls_arg=(-u LC_ALL) ; ls_attendue="[] []" ;; vide) ls_arg=(LC_ALL=) ; ls_attendue="[définie] []" ;; *) ls_arg=("LC_ALL=$ls_langue") ; ls_attendue="[définie] [$ls_langue]" ;; esac
+    ls_sonde fin-issue "$ls_chemin" "${ls_arg[@]}"
+    verifier_exact "ca04_$ls_variante setsid, LC_ALL $ls_langue chez le lanceur : la suite reçoit la même langue" 0 "SONDE langue : $ls_attendue" ls_lignes "langue"
+    verifier_exact "ca04_$ls_variante setsid, LC_ALL $ls_langue : SUITE LANCÉE et SUITE FIN inchangés" 0 "SUITE LANCÉE : fin-issue 001-01 sur $ls_court ; journal : $ls_journal
+SUITE FIN : OK" sh -c 'cat "$1"; tail -n 1 "$2"' sh "$racine_tmp/ls.sortie" "$ls_journal"
+  done
+done
+
+# CA-05 : mêmes résultats sur 20 répétitions, avec et sans setsid (aucune attente fixe : ls_attendre est bornée et rend la main dès la ligne de fin)
+for ls_variante in avec sans; do
+  if [ "$ls_variante" = avec ]; then ls_chemin="$(ls_avec_setsid)"; else ls_chemin="$(ls_sans_setsid)"; fi
+  ls_resume=""; ls_i=0
+  while [ "$ls_i" -lt 20 ]; do
+    ls_sonde fin-issue "$ls_chemin"
+    ls_resume="$ls_resume$(ls_lignes "signaux" | tr '\n' '|')$(ls_lignes "variable interne" | tr '\n' '|')$(tail -n 1 "$ls_journal")
+"
+    ls_i=$((ls_i + 1))
+  done
+  ls_une="SONDE signaux suite : HUP=DEFAULT INT=DEFAULT QUIT=DEFAULT TERM=DEFAULT |SONDE signaux fils : HUP=DEFAULT INT=DEFAULT QUIT=DEFAULT TERM=DEFAULT |SONDE variable interne : []|SONDE variable interne fils : []|SUITE FIN : OK"
+  ls_vingt=""; ls_i=0; while [ "$ls_i" -lt 20 ]; do ls_vingt="$ls_vingt$ls_une
+"; ls_i=$((ls_i + 1)); done
+  verifier_exact "ca05_$ls_variante setsid : 20 répétitions, même résultat à chaque fois" 0 "${ls_vingt%?}" printf '%s' "${ls_resume%?}"
+done
+
+# CS-01 : executer n'est jamais lancé à la main (variable absente, vide, 0, 1x, " 1" ; 1 sans argument, avec un argument de plus, cible invalide) ; une suite qui l'appelle reçoit l'usage
+ls_base; ls_pret
+ls_avant="$(find "$ls_c" -path "$ls_c/.git" -prune -o -print | sort | tr '\n' '|')"
+ls_manuel() { # ls_manuel <argument de env...> -- <arguments de executer...>
+  local envs=()
+  while [ "$1" != -- ]; do envs+=("$1"); shift; done; shift
+  verifier "cs01_executer ${envs[*]:-sans variable} $* : usage, code 64" 64 "^Usage : scripts/lancer-suite.sh" env "${envs[@]}" scripts/lancer-suite.sh executer "$@"
+}
+ls_manuel -u LANCER_SUITE_EXECUTEUR -- fin-issue 001-01
+ls_manuel LANCER_SUITE_EXECUTEUR= -- fin-issue 001-01
+ls_manuel LANCER_SUITE_EXECUTEUR=0 -- fin-issue 001-01
+ls_manuel LANCER_SUITE_EXECUTEUR=1x -- fin-issue 001-01
+ls_manuel 'LANCER_SUITE_EXECUTEUR= 1' -- fin-issue 001-01
+ls_manuel LANCER_SUITE_EXECUTEUR=1 --
+ls_manuel LANCER_SUITE_EXECUTEUR=1 -- fin-issue 001-01 extra
+ls_manuel LANCER_SUITE_EXECUTEUR=1 -- fin-issue ../x
+ls_manuel LANCER_SUITE_EXECUTEUR=1 -- fin-issue '001-01;touch marque'
+verifier_exact "cs01_executer à la main : ni verrou, ni journal, ni fichier « marque »" 0 "$ls_avant" sh -c 'find "$1" -path "$1/.git" -prune -o -print | sort | tr "\n" "|"' sh "$ls_c"
+verifier_exact "cs01_aucun verrou posé par executer à la main" 0 "" sh -c 'ls "$1"/.git | grep "factory-suite" || true' sh "$ls_c"
+ls_base; ls_ecrire_sondes; ls_pret
+ls_court="$(ls_court)"
+ls_sonde fin-issue "$PATH" FAKE_EXECUTER=1
+verifier_exact "cs01_une suite qui appelle « lancer-suite.sh executer fin-issue 001-01 » reçoit l'usage (code 64) : la variable ne lui a pas été transmise" 0 "SONDE executer : code 64" ls_lignes "executer"
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

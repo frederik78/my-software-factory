@@ -28,6 +28,8 @@
 # Configuration (PRD 035) : « lancer » refuse (64) une clé CONTAINER_SUITE* invalide du dossier de la cible, avant toute suite.
 # Code de sortie : lancer 0 (lancée), 1 (refus) ; etat 0 (aucune en cours, terminée OK), 1 (terminée en échec, refus), 3 (en cours), 4 (aucune pour la cible) ; 64 usage ou configuration invalide.
 set -uo pipefail
+# Langue du lanceur (valeur ou absence), gardée pour la suite (PRD 033, RG-04) : le script lui-même travaille en C.
+if [ "${LC_ALL+x}" = x ]; then langue_definie=1; langue_valeur="$LC_ALL"; else langue_definie=0; langue_valeur=""; fi
 export LC_ALL=C
 
 chemin_script="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
@@ -128,6 +130,10 @@ journal_creer() { # journal_creer <dossier> <journal> : dossiers 700, journal ne
 }
 date_iso() { date '+%Y-%m-%dT%H:%M:%S'; }
 
+instance_lancer() { # instance_lancer <commande...> : lance l'instance avec la variable interne (1) et la langue d'origine du lanceur (valeur, vide ou absente)
+  if [ "$langue_definie" = 1 ]; then LANCER_SUITE_EXECUTEUR=1 LC_ALL="$langue_valeur" "$@"; else LANCER_SUITE_EXECUTEUR=1 env -u LC_ALL "$@"; fi
+}
+
 commande_lancer() {
   local type="${1:-}" cible="${2:-}" dossier court journal attente
   case "$type" in
@@ -146,15 +152,18 @@ commande_lancer() {
   [ -z "$(git -C "$dossier" status --porcelain --untracked-files=normal 2>/dev/null)" ] || refus "dossier de travail non propre ($cible)"
   verrou_prendre "$(verrou_texte "$$" "$type" "$cible" "$court" "$(date_iso)" "$journal")" || exit $?
   journal_creer "$dossier" "$journal" || { rm -f "$verrou"; refus "emplacement du journal non sûr"; }
-  # Détachée (RG-10, D-126) : session propre avec setsid, sinon groupe de processus propre (set -m) sous nohup, puis disown.
+  # Détachée (RG-10, D-126) : séparation du lanceur, jamais un signal ignoré (ni nohup, ni lancement asynchrone sans contrôle des tâches, qui ignorent HUP, INT et QUIT et que la suite hériterait) :
+  # session propre avec setsid, lancé depuis un sous-shell (qui n'est pas chef de groupe, setsid peut donc créer la session), sinon groupe de processus propre (set -m) ; puis disown.
+  # L'instance reçoit la langue du lanceur et la variable interne ; elle les retire avant de lancer la suite.
+  # Les redirections portent sur le sous-shell, jamais sur l'appel de la fonction : bash y garderait une copie de la sortie du lanceur, et « lancer » à sortie capturée attendrait la fin de la suite.
+  set -m
   if command -v setsid >/dev/null 2>&1; then
-    LANCER_SUITE_EXECUTEUR=1 setsid bash "$chemin_script" executer "$type" "$cible" >&3 2>&3 3>&- </dev/null &
+    ( instance_lancer setsid bash "$chemin_script" executer "$type" "$cible" ) >&3 2>&3 3>&- </dev/null &
   else
-    set -m
-    LANCER_SUITE_EXECUTEUR=1 nohup bash "$chemin_script" executer "$type" "$cible" >&3 2>&3 3>&- </dev/null &
-    disown "$!" 2>/dev/null
-    set +m
+    ( instance_lancer bash "$chemin_script" executer "$type" "$cible" ) >&3 2>&3 3>&- </dev/null &
   fi
+  disown "$!" 2>/dev/null
+  set +m
   # La suite reprend le verrou à son démarrage, une fois détachée : « lancer » ne rend la main qu'ensuite, sinon un signal envoyé au groupe du lanceur pourrait encore l'atteindre.
   # Un verrou absent prouve la même chose : seule la suite le rend, et elle a déjà fini (suite plus courte que le délai de détection).
   attente=0
@@ -221,9 +230,13 @@ etape() { # etape <fin-issue|verify|aucune> <commande...> : lance la commande, a
   local mode="$1" debut derniere code
   shift
   debut="$(wc -c < "$v_journal" | tr -d ' ')"
-  "$@" </dev/null &
+  # La suite reçoit les signaux par défaut (un signal pris par un trap, non ignoré, repasse à son comportement par défaut à l'exec) et la langue du lanceur ; contrôle des tâches : un lancement asynchrone sans lui ignore INT et QUIT.
+  set -m
+  if [ "$langue_definie" = 1 ]; then LC_ALL="$langue_valeur" "$@" </dev/null & else env -u LC_ALL "$@" </dev/null & fi
   enfant=$!
+  set +m
   wait "$enfant"; code=$?
+  while [ "$code" -gt 128 ] && kill -0 "$enfant" 2>/dev/null; do wait "$enfant"; code=$?; done # un HUP reçu par l'instance interrompt wait : la suite tourne encore, on l'attend
   enfant=""
   code_fin="$code"
   [ "$code" -eq 0 ] || return 1
@@ -259,9 +272,10 @@ commande_executer() {
   [ "${LANCER_SUITE_EXECUTEUR:-}" = 1 ] && [ $# -eq 2 ] && cible_valide "$type" "$cible" || usage
   dossier="$(dossier_de_cible "$type" "$cible")" || exit 1
   cd "$dossier" || exit 1
+  unset LANCER_SUITE_EXECUTEUR # réservée à cette instance : ni la suite ni ses fils ne la reçoivent
   enfant=""
   trap '[ -z "$enfant" ] || kill "$enfant" 2>/dev/null; exit 143' TERM INT
-  trap '' HUP
+  trap : HUP # l'instance ne meurt pas sur HUP ; un trap (et non « trap '' ») : la suite démarre avec HUP par défaut, un signal ignoré le resterait à l'exec
   trap 'verrou_liberer' EXIT
   verrou_adopter
   case "$type" in

@@ -232,13 +232,14 @@ verifier "ca19_verdict_revue_statuts_fin_issue_etat_issues_dashboard_notifier_le
 verifier "ca19_aucune_revue_existante_n_est_modifiee_par_le_besoin" 0 "" o4_si_historique test -z "$(o4_fichiers_besoin | grep '^docs/reviews/' | grep -v '^docs/reviews/009-')"
 verifier "ca19_worktree_issue_sh_le_besoin_ne_retire_que_des_commentaires_d_en_tete_et_la_ligne_d_usage" 0 "" o4_si_historique test -z "$(o4_retraits_worktree)"
 verifier "ca19_le_controle_des_retraits_de_worktree_issue_sh_voit_une_ligne_de_code_retiree" 0 "" test -n "$(printf '%s\n' '--- a/x' '-# commentaire' '-usage() { x; }' '-  git branch -d x' | grep -E '^-' | grep -vE '^--- ' | grep -vE '^-#|^-usage\(\)')"
+o4_w=factory/scripts/worktree-issue.sh # le script du dépôt jetable ; les trois aides suivantes travaillent dans le dossier courant, sa racine
+o4_g() { garde_git o4_g "$@" || return $?; git -c user.name=t -c user.email=t@t -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@" >/dev/null; }
+o4_commit() { garde_git o4_commit || return $?; grep -vxF -e "$1" "$o4_w" > reste; mv reste "$o4_w"; o4_g commit -qam retrait; } # o4_commit <ligne retirée>
+o4_fusion() { garde_git o4_fusion || return $?; o4_g checkout -q develop && o4_g merge -q --no-ff -m "Merge branch '$1' into develop" "$1"; } # o4_fusion <branche>
 o4_retraits_jetables() { # o4_retraits_jetables [ligne 009-04] [ligne 009-01] : o4_retraits_worktree sur un dépôt jetable où un autre besoin (027-01) retire une ligne de code entre deux fusions 009 ; la branche 009-04, qui a fusionné develop, et la branche 009-01, la plus ancienne, retirent en plus la ligne donnée à chacune
   garde_ecriture o4_retraits_jetables || return $?
-  local depot f=factory/scripts/worktree-issue.sh; depot="$(mktemp -d "$racine_tmp/o4r.XXXXXX")" || return 1; garde_ecriture o4_retraits_jetables "$depot" || return $?
-  o4_g() { git -C "$depot" -c user.name=t -c user.email=t@t -c commit.gpgsign=false -c core.hooksPath=/dev/null "$@" >/dev/null; }
-  o4_commit() { grep -vxF -e "$1" "$depot/$f" > "$depot/reste"; mv "$depot/reste" "$depot/$f"; o4_g commit -qam "retrait"; } # o4_commit <ligne retirée>
-  o4_fusion() { o4_g checkout -q develop && o4_g merge -q --no-ff -m "Merge branch '$1' into develop" "$1"; }
-  mkdir -p "$depot/factory/scripts"; printf '%s\n' '# en-tête 1' '# en-tête 2' '  git branch -d x' '  git fetch' '  git status' '  git log' '  git worktree prune' > "$depot/$f"
+  local depot; depot="$(mktemp -d "$racine_tmp/o4r.XXXXXX")" || return 1; garde_ecriture o4_retraits_jetables "$depot" || return $?
+  cd "$depot" && mkdir -p factory/scripts && printf '%s\n' '# en-tête 1' '# en-tête 2' '  git branch -d x' '  git gc' '  git status' '  git log' '  git worktree prune' > "$o4_w" || return 1
   o4_g init -q && o4_g checkout -q -b develop && o4_g add -A && o4_g commit -qm init &&
     o4_g checkout -q -b feat/009-01-a && o4_commit '# en-tête 1' && { [ -z "${2:-}" ] || o4_commit "$2"; } && o4_fusion feat/009-01-a &&
     o4_g checkout -q -b feat/009-04-b && o4_commit '# en-tête 2' &&
@@ -250,7 +251,7 @@ o4_retraits_jetables() { # o4_retraits_jetables [ligne 009-04] [ligne 009-01] : 
 }
 verifier_exact "ca19_le_controle_des_retraits_ignore_une_ligne_retiree_par_un_autre_besoin_entre_deux_fusions_009" 0 "" o4_retraits_jetables
 verifier_exact "ca19_le_controle_des_retraits_voit_une_ligne_de_code_retiree_par_une_branche_009_fusionnee" 0 "-  git branch -d x" o4_retraits_jetables '  git branch -d x'
-verifier_exact "ca19_le_controle_des_retraits_voit_une_ligne_de_code_retiree_par_la_branche_009_la_plus_ancienne" 0 "-  git fetch" o4_retraits_jetables '' '  git fetch'
+verifier_exact "ca19_le_controle_des_retraits_voit_une_ligne_de_code_retiree_par_la_branche_009_la_plus_ancienne" 0 "-  git gc" o4_retraits_jetables '' '  git gc'
 verifier "ca20_le_filtre_de_la_liste_voit_un_fichier_hors_liste_et_laisse_passer_ceux_de_RG_17" 0 "" test "$(printf '%s\n' scripts/dashboard.sh AGENTS.md factory/VERSION factory/prompts/developer.md factory/scripts/tests/doc-agents.sh | o4_hors_liste | tr '\n' ' ')" = "scripts/dashboard.sh factory/prompts/developer.md "
 verifier "ca20_les_fichiers_modifies_par_les_commits_du_besoin_sont_tous_dans_la_liste_de_RG_17" 0 "" o4_si_historique test -z "$(o4_fichiers_besoin | o4_hors_liste)"
 

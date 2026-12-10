@@ -3,7 +3,7 @@ id: 035-05
 titre: suite-conteneur.sh, seconde partie , ressources et durée, repli et avis, verdict propagé, nettoyage et interruptions, options de sécurité du conteneur
 prd: docs/prd/035-independance-os-et-suites-en-conteneur.md
 besoin: F-55
-statut: En cours
+statut: En revue
 depend_de: [035-04]
 criteres: [CA-14, CA-16, CA-17, CA-18, CS-04]
 branche: feat/035-05-suite-conteneur-ressources-repli-verdict

@@ -7,7 +7,7 @@
 # Image absente ou aucun moteur : avis « AVIS CONTAINER_SUITE : … », ligne « SUITE SUR LA MACHINE : … », puis la même suite sur la machine ; jamais de construction implicite.
 # Dossier courant propre exigé (fichiers non suivis non ignorés compris), sinon refus : rien lancé.
 # Copie (RG-11) : un dépôt neuf dans un dossier temporaire « factory-suite-<12 hex> » (droits 700) : le commit HEAD, extrait, et son historique ; ni fichier ignoré ou non suivi,
-#   ni crochet, ni remote, ni autre branche ni étiquette, ni configuration Git de la machine. Le sous-dossier « depot » est seul monté, en lecture seule ; il reste lisible par
+#   les étiquettes de version vX.Y.Z (la suite contrôle les versions publiées) ; ni crochet, ni remote, ni branche, ni autre étiquette, ni configuration Git de la machine. Le sous-dossier « depot » est seul monté, en lecture seule ; il reste lisible par
 #   l'utilisateur 1000 du conteneur (le dossier 700 qui le contient le cache aux autres utilisateurs de la machine). Le conteneur en fait sa copie de travail, jetable.
 # Conteneur : nom « factory-suite-<12 hex> » aléatoire, utilisateur 1000, sans réseau, image jamais tirée d'un registre, seule la variable FACTORY_EN_CONTENEUR=1 transmise
 #   (les variables de proxy sont retirées de l'environnement du moteur : podman les transmet de lui-même). Sortie : « SUITE EN CONTENEUR : <nom> », puis celle du conteneur.
@@ -65,15 +65,20 @@ nettoyer() {
   [ -z "$temporaire" ] || rm -rf "$temporaire"
 }
 
-# copier_commit <commit> : dépôt neuf $temporaire/depot qui ne contient que ce commit, extrait, et son historique. Git y est lancé sans configuration de la machine ni de
+# copier_commit <commit> : dépôt neuf $temporaire/depot qui ne contient que ce commit, extrait, son historique et les étiquettes vX.Y.Z (avec leur historique). Git y est lancé sans configuration de la machine ni de
 # l'utilisateur, sans gabarit (donc sans crochet) ; « fetch » par chemin ne crée ni remote ni référence, et FETCH_HEAD, qui nomme le dossier réel, est retiré.
 copier_commit() (
+  LC_ALL=C
   umask 022
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_ATTR_NOSYSTEM=1
   copie="$temporaire/depot"
   git -c init.defaultBranch=develop init -q --template= "$copie" || exit 1
   git -C "$copie" config core.logAllRefUpdates false || exit 1
-  git -C "$copie" fetch -q --no-tags "$racine" HEAD || exit 1
+  # Liste blanche stricte : seul un nom de la forme vX.Y.Z (chiffres) est demandé.
+  refs="$(git -C "$racine" for-each-ref --format='%(refname)' refs/tags)" || exit 1
+  versions=() forme='^refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$'
+  while IFS= read -r ref; do [[ "$ref" =~ $forme ]] && versions+=("$ref:$ref"); done <<< "$refs"
+  git -C "$copie" fetch -q --no-tags "$racine" HEAD ${versions[@]+"${versions[@]}"} || exit 1
   rm -f "$copie/.git/FETCH_HEAD"
   git -C "$copie" -c core.attributesFile=/dev/null checkout -q --detach "$1" || exit 1
   # Propriétés du système de fichiers de la machine, notées par « init » : sans objet dans le conteneur.

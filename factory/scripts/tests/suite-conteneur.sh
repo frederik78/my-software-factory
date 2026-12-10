@@ -78,7 +78,12 @@ sct_projet
 printf '#!/bin/sh\necho outil\n' > outil; chmod +x outil; ln -s suivi.txt lien; echo deux >> suivi.txt; sct_git add -A; sct_git commit -qm "second commit"
 sct_git checkout -qb autre; echo SECRET_ESSAI > autre.txt; sct_git add -A; sct_git commit -qm "hors de HEAD"; sct_autre="$(git rev-parse HEAD)"; sct_git checkout -q develop
 echo SECRET_ESSAI > .env; echo '# SECRET_ESSAI' > .factory.local.conf; echo non-suivi.txt >> .git/info/exclude; echo SECRET_ESSAI > non-suivi.txt
-sct_git remote add origin "https://qui:SECRET_ESSAI@example.invalid/p.git"; sct_git tag -a v1.0.0 -m SECRET_ESSAI "$sct_autre"
+sct_git remote add origin "https://qui:SECRET_ESSAI@example.invalid/p.git"
+# Étiquettes : les versions vX.Y.Z sont copiées, dont une posée hors de l'historique de HEAD (comme sur main) ; aucune autre forme, sur HEAD ou ailleurs
+sct_git checkout -qb publication && sct_git commit -q --allow-empty -m publication && sct_git tag -a v1.0.0 -m "version 1.0.0" && sct_git checkout -q develop || exit 1
+sct_git tag v10.20.30 HEAD~1
+for sct_t in v1.0 v1.0.0-rc1 v1.0.0.1 v1a.0.0 va.b.c 1.0.0 V2.0.0 essai/v1.0.0 SECRET_ESSAI '$(touch${IFS}marque)'; do sct_git tag "$sct_t" "$sct_autre" || exit 1; done
+sct_versions="$(git for-each-ref --format='%(objectname) %(refname)' refs/tags/v1.0.0 refs/tags/v10.20.30)"
 printf '#!/bin/sh\n: > "%s/crochet-lance"\n' "$sct_d" > .git/hooks/post-checkout; chmod +x .git/hooks/post-checkout
 mkdir -p "$sct_d/gabarit/hooks"; cp .git/hooks/post-checkout "$sct_d/gabarit/hooks/post-checkout"
 printf '[user]\n\temail = SECRET_ESSAI@machine\n[init]\n\ttemplateDir = %s\n[core]\n\thooksPath = %s\n\tautocrlf = true\n' "$sct_d/gabarit" "$sct_d/gabarit/hooks" > "$sct_d/gitconfig"
@@ -98,7 +103,9 @@ verifier_exact "ca15_copie : les fichiers versionnés et eux seuls (ni ignoré n
 verifier "ca15_copie : le droit d'exécution et le lien sont gardés" 0 "" test -x "$sct_m/outil" -a -L "$sct_m/lien"
 verifier_exact "ca15_copie : aucun secret (.env, configuration locale, URL du remote, étiquette, configuration de la machine)" 1 "" grep -r SECRET_ESSAI "$sct_m"
 verifier_exact "ca15_copie : aucun chemin du dossier de travail réel" 1 "" grep -r "$(basename "$sct_p")" "$sct_m"
-verifier_exact "ca15_copie : aucune référence (ni remote, ni autre branche, ni étiquette)" 0 "" sct_gm for-each-ref
+verifier_exact "ca15_copie : pour seules références les étiquettes de version vX.Y.Z (ni remote, ni branche, ni étiquette d'une autre forme)" 0 "$sct_versions" sct_gm for-each-ref --format='%(objectname) %(refname)'
+verifier_exact "ca15_copie : le contrôle des versions de la suite retrouve les étiquettes" 0 "v1.0.0
+v10.20.30" sct_gm tag --list 'v[0-9]*.[0-9]*.[0-9]*'
 verifier "ca15_copie : un commit d'une autre branche n'y est pas" 128 "" sct_gm cat-file -e "$sct_autre^{commit}"
 verifier_exact "ca15_copie : ni crochet ni journal des références" 0 "" sh -c 'ls -d "$1/.git/hooks"/* "$1/.git/logs" 2>/dev/null; true' sh "$sct_m"
 verifier "ca15_copie : aucun crochet n'a tourné" 1 "" test -e "$sct_d/crochet-lance"

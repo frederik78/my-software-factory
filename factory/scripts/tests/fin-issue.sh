@@ -4,7 +4,7 @@
 
 if section "fin-issue.sh" \
   docs/prd/001-m.md factory/scripts/criteres-sans-test.sh factory/scripts/fin-issue.sh factory/scripts/lib-config.sh factory/scripts/lib-issues.sh \
-  factory/scripts/statuts.table factory/scripts/verify-clean.sh scripts/fin-issue.sh scripts/verify-clean.sh; then
+  factory/scripts/statuts.table factory/scripts/verify-clean.sh factory/scripts/tests/golden/ca07-fin-issue-resumes.txt scripts/fin-issue.sh scripts/verify-clean.sh; then
 FACTORY_REUSE_SUITE_RESULT=no; export FACTORY_REUSE_SUITE_RESULT # ces cas relancent fin-issue.sh sur le même commit : sans réutilisation (013-02)
 p="$(nouveau_projet)"; cd "$p" || exit 1
 git init -q .; printf 'args.txt\n' > .gitignore
@@ -275,6 +275,40 @@ for nom in TESTS_DIR DOSSIER_TESTS; do
   verifier "ca04_$nom avec .. dans .factory.conf : refusé (64)" 64 "^FIN-ISSUE ECHEC : TESTS_DIR doit être un chemin relatif" scripts/fin-issue.sh 001-01
   /bin/rm -f .factory.conf
 done
+# PRD 025, issue 025-02, CA-07 : les autres résumés ne changent pas d'un octet. Référence : la dernière ligne et le code de fin-issue.sh avant le PRD 025 (30a2c4e),
+# une ligne « <cas>|<code>|<dernière ligne> » par cas, le commit remplacé par <c>.
+v25_cas_reference() { # v25_cas_reference <fichier> : les cas, un par ligne « <cas>|<autorisation>|<commande de build> » ; rend « <cas>|<code>|<dernière ligne> »
+  local cas aut build derniere code
+  while IFS='|' read -r cas aut build; do
+    [ -n "$cas" ] || continue
+    fin_projet "$build"
+    derniere="$(env "FACTORY_END_ISSUE_ALLOWED_SKIPPED_TESTS=$aut" scripts/fin-issue.sh 001-01 2>&1 | tail -1 | sed -E 's/^(FIN-ISSUE OK 001-01 )[0-9a-f]+ /\1<c> /')"
+    env "FACTORY_END_ISSUE_ALLOWED_SKIPPED_TESTS=$aut" scripts/fin-issue.sh 001-01 >/dev/null 2>&1; code=$?
+    printf '%s|%s|%s\n' "$cas" "$code" "$derniere"
+  done < "$1"
+}
+cat > "$racine_tmp/v25-cas" <<'CAS'
+suite OK||echo 'TESTS OK : 120 vérifications'
+Maven sans ignoré||echo '[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0'
+Maven ignorés refusés||echo '[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 6'
+Maven ignorés autorisés|6|echo '[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 6'
+Maven en échec||echo '[INFO] Tests run: 7, Failures: 1, Errors: 1, Skipped: 0'; exit 1
+pytest sans ignoré||echo '= 5 passed in 0.1s ='
+pytest ignorés||echo '= 5 passed, 2 skipped in 0.1s ='
+jest sans ignoré||echo 'Tests:       5 passed, 5 total'
+jest ignorés||echo 'Tests:       1 skipped, 5 passed, 6 total'
+node:test sans ignoré||printf '# tests 5\n# pass 5\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n'
+node:test ignorés||printf 'ℹ tests 5\nℹ pass 4\nℹ fail 0\nℹ cancelled 0\nℹ skipped 1\nℹ todo 0\n'
+unittest sans ignoré||echo 'Ran 4 tests in 0.1s'; echo OK
+unittest ignorés||echo 'Ran 4 tests in 0.1s'; echo 'OK (skipped=1)'
+unittest en échec||echo 'Ran 4 tests in 0.1s'; echo 'FAILED (failures=1, errors=2)'
+résumé illisible d'un autre outil||echo bonjour
+résumé illisible, unknown|unknown|echo bonjour
+build rouge sans résumé||exit 3
+CAS
+v25_cas_reference "$racine_tmp/v25-cas" > "$racine_tmp/v25-actuel"
+verifier_exact "ca07_les_autres_resumes_donnent_la_meme_derniere_ligne_et_le_meme_code_qu_avant_le_prd_025" 0 "" diff "$ici/golden/ca07-fin-issue-resumes.txt" "$racine_tmp/v25-actuel"
+/bin/rm -f "$racine_tmp/v25-cas" "$racine_tmp/v25-actuel"
 # PRD 025, issue 025-01 : « TESTS EN ECHEC : x sur n » lu, jamais « illisible » ni accepté (CA-01 à CA-04, CS-01, CS-02)
 v25_derniere() { local s c; s="$("$@" 2>&1)"; c=$?; printf '%s\n' "$s" | tail -1; return $c; } # dernière ligne de la sortie, code de la commande
 v25_ech="FIN-ISSUE ECHEC : 3 test(s) en échec"
@@ -314,10 +348,10 @@ git rm -qf .factory.conf; git -c user.name=t -c user.email=t@t commit -qm conf
 v20_fin_projet "echo 'TESTS EN ECHEC : 3 sur 40'; true" # les arguments après -- vont au dernier mot, pas au résumé
 verifier "cs02_arguments de build après -- : FIN-ISSUE ECHEC" 1 "^FIN-ISSUE ECHEC : 3 test\(s\) en échec" v25_derniere env FACTORY_END_ISSUE_ALLOWED_SKIPPED_TESTS=unknown scripts/fin-issue.sh 001-01 -- -Dx=1 -Dignores=unknown
 verifier "cs02_variable END_ISSUE_ALLOWED_SKIPPED_TESTS : FIN-ISSUE ECHEC" 1 "^FIN-ISSUE ECHEC : 3 test\(s\) en échec" v25_derniere env END_ISSUE_ALLOWED_SKIPPED_TESTS=unknown scripts/fin-issue.sh 001-01
-# Résumés que verify-clean.sh ne laisse pas passer (il ne rend que des formes strictes) : doublure qui rend la ligne « Tests : » voulue, build à 0
+# Résumés que verify-clean.sh ne laisse pas passer (il ne rend que des formes strictes) : doublure qui rend la ligne « Tests : » voulue, build à 0 (ou au code v25_code)
 v25_double() { # v25_double <format printf de la ligne résumé> [arguments] : verify-clean.sh du projet rend « Tests : <ligne> » et le code 0
   garde_git v25_double || return $?
-  printf '#!/usr/bin/env bash\ncat .v25-sortie\nexit 0\n' > factory/scripts/verify-clean.sh
+  printf '#!/usr/bin/env bash\ncat .v25-sortie\nexit %s\n' "${v25_code:-0}" > factory/scripts/verify-clean.sh
   { printf 'Tests : '; printf "$@"; printf '\n'; } > .v25-sortie
   git add -A >/dev/null; git -c user.name=t -c user.email=t@t commit -qm "double $RANDOM" --allow-empty
 }
@@ -342,7 +376,61 @@ v25_hostile echappements 'TESTS EN ECHEC : 3 sur 40\033[31m\r'
 v25_hostile echappements_avant 'TESTS EN ECHEC : \033[31m3 sur 40\r'
 v25_hostile longueur 'TESTS EN ECHEC : 3 sur 40 %s' "$(head -c 10000 /dev/zero | tr '\0' 'a')"
 v25_hostile trente_chiffres 'TESTS EN ECHEC : 3 sur 123456789012345678901234567890'
+# PRD 025, issue 025-02 : « TESTS PARTIELS … » toujours refusé, avec son propre message (CA-05, CA-06)
+v25_partielle="FIN-ISSUE ECHEC : suite de tests partielle : aucun succès annoncé"
+for r in 'TESTS PARTIELS 3 sections sur 40' 'TESTS PARTIELS' 'TESTS PARTIELS : x'; do
+  v25_double '%s' "$r"
+  for a in unknown '' 5; do
+    verifier_exact "ca05_« $r » avec autorisation « $a » : suite partielle, refusée" 1 "$v25_partielle" v25_derniere env "FACTORY_END_ISSUE_ALLOWED_SKIPPED_TESTS=$a" scripts/fin-issue.sh 001-01
+  done
+done
+v25_code=1; v25_double '%s' 'TESTS PARTIELS 3 sections sur 40'; v25_code=0
+verifier_exact "ca06_build en échec et suite partielle : les deux raisons, dans l'ordre" 1 "FIN-ISSUE ECHEC : build en échec (code 1) ; suite de tests partielle : aucun succès annoncé" v25_derniere scripts/fin-issue.sh 001-01
+# CA-08 : la dernière ligne « Tests : » est lue, même quand un résumé d'échec la précède
+v25_double '%s\nTests : %s' 'TESTS EN ECHEC : 3 sur 40' 'TESTS OK : 5 vérifications'
+verifier "ca08_résumé d'échec puis TESTS OK : le dernier est lu, succès" 0 "^FIN-ISSUE OK 001-01 .* : 5 tests, 0 échec, 0 ignoré$" v25_derniere scripts/fin-issue.sh 001-01
+v25_double '%s\nTests : %s' 'TESTS OK : 5 vérifications' 'TESTS PARTIELS 1 sections sur 40'
+verifier_exact "ca08_TESTS OK puis TESTS PARTIELS : le dernier est lu, refusé" 1 "$v25_partielle" v25_derniere scripts/fin-issue.sh 001-01
 if [ "$v20_reuse" = v20_absente ]; then unset FACTORY_REUSE_SUITE_RESULT; else FACTORY_REUSE_SUITE_RESULT="$v20_reuse"; fi
+fi
+if section "fin-issue.sh : documentation, version et périmètre du PRD 025 (issue 025-02)" \
+  'factory/*' backlog.md docs/prd/025-fin-issue-resume-suite.md docs/issues/025- scripts/criteres-sans-test.sh scripts/fin-issue.sh; then
+fi25_etat() { if depot_git "$depot"; then git -C "$depot" status --porcelain --untracked-files=all --ignored; else (cd "$depot" && find . -type f -exec cksum {} + | sort); fi; }
+fi25_etat_avant="$(fi25_etat)" # état au début de la section, comparé à celui de sa fin (CA-10)
+fi25_entete() { sed -n '/^set -uo pipefail$/q;p' "$depot/factory/scripts/fin-issue.sh"; } # l'en-tête (aide) : les lignes avant « set -uo pipefail »
+fi25_dit() { local t; for t in "$@"; do fi25_entete | grep -qF -e "$t" || { echo "« $t » absent de l'en-tête de fin-issue.sh"; return 1; }; done; }
+verifier "ca09_l_en_tete_nomme_les_deux_familles_et_dit_qu_elles_sont_toujours_refusees" 0 "" fi25_dit 'TESTS EN ECHEC' 'TESTS PARTIELS' 'toujours refusé'
+verifier "ca09_l_en_tete_precise_la_portee_de_unknown" 0 "" fi25_dit "unknown : tolère un résumé sans nombre lisible d'un autre outil de test, jamais « TESTS EN ECHEC » ni « TESTS PARTIELS »"
+fi25_version() { lire_depot "$depot" factory/VERSION | head -n1; }
+verifier "ca09_version_au_moins_1_40_0" 0 "" plus_recente_ou_egale "$(fi25_version)" 1.40.0
+fi25_zone() { # fi25_zone <chemin> <ERE de début> <texte fixe>... : la section (jusqu'au « ## » suivant) contient chaque texte
+  local c="$1" a="$2" z t; shift 2
+  z="$(lire_depot "$depot" "$c" | awk -v a="$a" '$0 ~ a && !d { d = 1; print; next } d && /^## / { exit } d')"
+  [ -n "$z" ] || { echo "section « $a » absente de $c"; return 1; }
+  for t in "$@"; do grep -qF -e "$t" <<<"$z" || { echo "« $t » absent de la section « $a » de $c"; return 1; }; done
+}
+verifier "ca09_changelog_decrit_le_changement" 0 "" fi25_zone factory/CHANGELOG.md '^## 1\.40\.0$' 'F-18' 'PRD 025' 'TESTS EN ECHEC' 'TESTS PARTIELS' 'x test(s) en échec' 'suite de tests partielle : aucun succès annoncé' 'Changement de comportement'
+verifier "ca09_changelog_1_40_0_precede_1_39_0" 0 "" test "$(lire_depot "$depot" factory/CHANGELOG.md | grep -E '^## ' | grep -A1 -E '^## 1\.40\.0$' | tr '\n' ' ')" = "## 1.40.0 ## 1.39.0 "
+verifier "ca09_upgrade_decrit_le_changement" 0 "" fi25_zone factory/UPGRADE.md '^## .*[(]1[.]40[.]0[)]$' 'TESTS EN ECHEC' 'TESTS PARTIELS' 'Changement de comportement' 'unknown'
+verifier "ca09_upgrade_section_1_40_0_avant_1_39_0" 0 "" test "$(lire_depot "$depot" factory/UPGRADE.md | grep -E '^## .*\([0-9.]+\)$' | grep -o -E '\([0-9.]+\)$' | sed -n '1,2p' | tr '\n' ' ')" = "(1.40.0) (1.39.0) "
+# Périmètre (CS-03, CA-09 pour les prompts) : les fichiers modifiés par les commits du besoin, lus dans l'historique (sans historique : sans objet)
+fi25_historique() { depot_git "$depot" && git -C "$depot" rev-parse -q --verify develop >/dev/null; }
+fi25_plages() { # plages de commits du besoin, une par ligne : celle de chaque branche 025-0x fusionnée, puis celle de la branche 025-02 en cours
+  local m b mb
+  git -C "$depot" log --merges --format=%H --grep="^Merge branch '[a-z]*/025-0" | while read -r m; do echo "$m^1..$m^2"; done
+  b="$(git -C "$depot" rev-parse --abbrev-ref HEAD)"
+  case "$b" in */025-02-*) mb="$(git -C "$depot" merge-base develop HEAD)" && echo "$mb..HEAD" ;; esac
+}
+fi25_fichiers() { local r; for r in $(fi25_plages); do git -C "$depot" log --no-merges --format= --name-only "$r"; done | grep -v '^$' | LC_ALL=C sort -u; }
+fi25_hors_perimetre() { fi25_historique || return 0; local f; for f in $(fi25_fichiers); do
+    case "$f" in factory/scripts/fin-issue.sh|factory/scripts/tests/*|docs/*|factory/VERSION|factory/CHANGELOG.md|factory/UPGRADE.md|backlog.md) ;; *) echo "$f"; return 1 ;; esac; done; }
+verifier "cs03_les_commits_du_besoin_ne_modifient_que_les_fichiers_permis" 0 "" fi25_hors_perimetre
+fi25_prompts() { fi25_historique || return 0; ! fi25_fichiers | grep -E '^(factory/prompts/|factory/claude/|\.claude/)' ; }
+verifier "ca09_aucun_prompt_ni_regle_de_refus_modifie_par_les_commits_du_besoin" 0 "" fi25_prompts
+fi25_sans_test() { local i s r=0; for i in 025-01 025-02; do s="$(cd "$depot" && scripts/criteres-sans-test.sh $i)" || r=1; grep -q '^OK ' <<<"$s" || { echo "$s"; r=1; }; done; return $r; }
+verifier "ca10_criteres_sans_test_ne_rend_rien_pour_les_issues_025_01_et_025_02" 0 "" fi25_sans_test
+fi25_effets() { [ "$(fi25_etat)" = "$fi25_etat_avant" ] || { echo "dépôt de travail modifié depuis le début de la section"; return 1; }; }
+verifier "ca10_la_section_ne_modifie_aucun_fichier_du_depot_de_travail" 0 "" fi25_effets
 fi
 if section "PRD 035 / issue 035-03 : fin-issue.sh refuse une configuration de suite en conteneur invalide (CS-03)" \
   docs/prd/001-m.md factory/scripts/fin-issue.sh factory/scripts/lib-config.sh scripts/fin-issue.sh; then

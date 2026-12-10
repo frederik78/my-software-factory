@@ -527,6 +527,9 @@ for f9v in MASTER maſter; do
   f9_cas master "$f9v" && git -C "$f9_p" fetch -q origin && git -C "$f9_p" remote set-head origin -d && git -C "$f9_p" remote set-url origin "$racine_tmp/f9-absent.git" || ko "ca09_préalable $f9v : distant injoignable" "création impossible"
   verifier_exact "ca09_nettoyer $f9v, distant injoignable : refus, code 1" 0 "$(f9_refus master)" f9_nettoyer
   verifier "ca09_nettoyer $f9v, distant injoignable : branche intacte" 0 "" f9_intact
+  f9_cas master "$f9v" && git -C "$f9_p" fetch -q origin && git -C "$f9_p" remote set-url origin "$racine_tmp/f9-absent.git" || ko "ca09_préalable $f9v : distant injoignable" "création impossible"
+  verifier_exact "ca09_nettoyer $f9v, distant injoignable (base origin/master) : refus, code 1" 0 "$(f9_refus origin/master)" f9_nettoyer
+  verifier "ca09_nettoyer $f9v, distant injoignable (base origin/master) : branche intacte" 0 "" f9_intact
   # origin/HEAD vise la variante elle-même : elle n'est pas une base protégée.
   f9_cas master "$f9v" && git -C "$f9_p" fetch -q origin && git -C "$f9_p" symbolic-ref refs/remotes/origin/HEAD "refs/remotes/origin/$f9v" || ko "ca09_préalable $f9v : origin/HEAD" "création impossible"
   verifier_exact "ca09_nettoyer $f9v quand origin/HEAD vise $f9v : refus, code 1" 0 "$(f9_refus "origin/$f9v")" f9_nettoyer

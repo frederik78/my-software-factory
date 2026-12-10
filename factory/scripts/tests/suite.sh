@@ -477,7 +477,7 @@ gf_sans_dossier_vise() { # dans le sous-shell de verifier : garde_ecriture sans 
   eval "${g/for cible in . \"\$@\"/for cible in .}"; gf_controle_inventaire "$suite_plat"
 }
 verifier_exact "cs03_controle_du_dossier_vise_retire_inventaire_en_echec_qui_nomme_les_fonctions_a_dossier_vise" 1 \
-  "$(printf 'ne refuse pas (dossier visé) : %s\n' issue_id issue_b depot_sync w9_issue o9_fixture)" gf_sans_dossier_vise
+  "$(printf 'ne refuse pas (dossier visé) : %s\n' issue_id issue_b depot_sync w9_issue nouveau_lien o9_fixture)" gf_sans_dossier_vise
 verifier_exact "cs03_garde_fou_de_rat_issue_remplace_par_la_ligne_du_catalogue_et_le_code_0_inventaire_en_echec_qui_la_nomme" 1 "ne refuse pas : rat_issue" gf_cs03 rat_issue \
   '/^[ \t]*garde_ecriture rat_issue \|\| return \$\?;?$/ { print "  echo \"GARDE-FOU : écriture refusée hors du dossier temporaire de la suite (rat_issue)\" >&2; return 0"; next } 1'
 # PRD 022 (issue 022-01), CA-07 et CS-03 : l'inventaire ci-dessus, sur le texte à plat d'une suite à plusieurs fichiers, recense les fonctions d'aide des

@@ -40,7 +40,8 @@ if section "init-projet.sh liens symboliques" \
 p="$(mktemp -d "$racine_tmp/ls.XXXXXX")"
 lien_nb=0
 nouveau_lien() { # nouveau_lien : projet jetable dans un conteneur (hors = dossier hors du projet), on s'y place ; range dans proj, cont, hors
-  lien_nb=$((lien_nb + 1)); cont="$p/c$lien_nb"; mkdir "$cont" "$cont/hors"; hors="$cont/hors"
+  garde_ecriture nouveau_lien "${p:-}" || return $?
+  lien_nb=$((${lien_nb:-0} + 1)); cont="$p/c$lien_nb"; mkdir "$cont" "$cont/hors"; hors="$cont/hors"
   proj="$cont/proj"; mkdir "$proj"; cp -R "$factory" "$proj/factory"; rm -rf "$proj/factory/scripts/tests"; git -C "$proj" init -q .; cd "$proj" || exit 1
 }
 lancer_init() { sortie="$(./factory/init-projet.sh "$@" 2>&1)" && code=0 || code=$?; }

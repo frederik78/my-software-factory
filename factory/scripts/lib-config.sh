@@ -322,3 +322,15 @@ ages_lire() {
   config_entier HISTORY_DAYS 1 3650 || exit 64; historique_jours="$CONFIG_ENTIER"
   config_entier HISTORY_COMMITS 1 100000 || exit 64; historique_commits="$CONFIG_ENTIER"
 }
+
+# config_conteneur_lire : lit et valide la configuration de la suite en conteneur (PRD 035, RG-06 à RG-08) ; met dans CONFIG_SUITE la valeur de CONTAINER_SUITE (yes ou no).
+# Valeur invalide : une ligne sur la sortie d'erreur, qui ne la recopie pas, et code 64 (échec fermé : jamais lue comme yes ni comme no). Valeurs exactes, sans ancienne
+# valeur à traduire (« oui » est refusé) ; données non fiables, comparées comme texte, jamais évaluées.
+config_conteneur_lire() {
+  CONFIG_SUITE=""
+  config_valeur_exacte CONTAINER_SUITE "$CONTAINER_SUITE_DEFAUT" || return 64
+  case "$CONFIG_VALEUR" in
+    yes|no) CONFIG_SUITE="$CONFIG_VALEUR" ;;
+    *) echo "CONTAINER_SUITE invalide : yes ou no attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE)." >&2; return 64 ;;
+  esac
+}

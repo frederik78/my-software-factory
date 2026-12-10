@@ -77,6 +77,6 @@ case "${1:-}" in
   --nettoyage-apres-fusion) [ $# -eq 1 ] || usage; config_oui_non CLEANUP_AFTER_MERGE ;;
   --besoin-fait-auto) [ $# -eq 1 ] || usage; config_oui_non AUTO_CLOSE_NEED ;;
   --demarrage-auto) [ $# -eq 1 ] || usage; config_oui_non AUTO_START ;;
-  --suite-conteneur) [ $# -eq 1 ] || usage; config_valeur CONTAINER_SUITE "$CONTAINER_SUITE_DEFAUT" ;;
+  --suite-conteneur) [ $# -eq 1 ] || usage; config_conteneur_lire || exit 64; printf '%s\n' "$CONFIG_SUITE" ;;
   *) usage ;;
 esac

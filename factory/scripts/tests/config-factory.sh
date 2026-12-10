@@ -753,6 +753,27 @@ sc_commentaire() { # sc_commentaire : les lignes de commentaire contiguës juste
   lire_depot "$depot" factory/templates/.factory.conf | awk '/^#/ { b = b $0 "\n"; next } index($0, "CONTAINER_SUITE=") == 1 { printf "%s", b; exit } { b = "" }'
 }
 verifier "ca09_le commentaire du modèle dit ce que fait CONTAINER_SUITE, ses valeurs et son défaut" 0 "" grep_entier -xF "# Suite de tests dans un conteneur jetable (Docker ou Podman) : CONTAINER_SUITE=yes la demande, no la fait tourner sur la machine. Exactement yes ou no (minuscules), défaut no ; autre valeur, vide comprise : refus (code 64)." <<< "$(sc_commentaire)"
+
+# CA-10 : priorité des sources, variable présente et vide, dernière ligne d'un fichier
+sc_invalide="CONTAINER_SUITE invalide : yes ou no attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE)."
+sc_option() { # sc_option <option> <code attendu> <sortie standard attendue> <sortie d'erreur attendue> [VARIABLE=valeur...] : les deux sorties à l'égalité exacte
+  local option="$1" code="$2" out="$3" err="$4" obtenu; shift 4
+  env ${1+"$@"} scripts/config-factory.sh "$option" > "$p/sc-out" 2> "$p/sc-err"; obtenu=$?
+  [ "$obtenu" -eq "$code" ] && [ "$(cat "$p/sc-out")" = "$out" ] && [ "$(cat "$p/sc-err")" = "$err" ] && return 0
+  echo "code $obtenu ; sortie : $(head -c 200 "$p/sc-out") ; erreur : $(head -c 300 "$p/sc-err")"; return 1
+}
+printf 'CONTAINER_SUITE=yes\n' > .factory.conf; printf 'CONTAINER_SUITE=no\n' > .factory.local.conf
+verifier "ca10_.factory.local.conf (no) l'emporte sur .factory.conf (yes)" 0 "" sc_option --suite-conteneur 0 no ""
+verifier "ca10_FACTORY_CONTAINER_SUITE=yes l'emporte sur les deux fichiers" 0 "" sc_option --suite-conteneur 0 yes "" FACTORY_CONTAINER_SUITE=yes
+verifier "ca10_FACTORY_CONTAINER_SUITE présente et vide l'emporte et donne le code 64" 0 "" sc_option --suite-conteneur 64 "" "$sc_invalide" FACTORY_CONTAINER_SUITE=
+rm -f .factory.local.conf; printf 'CONTAINER_SUITE=no\nCONTAINER_SUITE=yes\n' > .factory.conf
+verifier "ca10_deux lignes de la clé : la dernière l'emporte (no puis yes)" 0 "" sc_option --suite-conteneur 0 yes ""
+printf 'CONTAINER_SUITE=yes\nCONTAINER_SUITE=no\n' > .factory.local.conf
+verifier "ca10_deux lignes de la clé : la dernière l'emporte (yes puis no, .factory.local.conf)" 0 "" sc_option --suite-conteneur 0 no ""
+rm -f .factory.conf .factory.local.conf
+for v in YES Yes oui non 1 true 'yes ' ' yes' 'yes no' $'yes\n'; do
+  verifier "ca10_FACTORY_CONTAINER_SUITE=« $(printf '%s' "$v" | tr '\n' '~') » : 64, message sans la valeur, jamais lue comme yes ni no" 0 "" sc_option --suite-conteneur 64 "" "$sc_invalide" "FACTORY_CONTAINER_SUITE=$v"
+done
 fi
 
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

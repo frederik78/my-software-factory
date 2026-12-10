@@ -3,12 +3,12 @@ id: 035-04
 titre: suite-conteneur.sh, première partie , image et construire, copie du commit, moteur Docker ou Podman (faux moteurs), secrets et noms
 prd: docs/prd/035-independance-os-et-suites-en-conteneur.md
 besoin: F-55
-statut: En revue
+statut: Fait
 depend_de: [035-03, 035-01]
 criteres: [CA-13, CA-15, CA-34, CS-05]
 branche: feat/035-04-suite-conteneur-image-copie-moteur
-commits: []
-revue:
+commits: [df1ab9c, 7e00a39, 8f3dcb8, ddd11c9, 72bc76d, 0427850, 13fb80e, 0311d98, b34c410, 35da57e, 995de60, 3e93666, efaf3c0, e4a2557, 508f2b1, 9160c3c, 9cbc762, 9146638, 388800b, 6f9359e]
+revue: docs/reviews/035-04.md
 ---
 
 ## Objectif
@@ -33,3 +33,4 @@ Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-12-10 : choix du developer : copie en HEAD détaché sans branche ; noms de branche de CS-05 écrits avec `${IFS}` (Git refuse l'espace) ; suite en lien symbolique refusée ; image `factory-suite:local` ; liste d'outils de RG-10 non réduite.
 - 2026-12-10 : reste à 035-05 : `--rm`, `--cap-drop ALL`, `no-new-privileges`, `--pids-limit`, `--cpus`, `--memory`, durée maximale, repli complet.
 - 2026-12-10 : premier `fin-issue.sh` rouge (2 sur 7170) : script absent de `factory/README.md`, corrigé (9146638). Mineurs non corrigés : commentaire de `suite-conteneur.sh` sur les références créées par `fetch` ; refus « liste des étiquettes illisible » sans test ; répartition par groupe des scripts du guide décalée d'un (antérieure, à voir en 035-08).
+- 2026-12-10 : FIN-ISSUE OK 035-04 6f9359e : 7170 tests, 0 échec, 0 ignoré

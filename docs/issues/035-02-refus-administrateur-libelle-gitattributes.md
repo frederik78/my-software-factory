@@ -3,7 +3,7 @@ id: 035-02
 titre: run.sh refusé en administrateur (échec fermé), libellé de la ligne 778, .gitattributes
 prd: docs/prd/035-independance-os-et-suites-en-conteneur.md
 besoin: F-55
-statut: En cours
+statut: En revue
 depend_de: []
 criteres: [CA-06, CA-07, CA-08, CA-33, CS-02]
 branche: feat/035-02-refus-administrateur-libelle-gitattributes

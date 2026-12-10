@@ -3,7 +3,7 @@ id: 034-01
 titre: Validateur, rapport de relecteur
 prd: docs/prd/034-rapports-lisibles-par-machine.md
 besoin: F-53
-statut: En cours
+statut: En revue
 depend_de: []
 criteres: [CA-01, CA-02, CA-03, CA-04, CA-05, CA-06, CS-01, CS-02, CS-03, CS-05]
 branche: feat/034-01-validateur-rapport-relecteur

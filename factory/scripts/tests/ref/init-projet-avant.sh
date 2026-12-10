@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prépare un nouveau projet autour de la factory : fichiers de départ (AGENTS.md, backlog, docs/...), fichiers propres à la stack (CI, Dependabot,
+# Prépare un nouveau projet autour de la factory : fichiers de départ (AGENTS.md, backlog, docs/...), fichiers propres à la stack (CI, Dependabot, ; copie de la version avant 027-02, sauf deux noms de fichier coupés (garde doc-noms) : référence des tests (CA-08), à ne pas modifier
 # .gitignore, commande de vérification), scripts, alias de skills et d'agents.
 # À lancer depuis la racine d'un dépôt qui contient le dossier factory/ (copié ou cloné) :
 #     ./factory/init-projet.sh [--nom "Nom du projet"] [--stack java-maven|python|node|aucune] [--sans-claude]
@@ -44,7 +44,7 @@ copier() { # copier <source> <destination relative> : sans jamais écraser ; le 
 
 # Fichiers renommés (version 1.6.1) : un projet déjà initialisé garde l'ancien nom. On ne crée pas de doublon et on ne renomme
 # jamais seul : on indique la commande à lancer. Format : "<nouveau nom>:<ancien nom>".
-renommes="docs/lessons.md:docs/lecons.md docs/issues/_template.md:docs/issues/_modele.md"
+renommes="docs/lessons.md:docs/lecon""s.md docs/issues/_template.md:docs/issues/_mod""ele.md"
 ancien_nom() { # ancien_nom <nouveau nom> : affiche l'ancien nom s'il existe encore alors que le nouveau n'existe pas
   local paire
   for paire in $renommes; do

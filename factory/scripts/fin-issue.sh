@@ -6,6 +6,7 @@
 #         <issue> = chemin du fichier, ou id (ex. 001-03)
 # Configuration (lib-config.sh, jamais exécutée) :
 #   END_ISSUE_BUILD_ARGUMENTS        arguments de build propres au poste, séparés par « | », espaces gardés ; placés avant ceux de la ligne de commande
+#   CONTAINER_SUITE et réglages CONTAINER_SUITE_*  validés avant toute suite (code 64) ; leur effet sur la suite n'est pas encore porté par ce script (PRD 035)
 #   END_ISSUE_ALLOWED_SKIPPED_TESTS  vide : aucun test ignoré admis ; n : au plus n ; unknown : tolère un résumé sans nombre lisible (ancienne valeur « inconnu » : encore lue, avec un avertissement)
 # Anciens noms (FIN_ISSUE_ARGUMENTS, FIN_ISSUE_IGNORES_AUTORISES, DOSSIER_TESTS) : encore lus, avec un avertissement (lib-config.sh, PRD 020).
 # Arbre propre exigé, fichiers non suivis non ignorés compris : verify-clean.sh les copie, ils seraient testés sans être dans le commit annoncé.
@@ -75,6 +76,9 @@ config_valeur_exacte END_ISSUE_BUILD_ARGUMENTS "" || exit 64
 conf="$CONFIG_VALEUR"
 conf_args=()
 [ -z "$conf" ] || IFS='|' read -r -a conf_args <<< "$conf"
+
+# Suite en conteneur (PRD 035, RG-07) : une clé CONTAINER_SUITE* invalide arrête tout avant la suite (message de lib-config.sh, sans la valeur).
+config_conteneur_lire || exit 64
 
 git rev-parse --verify -q HEAD >/dev/null 2>&1 || echec "pas de commit à vérifier (dépôt Git requis)"
 # La configuration locale de git ne doit pas cacher un fichier que verify-clean.sh copierait.

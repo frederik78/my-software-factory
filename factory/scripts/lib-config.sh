@@ -345,6 +345,7 @@ config_conteneur_memoire() {
 # dans CONFIG_MOTEUR celle de CONTAINER_SUITE_ENGINE (auto, docker ou podman), dans CONFIG_CPUS, CONFIG_MEMOIRE et CONFIG_DUREE (minutes) les trois autres.
 # Une seule valeur invalide suffit : une ligne sur la sortie d'erreur, qui ne la recopie pas, et code 64 (échec fermé : jamais lue comme le défaut, comme yes ni comme no).
 # Valeurs exactes, sans ancienne valeur à traduire (« oui » est refusé) ; données non fiables, comparées comme texte, jamais évaluées.
+# Dans le conteneur de suite (FACTORY_EN_CONTENEUR=1, RG-20), CONFIG_SUITE vaut « no », clés validées comme ailleurs : aucune suite n'y relance un conteneur.
 config_conteneur_lire() {
   CONFIG_SUITE=""; CONFIG_MOTEUR=""; CONFIG_CPUS=""; CONFIG_MEMOIRE=""; CONFIG_DUREE=""
   config_valeur_exacte CONTAINER_SUITE "$CONTAINER_SUITE_DEFAUT" || return 64
@@ -360,7 +361,9 @@ config_conteneur_lire() {
     auto|docker|podman) CONFIG_MOTEUR="$CONFIG_VALEUR" ;;
     *) echo "CONTAINER_SUITE_ENGINE invalide : auto, docker ou podman attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_ENGINE)." >&2; return 64 ;;
   esac
+  ! config_en_conteneur || CONFIG_SUITE=no
 }
+config_en_conteneur() { [ "${FACTORY_EN_CONTENEUR:-}" = 1 ]; } # ce processus tourne-t-il dans le conteneur de suite ?
 
 # config_borner <secondes> <commande> [arguments] : lance le programme (cherché sur le PATH : ni fonction ni alias), entrée vide ; sans réponse après <secondes>, il est tué
 # (code non nul). Écrit en bash : « timeout » n'est pas livré partout.
@@ -390,6 +393,25 @@ config_moteur_conteneur() {
     if type -P "$moteur" >/dev/null && config_borner "$CONFIG_DELAI_MOTEUR" "$moteur" info >/dev/null 2>&1; then printf '%s\n' "$moteur"; return 0; fi
   done
   echo aucun
+}
+
+CONFIG_IMAGE=factory-suite:local # image de la suite, construite sur la machine par « suite-conteneur.sh construire »
+
+# config_conteneur_utilisable : après config_conteneur_lire, dans le projet courant (suite-conteneur.sh, lancer-suite.sh). Code 0 : le conteneur de suite peut démarrer ;
+# code 1 : la raison du repli est dans CONFIG_REPLI. CONFIG_MOTEUR_CHOISI reçoit le moteur qui répond (docker ou podman), vide s'il n'a pas été cherché ou trouvé.
+config_conteneur_utilisable() {
+  local moteur candidat candidats="$CONFIG_MOTEUR"
+  CONFIG_REPLI="" CONFIG_MOTEUR_CHOISI=""
+  config_depot_factory || { CONFIG_REPLI="projet autre que la factory"; return 1; }
+  moteur="$(config_moteur_conteneur "$CONFIG_MOTEUR")"
+  if [ "$moteur" = aucun ]; then # un moteur essayé est présent sur le PATH : son démon ne répond pas ; sinon aucun n'est installé
+    CONFIG_REPLI="moteur absent (docker ou podman)"
+    [ "$candidats" != auto ] || candidats="docker podman"
+    for candidat in $candidats; do ! type -P "$candidat" >/dev/null || CONFIG_REPLI="démon arrêté"; done
+    return 1
+  fi
+  CONFIG_MOTEUR_CHOISI="$moteur"
+  config_borner "$CONFIG_DELAI_MOTEUR" "$moteur" image inspect "$CONFIG_IMAGE" >/dev/null 2>&1 || { CONFIG_REPLI="image absente (scripts/suite-conteneur.sh construire)"; return 1; }
 }
 
 # config_depot_factory : le projet courant est-il le dépôt de la factory (marqueur .factory-depot, jamais un lien) ?

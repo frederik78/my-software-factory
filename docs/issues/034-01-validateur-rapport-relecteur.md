@@ -27,3 +27,6 @@ Un test par critère, RED constaté (script absent, code 127) puis GREEN ; `scri
 
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
+- 2026-12-10, revue 2 APPROUVÉ, mineurs non corrigés : la première ligne du rapport est plus stricte que `lib-verdict.sh` (aucun faux APPROUVÉ, à trancher) ; branche `-*) usage` redondante ; commentaire d'ordre des lignes du bloc à corriger ; un rapport passé par lien symbolique est lu.
+- 2026-12-10, à rattacher à 034-02 (CA-10) : signaler B12 même s'il y a d'autres erreurs ; comparer les messages par égalité exacte. Une partie du périmètre de 034-02 (bornes, avis V01, usage 64) est déjà livrée ici.
+- 2026-12-10 : mutations de la revue 2 non exécutées (commande refusée par les permissions, non contournée).

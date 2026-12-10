@@ -3,12 +3,12 @@ id: 035-01
 titre: Copie propre de verify-clean.sh sans rsync, échec fermé, noms hostiles, secrets
 prd: docs/prd/035-independance-os-et-suites-en-conteneur.md
 besoin: F-55
-statut: En revue
+statut: Fait
 depend_de: []
 criteres: [CA-01, CA-02, CA-03, CA-04, CA-05, CS-01]
 branche: feat/035-01-copie-propre-sans-rsync
-commits: []
-revue:
+commits: [64f2b7d, 1d83ab6, 7880e47, 38eba8c, 02c8864, 98856fa, 89bdc99, 0243748, 41774fc]
+revue: docs/reviews/035-01.md
 ---
 
 ## Objectif
@@ -27,3 +27,4 @@ Un test par critère, RED constaté puis GREEN ; `scripts/criteres-sans-test.sh 
 
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
+- 2026-12-10 : FIN-ISSUE OK 035-01 41774fc : 6703 tests, 0 échec, 0 ignoré

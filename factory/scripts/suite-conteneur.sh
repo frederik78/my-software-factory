@@ -100,7 +100,7 @@ interrompre() {
 minuter() {
   trap - EXIT HUP INT TERM
   local attente=""
-  trap '[ -z "$attente" ] || kill "$attente" 2>/dev/null; exit 0' TERM
+  trap '[ -z "$attente" ] || { kill "$attente"; wait "$attente"; } 2>/dev/null; exit 0' TERM
   sleep "$1" & attente=$!
   wait "$attente" || exit 0
   : > "$temporaire/depasse"

@@ -370,7 +370,7 @@ config_borner() {
   shift
   ( exec "$@" ) </dev/null &
   cible=$!
-  ( trap - EXIT HUP INT TERM; attente=""; trap '[ -z "$attente" ] || kill "$attente" 2>/dev/null; exit 0' TERM
+  ( trap - EXIT HUP INT TERM; attente=""; trap '[ -z "$attente" ] || { kill "$attente"; wait "$attente"; } 2>/dev/null; exit 0' TERM
     sleep "$duree" & attente=$!
     wait "$attente" && kill -KILL "$cible" ) </dev/null >/dev/null 2>&1 &
   garde=$!

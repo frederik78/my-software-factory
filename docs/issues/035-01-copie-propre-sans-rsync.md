@@ -28,3 +28,5 @@ Un test par critère, RED constaté puis GREEN ; `scripts/criteres-sans-test.sh 
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-12-10 : FIN-ISSUE OK 035-01 41774fc : 6703 tests, 0 échec, 0 ignoré
+- 2026-12-10 : hors dépôt Git, un fichier seulement listé dans .gitignore est copié (liste d'exclusions de RG-01) ; CS-01 sans Git porte sur .env, *.key et le lien. Précision du PRD à décider par l'utilisateur.
+- 2026-12-10 : le commentaire de .github/workflows/ci.yml cite encore rsync (CI : à décider par l'utilisateur).

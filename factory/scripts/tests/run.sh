@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests des scripts de la factory (sans dépendance : bash, git, outils standards). À lancer depuis n'importe où :
+# Tests des scripts de la factory (sans dépendance : bash, git, rsync). À lancer depuis n'importe où :
 #     factory/scripts/tests/run.sh [--section <texte>]... | --touchees <base> | --lister-sections   (même forme que le message d'usage, code 64)
 # Sans option, la suite complète (sortie et code inchangés) ; avec une option, les seules sections choisies et un résumé « TESTS PARTIELS … » qui ne passe
 # jamais pour la suite complète (PRD 013, voir « Sections » dans lib/entete.sh). Pendant le développement : --touchees <base> ; la suite complète en fin d'issue.

@@ -2,14 +2,15 @@
 # Tests du fichier .gitattributes de la racine (PRD 035, RG-24) : fins de ligne LF des scripts et des fichiers lus par les scripts.
 [ "${suite_initialisee:-}" = "$$" ] || { suite_entete="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/entete.sh"; [ ! -L "$suite_entete" ] || { echo "GARDE-FOU : fichier de tests lien symbolique (lib/entete.sh) : arrêt de la suite" >&2; exit 2; }; [ -f "$suite_entete" ] && [ -r "$suite_entete" ] || { echo "GARDE-FOU : fichier de tests absent ou illisible (lib/entete.sh) : arrêt de la suite" >&2; exit 2; }; . "$suite_entete"; } # chargement : lib/entete.sh
 if section ".gitattributes : fins de ligne LF (PRD 035, issue 035-02)" .gitattributes \
-  backlog.md docs/a.md docs/prd/b.md factory/scripts/statuts.table factory/docker/Dockerfile factory/docker/entree; then
+  backlog.md docs/a.md docs/prd/b.md factory/scripts/statuts.table factory/docker/Dockerfile factory/docker/entree \
+  factory/docker/blob.bin; then
 # Le .gitattributes livré est posé dans un dépôt jetable (source), cloné avec core.autocrlf=true : la règle d'extraction de Windows.
 ga_d="$(mktemp -d "$racine_tmp/ga.XXXXXX")" && mkdir -p "$ga_d/source" "$ga_d/attributs" || exit 1
 lire_depot "$depot" .gitattributes > "$ga_d/source/.gitattributes" 2>/dev/null
 cp "$ga_d/source/.gitattributes" "$ga_d/attributs/.gitattributes" && git -C "$ga_d/attributs" init -q . || exit 1
 ga_lf=(x.sh outil .factory.conf docs/a.md docs/prd/b.md backlog.md factory/scripts/statuts.table factory/docker/Dockerfile factory/docker/entree .gitignore)
 ga_binaires=(image.png blob factory/docker/blob.bin) # avec et sans extension : octets nuls et CRLF
-( cd "$ga_d/source" && mkdir -p docs/prd factory/scripts factory/docker &&
+( cd "$ga_d/source" && for f in "${ga_lf[@]}" "${ga_binaires[@]}"; do mkdir -p "$(dirname "$f")"; done &&
   for f in "${ga_lf[@]}"; do printf 'un\ndeux\n' > "$f"; done && printf '#!/usr/bin/env bash\necho un\n' > outil &&
   for f in "${ga_binaires[@]}"; do printf 'a\000b\r\nc\nd\000\r\n' > "$f"; done && printf 'un\ndeux\n' > temoin.txt ) || exit 1
 git -C "$ga_d/source" init -q -b develop . && git -C "$ga_d/source" -c core.autocrlf=false add -A &&
@@ -41,7 +42,7 @@ ga_sans_lf() { git -C "$ga_d/attributs" check-attr --stdin eol | grep -v ': eol:
 ga_scripts_reels() { ga_sans_lf < "$ga_d/scripts"; }
 verifier "ca33_depot_reel_liste_relevee : elle contient factory/scripts/tests/run.sh" 0 "" grep -qx factory/scripts/tests/run.sh "$ga_d/scripts"
 verifier_exact "ca33_depot_reel : eol=lf pour chaque fichier versionné *.sh ou commençant par #!, sans oubli" 0 "" ga_scripts_reels
-ga_donnees_reelles() { grep -E '(\.conf|^backlog\.md|^docs/.*\.md|^factory/scripts/statuts\.table|^factory/docker/.*|(^|/)\.gitignore)$' "$ga_d/fichiers" | ga_sans_lf; }
+ga_donnees_reelles() { grep -E '(\.conf|^backlog\.md|^docs/.*\.md|^factory/scripts/statuts.table|^factory/docker/.*|(^|/)\.gitignore)$' "$ga_d/fichiers" | ga_sans_lf; }
 verifier_exact "ca33_depot_reel_donnees : eol=lf pour chaque fichier de données versionné de RG-24" 0 "" ga_donnees_reelles
 rm -rf "$ga_d"
 fi

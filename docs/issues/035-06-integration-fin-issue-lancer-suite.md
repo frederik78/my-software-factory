@@ -3,7 +3,7 @@ id: 035-06
 titre: Intégration dans fin-issue.sh et lancer-suite.sh, deux créneaux, isolation Git, pas de récursion, pas de résultat gardé
 prd: docs/prd/035-independance-os-et-suites-en-conteneur.md
 besoin: F-55
-statut: En revue
+statut: En cours
 depend_de: [035-05]
 criteres: [CA-19, CA-20, CA-21, CA-22, CA-23, CA-24, CS-06, CS-07]
 branche: feat/035-06-integration-fin-issue-lancer-suite

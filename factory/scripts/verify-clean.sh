@@ -180,20 +180,35 @@ nettoyer() {
 }
 trap nettoyer EXIT
 
-mkdir "$copie/src"
+# Copie sans rsync (PRD 035, RG-01, RG-02) : la liste des chemins, séparés par NUL (« tar --null » les lit tels quels, tiret initial compris), puis tar en tube. Toute erreur arrête avant le build ; les sorties d'erreur des outils, qui nomment des fichiers du dépôt, sont tues.
+copie_impossible() { echo "Copie temporaire impossible : la copie des fichiers a échoué" >&2; exit 1; }
+lister_depot() { # dépôt Git : fichiers suivis et non suivis non ignorés qui existent encore (un fichier suivi puis supprimé figure encore dans l'index)
+  LC_ALL=C git -C "$depot" ls-files -z -co --exclude-standard 2>"$copie/git.err" | while IFS= read -r -d '' f; do
+    parent="$f"
+    while [[ $parent == */?* ]]; do
+      parent="${parent%/*}"
+      [ -L "$depot/$parent" ] && continue 2 # dossier remplacé par un lien : ne rien lire à travers lui (le lien est dans la liste s'il n'est pas ignoré)
+      [ -d "$depot/$parent" ] && [ ! -x "$depot/$parent" ] && exit 1 # sinon un fichier illisible passerait pour supprimé
+    done
+    if [ -e "$depot/$f" ] || [ -L "$depot/$f" ]; then printf '%s\0' "$f" 2>/dev/null || exit 1; fi
+  done || return 1
+  ! grep -q 'could not open directory' "$copie/git.err" # git n'en fait qu'un avertissement : des fichiers non suivis manqueraient
+}
+lister_dossier() { # hors dépôt Git : tout, sauf la liste d'exclusions
+  cd "$depot" && LC_ALL=C find . -mindepth 1 \( -type d \( -name target -o -name .git -o -name data -o -name .vscode -o -name .idea \) \
+    -o -name .env -o -name '.env.*' -o -name '*.pem' -o -name '*.key' -o -name .DS_Store \) -prune -o -print0 2>/dev/null
+}
+
+mkdir "$copie/src" || copie_impossible
+liste="$copie/fichiers.lst"
 if git -C "$depot" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-  liste="$copie/fichiers.lst"
-  # Chemins existants seulement (un fichier suivi puis supprimé figure encore dans l'index).
-  git -C "$depot" ls-files -z -co --exclude-standard | while IFS= read -r -d '' f; do
-    if [ -e "$depot/$f" ] || [ -L "$depot/$f" ]; then printf '%s\0' "$f"; fi
-  done > "$liste"
-  rsync -a --from0 --files-from="$liste" "$depot/" "$copie/src/"
+  lister_depot > "$liste" || copie_impossible
 else
-  rsync -a \
-    --exclude 'target/' --exclude '.git/' --exclude '.env' --exclude '.env.*' --exclude 'data/' \
-    --exclude '*.pem' --exclude '*.key' --exclude '.vscode/' --exclude '.idea/' --exclude '.DS_Store' \
-    "$depot/" "$copie/src/"
+  (lister_dossier) > "$liste" || copie_impossible
 fi
+# --no-recursion : seuls les chemins listés ; un lien est archivé comme lien. -p garde les droits, -o ne reprend pas le propriétaire.
+(cd "$depot" && COPYFILE_DISABLE=1 tar -cf - --no-recursion --null -T "$liste") 2>/dev/null |
+  tar -C "$copie/src" -xpof - 2>/dev/null || copie_impossible
 
 cd "$copie/src" || exit 1
 bash -c "$commande" verify-clean ${mvn_args[@]+"${mvn_args[@]}"} >"$journal" 2>&1

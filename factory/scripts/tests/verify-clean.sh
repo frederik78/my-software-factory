@@ -52,6 +52,128 @@ verifier "résumé de la suite de la factory reconnu (échec)" 1 "^Tests : TESTS
 git add -A >/dev/null 2>&1
 unset TMPDIR FACTORY_REUSE_SUITE_RESULT
 fi
+if section "verify-clean.sh : copie propre sans rsync (PRD 035, issue 035-01)" \
+  factory/scripts/verify-clean.sh scripts/verify-clean.sh; then
+FACTORY_REUSE_SUITE_RESULT=no; export FACTORY_REUSE_SUITE_RESULT
+# Un faux rsync en tête de PATH tient lieu de machine sans rsync (conteneur, Git Bash) : il marque son appel et rend 127.
+vc35_path="$PATH"; vc35_bin="$(mktemp -d "$racine_tmp/vc35bin.XXXXXX")"; vc35_marque_rsync="$vc35_bin/appele"
+printf '#!/bin/sh\n: > "%s"\necho "rsync: command not found" >&2\nexit 127\n' "$vc35_marque_rsync" > "$vc35_bin/rsync"; chmod +x "$vc35_bin/rsync"
+PATH="$vc35_bin:$PATH"
+vc35_projet() { # vc35_projet <git|sans-git> : projet jetable (on s'y place), build vert
+  garde_git vc35_projet || return $?
+  p="$(nouveau_projet)"; cd "$p" || exit 1
+  [ "$1" = sans-git ] || git init -q .
+  printf "echo 'TESTS OK : 1 vérifications'\n" > .factory-verify
+}
+vc35_copier() { # vc35_copier : verify-clean.sh --keep ; $vc35_sortie, $vc35_code, $vc35_src (la copie)
+  mkdir -p "$p.tmp"; vc35_sortie="$(TMPDIR="$p.tmp" scripts/verify-clean.sh --keep 2>&1)"; vc35_code=$?
+  vc35_src="$(printf '%s\n' "$vc35_sortie" | sed -n 's/^Copie conservée : //p')/src"
+}
+vc35_liste() { (cd "$vc35_src" 2>/dev/null && find . -mindepth 1 \( -path ./factory -o -path ./scripts \) -prune -o -print | LC_ALL=C sort | tr '\n' ' '); } # hors factory/ et scripts/ du projet jetable
+vc35_lien() { [ -L "$vc35_src/$1" ] && readlink "$vc35_src/$1" || echo "pas un lien"; }
+vc35_fuites() { find "$vc35_src" -type f -exec grep -l SECRET_ESSAI {} + 2>/dev/null; } # fichiers ordinaires de la copie contenant le secret (aucun lien suivi)
+
+# CA-01 : dépôt Git.
+vc35_projet git; echo SECRET > "$p.dehors"
+printf 'secret.txt\n.env\n' > .gitignore; echo suivi > suivi.txt; echo avant > modifie.txt; echo efface > efface.txt
+mkdir dossier; printf 'a\000b\r\nsans fin' > dossier/binaire; printf '#!/bin/sh\n' > outil.sh; chmod +x outil.sh
+ln -s suivi.txt lien-relatif; ln -s "$p.dehors" lien-dehors; commit_tout
+echo apres > modifie.txt; rm efface.txt; echo nouveau > nouveau.txt; echo ignore > secret.txt; echo CLE=1 > .env
+vc35_copier
+gr_egal "ca01_copie faite sans rsync : VERIFY OK" "0 oui" "$vc35_code $(printf '%s\n' "$vc35_sortie" | grep -qx 'VERIFY OK' && echo oui)"
+gr_egal "ca01_la copie contient les suivis et les non suivis non ignorés, rien d'autre" "./.factory-verify ./.gitignore ./dossier ./dossier/binaire ./lien-dehors ./lien-relatif ./modifie.txt ./nouveau.txt ./outil.sh ./suivi.txt " "$(vc35_liste)"
+gr_egal "ca01_les deux liens restent des liens, cible inchangée" "suivi.txt $p.dehors" "$(vc35_lien lien-relatif) $(vc35_lien lien-dehors)"
+verifier "ca01_le script garde son droit d'exécution" 0 "" test -x "$vc35_src/outil.sh"
+verifier "ca01_contenu binaire identique octet pour octet" 0 "" cmp dossier/binaire "$vc35_src/dossier/binaire"
+verifier "ca01_contenu modifié non commité identique" 0 "" cmp modifie.txt "$vc35_src/modifie.txt"
+
+# CA-02 : hors dépôt Git, la liste d'exclusions.
+vc35_projet sans-git
+mkdir -p target .git data .vscode .idea sous/target sous/.git sous/data
+for f in target/x .git/x data/x .vscode/x .idea/x sous/target/x sous/.git/x sous/data/x .env .env.local a.pem b.key .DS_Store sous/.env sous/c.pem sous/d.key sous/.DS_Store; do echo exclu > "$f"; done
+mkdir ordinaires; echo o > ordinaires/target; echo o > ordinaires/data; echo o > sous/f.txt; echo o > .envrc; ln -s sous/f.txt lien
+vc35_copier
+gr_egal "ca02_hors dépôt Git : VERIFY OK" "0" "$vc35_code"
+gr_egal "ca02_seuls les fichiers ordinaires sont copiés (un fichier nommé target ou data en est un)" "./.envrc ./.factory-verify ./docs ./docs/issues ./lien ./ordinaires ./ordinaires/data ./ordinaires/target ./sous ./sous/f.txt ./src ./src/test " "$(vc35_liste)"
+gr_egal "ca02_le lien reste un lien" "sous/f.txt" "$(vc35_lien lien)"
+
+# CA-05 : noms hostiles, avec et sans Git.
+vc35_noms=('a b' '-x' '-C' '$(touch marque)' '`touch marque`' 'x\y' 'x\ny' $'deux\nlignes' ' espaces autour ' '*' '@a')
+for vc35_mode in git sans-git; do
+  vc35_projet "$vc35_mode"; mkdir -- -d
+  for n in "${vc35_noms[@]}"; do printf '%s' "$n" > "./$n"; printf '%s' "$n" > "./-d/$n"; done
+  vc35_copier; vc35_absents=""
+  for n in "${vc35_noms[@]}"; do cmp -s "./$n" "$vc35_src/$n" && cmp -s "./-d/$n" "$vc35_src/-d/$n" || vc35_absents="$vc35_absents[$n]"; done
+  gr_egal "ca05_noms hostiles copiés sous leur nom exact ($vc35_mode)" "0 " "$vc35_code $vc35_absents"
+  gr_egal "ca05_aucun nom n'est évalué : pas de fichier marque ($vc35_mode)" "" "$(find "$p" "$p.tmp" -name marque)"
+done
+
+# CS-01 : aucun secret dans la copie, aucun lien suivi.
+for vc35_mode in git sans-git; do
+  vc35_projet "$vc35_mode"; mkdir -p "$p.dehors"; echo SECRET_ESSAI > "$p.dehors/secret"; echo SECRET_ESSAI > "$p.dehors/f"
+  echo SECRET_ESSAI > .env; echo SECRET_ESSAI > cle.key; ln -s "$p.dehors/secret" lien-secret
+  if [ "$vc35_mode" = git ]; then printf 'secret.txt\n.env\ncle.key\n' > .gitignore; echo SECRET_ESSAI > secret.txt; fi
+  chmod 000 "$p.dehors/secret" # une lecture de la cible ferait échouer la copie (sauf sous root : la recherche du secret reste)
+  vc35_copier; chmod 600 "$p.dehors/secret"
+  gr_egal "cs01_aucun SECRET_ESSAI dans la copie ($vc35_mode)" "0 " "$vc35_code $(vc35_fuites)"
+  gr_egal "cs01_le lien est copié comme lien, cible textuelle inchangée ($vc35_mode)" "$p.dehors/secret" "$(vc35_lien lien-secret)"
+done
+# Un dossier suivi remplacé par un lien : ses anciens fichiers ne sont pas lus à travers lui.
+vc35_projet git; mkdir -p "$p.dehors"; echo SECRET_ESSAI > "$p.dehors/f"; mkdir -p d/e; echo x > d/f; echo x > d/e/g; commit_tout
+mkdir "$p.dehors/e"; echo SECRET_ESSAI > "$p.dehors/e/g"; rm -rf d; ln -s "$p.dehors" d
+vc35_copier
+gr_egal "cs01_dossier suivi remplacé par un lien : le lien seul, aucun fichier extérieur" "0 $p.dehors " "$vc35_code $(vc35_lien d) $(vc35_fuites)"
+gr_egal "cs01_dossier suivi remplacé par un lien : rien écrit hors de la copie" "SECRET_ESSAI SECRET_ESSAI" "$(cat "$p.dehors/f") $(cat "$p.dehors/e/g")"
+
+# CA-04 : copie en échec = échec fermé (avec la réutilisation active : rien n'est gardé).
+unset FACTORY_REUSE_SUITE_RESULT
+vc35_echec() { # vc35_echec <description> [VAR=valeur...] : message exact, code 1, build non lancé, aucun résultat gardé, copie supprimée
+  local sortie code; mkdir -p "$p.tmp"
+  sortie="$(env TMPDIR="$p.tmp" "${@:2}" scripts/verify-clean.sh 2>&1)"; code=$?
+  gr_egal "ca04_$1 : « Copie temporaire impossible » seul, code 1" "1 Copie temporaire impossible : la copie des fichiers a échoué" "$code $sortie"
+  gr_egal "ca04_$1 : build non lancé, aucun résultat gardé, copie supprimée" "0  " "$(gr_builds) $(find "$p/.git" -name '*.result' 2>/dev/null) $(ls "$p.tmp")"
+}
+vc35_faux() { # vc35_faux <outil> <script sh> : un dossier à placer en tête de PATH, dans $vc35_d
+  vc35_d="$(mktemp -d "$racine_tmp/vc35faux.XXXXXX")"; printf '#!/bin/sh\n%s\n' "$2" > "$vc35_d/$1"; chmod +x "$vc35_d/$1"
+}
+gr_projet; vc35_faux tar 'exit 1'; vc35_echec "outil de copie en échec" "PATH=$vc35_d:$PATH"
+vc35_faux tar 'exit 127'; vc35_echec "outil de copie absent (127)" "PATH=$vc35_d:$PATH"
+vc35_faux tar "for a; do case \"\$a\" in -x*) cat >/dev/null; echo 'No space left on device' >&2; exit 2 ;; esac; done; exec $(command -v tar) \"\$@\""
+vc35_echec "dossier temporaire plein à l'extraction" "PATH=$vc35_d:$PATH"
+vc35_faux git "for a; do [ \"\$a\" != -z ] || exit 128; done; exec $(command -v git) \"\$@\""
+vc35_echec "liste des fichiers impossible (git en échec)" "PATH=$vc35_d:$PATH"
+# Disque plein pendant l'écriture de la liste (fichiers limités à 4096 octets) : 200 noms de 64 octets avec le NUL, la coupure tombe entre deux noms ; le dernier chemin lu
+# est un fichier suivi puis supprimé, la boucle finirait donc à 0 et la liste tronquée passerait pour complète.
+gr_projet; for n in $(seq 1 200); do : > "n$(printf '%062d' "$n")"; done; : > zzz; git add zzz; rm zzz
+vc35_echec "disque plein pendant l'écriture de la liste" bash -c 'trap "" XFSZ; ulimit -f 4; exec "$@"' limite
+gr_projet
+if [ "$(id -u)" -ne 0 ]; then # sous root, aucun fichier n'est illisible
+  chmod 000 fichier.txt; vc35_echec "fichier suivi illisible"; chmod 644 fichier.txt
+  mkdir ferme; echo x > ferme/f; commit_tout; chmod 000 ferme; vc35_echec "dossier suivi illisible"; chmod 755 ferme
+  mkdir ignore; echo x > ignore/suivi; echo 'ignore/' > .gitignore; git add -f ignore/suivi; commit_tout; chmod 000 ignore; vc35_echec "fichier suivi dans un dossier ignoré et fermé (git ne dit rien)"; chmod 755 ignore
+  mkdir cache; echo x > cache/nouveau; chmod 000 cache; vc35_echec "dossier non suivi illisible"; chmod 755 cache
+  vc35_projet sans-git; gr_cpt="$p.compteur"; : > "$gr_cpt"; mkdir cache; echo x > cache/f; chmod 000 cache; vc35_echec "hors dépôt Git, dossier illisible"; chmod 755 cache
+fi
+
+# CA-03 : les cas existants, sans rsync : sorties et codes d'avant.
+gr_projet; gr_commande "echo 'TESTS OK : 5 vérifications'"
+verifier_exact "ca03_build vert sans rsync" 0 "Tests : TESTS OK : 5 vérifications
+VERIFY OK" scripts/verify-clean.sh
+verifier "ca03_résultat gardé réutilisé" 0 "^Résultat réutilisé : commit " scripts/verify-clean.sh
+verifier "ca03_--keep conserve la copie" 0 "^Copie conservée : " env TMPDIR="$racine_tmp" scripts/verify-clean.sh --keep
+gr_commande "echo 'TESTS EN ECHEC : 1 sur 2'; exit 1"
+verifier_exact "ca03_build rouge sans rsync : journal, bloc des tests en échec, code propagé" 1 "$b12_fin
+TESTS EN ECHEC : 1 sur 2
+$b12_entete_illisible
+Tests : TESTS EN ECHEC : 1 sur 2
+VERIFY ECHEC (code 1)" scripts/verify-clean.sh
+rm .factory-verify; printf '#!/bin/sh\necho "Ran 2 tests in 0.1s"\n' > gradlew; chmod +x gradlew
+verifier_exact "ca03_wrapper ./gradlew sans rsync" 0 "Tests : Ran 2 tests
+VERIFY OK" scripts/verify-clean.sh
+verifier "ca03_rsync n'est jamais appelé" 0 "" test ! -e "$vc35_marque_rsync"
+PATH="$vc35_path"; unset FACTORY_REUSE_SUITE_RESULT
+fi
+
 if section "verify-clean.sh : résultat gardé" \
   factory/scripts/verify-clean.sh factory/scripts/lib-config.sh scripts/verify-clean.sh; then
 unset FACTORY_REUSE_SUITE_RESULT

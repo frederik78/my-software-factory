@@ -40,6 +40,10 @@ chercher_depot() { # chercher_depot <racine> [-i] <motif grep -E> [chemins exclu
 }
 
 # Dépôt jetable avec les scripts liés comme dans un vrai projet.
+faux_moteur() { # faux_moteur <chemin> : faux docker ou podman (PRD 035) : consigne « nom arguments » dans $FAUX_JOURNAL, bavarde, rend le code FAUX_<NOM>_INFO (0 par défaut)
+  printf '%s\n' '#!/bin/sh' 'nom="${0##*/}"' 'printf "%s %s\n" "$nom" "$*" >> "$FAUX_JOURNAL"' 'echo "bavardage de $nom"; echo "bavardage de $nom" >&2' \
+    'case "$nom" in docker) exit "${FAUX_DOCKER_INFO:-0}" ;; podman) exit "${FAUX_PODMAN_INFO:-0}" ;; esac' > "$1" && chmod +x "$1"
+}
 nouveau_projet() {
   local d; d="$(mktemp -d "$racine_tmp/p.XXXXXX")"
   mkdir -p "$d/factory" "$d/scripts" "$d/docs/issues" "$d/src/test"

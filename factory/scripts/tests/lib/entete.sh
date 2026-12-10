@@ -5,6 +5,12 @@ if [ "${BASH_SOURCE[0]}" = "$0" ] && [ "${0##*/}" = entete.sh ]; then # exécut�
 fi
 set -uo pipefail
 unset suite_initialisee; suite_initialisee=$$ # une seule initialisation par processus (PRD 022, RG-11) : marque propre à ce processus, jamais héritée
+# Refus en administrateur (PRD 035, RG-03), avant toute écriture, pour run.sh et un fichier de tests lancé seul : root passe outre les droits que des
+# vérifications retirent. Échec fermé : seul un entier non nul sans zéro initial, rendu par un « id -u » qui réussit, est accepté (« command » : jamais une fonction héritée).
+suite_uid="$(command id -u 2>/dev/null)" || suite_uid=""
+case "$suite_uid" in
+  ""|0*|*[!0123456789]*) echo "Suite refusée : lancer en utilisateur non administrateur (les vérifications de droits ne sont pas fiables en administrateur)." >&2; exit 64 ;;
+esac
 # Isolement de l'environnement appelant : verify-clean.sh donne la priorité à COMMANDE_VERIFY, et les bouchons lisent STUB_CODE ;
 # hérités (par exemple quand cette suite est elle-même lancée par verify-clean.sh avec COMMANDE_VERIFY), ils fausseraient les cas.
 unset COMMANDE_VERIFY STUB_CODE

@@ -3,12 +3,12 @@ id: 035-02
 titre: run.sh refusé en administrateur (échec fermé), libellé de la ligne 778, .gitattributes
 prd: docs/prd/035-independance-os-et-suites-en-conteneur.md
 besoin: F-55
-statut: À faire
+statut: Fait
 depend_de: []
 criteres: [CA-06, CA-07, CA-08, CA-33, CS-02]
 branche: feat/035-02-refus-administrateur-libelle-gitattributes
-commits: []
-revue:
+commits: [9e3b456, 00b319a, 790eb26, 5a465ba, d2b7bc5, 6064ec8, 4f1041b, c2e3668, eb81bfb, 7f6aca8]
+revue: docs/reviews/035-02.md
 ---
 
 ## Objectif
@@ -27,3 +27,6 @@ Un test par critère, RED constaté puis GREEN ; `scripts/criteres-sans-test.sh 
 
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
+- 2026-12-10 : FIN-ISSUE OK 035-02 7f6aca8 : 6690 tests, 0 échec, 0 ignoré
+- 2026-12-10 : le refus en administrateur vaut aussi pour --lister-sections et les fichiers de tests lancés seuls (jugé conforme en revue).
+- 2026-12-10 : .gitattributes applique text=auto eol=lf à tout nom sans point ; .factory-verify, .factory-version, garde-statuts.awk et golden/* ne sont pas forcés en LF (liste de RG-24 incomplète : décision de l'utilisateur en attente).

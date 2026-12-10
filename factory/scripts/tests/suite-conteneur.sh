@@ -49,6 +49,25 @@ verifier "ca13_lien symbolique : aucun appel au moteur" 0 "" sct_appels ""
 mv factory/docker factory/docker.vrai; ln -s docker.vrai factory/docker; rm factory/docker.vrai/Dockerfile; cp "$sct_d/Dockerfile.cible" factory/docker.vrai/Dockerfile
 verifier "ca13_construire : un dossier factory/docker en lien symbolique est refusé" 0 "" sct_attendu 1 "" "SUITE REFUSÉE : factory/docker/Dockerfile absent ou non sûr" docker -- construire
 
+# CA-13 : image absente : avis, puis la suite sur la machine ; jamais de construction implicite
+sct_projet
+sct_raison="image absente (scripts/suite-conteneur.sh construire)"
+sct_avis() { echo "AVIS CONTAINER_SUITE : $1 ; la suite tourne sur la machine (une seule suite à la fois)."; }
+verifier "ca13_image absente, verifier : avis exact, SUITE SUR LA MACHINE, puis verify-clean.sh sur la machine" 0 "" sct_attendu 0 "SUITE SUR LA MACHINE : $sct_raison
+verify-clean machine : " "$(sct_avis "$sct_raison")" docker FAUX_IMAGE=1 -- verifier
+verifier "ca13_image absente, verifier : « image inspect » seul, sans build ni run" 0 "" sct_appels "docker info|docker image inspect factory-suite:local|"
+verifier "ca13_image absente : les arguments de build et le code de la suite sur la machine sont ceux d'avant" 0 "" sct_attendu 3 "SUITE SUR LA MACHINE : $sct_raison
+verify-clean machine : -- -Dx=1 a b" "$(sct_avis "$sct_raison")" docker FAUX_IMAGE=1 FAUX_MACHINE_CODE=3 -- verifier -- -Dx=1 "a b"
+verifier "ca13_image absente, historique : avis puis factory/scripts/tests/run.sh sur la machine" 0 "" sct_attendu 0 "SUITE SUR LA MACHINE : $sct_raison
+historique machine : " "$(sct_avis "$sct_raison")" docker FAUX_IMAGE=1 -- historique
+verifier "ca13_image absente, historique : sans build ni run" 0 "" sct_appels "docker info|docker image inspect factory-suite:local|"
+for sct_args in "" "autre" "construire x" "historique x" "verifier x" "verifier -x"; do
+  verifier "ca13_usage « $sct_args » : code 64, aucun appel au moteur" 64 "" sct docker -- $sct_args
+  verifier "ca13_usage « $sct_args » : aucun appel" 0 "" sct_appels ""
+done
+verifier "ca13_configuration invalide : code 64, ni moteur ni suite" 64 "" sct docker FACTORY_CONTAINER_SUITE_ENGINE=rkt -- verifier
+verifier "ca13_configuration invalide : aucun appel" 0 "" sct_appels ""
+
 # CA-13 : le fichier livré
 sct_df="$(lire_depot "$depot" factory/docker/Dockerfile)"
 sct_lignes() { grep -E "$1" <<<"$sct_df"; return 0; }

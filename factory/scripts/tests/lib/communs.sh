@@ -41,8 +41,27 @@ chercher_depot() { # chercher_depot <racine> [-i] <motif grep -E> [chemins exclu
 
 # Dépôt jetable avec les scripts liés comme dans un vrai projet.
 faux_moteur() { # faux_moteur <chemin> : faux docker ou podman (PRD 035) : consigne « nom arguments » dans $FAUX_JOURNAL, bavarde, rend le code FAUX_<NOM>_INFO (0 par défaut)
-  printf '%s\n' '#!/bin/sh' 'nom="${0##*/}"' 'printf "%s %s\n" "$nom" "$*" >> "$FAUX_JOURNAL"' 'echo "bavardage de $nom"; echo "bavardage de $nom" >&2' \
-    'case "$nom" in docker) exit "${FAUX_DOCKER_INFO:-0}" ;; podman) exit "${FAUX_PODMAN_INFO:-0}" ;; esac' > "$1" && chmod +x "$1"
+  # « image » rend FAUX_IMAGE (bavarde) ; « build » rend FAUX_BUILD ; « run » écrit FAUX_RUN_SORTIE (format printf %b) et rend FAUX_RUN_CODE.
+  # Avec FAUX_CAPTURE (dossier) : args-<sous-commande> (un argument par ligne), env-<sous-commande>, et pour « run » la copie « montage » du dossier monté et les droits de son parent.
+  cat > "$1" <<'FAUX' && chmod +x "$1"
+#!/bin/sh
+nom="${0##*/}"
+printf "%s %s\n" "$nom" "$*" >> "$FAUX_JOURNAL"
+[ -z "${FAUX_CAPTURE:-}" ] || { printf '%s\n' "$@" > "$FAUX_CAPTURE/args-$1"; env > "$FAUX_CAPTURE/env-$1"; }
+case "$1" in
+  build) echo "construction factice"; exit "${FAUX_BUILD:-0}" ;;
+  run)
+    if [ -n "${FAUX_CAPTURE:-}" ]; then
+      for a in "$@"; do
+        case "$a" in */*:/source:ro) src="${a%:/source:ro}"; cp -R -P -p "$src" "$FAUX_CAPTURE/montage"; ls -ld "${src%/*}" | cut -c1-10 > "$FAUX_CAPTURE/droits-parent" ;; esac
+      done
+    fi
+    printf '%b' "${FAUX_RUN_SORTIE:-}"; exit "${FAUX_RUN_CODE:-0}" ;;
+esac
+echo "bavardage de $nom"; echo "bavardage de $nom" >&2
+case "$1" in image) exit "${FAUX_IMAGE:-0}" ;; rm) exit 0 ;; esac
+case "$nom" in docker) exit "${FAUX_DOCKER_INFO:-0}" ;; podman) exit "${FAUX_PODMAN_INFO:-0}" ;; esac
+FAUX
 }
 nouveau_projet() {
   local d; d="$(mktemp -d "$racine_tmp/p.XXXXXX")"

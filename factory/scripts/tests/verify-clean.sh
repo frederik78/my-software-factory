@@ -142,6 +142,11 @@ vc35_faux tar "for a; do case \"\$a\" in -x*) cat >/dev/null; echo 'No space lef
 vc35_echec "dossier temporaire plein à l'extraction" "PATH=$vc35_d:$PATH"
 vc35_faux git "for a; do [ \"\$a\" != -z ] || exit 128; done; exec $(command -v git) \"\$@\""
 vc35_echec "liste des fichiers impossible (git en échec)" "PATH=$vc35_d:$PATH"
+# Disque plein pendant l'écriture de la liste (fichiers limités à 4096 octets) : 200 noms de 64 octets avec le NUL, la coupure tombe entre deux noms ; le dernier chemin lu
+# est un fichier suivi puis supprimé, la boucle finirait donc à 0 et la liste tronquée passerait pour complète.
+gr_projet; for n in $(seq 1 200); do : > "n$(printf '%062d' "$n")"; done; : > zzz; git add zzz; rm zzz
+vc35_echec "disque plein pendant l'écriture de la liste" bash -c 'trap "" XFSZ; ulimit -f 4; exec "$@"' limite
+gr_projet
 if [ "$(id -u)" -ne 0 ]; then # sous root, aucun fichier n'est illisible
   chmod 000 fichier.txt; vc35_echec "fichier suivi illisible"; chmod 644 fichier.txt
   mkdir ferme; echo x > ferme/f; commit_tout; chmod 000 ferme; vc35_echec "dossier suivi illisible"; chmod 755 ferme

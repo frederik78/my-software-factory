@@ -190,7 +190,7 @@ lister_depot() { # dépôt Git : fichiers suivis et non suivis non ignorés qui 
       [ -L "$depot/$parent" ] && continue 2 # dossier remplacé par un lien : ne rien lire à travers lui (le lien est dans la liste s'il n'est pas ignoré)
       [ -d "$depot/$parent" ] && [ ! -x "$depot/$parent" ] && exit 1 # sinon un fichier illisible passerait pour supprimé
     done
-    if [ -e "$depot/$f" ] || [ -L "$depot/$f" ]; then printf '%s\0' "$f" || exit 1; fi
+    if [ -e "$depot/$f" ] || [ -L "$depot/$f" ]; then printf '%s\0' "$f" 2>/dev/null || exit 1; fi
   done || return 1
   ! grep -q 'could not open directory' "$copie/git.err" # git n'en fait qu'un avertissement : des fichiers non suivis manqueraient
 }

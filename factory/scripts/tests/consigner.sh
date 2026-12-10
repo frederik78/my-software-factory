@@ -808,5 +808,95 @@ Note de la session : verdict abaissé (constat 1, BLOQUANT)" cn_ab_detail "BLOQU
 verifier_exact "ca03_MINEUR « (néant) : x » : reste un constat, APPROUVÉ (RG-02)" 0 "CONSIGNE 001-01 revue : En revue (SHA)
 VERDICT: APPROUVÉ
 | 1 | MINEUR | (néant) : x | ouvert | - |" cn_ab_detail "MINEUR (néant) : x"
+
+# PRD 026 (issue 026-02) : note sur la sortie d'erreur (RG-12), ligne « Aucun constat. » (RG-08), entrées hostiles
+cn_note="consigner.sh : ligne de gravité sans constat ignorée"
+cn_nt() { # cn_nt <lignes de ## Constats> [verdict] : revue 1 unique ; sortie standard (sha masqué), puis « --- », puis la sortie d'erreur telle quelle, puis « # » et le code de sortie
+  local r code
+  cn_depot "En revue"
+  r="$(printf 'VERDICT: %s\n\n## Constats\n%s\n' "${2:-APPROUVÉ}" "$1" | cn_rapport nt)"
+  cn_cmd revue 001-01 1 unique "$r" 2> "$racine_tmp/rapports/nt.err" | sed -E 's/\([0-9a-f]{7,}\)/(SHA)/'; code="${PIPESTATUS[0]}"
+  echo "---"; cat "$racine_tmp/rapports/nt.err"; echo "# $code"
+}
+cn_nt_pur() { # cn_nt_pur <lignes> : comme cn_nt, avec en plus le compte des notes dans le fichier de revue, le tableau et le dernier commit (doit valoir 0)
+  cn_nt "$1"
+  echo "traces: $(cat docs/reviews/001-01.md | grep -c -F "$cn_note") $(git show HEAD | grep -c -F "$cn_note")"
+}
+cn_nt_ok="CONSIGNE 001-01 revue : En revue (SHA)
+---
+%s
+# 0
+traces: 0 0"
+# CA-11 : une note exacte par variante v1 à v9 et r4
+cn_nt_att=("v1|BLOQUANT : aucun.|BLOQUANT aucun." "v2|IMPORTANT : aucune.|IMPORTANT aucune." "v3|MINEUR : néant|MINEUR néant" "v4|MINEUR (aucune action requise) :|MINEUR (aucune action requise) :" "v5|BLOQUANT (aucun) :|BLOQUANT (aucun) :" "v6|IMPORTANT: Aucune|IMPORTANT Aucune" "v7|MINEUR : NÉANT.|MINEUR NÉANT." "v8|BLOQUANT - aucun constat bloquant|BLOQUANT aucun constat bloquant" "v9|IMPORTANT : aucun, rien à signaler|IMPORTANT aucun, rien à signaler" "r4|MINEUR (nom) : aucune ligne n'est testée|MINEUR (nom) : aucune ligne n'est testée")
+for cn_v in "${cn_nt_att[@]}"; do
+  cn_vl="${cn_v#*|}"; cn_vattendu="$cn_note : ${cn_vl#*|}"; cn_vl="${cn_vl%%|*}"
+  # IMPORTANT : r4 est écrite comme le PRD, l'extrait garde la parenthèse et le texte
+  verifier_exact "ca11_${cn_v%%|*} « $cn_vl » : une seule note sur la sortie d'erreur, sortie standard et code inchangés, aucune trace au fichier de revue ni au commit" 0 "$(printf "$cn_nt_ok" "$cn_vattendu")" cn_nt_pur "$cn_vl"
+done
+verifier_exact "ca11_une note par ligne ignorée, dans l'ordre, et aucune pour la ligne qui est un constat" 0 "CONSIGNE 001-01 revue : En cours (SHA)
+---
+$cn_note : BLOQUANT aucun.
+$cn_note : MINEUR néant
+# 0" cn_nt "BLOQUANT : aucun.
+IMPORTANT : le garde-fou manque
+MINEUR : néant"
+verifier_exact "ca11_ligne ignorée longue : extrait de 40 caractères au plus, suivi de ..." 0 "CONSIGNE 001-01 revue : En revue (SHA)
+---
+$cn_note : MINEUR aucun 123456789012345678901234567890 xxx...
+# 0" cn_nt "MINEUR : aucun 123456789012345678901234567890 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+verifier_exact "ca11_extrait de exactement 40 caractères : pas de ..." 0 "CONSIGNE 001-01 revue : En revue (SHA)
+---
+$cn_note : MINEUR aucun 123456789012345678901234567890xxxx
+# 0" cn_nt "MINEUR : aucun 123456789012345678901234567890xxxx"
+verifier_exact "ca11_extrait de 41 caractères : coupé à 40, suivi de ..." 0 "CONSIGNE 001-01 revue : En revue (SHA)
+---
+$cn_note : MINEUR aucun 123456789012345678901234567890xxxx...
+# 0" cn_nt "MINEUR : aucun 123456789012345678901234567890xxxxy"
+verifier_exact "ca11_constats réels seuls : aucune note sur la sortie d'erreur" 0 "CONSIGNE 001-01 revue : En cours (SHA)
+---
+# 0" cn_nt "BLOQUANT : le test ne couvre aucun cas limite
+MINEUR : mutation survivante. Aucun défaut de sécurité observé.
+IMPORTANT : aucunement testé"
+# CA-08 : la phrase « Aucun constat. » n'est pas une ligne de gravité
+verifier_exact "ca08_« Aucun constat. » seule : tableau vide, APPROUVÉ, aucune note" 0 "CONSIGNE 001-01 revue : En revue (SHA)
+---
+# 0" cn_nt "Aucun constat."
+verifier_exact "ca08_ligne « aucun » seule : tableau vide, APPROUVÉ, aucune note" 0 "CONSIGNE 001-01 revue : En revue (SHA)
+---
+# 0" cn_nt "aucun"
+# CS-01 : lignes d'absence hostiles, rien n'est évalué ni écrit au tableau
+cn_hostile_long="$(printf 'x%.0s' $(seq 1 1000))"; cn_hostile_long="$cn_hostile_long$cn_hostile_long$cn_hostile_long$cn_hostile_long$cn_hostile_long$cn_hostile_long$cn_hostile_long$cn_hostile_long$cn_hostile_long$cn_hostile_long"
+cn_cs01() { # cn_cs01 : les quatre lignes du PRD ; sortie : tableau vide ? marque absente ? notes sans contrôle ?
+  local lignes
+  lignes="$(printf '%s\n' 'BLOQUANT : aucun $(touch pwned)' 'MINEUR : néant `touch pwned`' "IMPORTANT : aucun $cn_hostile_long"$'\033[31m\001' 'MINEUR (aucun.*) : x')"
+  cn_nt "$lignes" > "$racine_tmp/rapports/cs01.out"
+  echo "tableau: $(grep -c '^| [0-9]' docs/reviews/001-01.md)"
+  echo "marque: $([ -e pwned ] && echo oui || echo non)"
+  echo "notes: $(grep -c -F "$cn_note" "$racine_tmp/rapports/cs01.out")"
+  echo "controles: $(LC_ALL=C grep -c "[$(printf '\001-\010\013-\037\177')]" "$racine_tmp/rapports/cs01.out"; true)"
+  echo "plus longue: $(awk '{ if (length($0) > m) m = length($0) } END { print (m <= 120 + 80 ? "courte" : "longue") }' "$racine_tmp/rapports/cs01.out")"
+}
+verifier_exact "cs01_lignes d'absence hostiles : aucune commande lancée, aucune trace au tableau, quatre notes sans caractère de contrôle et courtes" 0 "tableau: 0
+marque: non
+notes: 4
+controles: 0
+plus longue: courte" cn_cs01
+# CS-04 : extrait neutralisé et borné, une ligne par note, aucune ligne forgée
+cn_cs04() {
+  local lignes
+  lignes="$(printf '%s\n' "MINEUR : néant"$'\033[31m'"ab"$'\r'"cd"$'\xe2\x80\xa8'"ef"$'\xe2\x80\xaa\xe2\x80\xae'"gh"'$(touch pwned)'"ij"$'\xc2\x85'"kl$cn_hostile_long" "MINEUR : néant"$'\xc2\x9b'"31m" "IMPORTANT : aucun $cn_hostile_long")"
+  cn_nt "$lignes" > "$racine_tmp/rapports/cs04.out"
+  echo "marque: $([ -e pwned ] && echo oui || echo non)"
+  echo "lignes de la sortie d'erreur: $(sed -n '/^---$/,/^# /p' "$racine_tmp/rapports/cs04.out" | grep -c -F "$cn_note")"
+  echo "autres lignes: $(sed -n '/^---$/,/^# /p' "$racine_tmp/rapports/cs04.out" | sed '1d;$d' | grep -v -c -F "$cn_note")"
+  echo "controles ou bidi: $(sed -n '/^---$/,/^# /p' "$racine_tmp/rapports/cs04.out" | LC_ALL=C grep -c "[$(printf '\001-\010\013-\037\177')]\|$(printf '\302[\200-\237]\|\342\200[\216\217\250\251\252-\256]\|\342\201[\246-\251]')"; true)"
+  sed -n '/^---$/,/^# /p' "$racine_tmp/rapports/cs04.out" | sed '1d;$d' | head -n 1
+}
+verifier_exact "cs04_lignes ignorées hostiles : trois notes, une ligne chacune, aucun contrôle ni bidirectionnel ni séparateur de ligne, 40 caractères d'extrait au plus, rien d'évalué" 0 "marque: non
+lignes de la sortie d'erreur: 3
+autres lignes: 0
+controles ou bidi: 0
+$cn_note : MINEUR néant[31mabcd efgh\$(touch pwned)ijklxxxx..." cn_cs04
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

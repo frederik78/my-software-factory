@@ -775,7 +775,10 @@ ERREUR E12 issue 004-81 : besoin « .* » inconnu du backlog
 ERREUR E12 issue 004-82 : besoin « $(touch${IFS}marque) » inconnu du backlog
 STATUTS : 9 erreur(s), 0 avis
 TXT
-verifier "ca19_besoin : valeurs hostiles ($(…), *, .*, 0x1F) lues comme du texte : le fichier « marque » n'existe pas" 0 "" test ! -e marque
+verifier "ca19_besoin : valeurs hostiles (\$(…), *, .*, 0x1F) lues comme du texte : le fichier « marque » n'existe pas" 0 "" test ! -e marque
+# CA-08 (PRD 035, RG-04) : la ligne ci-dessus, relue dans ce fichier et évaluée avec un « verifier » qui n'écrit que le titre : le titre sort tel quel, rien d'autre sur les deux flux
+st_titre_hostile() { ( verifier() { ok "$1"; }; eval "$(grep '^verifier .ca19_besoin : valeurs hostiles' "$ici/statuts.sh")" ) 2>&1; }
+verifier_exact "ca08_titre_de_ca19_besoin_ecrit_tel_quel : aucune commande exécutée, aucun « command not found »" 0 "  ok   ca19_besoin : valeurs hostiles (\$(…), *, .*, 0x1F) lues comme du texte : le fichier « marque » n'existe pas" st_titre_hostile
 
 # ca20 : besoin Spécifié, En cours, En revue ou Fait sans PRD valide = E06 ; les autres statuts n'exigent rien
 bs_depot
@@ -1483,7 +1486,7 @@ for script_d5 in statuts.sh statuts.table lib-constats.sh lib-preuves.sh lib-dep
   verifier "ca34_factory/README.md : le script « scripts/$script_d5 » est décrit" 0 "" contient "$readme_d5" "scripts/$script_d5"
 done
 verifier "ca34_factory/README.md : chaque script de factory/scripts/*.sh figure dans le guide (aucun script non décrit)" 0 "" test -z "$(for f in "$factory"/scripts/*.sh; do b="$(basename "$f")"; contient "$readme_d5" "scripts/$b" || echo "$b"; done)"
-verifier "ca34_factory/README.md : le nombre de scripts annoncé (« Trente-deux scripts ») est celui de factory/scripts/*.sh plus run.sh, init-projet.sh, sync.sh, sync-claude.sh et hook-agents-claude.sh ($(ls "$factory"/scripts/*.sh | wc -l | tr -d ' ') + 5)" 0 "" test "$(( $(ls "$factory"/scripts/*.sh | wc -l) + 5 ))|$(contient "$readme_d5" 'Trente-deux scripts, en trois groupes : mise en place (3), contrôle et suivi d'"'"'une livraison (18), outils internes (11)' && echo annonce)" = "32|annonce"
+verifier "ca34_factory/README.md : le nombre de scripts annoncé (« Trente-trois scripts ») est celui de factory/scripts/*.sh plus run.sh, init-projet.sh, sync.sh, sync-claude.sh et hook-agents-claude.sh ($(ls "$factory"/scripts/*.sh | wc -l | tr -d ' ') + 5)" 0 "" test "$(( $(ls "$factory"/scripts/*.sh | wc -l) + 5 ))|$(contient "$readme_d5" 'Trente-trois scripts, en trois groupes : mise en place (3), contrôle et suivi d'"'"'une livraison (19), outils internes (11)' && echo annonce)" = "33|annonce"
 statuts_d5="$(lire_depot "$depot" factory/scripts/statuts.sh | sed -n '1,/^set -/p')"
 for motif in 'lecture seule' 'Abandonnée' 'E01 à E15' 'A01 à A19' 'Contrôle des statuts' 'dashboard.sh' 'Code de sortie' 'statuts.table' 'README'; do
   verifier "ca34_en-tête de statuts.sh : « $motif »" 0 "" contient "$statuts_d5" "$motif"

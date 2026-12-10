@@ -43,6 +43,8 @@ chercher_depot() { # chercher_depot <racine> [-i] <motif grep -E> [chemins exclu
 faux_moteur() { # faux_moteur <chemin> : faux docker ou podman (PRD 035) : consigne « nom arguments » dans $FAUX_JOURNAL, bavarde, rend le code FAUX_<NOM>_INFO (0 par défaut)
   # « image » rend FAUX_IMAGE (bavarde) ; « build » rend FAUX_BUILD. « run » : avec FAUX_RUN_REFUS, rend ce code sans rien démarrer ; sinon il écrit le repère de démarrage du
   # programme reçu, puis FAUX_RUN_SORTIE (format printf %b ; par défaut la ligne de succès de la suite demandée), FAUX_RUN_ERREUR sur l'erreur, et rend FAUX_RUN_CODE.
+  # Avec FAUX_RUN_ATTENTE (chemin), « run » note son processus (.pid), se dit prêt (.pret) puis attend ce fichier, 30 s au plus ; « rm » l'arrête (code 137), sauf
+  # FAUX_RM_SANS_EFFET. « ps » écrit FAUX_PS seul ; FAUX_INFO_ATTENTE : « info » ne répond pas.
   # Avec FAUX_CAPTURE (dossier) : args-<sous-commande> (un argument par ligne), env-<sous-commande>, et pour « run » la copie « montage » du dossier monté et les droits de son parent.
   cat > "$1" <<'FAUX' && chmod +x "$1"
 #!/bin/sh
@@ -61,10 +63,23 @@ case "$1" in
     echo FACTORY-SUITE-DEMARREE
     for a in "$@"; do dernier="$a"; done
     case "$dernier" in */run.sh) defaut='TESTS OK : 1 vérifications\n' ;; *) defaut='VERIFY OK\n' ;; esac
-    printf '%b' "${FAUX_RUN_SORTIE-$defaut}"; printf '%b' "${FAUX_RUN_ERREUR:-}" >&2; exit "${FAUX_RUN_CODE:-0}" ;;
+    printf '%b' "${FAUX_RUN_SORTIE-$defaut}"; printf '%b' "${FAUX_RUN_ERREUR:-}" >&2
+    if [ -n "${FAUX_RUN_ATTENTE:-}" ]; then
+      echo "$$" > "$FAUX_RUN_ATTENTE.pid"; : > "$FAUX_RUN_ATTENTE.pret"; i=0
+      while [ ! -e "$FAUX_RUN_ATTENTE" ]; do
+        [ ! -e "$FAUX_RUN_ATTENTE.tue" ] || exit 137
+        i=$((i + 1)); [ "$i" -lt 600 ] || exit 99; sleep 0.05
+      done
+    fi
+    exit "${FAUX_RUN_CODE:-0}" ;;
+  ps) printf '%b' "${FAUX_PS:-}"; exit 0 ;;
+  info) [ -z "${FAUX_INFO_ATTENTE:-}" ] || exec sleep 30 ;;
 esac
 echo "bavardage de $nom"; echo "bavardage de $nom" >&2
-case "$1" in image) exit "${FAUX_IMAGE:-0}" ;; rm) exit 0 ;; esac
+case "$1" in
+  image) exit "${FAUX_IMAGE:-0}" ;;
+  rm) [ -z "${FAUX_RUN_ATTENTE:-}" ] || [ -n "${FAUX_RM_SANS_EFFET:-}" ] || : > "$FAUX_RUN_ATTENTE.tue"; exit 0 ;;
+esac
 case "$nom" in docker) exit "${FAUX_DOCKER_INFO:-0}" ;; podman) exit "${FAUX_PODMAN_INFO:-0}" ;; esac
 FAUX
 }

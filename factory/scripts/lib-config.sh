@@ -362,14 +362,32 @@ config_conteneur_lire() {
   esac
 }
 
+# config_borner <secondes> <commande> [arguments] : lance le programme (cherché sur le PATH : ni fonction ni alias), entrée vide ; sans réponse après <secondes>, il est tué
+# (code non nul). Écrit en bash : « timeout » n'est pas livré partout.
+CONFIG_DELAI_MOTEUR=20 # secondes laissées au moteur pour répondre (info, image inspect, ps, rm)
+config_borner() {
+  local duree="$1" cible garde code
+  shift
+  ( exec "$@" ) </dev/null &
+  cible=$!
+  ( trap - EXIT HUP INT TERM; attente=""; trap '[ -z "$attente" ] || kill "$attente" 2>/dev/null; exit 0' TERM
+    sleep "$duree" & attente=$!
+    wait "$attente" && kill -KILL "$cible" ) </dev/null >/dev/null 2>&1 &
+  garde=$!
+  wait "$cible" 2>/dev/null; code=$?
+  kill "$garde" 2>/dev/null; wait "$garde" 2>/dev/null
+  return "$code"
+}
+
 # config_moteur_conteneur <auto|docker|podman> : affiche le moteur utilisable (PRD 035, RG-25), « docker » ou « podman », sinon « aucun » ; l'argument est CONFIG_MOTEUR, déjà validé.
 # auto : le premier de docker puis podman présent sur le PATH et dont « info » réussit ; sinon seul le moteur nommé est essayé. Les noms lancés sont les littéraux d'ici,
-# jamais une valeur lue ; « type -P » et « command » écartent une fonction ou un alias de même nom. La sortie de « info » est jetée (elle décrit la machine).
+# jamais une valeur lue ; « type -P » et config_borner écartent une fonction ou un alias de même nom. La sortie de « info » est jetée (elle décrit la machine) ; un moteur qui
+# ne répond pas est écarté après CONFIG_DELAI_MOTEUR secondes.
 config_moteur_conteneur() {
   local candidats moteur
   case "$1" in auto) candidats="docker podman" ;; docker) candidats="docker" ;; podman) candidats="podman" ;; *) return 64 ;; esac
   for moteur in $candidats; do
-    if type -P "$moteur" >/dev/null && command "$moteur" info </dev/null >/dev/null 2>&1; then printf '%s\n' "$moteur"; return 0; fi
+    if type -P "$moteur" >/dev/null && config_borner "$CONFIG_DELAI_MOTEUR" "$moteur" info >/dev/null 2>&1; then printf '%s\n' "$moteur"; return 0; fi
   done
   echo aucun
 }

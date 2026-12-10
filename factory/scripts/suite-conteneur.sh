@@ -1,22 +1,27 @@
 #!/usr/bin/env bash
-# Suite de la factory dans un conteneur jetable (PRD 035, issue 035-04), lancée depuis le dossier du commit à tester.
+# Suite de la factory dans un conteneur jetable (PRD 035, issues 035-04 et 035-05), lancée depuis le dossier du commit à tester.
 #
 # Usage : scripts/suite-conteneur.sh construire   fabrique l'image locale « factory-suite:local » à partir de factory/docker/Dockerfile (réseau nécessaire, une fois)
 #         scripts/suite-conteneur.sh verifier [-- <arguments de build>]   le contenu de scripts/verify-clean.sh, dans le conteneur
 #         scripts/suite-conteneur.sh historique   la suite avec l'historique (factory/scripts/tests/run.sh), dans le conteneur
-# Image absente ou aucun moteur : avis « AVIS CONTAINER_SUITE : … », ligne « SUITE SUR LA MACHINE : … », puis la même suite sur la machine ; jamais de construction implicite.
+# Repli (RG-14, RG-15) : projet autre que la factory, aucun moteur, démon arrêté, image absente, « run » refusé avant le début de la suite : « AVIS CONTAINER_SUITE : … »,
+#   « SUITE SUR LA MACHINE : … », puis la même suite sur la machine (hors de la factory, « historique » est sa commande de suite complète) ; jamais de construction implicite.
+# Conteneur démarré (son programme a écrit le repère de démarrage) : jamais de repli. « SUITE ECHEC : conteneur arrêté (code <n>) » (tué : 128 et plus, ou erreur du moteur : 125),
+#   « SUITE ECHEC : durée maximale dépassée », « SUITE ECHEC : code 0 sans ligne de succès » (« VERIFY OK » ou « TESTS OK : » en dernière ligne) ; code 1.
 # Dossier courant propre exigé (fichiers non suivis non ignorés compris), sinon refus : rien lancé.
 # Copie (RG-11) : un dépôt neuf dans un dossier temporaire « factory-suite-<12 hex> » (droits 700) : le commit HEAD, extrait, et son historique ; ni fichier ignoré ou non suivi,
 #   les étiquettes de version vX.Y.Z (la suite contrôle les versions publiées) ; ni crochet, ni remote, ni branche, ni autre étiquette, ni configuration Git de la machine. Le sous-dossier « depot » est seul monté, en lecture seule ; il reste lisible par
 #   l'utilisateur 1000 du conteneur (le dossier 700 qui le contient le cache aux autres utilisateurs de la machine). Le conteneur en fait sa copie de travail, jetable.
-# Conteneur : nom « factory-suite-<12 hex> » aléatoire, utilisateur 1000, sans réseau, image jamais tirée d'un registre. Aucune valeur de la machine n'est transmise :
+# Conteneur (RG-12) : nom « factory-suite-<12 hex> » aléatoire, supprimé à sa fin, utilisateur 1000, sans réseau, sans capacité Linux, no-new-privileges, processus,
+#   processeurs et mémoire bornés (CONTAINER_SUITE_CPUS, CONTAINER_SUITE_MEMORY), image jamais tirée d'un registre. Aucune valeur de la machine n'est transmise :
 #   seule FACTORY_EN_CONTENEUR=1 a une valeur. Les variables de proxy sont données vides (sinon docker ajoute les « proxies » de ~/.docker/config.json) et retirées de
 #   l'environnement du moteur (podman transmet les siennes de lui-même). Limite : « construire » ne les neutralise pas, la construction a besoin du réseau ; docker et
 #   podman peuvent y employer les proxys de la machine. Sortie : « SUITE EN CONTENEUR : <nom> », puis celle du conteneur.
-#   À la fin : conteneur supprimé par son nom, copie supprimée.
+# Fin (RG-13) : à la fin de la suite, au terme de CONTAINER_SUITE_TIMEOUT et sur HUP, INT ou TERM (code 129, 130, 143), conteneur supprimé par son nom, copie supprimée.
+#   Au démarrage, copies et conteneurs orphelins (échéance passée) supprimés avec un avis. Lanceur tué par KILL : le minuteur lui survit et supprime le conteneur à la durée maximale.
 # Moteur : docker ou podman (CONTAINER_SUITE_ENGINE, voir config_moteur_conteneur) ; les deux reçoivent les mêmes sous-commandes et les mêmes arguments.
-#   Podman n'est pas vérifié sous un vrai moteur.
-# Code de sortie : celui de la suite ; 1 (échec, refus) ; 64 (usage, configuration invalide).
+#   « info », « image inspect », « ps » et « rm » sont bornés dans le temps (config_borner). Podman n'est pas vérifié sous un vrai moteur.
+# Code de sortie : celui de la suite ; 1 (échec, refus) ; 64 (usage, configuration invalide, aucune commande de suite complète) ; 129, 130, 143 (signal).
 set -uo pipefail # LC_ALL n'est pas exporté : la suite en repli garde l'environnement de l'appelant
 
 dossier_scripts="$(cd "$(dirname "$0")" && pwd)"
@@ -70,11 +75,64 @@ nom_nouveau() {
   nom="factory-suite-$hex"
 }
 
-temporaire="" lance=""
+supprimer_conteneur() { config_borner "$CONFIG_DELAI_MOTEUR" "$moteur" rm -f "$1" >/dev/null 2>&1; } # supprimer_conteneur <nom>
+
+temporaire="" lance="" client="" filtre="" minuteur=""
 nettoyer() {
-  [ -z "$lance" ] || command "$moteur" rm -f "$nom" </dev/null >/dev/null 2>&1
+  # Seul le processus principal nettoie : sous bash 5, un fils tué dès sa création (minuteur, garde de config_borner) peut exécuter ce piège avant de l'avoir oublié, et
+  # effacerait la copie et le verdict d'une suite en cours (mesuré : 3 fois sur 3000). bash 3.2, sans BASHPID, ne le fait pas.
+  [ "${BASHPID:-$$}" = "$$" ] || return 0
+  [ -z "$minuteur" ] || { kill "$minuteur" 2>/dev/null; wait "$minuteur" 2>/dev/null; }
+  [ -z "$lance" ] || supprimer_conteneur "$nom"
   [ -z "$temporaire" ] || rm -rf "$temporaire"
-  lance="" temporaire=""
+  lance="" temporaire="" minuteur=""
+}
+
+# interrompre <code> : sur signal, le client du moteur est arrêté puis le nettoyage de fin (conteneur, copie) a lieu. Un second signal ne l'interrompt pas
+# (« : » et non « '' » : un signal ignoré le resterait dans les processus lancés ensuite).
+interrompre() {
+  trap : HUP INT TERM
+  [ -z "$client$filtre" ] || { kill -KILL $client $filtre 2>/dev/null; wait $client $filtre 2>/dev/null; }
+  exit "$1"
+}
+
+# minuter <secondes> : durée maximale de la suite. Processus à part, qui survit à un lanceur tué par KILL : au terme, il le note, supprime le conteneur et arrête le client.
+minuter() {
+  trap - EXIT HUP INT TERM
+  local attente=""
+  trap '[ -z "$attente" ] || kill "$attente" 2>/dev/null; exit 0' TERM
+  sleep "$1" & attente=$!
+  wait "$attente" || exit 0
+  : > "$temporaire/depasse"
+  supprimer_conteneur "$nom"
+  kill -KILL "$client" 2>/dev/null
+}
+
+# Orphelins laissés par un lancement tué : supprimés au démarrage suivant. L'échéance notée par chaque lancement protège une suite en cours dont la durée est plus longue.
+# Noms et échéances lus sont des données : comparés à leur forme exacte avant tout usage.
+FORME_NOM='^factory-suite-[0-9a-f]{12}$' FORME_ECHEANCE='^[0-9]{1,12}$'
+
+nettoyer_copies_orphelines() { # nettoyer_copies_orphelines <dossier temporaire> : les copies à soi, plus vieilles que la durée maximale, sans échéance à venir
+  local LC_ALL=C dossier echeance maintenant
+  maintenant="$(date +%s)"
+  for dossier in "$1"/factory-suite-*; do
+    [[ "${dossier##*/}" =~ $FORME_NOM ]] && [ -d "$dossier" ] && [ ! -L "$dossier" ] && [ -O "$dossier" ] || continue
+    [ -n "$(find "$dossier" -prune -mmin "+$CONFIG_DUREE" 2>/dev/null)" ] || continue
+    echeance=""
+    if [ -f "$dossier/fin" ] && [ ! -L "$dossier/fin" ]; then IFS= read -r echeance < "$dossier/fin"; fi
+    [[ "$echeance" =~ $FORME_ECHEANCE ]] && [ "$echeance" -gt "$maintenant" ] && continue
+    rm -rf "$dossier" && printf 'AVIS CONTAINER_SUITE : copie orpheline supprimée : %s\n' "${dossier##*/}" >&2
+  done
+}
+
+nettoyer_conteneurs_orphelins() { # les conteneurs factory-suite-… dont l'échéance (étiquette) est passée
+  local LC_ALL=C liste autre echeance reste maintenant
+  liste="$(config_borner "$CONFIG_DELAI_MOTEUR" "$moteur" ps -a --filter name=factory-suite- --format '{{.Names}} {{.Label "factory-suite.fin"}}' 2>/dev/null)" || return 0
+  maintenant="$(date +%s)"
+  while read -r autre echeance reste; do
+    [[ "$autre" =~ $FORME_NOM ]] && [[ "$echeance" =~ $FORME_ECHEANCE ]] && [ -z "$reste" ] && [ "$echeance" -lt "$maintenant" ] || continue
+    supprimer_conteneur "$autre" && printf 'AVIS CONTAINER_SUITE : conteneur orphelin supprimé : %s\n' "$autre" >&2
+  done <<< "$liste"
 }
 
 # filtrer_sortie : recopie la sortie du conteneur. Son premier mot est le repère de démarrage : il est remplacé par « SUITE EN CONTENEUR : <nom> », noté dans $temporaire,
@@ -126,13 +184,16 @@ copier_commit() (
   for cle in core.ignorecase core.precomposeunicode; do git -C "$copie" config --unset "$cle" || true; done
 )
 
+dossier_temporaire() { cd "${TMPDIR:-/tmp}" 2>/dev/null && pwd -P; } # chemin absolu : un chemin relatif serait lu par le moteur comme un nom de volume
+
 preparer_copie() { # preparer_copie <commit>
   local base
-  # Chemin absolu (un chemin relatif serait lu par le moteur comme un nom de volume) et sans « : », séparateur de l'option de montage.
-  base="$(cd "${TMPDIR:-/tmp}" 2>/dev/null && pwd -P)" || refus "copie temporaire impossible"
+  base="$(dossier_temporaire)" || refus "copie temporaire impossible"
+  # Sans « : », séparateur de l'option de montage.
   case "$base" in *:*) refus "copie temporaire impossible" ;; esac
   mkdir -m 700 "$base/$nom" 2>/dev/null || refus "copie temporaire impossible" # échoue si le nom existe, lien compris
   temporaire="$base/$nom"
+  echo "$echeance" > "$temporaire/fin" || refus "copie temporaire impossible"
   copier_commit "$1" 2>/dev/null || refus "copie temporaire impossible"
 }
 
@@ -152,34 +213,43 @@ raison_sans_moteur() { # un moteur essayé est présent sur le PATH : son démon
 }
 
 commande_suite() { # commande_suite : la suite, avec ses arguments, est dans $suite_machine (la même commande dans le conteneur et, en repli, sur la machine)
-  local commit
+  local commit base code echeance
   commit="$(git rev-parse --verify -q 'HEAD^{commit}')" || refus "aucun commit à tester"
   [ -z "$(git status --porcelain --untracked-files=normal || echo illisible)" ] || refus "arbre Git non propre : commitez ou ignorez ces fichiers"
   config_conteneur_lire || exit 64
+  ! base="$(dossier_temporaire)" || nettoyer_copies_orphelines "$base"
   config_depot_factory || repli "projet autre que la factory"
   choisir_moteur
   [ "$moteur" != aucun ] || repli "$(raison_sans_moteur)"
-  command "$moteur" image inspect "$IMAGE" </dev/null >/dev/null 2>&1 || repli "image absente (scripts/suite-conteneur.sh construire)"
+  config_borner "$CONFIG_DELAI_MOTEUR" "$moteur" image inspect "$IMAGE" >/dev/null 2>&1 || repli "image absente (scripts/suite-conteneur.sh construire)"
+  nettoyer_conteneurs_orphelins
   nom_nouveau
+  # Au-delà de son échéance (durée maximale et une minute), ce lancement est orphelin.
+  echeance=$(($(date +%s) + CONFIG_DUREE * 60 + 60))
   trap nettoyer EXIT
+  trap 'interrompre 129' HUP
+  trap 'interrompre 130' INT
+  trap 'interrompre 143' TERM
   preparer_copie "$commit"
   mkfifo "$temporaire/flux" 2>/dev/null || refus "copie temporaire impossible"
   lance=1
   local variable vides=()
   for variable in $VARIABLES_PROXY; do vides+=(--env "$variable="); done
-  # Échéance, notée sur le conteneur : au-delà, il est orphelin.
-  local fin=$(($(date +%s) + CONFIG_DUREE * 60 + 60))
   filtrer_sortie < "$temporaire/flux" &
-  local filtre=$! client code
+  filtre=$!
   (
     unset $VARIABLES_PROXY
-    exec "$moteur" run --rm --name "$nom" --label "factory-suite.fin=$fin" --pull=never --user 1000:1000 --network none \
+    exec "$moteur" run --rm --name "$nom" --label "factory-suite.fin=$echeance" --pull=never --user 1000:1000 --network none \
       --cap-drop ALL --security-opt no-new-privileges --pids-limit "$PROCESSUS_MAX" --cpus "$CONFIG_CPUS" --memory "$CONFIG_MEMOIRE" \
       --env FACTORY_EN_CONTENEUR=1 "${vides[@]}" \
       -v "$temporaire/depot:/source:ro" "$IMAGE" bash -c "$PROGRAMME" suite-conteneur "${suite_machine[@]}"
   ) </dev/null > "$temporaire/flux" &
   client=$!
+  minuter $((CONFIG_DUREE * 60)) </dev/null >/dev/null 2>&1 &
+  minuteur=$!
   wait "$client" 2>/dev/null; code=$?
+  [ -e "$temporaire/depasse" ] || kill "$minuteur" 2>/dev/null # au terme de la durée, il finit sa suppression
+  wait "$minuteur" 2>/dev/null; minuteur=""
   wait "$filtre"
   conclure "$code"
 }
@@ -187,6 +257,7 @@ commande_suite() { # commande_suite : la suite, avec ses arguments, est dans $su
 # conclure <code du moteur> : verdict de la suite (RG-14). Repli seulement si le conteneur n'a pas démarré : pas de repère, et un code de refus (1 à 127).
 conclure() {
   local code="$1"
+  [ ! -e "$temporaire/depasse" ] || echec_suite "durée maximale dépassée"
   if [ ! -e "$temporaire/demarre" ]; then
     if [ "$code" -ge 1 ] && [ "$code" -le 127 ]; then
       nettoyer

@@ -5,6 +5,13 @@
 #         scripts/suite-conteneur.sh verifier [-- <arguments de build>]   le contenu de scripts/verify-clean.sh, dans le conteneur
 #         scripts/suite-conteneur.sh historique   la suite avec l'historique (factory/scripts/tests/run.sh), dans le conteneur
 # Image absente ou aucun moteur : avis « AVIS CONTAINER_SUITE : … », ligne « SUITE SUR LA MACHINE : … », puis la même suite sur la machine ; jamais de construction implicite.
+# Dossier courant propre exigé (fichiers non suivis non ignorés compris), sinon refus : rien lancé.
+# Copie (RG-11) : un dépôt neuf dans un dossier temporaire « factory-suite-<12 hex> » (droits 700) : le commit HEAD, extrait, et son historique ; ni fichier ignoré ou non suivi,
+#   ni crochet, ni remote, ni autre branche ni étiquette, ni configuration Git de la machine. Le sous-dossier « depot » est seul monté, en lecture seule ; il reste lisible par
+#   l'utilisateur 1000 du conteneur (le dossier 700 qui le contient le cache aux autres utilisateurs de la machine). Le conteneur en fait sa copie de travail, jetable.
+# Conteneur : nom « factory-suite-<12 hex> » aléatoire, utilisateur 1000, sans réseau, image jamais tirée d'un registre, seule la variable FACTORY_EN_CONTENEUR=1 transmise
+#   (les variables de proxy sont retirées de l'environnement du moteur : podman les transmet de lui-même). Sortie : « SUITE EN CONTENEUR : <nom> », puis celle du conteneur.
+#   À la fin : conteneur supprimé par son nom, copie supprimée.
 # Moteur : docker ou podman (CONTAINER_SUITE_ENGINE, voir config_moteur_conteneur) ; les deux reçoivent les mêmes sous-commandes et les mêmes arguments.
 # Code de sortie : celui de la suite ; 1 (échec, refus) ; 64 (usage, configuration invalide).
 set -uo pipefail
@@ -41,12 +48,69 @@ repli() {
   exec "${suite_machine[@]}"
 }
 
-commande_suite() { # commande_suite : la suite à lancer sur la machine est dans $suite_machine
+# nom_nouveau : met dans $nom « factory-suite- » suivi de 12 chiffres hexadécimaux aléatoires, sans autre source (ni dépôt, ni branche, ni environnement).
+nom_nouveau() {
+  local hex forme='^[0-9a-f]{12}$'
+  hex="$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')"
+  [[ "$hex" =~ $forme ]] || refus "nom aléatoire impossible"
+  nom="factory-suite-$hex"
+}
+
+temporaire="" lance=""
+nettoyer() {
+  [ -z "$lance" ] || "$moteur" rm -f "$nom" </dev/null >/dev/null 2>&1
+  [ -z "$temporaire" ] || rm -rf "$temporaire"
+}
+
+# copier_commit <commit> : dépôt neuf $temporaire/depot qui ne contient que ce commit, extrait, et son historique. Git y est lancé sans configuration de la machine ni de
+# l'utilisateur, sans gabarit (donc sans crochet) ; « fetch » par chemin ne crée ni remote ni référence, et FETCH_HEAD, qui nomme le dossier réel, est retiré.
+copier_commit() (
+  umask 022
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_ATTR_NOSYSTEM=1
+  copie="$temporaire/depot"
+  git -c init.defaultBranch=develop init -q --template= "$copie" || exit 1
+  git -C "$copie" config core.logAllRefUpdates false || exit 1
+  git -C "$copie" fetch -q --no-tags "$racine" HEAD || exit 1
+  rm -f "$copie/.git/FETCH_HEAD"
+  git -C "$copie" -c core.attributesFile=/dev/null checkout -q --detach "$1" || exit 1
+  # Propriétés du système de fichiers de la machine, notées par « init » : sans objet dans le conteneur.
+  for cle in core.ignorecase core.precomposeunicode; do git -C "$copie" config --unset "$cle" || true; done
+)
+
+preparer_copie() { # preparer_copie <commit>
+  local base
+  # Chemin absolu (un chemin relatif serait lu par le moteur comme un nom de volume) et sans « : », séparateur de l'option de montage.
+  base="$(cd "${TMPDIR:-/tmp}" 2>/dev/null && pwd -P)" || refus "copie temporaire impossible"
+  case "$base" in *:*) refus "copie temporaire impossible" ;; esac
+  mkdir -m 700 "$base/$nom" 2>/dev/null || refus "copie temporaire impossible" # échoue si le nom existe, lien compris
+  temporaire="$base/$nom"
+  copier_commit "$1" 2>/dev/null || refus "copie temporaire impossible"
+}
+
+# Programme du conteneur : texte fixe ; la commande et ses arguments arrivent en paramètres positionnels, jamais dans le texte.
+PROGRAMME='cp -R /source /travail/depot && cd /travail/depot && git config core.fileMode true && exec "$@"'
+
+commande_suite() { # commande_suite : la suite, avec ses arguments, est dans $suite_machine (la même commande dans le conteneur et, en repli, sur la machine)
+  local commit
+  commit="$(git rev-parse --verify -q 'HEAD^{commit}')" || refus "aucun commit à tester"
+  [ -z "$(git status --porcelain --untracked-files=normal || echo illisible)" ] || refus "arbre Git non propre : commitez ou ignorez ces fichiers"
   choisir_moteur
   [ "$moteur" != aucun ] || repli "moteur absent (docker ou podman)"
   "$moteur" image inspect "$IMAGE" </dev/null >/dev/null 2>&1 || repli "image absente (scripts/suite-conteneur.sh construire)"
+  nom_nouveau
+  trap nettoyer EXIT
+  preparer_copie "$commit"
+  echo "SUITE EN CONTENEUR : $nom"
+  lance=1
+  (
+    unset http_proxy https_proxy ftp_proxy no_proxy all_proxy HTTP_PROXY HTTPS_PROXY FTP_PROXY NO_PROXY ALL_PROXY
+    exec "$moteur" run --name "$nom" --pull=never --user 1000:1000 --network none --env FACTORY_EN_CONTENEUR=1 \
+      -v "$temporaire/depot:/source:ro" "$IMAGE" bash -c "$PROGRAMME" suite-conteneur "${suite_machine[@]}" </dev/null
+  )
 }
 
+# Des variables Git héritées (crochet : GIT_DIR, GIT_WORK_TREE…) désigneraient un autre dépôt que le dossier courant.
+unset $(git rev-parse --local-env-vars)
 racine="$(git rev-parse --show-toplevel 2>/dev/null)" || refus "le dossier courant n'est pas dans un dépôt Git"
 cd "$racine" || exit 1
 case "${1:-}" in

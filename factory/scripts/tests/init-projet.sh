@@ -89,6 +89,11 @@ avant="$(snap "$hors")"; lancer_init --stack java-maven
 [ "$(snap "$hors")" = "$avant" ] && ok "ca07_liens_resolus_gitignore_factory_version : fichiers cibles intacts (pas d'ajout ni de redirection)" || ko "ca07_liens_resolus_gitignore_factory_version : cibles modifiées" "$(cat "$hors/gi" "$hors/fv" | tr '\n' ' ')"
 nouveau_lien; ln -s "$hors" .agents; avant="$(snap "$hors")"; lancer_init
 [ "$(snap "$hors")" = "$avant" ] && ok "ca07_agents_lien : rien n'est écrit hors du projet (sync.sh non lancé à travers le lien)" || ko "ca07_agents_lien" "$(snap "$hors" | tr '\n' ' ')"
+agents_absent="à faire    .agents est un lien symbolique : factory/sync.sh n'est pas lancé, les hooks Git de contrôle de fusion et la configuration Claude ne sont pas installés ; remplacez le lien par un dossier puis relancez ce script"
+printf '%s\n' "$sortie" | grep_entier -xF "$(refus .agents)" && printf '%s\n' "$sortie" | grep_entier -xF "$agents_absent" && ok "ca07_agents_lien : lignes refusé et hooks et configuration Claude non installés" || ko "ca07_agents_lien : lignes" "$(printf '%s' "$sortie" | grep -i 'agents\|hook')"
+[ "$code" -eq 1 ] && printf '%s\n' "$sortie" | grep_entier -E 'factory/START-A-PROJECT\.md, 1 refusé\(s\)$' && [ ! -e .git/hooks/pre-commit ] && [ ! -e .claude/skills ] && ok "ca07_agents_lien : code 1, 1 refusé, ni hook ni lien .claude/skills" || ko "ca07_agents_lien : code $code" "$(printf '%s' "$sortie" | grep 'fichier(s)')"
+nouveau_lien; ln -s "$hors" .agents; lancer_init --sans-claude
+printf '%s\n' "$sortie" | grep_entier -xF "à faire    .agents est un lien symbolique : factory/sync.sh n'est pas lancé, les hooks Git de contrôle de fusion ne sont pas installés ; remplacez le lien par un dossier puis relancez ce script" && [ "$code" -eq 1 ] && ok "ca07_agents_lien_sans_claude : ligne sans la configuration Claude, code 1" || ko "ca07_agents_lien_sans_claude : code $code" "$(printf '%s' "$sortie" | grep -i 'agents\|hook')"
 
 # CA-07 / CS-03 : une enveloppe d'agent en lien symbolique est refusée AVANT la synchronisation Claude (qui écrirait à travers elle)
 claude_absent="à faire    configuration Claude non installée (liens, enveloppes d'agents, réglages locaux) : remplacez les liens symboliques refusés sous .claude puis relancez ce script"

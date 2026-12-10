@@ -146,6 +146,9 @@ fi
 # l'ignorent) suffit à ne pas lancer la configuration Claude. Le nom vient du projet : ses caractères de contrôle sont neutralisés avant affichage.
 if [ -L .agents ]; then
   refuser .agents
+  non_installes="les hooks Git de contrôle de fusion et la configuration Claude ne sont pas installés"
+  [ "$sans_claude" -eq 0 ] || non_installes="les hooks Git de contrôle de fusion ne sont pas installés"
+  echo "à faire    .agents est un lien symbolique : factory/sync.sh n'est pas lancé, $non_installes ; remplacez le lien par un dossier puis relancez ce script"
 else
   sync_option=""
   if [ "$sans_claude" -eq 1 ]; then

@@ -199,7 +199,7 @@ for sct_c in verifier historique; do
   verifier "ca34_podman, $sct_c : succès, sortie octet pour octet et code 0" 0 "" sct_octets 0 'Tests : TESTS OK : 5 vérifications\nVERIFY OK\n' "$sct_c"
   verifier "ca34_podman, $sct_c : échec, sortie sans saut de ligne final et code 1" 0 "" sct_octets 1 'TESTS EN ECHEC : 2 sur 7\nVERIFY ECHEC (code 1)' "$sct_c"
 done
-verifier "ca34_historique : la commande donnée au conteneur est la suite avec l'historique" 0 "" grep -qE ' suite-conteneur factory/scripts/tests/run\.sh$' "$sct_d/appels"
+verifier "ca34_historique : la commande donnée au conteneur est la suite avec l'historique" 0 "" grep -qE ' suite-conteneur factory/scripts/tests/run.sh$' "$sct_d/appels"
 verifier "ca34_moteur nommé absent du PATH : avis « moteur absent », suite sur la machine" 0 "" sct_attendu 0 "SUITE SUR LA MACHINE : moteur absent (docker ou podman)
 verify-clean machine : " "$(sct_avis "moteur absent (docker ou podman)")" podman FACTORY_CONTAINER_SUITE_ENGINE=docker -- verifier
 verifier "ca34_moteur nommé absent : l'autre n'est jamais appelé" 0 "" sct_appels ""

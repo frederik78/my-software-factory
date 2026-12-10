@@ -56,7 +56,7 @@ Une issue suit le cycle **À faire → En cours → En revue → Fait**, avec un
 
 **Commandes utiles**
 
-- **Prérequis** : Git, bash (le bash 3.2 de macOS suffit), rsync ; Claude Code pour les agents et les skills.
+- **Prérequis** : Git, bash (le bash 3.2 de macOS suffit) ; Claude Code pour les agents et les skills.
 - **Après un clone** : `./factory/sync.sh` recrée les alias de skills et les agents de Claude Code (générés, non versionnés).
 - **Tests de la factory** : `factory/scripts/tests/run.sh` (plus de 5 500 vérifications, de 15 à 30 minutes selon la machine ; une seule suite à la fois, certains tests sont chronométrés ; en cours de développement, `--touchees <base>` ou `--section <texte>` n'en lancent qu'une partie).
 - **Vérification complète** : `scripts/verify-clean.sh` lance la même suite dans une copie propre du dépôt, hors IDE ; c'est ce que lance la CI.

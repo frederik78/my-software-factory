@@ -1,0 +1,15 @@
+# Fins de ligne LF forcées à l'extraction et à l'enregistrement (PRD 035, RG-24), même avec core.autocrlf=true (Git pour Windows).
+# Git ne sait pas lire une ligne « #! » : les noms sans point (scripts sans extension) sont laissés à sa détection du texte, jamais un binaire.
+* text=auto eol=lf
+*.* !text !eol
+
+# Scripts
+*.sh text eol=lf
+
+# Fichiers lus par les scripts comme données
+*.conf text eol=lf
+.gitignore text eol=lf
+/backlog.md text eol=lf
+/docs/**/*.md text eol=lf
+/factory/scripts/statuts.table text eol=lf
+/factory/docker/** text=auto eol=lf

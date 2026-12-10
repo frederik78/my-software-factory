@@ -5,7 +5,7 @@ if section "suite-conteneur.sh (image, copie du commit, moteur Docker ou Podman 
   factory/scripts/suite-conteneur.sh scripts/suite-conteneur.sh factory/docker 'factory/docker*' factory/scripts/tests factory/scripts/lib-config.sh scripts/verify-clean.sh; then
 # sct_* : projets jetables et PATH fermé (liens vers les seuls outils nécessaires, puis les faux moteurs) : un vrai docker ou podman de la machine n'est jamais atteignable.
 sct_d="$(mktemp -d "$racine_tmp/sct.XXXXXX")" && mkdir "$sct_d/base" "$sct_d/docker" "$sct_d/podman" "$sct_d/tmp" || exit 1
-for sct_o in bash sh env git dirname basename awk sed od tr mkdir chmod rm cp ls cut cat grep wc cmp; do ln -s "$(command -v "$sct_o")" "$sct_d/base/$sct_o"; done
+for sct_o in bash sh env git dirname basename awk sed od tr mkdir chmod rm cp ls cut cat grep wc cmp date; do ln -s "$(command -v "$sct_o")" "$sct_d/base/$sct_o"; done
 faux_moteur "$sct_d/docker/docker"; faux_moteur "$sct_d/podman/podman"
 sct_git() { garde_git sct_git "$@" || return $?; git -c user.name=g -c user.email=g@g -c commit.gpgsign=false "$@"; }
 sct_projet() { # sct_projet : projet jetable commité (dépôt de la factory factice : marqueur, image livrée, suites factices) dans sct_p ; on s'y place
@@ -179,7 +179,7 @@ sct_projet
 sct_tmp="$(cd "$sct_d/tmp" && pwd -P)"
 sct_secrets=(FAKE_TOKEN=secret-essai GITHUB_TOKEN=secret-essai-gh AWS_SECRET_ACCESS_KEY=secret-essai-aws "HOME=$sct_d/maison-secret-essai" \
   HTTP_PROXY=http://u:secret-essai@proxy.invalid https_proxy=http://u:secret-essai@proxy.invalid ALL_PROXY=secret-essai no_proxy=secret-essai)
-sct_normaliser() { sed -E -e "s|$sct_tmp|TMP|g" -e 's/factory-suite-[0-9a-f]{12}/factory-suite-X/g' "$@"; }
+sct_normaliser() { sed -E -e "s|$sct_tmp|TMP|g" -e 's/factory-suite-[0-9a-f]{12}/factory-suite-X/g' -e 's/factory-suite\.fin=[0-9]+/factory-suite.fin=N/g' "$@"; }
 sct_noms() { grep -oE 'factory-suite-[^ /:]+' "$sct_d/appels" | LC_ALL=C sort -u; }
 # git refuse un espace dans un nom de branche : les deux noms du critère sont écrits avec ${IFS}
 sct_premier=""
@@ -190,7 +190,7 @@ for sct_b in 'feat/035-x;touch${IFS}marque' '$(touch${IFS}marque)'; do
   verifier_exact "cs05_branche « $sct_b » : les quatre appels, arguments exacts (nom aléatoire, utilisateur 1000, sans réseau, une variable et des proxys vides, montage ro)" 0 \
     "docker info
 docker image inspect factory-suite:local
-docker run --name factory-suite-X --pull=never --user 1000:1000 --network none --env FACTORY_EN_CONTENEUR=1 --env http_proxy= --env https_proxy= --env ftp_proxy= --env no_proxy= --env all_proxy= --env HTTP_PROXY= --env HTTPS_PROXY= --env FTP_PROXY= --env NO_PROXY= --env ALL_PROXY= -v TMP/factory-suite-X/depot:/source:ro factory-suite:local bash -c cp -R /source /travail/depot && cd /travail/depot && git config core.fileMode true && exec \"\$@\" suite-conteneur scripts/verify-clean.sh
+docker run --rm --name factory-suite-X --label factory-suite.fin=N --pull=never --user 1000:1000 --network none --cap-drop ALL --security-opt no-new-privileges --pids-limit 4096 --cpus 4 --memory 3g --env FACTORY_EN_CONTENEUR=1 --env http_proxy= --env https_proxy= --env ftp_proxy= --env no_proxy= --env all_proxy= --env HTTP_PROXY= --env HTTPS_PROXY= --env FTP_PROXY= --env NO_PROXY= --env ALL_PROXY= -v TMP/factory-suite-X/depot:/source:ro factory-suite:local bash -c cp -R /source /travail/depot && cd /travail/depot && git config core.fileMode true && exec \"\$@\" suite-conteneur scripts/verify-clean.sh
 docker rm -f factory-suite-X" sct_normaliser "$sct_d/appels"
   verifier_exact "cs05_branche « $sct_b » : le conteneur et le dossier temporaire ont un seul nom, de la forme factory-suite-<12 hex>" 0 "1" sh -c 'printf "%s\n" "$1" | grep -cxE "factory-suite-[0-9a-f]{12}"' sh "$(sct_noms)"
   verifier "cs05_branche « $sct_b » : le nom change à chaque lancement" 1 "" test "$(sct_noms)" = "$sct_premier"
@@ -260,6 +260,32 @@ done
 mv factory/scripts/tests/run.sh "$sct_d/run.cible"; ln -s "$sct_d/run.cible" factory/scripts/tests/run.sh; sct_git commit -qam lien
 verifier "ca13_repli historique : factory/scripts/tests/run.sh en lien symbolique n'est pas exécuté" 0 "" sct_attendu 1 "SUITE SUR LA MACHINE : $sct_raison" "$(sct_avis "$sct_raison")
 SUITE REFUSÉE : factory/scripts/tests/run.sh absent ou non sûr" docker FAUX_IMAGE=1 -- historique
+
+# CS-04 et CA-14 : options de sécurité et ressources du conteneur, pour les deux moteurs et les deux suites
+sct_projet
+sct_options() { # les arguments de « run » avant le montage, sans les « --env » (vérifiés par CS-05), un par ligne
+  awk '$0 == "-v" { exit } saute { saute = 0; next } $0 == "--env" { saute = 1; next } { print }' "$sct_d/cap/args-run" | sct_normaliser
+}
+sct_options_attendues() { # sct_options_attendues <processeurs> <mémoire>
+  printf '%s\n' run --rm --name factory-suite-X --label factory-suite.fin=N --pull=never --user 1000:1000 --network none --cap-drop ALL \
+    --security-opt no-new-privileges --pids-limit 4096 --cpus "$1" --memory "$2"
+}
+sct_interdits() { # rien de ce que RG-12 exclut, dans aucun argument de « run »
+  grep -E -e '^--privileged' -e '(docker|podman)\.sock' -e '^--env-file' -e '^(--volume|--mount|--device|--cap-add|--pid|--ipc|--userns)(=|$)' -e '^(-p|-P|--publish.*)$' \
+    -e '^(host|--network=host|--net=.*)$' -e 'maison' -e "$(basename "$sct_p")" "$sct_d/cap/args-run"
+}
+sct_montage_ro() { awk 'p == "-v" { n++; if ($0 !~ /:ro$/) ko = 1 } { p = $0 } END { print n + 0, ko + 0 }' "$sct_d/cap/args-run"; }
+for sct_c in docker podman; do
+  for sct_s in verifier historique; do
+    verifier "cs04_$sct_c, $sct_s : code 0" 0 "" sct "$sct_c" "HOME=$sct_d/maison" -- "$sct_s"
+    verifier_exact "cs04_$sct_c, $sct_s : un seul appel run" 0 "1" grep -c "^$sct_c run " "$sct_d/appels"
+    verifier_exact "cs04_$sct_c, $sct_s : --rm, sans réseau, capacités retirées, no-new-privileges, processus bornés, utilisateur 1000, ressources" 0 "$(sct_options_attendues 4 3g)" sct_options
+    verifier_exact "cs04_$sct_c, $sct_s : un seul montage, en lecture seule" 0 "1 0" sct_montage_ro
+    verifier_exact "cs04_$sct_c, $sct_s : ni --privileged, socket, fichier d'environnement, volume, port, réseau hôte, HOME ni dossier de travail" 1 "" sct_interdits
+  done
+done
+verifier "ca14_CONTAINER_SUITE_CPUS=2 et MEMORY=1g : code 0" 0 "" sct docker FACTORY_CONTAINER_SUITE_CPUS=2 FACTORY_CONTAINER_SUITE_MEMORY=1g -- verifier
+verifier_exact "ca14_ces clés : --cpus 2 et --memory 1g" 0 "$(sct_options_attendues 2 1g)" sct_options
 
 # CA-13 : le fichier livré
 sct_df="$(lire_depot "$depot" factory/docker/Dockerfile)"

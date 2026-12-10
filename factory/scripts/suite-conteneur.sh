@@ -24,6 +24,7 @@ dossier_scripts="$(cd "$(dirname "$0")" && pwd)"
 . "$dossier_scripts/lib-config.sh"
 
 IMAGE=factory-suite:local
+PROCESSUS_MAX=4096 # processus et fils d'exécution simultanés dans le conteneur
 SUITE_HISTORIQUE=factory/scripts/tests/run.sh
 
 usage() { echo "Usage : scripts/suite-conteneur.sh construire | verifier [-- <arguments de build>] | historique" >&2; exit 64; }
@@ -116,9 +117,13 @@ commande_suite() { # commande_suite : la suite, avec ses arguments, est dans $su
   lance=1
   local variable vides=()
   for variable in $VARIABLES_PROXY; do vides+=(--env "$variable="); done
+  # Échéance, notée sur le conteneur : au-delà, il est orphelin.
+  local fin=$(($(date +%s) + CONFIG_DUREE * 60 + 60))
   (
     unset $VARIABLES_PROXY
-    exec "$moteur" run --name "$nom" --pull=never --user 1000:1000 --network none --env FACTORY_EN_CONTENEUR=1 "${vides[@]}" \
+    exec "$moteur" run --rm --name "$nom" --label "factory-suite.fin=$fin" --pull=never --user 1000:1000 --network none \
+      --cap-drop ALL --security-opt no-new-privileges --pids-limit "$PROCESSUS_MAX" --cpus "$CONFIG_CPUS" --memory "$CONFIG_MEMOIRE" \
+      --env FACTORY_EN_CONTENEUR=1 "${vides[@]}" \
       -v "$temporaire/depot:/source:ro" "$IMAGE" bash -c "$PROGRAMME" suite-conteneur "${suite_machine[@]}" </dev/null
   )
 }

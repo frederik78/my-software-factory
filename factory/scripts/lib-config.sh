@@ -341,20 +341,20 @@ config_conteneur_memoire() {
   return 64
 }
 
-# config_conteneur_lire : lit et valide les cinq clés de la suite en conteneur (PRD 035, RG-06 à RG-08) ; met dans CONFIG_SUITE la valeur de CONTAINER_SUITE (yes ou no)
-# et dans CONFIG_MOTEUR celle de CONTAINER_SUITE_ENGINE (auto, docker ou podman).
+# config_conteneur_lire : lit et valide les cinq clés de la suite en conteneur (PRD 035, RG-06 à RG-08) ; met dans CONFIG_SUITE la valeur de CONTAINER_SUITE (yes ou no),
+# dans CONFIG_MOTEUR celle de CONTAINER_SUITE_ENGINE (auto, docker ou podman), dans CONFIG_CPUS, CONFIG_MEMOIRE et CONFIG_DUREE (minutes) les trois autres.
 # Une seule valeur invalide suffit : une ligne sur la sortie d'erreur, qui ne la recopie pas, et code 64 (échec fermé : jamais lue comme le défaut, comme yes ni comme no).
 # Valeurs exactes, sans ancienne valeur à traduire (« oui » est refusé) ; données non fiables, comparées comme texte, jamais évaluées.
 config_conteneur_lire() {
-  CONFIG_SUITE=""; CONFIG_MOTEUR=""
+  CONFIG_SUITE=""; CONFIG_MOTEUR=""; CONFIG_CPUS=""; CONFIG_MEMOIRE=""; CONFIG_DUREE=""
   config_valeur_exacte CONTAINER_SUITE "$CONTAINER_SUITE_DEFAUT" || return 64
   case "$CONFIG_VALEUR" in
     yes|no) CONFIG_SUITE="$CONFIG_VALEUR" ;;
     *) echo "CONTAINER_SUITE invalide : yes ou no attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE)." >&2; return 64 ;;
   esac
-  config_entier CONTAINER_SUITE_CPUS 1 64 || return 64
-  config_conteneur_memoire || return 64
-  config_entier CONTAINER_SUITE_TIMEOUT 1 720 || return 64
+  config_entier CONTAINER_SUITE_CPUS 1 64 || return 64; CONFIG_CPUS="$CONFIG_ENTIER"
+  config_conteneur_memoire || return 64; CONFIG_MEMOIRE="$CONFIG_VALEUR"
+  config_entier CONTAINER_SUITE_TIMEOUT 1 720 || return 64; CONFIG_DUREE="$CONFIG_ENTIER"
   config_valeur_exacte CONTAINER_SUITE_ENGINE "$CONTAINER_SUITE_ENGINE_DEFAUT" || return 64
   case "$CONFIG_VALEUR" in
     auto|docker|podman) CONFIG_MOTEUR="$CONFIG_VALEUR" ;;

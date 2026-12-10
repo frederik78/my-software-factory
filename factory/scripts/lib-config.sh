@@ -86,6 +86,14 @@ END_ISSUE_ALLOWED_SKIPPED_TESTS inconnu unknown"
 CONFIG_CLES="$CONFIG_CLES VERSION_FILE"
 VERSION_FILE_DEFAUT=
 
+# Suite en conteneur (PRD 035) : clés nées en anglais, sans ancien nom.
+CONFIG_CLES="$CONFIG_CLES CONTAINER_SUITE CONTAINER_SUITE_CPUS CONTAINER_SUITE_MEMORY CONTAINER_SUITE_TIMEOUT CONTAINER_SUITE_ENGINE"
+CONTAINER_SUITE_DEFAUT=no         # yes ou no : la suite complète dans un conteneur jetable
+CONTAINER_SUITE_CPUS_DEFAUT=4     # processeurs du conteneur, 1 à 64
+CONTAINER_SUITE_MEMORY_DEFAUT=3g  # mémoire du conteneur, de 512m à 256g
+CONTAINER_SUITE_TIMEOUT_DEFAUT=60 # durée maximale d'une suite en minutes, 1 à 720
+CONTAINER_SUITE_ENGINE_DEFAUT=auto # moteur : auto, docker ou podman
+
 # config_fichier_valeur <fichier> <clé> : affiche la valeur de la clé dans le fichier ; code 1 si le fichier ou la clé est absent.
 config_fichier_valeur() {
   [ -f "$1" ] || return 1
@@ -317,4 +325,51 @@ ages_lire() {
   config_entier MAX_AGE_NEEDS_SPECIFIED 0 999 || exit 64; age_max_besoins_specifie="$CONFIG_ENTIER"
   config_entier HISTORY_DAYS 1 3650 || exit 64; historique_jours="$CONFIG_ENTIER"
   config_entier HISTORY_COMMITS 1 100000 || exit 64; historique_commits="$CONFIG_ENTIER"
+}
+
+# config_conteneur_memoire : valide CONTAINER_SUITE_MEMORY : 1 à 4 chiffres sans zéro initial suivis de m (Mo) ou g (Go), de 512m à 256g. Sinon une ligne sans la valeur, code 64.
+config_conteneur_memoire() {
+  local LC_ALL=C forme='^([1-9][0-9]{0,3})([mg])$'
+  config_valeur_exacte CONTAINER_SUITE_MEMORY "$CONTAINER_SUITE_MEMORY_DEFAUT" || return 64
+  if [[ "$CONFIG_VALEUR" =~ $forme ]]; then
+    case "${BASH_REMATCH[2]}" in
+      m) [ "${BASH_REMATCH[1]}" -ge 512 ] && return 0 ;; # 4 chiffres au plus : toujours sous 256 Go
+      g) [ "${BASH_REMATCH[1]}" -le 256 ] && return 0 ;; # 1g dépasse déjà 512 Mo
+    esac
+  fi
+  echo "CONTAINER_SUITE_MEMORY invalide : 1 à 4 chiffres sans zéro initial suivis de m ou g, de 512m à 256g, attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_MEMORY)." >&2
+  return 64
+}
+
+# config_conteneur_lire : lit et valide les cinq clés de la suite en conteneur (PRD 035, RG-06 à RG-08) ; met dans CONFIG_SUITE la valeur de CONTAINER_SUITE (yes ou no)
+# et dans CONFIG_MOTEUR celle de CONTAINER_SUITE_ENGINE (auto, docker ou podman).
+# Une seule valeur invalide suffit : une ligne sur la sortie d'erreur, qui ne la recopie pas, et code 64 (échec fermé : jamais lue comme le défaut, comme yes ni comme no).
+# Valeurs exactes, sans ancienne valeur à traduire (« oui » est refusé) ; données non fiables, comparées comme texte, jamais évaluées.
+config_conteneur_lire() {
+  CONFIG_SUITE=""; CONFIG_MOTEUR=""
+  config_valeur_exacte CONTAINER_SUITE "$CONTAINER_SUITE_DEFAUT" || return 64
+  case "$CONFIG_VALEUR" in
+    yes|no) CONFIG_SUITE="$CONFIG_VALEUR" ;;
+    *) echo "CONTAINER_SUITE invalide : yes ou no attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE)." >&2; return 64 ;;
+  esac
+  config_entier CONTAINER_SUITE_CPUS 1 64 || return 64
+  config_conteneur_memoire || return 64
+  config_entier CONTAINER_SUITE_TIMEOUT 1 720 || return 64
+  config_valeur_exacte CONTAINER_SUITE_ENGINE "$CONTAINER_SUITE_ENGINE_DEFAUT" || return 64
+  case "$CONFIG_VALEUR" in
+    auto|docker|podman) CONFIG_MOTEUR="$CONFIG_VALEUR" ;;
+    *) echo "CONTAINER_SUITE_ENGINE invalide : auto, docker ou podman attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_ENGINE)." >&2; return 64 ;;
+  esac
+}
+
+# config_moteur_conteneur <auto|docker|podman> : affiche le moteur utilisable (PRD 035, RG-25), « docker » ou « podman », sinon « aucun » ; l'argument est CONFIG_MOTEUR, déjà validé.
+# auto : le premier de docker puis podman présent sur le PATH et dont « info » réussit ; sinon seul le moteur nommé est essayé. Les noms lancés sont les littéraux d'ici,
+# jamais une valeur lue ; « type -P » et « command » écartent une fonction ou un alias de même nom. La sortie de « info » est jetée (elle décrit la machine).
+config_moteur_conteneur() {
+  local candidats moteur
+  case "$1" in auto) candidats="docker podman" ;; docker) candidats="docker" ;; podman) candidats="podman" ;; *) return 64 ;; esac
+  for moteur in $candidats; do
+    if type -P "$moteur" >/dev/null && command "$moteur" info </dev/null >/dev/null 2>&1; then printf '%s\n' "$moteur"; return 0; fi
+  done
+  echo aucun
 }

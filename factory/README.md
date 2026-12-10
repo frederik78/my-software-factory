@@ -37,7 +37,7 @@ Les quatre **phases** d'une issue, comme une chaîne de fabrication. Ce sont des
 | **Livrer** | Définition de fini, PR avec sa preuve, retour de revue externe facultatif, fusion | La session principale, puis vous (fusion) | Skill `/deliver` et décision humaine | `/deliver` étapes 4 bis et 5, `.github/pull_request_template.md` |
 
 ## 2. Prérequis
-- Un dépôt Git, **bash**, **rsync** (macOS ou Linux ; les scripts fonctionnent avec le bash 3.2 de macOS).
+- Un dépôt Git, **bash** et les outils standards livrés avec Git pour Windows (`tar`, `find`…) (macOS ou Linux ; les scripts fonctionnent avec le bash 3.2 de macOS).
 - Claude Code pour les agents et les skills. D'autres outils peuvent lire les prompts et les skills (voir § 9).
 - Une stack au choix : modèles fournis pour `java-maven`, `python` et `node`, squelette neutre pour toute autre (`aucune`) ; voir § 3 et § 8.
 

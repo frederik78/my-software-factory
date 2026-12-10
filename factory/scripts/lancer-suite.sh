@@ -25,7 +25,8 @@
 # État (RG-13) : « etat » = la suite en cours ; « etat <type> <cible> » = l'état pour le HEAD du dossier de la cible, lu dans la dernière ligne du journal (exacte, jamais ailleurs, jamais recopiée) ;
 #   un journal sans ligne « SUITE FIN » exacte et sans suite en cours vaut « ECHEC (interrompue) ». Lecture seule.
 # Dossier propre exigé (RG-14, fichiers non suivis non ignorés compris) ; sinon refus, rien lancé ni écrit. Aucune opération distante.
-# Code de sortie : lancer 0 (lancée), 1 (refus) ; etat 0 (aucune en cours, terminée OK), 1 (terminée en échec, refus), 3 (en cours), 4 (aucune pour la cible) ; 64 usage.
+# Configuration (PRD 035) : « lancer » refuse (64) une clé CONTAINER_SUITE* invalide du dossier de la cible, avant toute suite.
+# Code de sortie : lancer 0 (lancée), 1 (refus) ; etat 0 (aucune en cours, terminée OK), 1 (terminée en échec, refus), 3 (en cours), 4 (aucune pour la cible) ; 64 usage ou configuration invalide.
 set -uo pipefail
 # Langue du lanceur (valeur ou absence), gardée pour la suite (PRD 033, RG-04) : le script lui-même travaille en C.
 if [ "${LC_ALL+x}" = x ]; then langue_definie=1; langue_valeur="$LC_ALL"; else langue_definie=0; langue_valeur=""; fi
@@ -34,6 +35,8 @@ export LC_ALL=C
 chemin_script="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 racine="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$racine" || exit 1
+# shellcheck source=lib-config.sh
+. "$(dirname "$chemin_script")/lib-config.sh"
 
 usage() {
   echo "Usage : scripts/lancer-suite.sh lancer fin-issue|avant-fusion <issue> | lancer docs <branche docs/…> | lancer develop | etat [<type> <cible>]" >&2
@@ -141,6 +144,8 @@ commande_lancer() {
   cible_valide "$type" "$cible" || usage
   git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "Pas un dépôt Git." >&2; exit 64; }
   dossier="$(dossier_de_cible "$type" "$cible")" || refus "dossier de travail introuvable ($cible)"
+  # Configuration de la suite en conteneur (PRD 035, RG-07), lue dans le dossier de la cible : une valeur invalide arrête tout avant journal, verrou et suite.
+  (cd "$dossier" && config_conteneur_lire) || exit 64
   court="$(git -C "$dossier" rev-parse --short HEAD)"
   journal="$dossier/.factory/suites/$(journal_nom "$type" "$cible" "$court")"
   journal_sur "$dossier" "$journal" || refus "emplacement du journal non sûr" # avant l'état du dossier : un lien à la place de .factory y paraît comme un fichier non suivi

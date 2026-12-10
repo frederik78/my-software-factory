@@ -345,7 +345,7 @@ v25_hostile trente_chiffres 'TESTS EN ECHEC : 3 sur 1234567890123456789012345678
 if [ "$v20_reuse" = v20_absente ]; then unset FACTORY_REUSE_SUITE_RESULT; else FACTORY_REUSE_SUITE_RESULT="$v20_reuse"; fi
 fi
 if section "PRD 035 / issue 035-03 : fin-issue.sh refuse une configuration de suite en conteneur invalide (CS-03)" \
-  factory/scripts/fin-issue.sh factory/scripts/lib-config.sh scripts/fin-issue.sh; then
+  docs/prd/001-m.md factory/scripts/fin-issue.sh factory/scripts/lib-config.sh scripts/fin-issue.sh; then
 p="$(nouveau_projet)"; cd "$p" || exit 1
 git init -q .; printf 'build-lance.txt\nappels\n' > .gitignore
 issue_id "$p" 001-01 "En cours" docs/prd/001-m.md "[CA-10]" "[]"

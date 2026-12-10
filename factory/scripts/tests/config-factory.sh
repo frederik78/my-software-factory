@@ -801,6 +801,40 @@ for option in --suite-conteneur --moteur-conteneur; do
   verifier "ca11_$option suivie d'un argument : usage, code 64" 64 "^Usage : .*--suite-conteneur" scripts/config-factory.sh "$option" x
   verifier "ca11_$option suivie d'un argument vide : usage, code 64" 64 "^Usage : .*--suite-conteneur" scripts/config-factory.sh "$option" ""
 done
+
+# CA-12 : bornes des quatre réglages (valeurs du PRD) ; refus à l'égalité exacte du message, donc sans la valeur
+sc_message() { # sc_message <clé> : le message de refus attendu, recopié ici (source indépendante du code)
+  local attendu
+  case "$1" in
+    CONTAINER_SUITE) attendu="yes ou no" ;;
+    CONTAINER_SUITE_CPUS) attendu="entier entre 1 et 64" ;;
+    CONTAINER_SUITE_MEMORY) attendu="1 à 4 chiffres sans zéro initial suivis de m ou g, de 512m à 256g," ;;
+    CONTAINER_SUITE_TIMEOUT) attendu="entier entre 1 et 720" ;;
+    CONTAINER_SUITE_ENGINE) attendu="auto, docker ou podman" ;;
+  esac
+  printf '%s invalide : %s attendu (voir .factory.conf, .factory.local.conf, FACTORY_%s).' "$1" "$attendu" "$1"
+}
+sc_cas() { # sc_cas <clé> <valeur> <accepte|refus> : la valeur vient de FACTORY_<clé>, lue par --suite-conteneur
+  if [ "$3" = accepte ]; then sc_option --suite-conteneur 0 no "" "FACTORY_$1=$2"; else sc_option --suite-conteneur 64 "" "$(sc_message "$1")" "FACTORY_$1=$2"; fi
+}
+sc_serie() { # sc_serie <clé> <accepte|refus> <valeur...>
+  local cle="$1" attendu="$2" v; shift 2
+  for v in "$@"; do verifier "ca12_$cle=« $v » : $attendu" 0 "" sc_cas "$cle" "$v" "$attendu"; done
+}
+sc_serie CONTAINER_SUITE_CPUS accepte 1 4 64
+sc_serie CONTAINER_SUITE_CPUS refus 0 65 04 4.5 -1 '4 ' ''
+sc_serie CONTAINER_SUITE_MEMORY accepte 512m 3g 256g 1g 9999m
+sc_serie CONTAINER_SUITE_MEMORY refus 511m 257g 0g 3G 3 03g '3 g' '' 10000m g 3k -3g 3gg
+sc_serie CONTAINER_SUITE_TIMEOUT accepte 1 60 720
+sc_serie CONTAINER_SUITE_TIMEOUT refus 0 721 1h ''
+sc_serie CONTAINER_SUITE_ENGINE accepte auto docker podman
+sc_serie CONTAINER_SUITE_ENGINE refus Docker rkt ''
+printf 'CONTAINER_SUITE_MEMORY=511m\n' > .factory.conf
+verifier "ca12_valeur refusée venue de .factory.conf : 64, même message" 0 "" sc_option --suite-conteneur 64 "" "$(sc_message CONTAINER_SUITE_MEMORY)"
+printf 'CONTAINER_SUITE_MEMORY=3g\n' > .factory.local.conf
+verifier "ca12_.factory.local.conf valide l'emporte sur la valeur refusée de .factory.conf" 0 "" sc_option --suite-conteneur 0 no ""
+rm -f .factory.conf .factory.local.conf
+verifier "ca12_clés absentes : les défauts sont acceptés (code 0)" 0 "" sc_option --suite-conteneur 0 no ""
 fi
 
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

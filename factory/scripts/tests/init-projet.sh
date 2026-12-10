@@ -37,7 +37,7 @@ grep -q 'scripts/verify-clean.sh' .github/workflows/ci.yml && ! grep -q 'uses: a
 fi
 if section "init-projet.sh liens symboliques" \
   factory/init-projet.sh factory/scripts/tests/ref/init-projet-avant.sh 'factory/*' AGENTS.md backlog.md docs/issues docs/issues/README.md docs/lessons.md 'scripts/*'; then
-p="$(mktemp -d "$racine_tmp/ls.XXXXXX")"
+p="$(mktemp -d "$racine_tmp/ls.XXXXXX")"; p="$(cd -P "$p" && pwd)" || exit 1 # chemin physique : sinon le « // » du TMPDIR de macOS et /var -> /private/var cachent une cible citée
 lien_nb=0
 nouveau_lien() { # nouveau_lien : projet jetable dans un conteneur (hors = dossier hors du projet), on s'y place ; range dans proj, cont, hors
   garde_ecriture nouveau_lien "${p:-}" || return $?
@@ -48,6 +48,9 @@ lancer_init() { sortie="$(./factory/init-projet.sh "$@" 2>&1)" && code=0 || code
 snap() { # snap <dossier> [<exclu>] : liste et sommes de contrôle de l'arborescence
   local dir="$1" ex="${2:-$1/__aucun__}"
   { find "$dir" -path "$ex" -prune -o -print | LC_ALL=C sort; find "$dir" -path "$ex" -prune -o -type f -exec cksum {} + | LC_ALL=C sort; }
+}
+hors_hooks() { # hors_hooks : la sortie sans les deux seules lignes qui nomment le projet lui-même (hooks posés par factory/sync.sh), écartées à l'identique
+  printf '%s\n' "$sortie" | grep -vxF -e "Hook installé : pre-merge-commit ($proj/.git/hooks/pre-merge-commit)" -e "Hook installé : pre-commit ($proj/.git/hooks/pre-commit)"
 }
 refus() { printf 'refusé     %s : lien symbolique, rien n'"'"'est écrit' "$1"; }
 
@@ -157,7 +160,9 @@ for cible in hors parent racine circulaire pendant; do
     [ "$(snap "$surveille" "${ex:-$surveille/__aucun__}")" = "$avant" ] && ok "cs03_lien_${cible}_${dest} : arborescence et sommes inchangées" || ko "cs03_lien_${cible}_${dest} : dossier visé modifié"
     if [ "$cible" = parent ]; then cite="$cont"; else cite="$vise"; fi
     [ "$cible" = circulaire ] && cite="$cont" # la cible d'un lien circulaire est le chemin lui-même : on vérifie seulement le dossier du conteneur
-    ! printf '%s' "$sortie" | grep_entier -F -- "$cite" && ok "cs03_lien_${cible}_${dest} : aucun message ne cite la cible" || ko "cs03_lien_${cible}_${dest} : cible citée" "$(printf '%s' "$sortie" | grep -F -- "$cite" | head -2)"
+    ecrit=("$cite"); [ "$cible" != parent ] || ecrit+=("..") # parent : ni le dossier visé, ni le texte du lien
+    citees="$(for c in "${ecrit[@]}"; do hors_hooks | grep -F -- "$c"; done)"
+    [ -z "$citees" ] && ok "cs03_lien_${cible}_${dest} : aucun message ne cite la cible" || ko "cs03_lien_${cible}_${dest} : cible citée" "$(printf '%s' "$citees" | head -2)"
   done
 done
 fi

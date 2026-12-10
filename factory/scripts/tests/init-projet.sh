@@ -36,7 +36,7 @@ verifier "sans --stack : squelette et rappel de créer .factory-verify" 0 "crée
 grep -q 'scripts/verify-clean.sh' .github/workflows/ci.yml && ! grep -q 'uses: actions/setup-' .github/workflows/ci.yml && [ ! -e .factory-verify ] && ok "stack aucune : CI neutre, pas de .factory-verify imposé" || ko "stack aucune"
 fi
 if section "init-projet.sh liens symboliques" \
-  factory/init-projet.sh factory/scripts/tests/ref/init-projet-avant.sh; then
+  factory/init-projet.sh factory/scripts/tests/ref/init-projet-avant.sh 'factory/*' AGENTS.md backlog.md docs/issues docs/issues/README.md docs/lessons.md 'scripts/*'; then
 p="$(mktemp -d "$racine_tmp/ls.XXXXXX")"
 lien_nb=0
 nouveau_lien() { # nouveau_lien : projet jetable dans un conteneur (hors = dossier hors du projet), on s'y place ; range dans proj, cont, hors

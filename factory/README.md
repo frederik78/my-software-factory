@@ -132,6 +132,7 @@ Pour savoir dans quel ordre les scripts s'exécutent pendant une livraison (et p
 | `scripts/worktree-issue.sh creer\|nettoyer\|lister\|initialiser` | Une issue dans son propre dossier de travail (`git worktree`), sur sa branche ; `nettoyer` après la fusion |
 | `scripts/config-factory.sh [--max-iterations\|--nettoyage-apres-fusion\|--besoin-fait-auto\|--demarrage-auto]` | Configuration effective de la factory (`.factory.conf`, `.factory.local.conf`, variables `FACTORY_*`) ; `--max-iterations` : limite des revues ; `--nettoyage-apres-fusion`, `--besoin-fait-auto`, `--demarrage-auto` : les trois autorisations de la session (1.39.0) |
 | `scripts/verdict-revue.sh [--] <fichier>` | Verdict d'un rapport de revue (`APPROUVÉ`, `CHANGEMENTS DEMANDÉS` ou `INCONNU`), lu sur sa première ligne `VERDICT: …` (1.23.0) |
+| `scripts/valider-rapport.sh <rôle> <fichier>` | Vérifie le bloc lisible par machine d'un rapport de relecteur (rôle `relecteur` seulement ; lecture seule ; codes 0 valide, 1 refusé, 64 usage) |
 | `scripts/notifier.sh --sujet S [--corps-fichier F] \| --test` | Courriel par la commande configurée (issue bloquée après `MAX_ITERATIONS_REVUE` revues, carte « pour l'humain » en tête du corps) ; `--test` : message d'essai |
 | `scripts/maj-skills.sh [--source D]` | Compare `factory/skills/` à mattpocock/skills (clone jetable, ou dossier local avec `--source`) : lignes `ABSENT <skill>` et `ECART <skill>`, puis `SKILLS : <a> absent(s), <e> écart(s)` ; lecture seule |
 | `factory/scripts/tests/run.sh [--section <texte>]... \| --touchees <base> \| --lister-sections` | Tests des scripts de la factory (lancer pour le nombre courant) : sans option la suite complète, avec une option les seules sections choisies (`--touchees <base>` : celles que touche `<base>..HEAD`) et un résumé `TESTS PARTIELS …` (1.34.0) |
@@ -140,7 +141,7 @@ Pour savoir dans quel ordre les scripts s'exécutent pendant une livraison (et p
 | `./factory/init-projet.sh [--sans-claude]` | Initialise un projet (sans rien écraser) ; `--sans-claude` : ni `CLAUDE.md` ni `.claude/` |
 
 ### Détail des scripts
-Trente-trois scripts, en trois groupes : mise en place (3), contrôle et suivi d'une livraison (19), outils internes (11). L'ordre dans lequel ils s'enchaînent pendant une livraison est donné par le tableau « Ordre d'exécution d'une livraison », juste après ce paragraphe. Les `scripts/*.sh` à la racine d'un projet sont des liens vers `factory/scripts/` : la source est unique.
+Trente-quatre scripts, en trois groupes : mise en place (3), contrôle et suivi d'une livraison (20), outils internes (11). L'ordre dans lequel ils s'enchaînent pendant une livraison est donné par le tableau « Ordre d'exécution d'une livraison », juste après ce paragraphe. Les `scripts/*.sh` à la racine d'un projet sont des liens vers `factory/scripts/` : la source est unique.
 
 **Ordre d'exécution d'une livraison**
 

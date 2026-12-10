@@ -477,7 +477,7 @@ f9_cas() {
   src="$(nouveau_projet)"; t="$(mktemp -d "$racine_tmp/f9.XXXXXX")"; f9_d="$t/distant.git"; f9_p="$t/clone"
   printf -- '---\nid: 001-01\ntitre: T\nprd: docs/prd/1.md\nstatut: À faire\ndepend_de: []\ncriteres: [CA-1]\nbranche: feat/f\n---\n' > "$src/docs/issues/001-01-x.md"
   git -C "$src" init -q -b "$1" . && git -C "$src" add -A && f9g -C "$src" commit -qm init &&
-    git clone -q --bare "$src" "$f9_d" && git clone -q "$f9_d" "$f9_p" || return 1
+    f9g clone -q --bare "$src" "$f9_d" && f9g clone -q "$f9_d" "$f9_p" || return 1 # distant et clone : chemins locaux jetables, aucun réseau
   f9_p="$(cd "$f9_p" && pwd -P)"; f9_b="$(git -C "$f9_p" rev-parse HEAD)"
   (cd "$f9_p" && scripts/worktree-issue.sh creer 001-01 >/dev/null 2>&1) && f9g -C "$f9_p-001-01" commit -q --allow-empty -m travail || return 1
   f9_w="$(git -C "$f9_p" rev-parse refs/heads/feat/f)"
@@ -486,7 +486,7 @@ f9_cas() {
 f9_confondus() { # f9_confondus <nom> <variante> : vrai si le système de fichiers des tests tient les deux noms pour un seul fichier
   local t; t="$(mktemp -d "$racine_tmp/f9fs.XXXXXX")"; : > "$t/$1"; [ -e "$t/$2" ]
 }
-f9_mesure() { # f9_mesure <base> <variante> : ce que fait un « git fetch origin » ordinaire (sur une copie du clone) ; mesure complète ou cas équivalent selon le système de fichiers
+f9_mesure() { # f9_mesure <base> <variante> : ce que fait un fetch ordinaire d'origin (sur une copie du clone) ; mesure complète ou cas équivalent selon le système de fichiers
   local c lu
   c="$(mktemp -d "$racine_tmp/f9m.XXXXXX")/copie"; cp -R "$f9_p" "$c" || return 1
   git -C "$c" fetch -q origin || return 1
@@ -509,7 +509,7 @@ for f9 in "master MASTER" "master maſter" "develop DEVELOP" "main MAIN"; do
   read -r f9n f9v <<<"$f9"
   f9_cas "$f9n" "$f9v" || ko "ca09_préalable $f9v : distant et clone jetables" "création impossible"
   git -C "$f9_p" remote set-head origin -d
-  verifier "ca09_mesure $f9v : après un git fetch ordinaire, origin/$f9n (écrasé si le système confond les noms, intact sinon)" 0 "" f9_mesure "$f9n" "$f9v"
+  verifier "ca09_mesure $f9v : après un fetch ordinaire, origin/$f9n (écrasé si le système confond les noms, intact sinon)" 0 "" f9_mesure "$f9n" "$f9v"
   verifier_exact "ca09_nettoyer $f9v (base $f9n) : fusionnée dans la seule variante, refus sans --force, code 1" 0 "$(f9_refus "$f9n")" f9_nettoyer
   verifier "ca09_nettoyer $f9v (base $f9n) : origin/$f9n vaut le commit de $f9n du distant" 0 "" test "$(f9_origine "$f9n")" = "$f9_b"
   verifier "ca09_nettoyer $f9v (base $f9n) : ni le dossier ni la branche ne sont supprimés" 0 "" f9_intact
@@ -519,10 +519,10 @@ for f9v in MASTER maſter; do
   f9_cas master "$f9v" || ko "ca09_préalable $f9v : distant et clone jetables" "création impossible"
   verifier_exact "ca09_nettoyer $f9v (base origin/master) : refus, code 1" 0 "$(f9_refus origin/master)" f9_nettoyer
   verifier "ca09_nettoyer $f9v (base origin/master) : origin/master vaut le commit de master du distant, branche intacte" 0 "" eval '[ "$(f9_origine master)" = "$f9_b" ] && f9_intact'
-  # Un git fetch ordinaire a déjà eu lieu avant nettoyer (référence peut-être déjà écrasée).
+  # Un fetch ordinaire a déjà eu lieu avant nettoyer (référence peut-être déjà écrasée).
   f9_cas master "$f9v" && git -C "$f9_p" fetch -q origin && git -C "$f9_p" remote set-head origin -d || ko "ca09_préalable $f9v : fetch préalable" "création impossible"
-  verifier_exact "ca09_nettoyer $f9v après un git fetch déjà fait : refus, code 1" 0 "$(f9_refus master)" f9_nettoyer
-  verifier "ca09_nettoyer $f9v après un git fetch déjà fait : origin/master réparé, branche intacte" 0 "" eval '[ "$(f9_origine master)" = "$f9_b" ] && f9_intact'
+  verifier_exact "ca09_nettoyer $f9v après un fetch déjà fait : refus, code 1" 0 "$(f9_refus master)" f9_nettoyer
+  verifier "ca09_nettoyer $f9v après un fetch déjà fait : origin/master réparé, branche intacte" 0 "" eval '[ "$(f9_origine master)" = "$f9_b" ] && f9_intact'
   # Le même, distant devenu injoignable : la référence gardée en local ne sert pas à conclure.
   f9_cas master "$f9v" && git -C "$f9_p" fetch -q origin && git -C "$f9_p" remote set-head origin -d && git -C "$f9_p" remote set-url origin "$racine_tmp/f9-absent.git" || ko "ca09_préalable $f9v : distant injoignable" "création impossible"
   verifier_exact "ca09_nettoyer $f9v, distant injoignable : refus, code 1" 0 "$(f9_refus master)" f9_nettoyer

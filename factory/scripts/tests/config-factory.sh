@@ -67,7 +67,12 @@ HISTORY_COMMITS=1000
 BASH_TEST_FUNCTIONS=verifier verdict_cas
 TESTS_DIR=
 REUSE_SUITE_RESULT=yes
-VERSION_FILE=" scripts/config-factory.sh
+VERSION_FILE=
+CONTAINER_SUITE=no
+CONTAINER_SUITE_CPUS=4
+CONTAINER_SUITE_MEMORY=3g
+CONTAINER_SUITE_TIMEOUT=60
+CONTAINER_SUITE_ENGINE=auto" scripts/config-factory.sh
 verifier "option inconnue = 64 et usage" 64 "^Usage" scripts/config-factory.sh --bidon
 printf 'NOTIFICATION_RECIPIENT=commun@example.com\nNOTIFICATION_COMMAND=sendmail -oi\n' >> .factory.conf; printf 'NOTIFICATION_RECIPIENT=\n' > .factory.local.conf
 out="$(scripts/config-factory.sh)"; printf '%s\n' "$out" | grep_entier -x 'NOTIFICATION_RECIPIENT=' && ok "valeur vide dans .factory.local.conf : efface la valeur de .factory.conf (désactivation locale)" || ko "valeur vide locale prioritaire" "$(scripts/config-factory.sh | tr '\n' '|')"
@@ -321,7 +326,12 @@ HISTORY_COMMITS=1000
 BASH_TEST_FUNCTIONS=verifier verdict_cas
 TESTS_DIR=
 REUSE_SUITE_RESULT=yes
-VERSION_FILE=" # REUSE_SUITE_RESULT : clé ajoutée par le PRD 013 (013-02), dernière de la liste
+VERSION_FILE=
+CONTAINER_SUITE=no
+CONTAINER_SUITE_CPUS=4
+CONTAINER_SUITE_MEMORY=3g
+CONTAINER_SUITE_TIMEOUT=60
+CONTAINER_SUITE_ENGINE=auto" # REUSE_SUITE_RESULT : clé ajoutée par le PRD 013 (013-02), dernière de la liste
 liste_sans_nouvelles() { scripts/config-factory.sh | grep -v -x -e 'CLEANUP_AFTER_MERGE=.*' -e 'AUTO_CLOSE_NEED=.*' -e 'AUTO_START=.*'; }
 verifier_exact "ca03_sans option, sans clé : les autres lignes sont celles d'avant, dans le même ordre" 0 "$ancienne_liste" liste_sans_nouvelles
 verifier_exact "ca03_sans option, sans clé : CLEANUP_AFTER_MERGE=no, AUTO_CLOSE_NEED=no, AUTO_START=no" 0 "AUTO_CLOSE_NEED=no
@@ -732,6 +742,166 @@ v20_modele() { # v20_modele : le modèle copié tel quel donne la configuration 
 }
 verifier "ca15_modèle de .factory.conf copié : valeurs par défaut en anglais, sortie d'erreur vide" 0 "" v20_modele
 rm -f .factory.conf
+fi
+
+if section "PRD 035 / issue 035-03 : CONTAINER_SUITE, réglages du conteneur et choix du moteur (CA-09 à CA-12, CA-32, CS-03)" \
+  .factory.conf factory/templates/.factory.conf factory/scripts/config-factory.sh factory/scripts/lib-config.sh scripts/config-factory.sh; then
+p="$(nouveau_projet)"; cd "$p" || exit 1
+
+# CA-09
+verifier_exact "ca09_sans la clé : --suite-conteneur affiche no, rien d'autre" 0 "no" scripts/config-factory.sh --suite-conteneur
+printf 'CONTAINER_SUITE=yes\n' > .factory.conf
+verifier_exact "ca09_CONTAINER_SUITE=yes dans .factory.conf : yes" 0 "yes" scripts/config-factory.sh --suite-conteneur
+printf 'CONTAINER_SUITE=no\n' > .factory.conf
+verifier_exact "ca09_CONTAINER_SUITE=no dans .factory.conf : no" 0 "no" scripts/config-factory.sh --suite-conteneur
+rm -f .factory.conf
+verifier_exact "ca09_le .factory.conf de ce dépôt contient CONTAINER_SUITE=yes, une seule affectation" 0 "CONTAINER_SUITE=yes" sh -c 'printf "%s\n" "$1" | grep -E "^[[:space:]]*CONTAINER_SUITE[[:space:]]*="' sh "$(lire_depot "$depot" .factory.conf)"
+verifier_exact "ca09_le modèle factory/templates/.factory.conf contient CONTAINER_SUITE=no, une seule affectation" 0 "CONTAINER_SUITE=no" sh -c 'printf "%s\n" "$1" | grep -E "^[[:space:]]*CONTAINER_SUITE[[:space:]]*="' sh "$(lire_depot "$depot" factory/templates/.factory.conf)"
+sc_commentaire() { # sc_commentaire : les lignes de commentaire contiguës juste au-dessus de CONTAINER_SUITE= dans le modèle
+  lire_depot "$depot" factory/templates/.factory.conf | awk '/^#/ { b = b $0 "\n"; next } index($0, "CONTAINER_SUITE=") == 1 { printf "%s", b; exit } { b = "" }'
+}
+verifier "ca09_le commentaire du modèle dit ce que fait CONTAINER_SUITE, ses valeurs et son défaut" 0 "" grep_entier -xF "# Suite de tests dans un conteneur jetable (Docker ou Podman) : CONTAINER_SUITE=yes la demande, no la fait tourner sur la machine. Exactement yes ou no (minuscules), défaut no ; autre valeur, vide comprise : refus (code 64)." <<< "$(sc_commentaire)"
+
+# CA-10 : priorité des sources, variable présente et vide, dernière ligne d'un fichier
+sc_invalide="CONTAINER_SUITE invalide : yes ou no attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE)."
+sc_option() { # sc_option <option> <code attendu> <sortie standard attendue> <sortie d'erreur attendue> [VARIABLE=valeur...] : les deux sorties à l'égalité exacte
+  local option="$1" code="$2" out="$3" err="$4" obtenu; shift 4
+  env ${1+"$@"} scripts/config-factory.sh "$option" > "$p/sc-out" 2> "$p/sc-err"; obtenu=$?
+  [ "$obtenu" -eq "$code" ] && [ "$(cat "$p/sc-out")" = "$out" ] && [ "$(cat "$p/sc-err")" = "$err" ] && return 0
+  echo "code $obtenu ; sortie : $(head -c 200 "$p/sc-out") ; erreur : $(head -c 300 "$p/sc-err")"; return 1
+}
+printf 'CONTAINER_SUITE=yes\n' > .factory.conf; printf 'CONTAINER_SUITE=no\n' > .factory.local.conf
+verifier "ca10_.factory.local.conf (no) l'emporte sur .factory.conf (yes)" 0 "" sc_option --suite-conteneur 0 no ""
+verifier "ca10_FACTORY_CONTAINER_SUITE=yes l'emporte sur les deux fichiers" 0 "" sc_option --suite-conteneur 0 yes "" FACTORY_CONTAINER_SUITE=yes
+verifier "ca10_FACTORY_CONTAINER_SUITE présente et vide l'emporte et donne le code 64" 0 "" sc_option --suite-conteneur 64 "" "$sc_invalide" FACTORY_CONTAINER_SUITE=
+rm -f .factory.local.conf; printf 'CONTAINER_SUITE=no\nCONTAINER_SUITE=yes\n' > .factory.conf
+verifier "ca10_deux lignes de la clé : la dernière l'emporte (no puis yes)" 0 "" sc_option --suite-conteneur 0 yes ""
+printf 'CONTAINER_SUITE=yes\nCONTAINER_SUITE=no\n' > .factory.local.conf
+verifier "ca10_deux lignes de la clé : la dernière l'emporte (yes puis no, .factory.local.conf)" 0 "" sc_option --suite-conteneur 0 no ""
+rm -f .factory.conf .factory.local.conf
+for v in YES Yes oui non 1 true 'yes ' ' yes' 'yes no' $'yes\n'; do
+  verifier "ca10_FACTORY_CONTAINER_SUITE=« $(printf '%s' "$v" | tr '\n' '~') » : 64, message sans la valeur, jamais lue comme yes ni no" 0 "" sc_option --suite-conteneur 64 "" "$sc_invalide" "FACTORY_CONTAINER_SUITE=$v"
+done
+
+# CA-11 : la liste sans option, et les deux options suivies d'un argument
+sc_liste() { scripts/config-factory.sh | grep '^CONTAINER_SUITE'; }
+verifier_exact "ca11_liste sans option, sans clé : les cinq clés à leurs défauts (no, 4, 3g, 60, auto)" 0 "CONTAINER_SUITE=no
+CONTAINER_SUITE_CPUS=4
+CONTAINER_SUITE_MEMORY=3g
+CONTAINER_SUITE_TIMEOUT=60
+CONTAINER_SUITE_ENGINE=auto" sc_liste
+printf 'CONTAINER_SUITE=yes\nCONTAINER_SUITE_CPUS=2\nCONTAINER_SUITE_MEMORY=1g\n' > .factory.conf; printf 'CONTAINER_SUITE_TIMEOUT=30\n' > .factory.local.conf
+verifier_exact "ca11_liste sans option : les cinq clés avec leurs valeurs lues (fichiers et variable)" 0 "CONTAINER_SUITE=yes
+CONTAINER_SUITE_CPUS=2
+CONTAINER_SUITE_MEMORY=1g
+CONTAINER_SUITE_TIMEOUT=30
+CONTAINER_SUITE_ENGINE=podman" env FACTORY_CONTAINER_SUITE_ENGINE=podman sh -c 'scripts/config-factory.sh | grep "^CONTAINER_SUITE"'
+rm -f .factory.conf .factory.local.conf
+for option in --suite-conteneur --moteur-conteneur; do
+  verifier "ca11_$option suivie d'un argument : usage, code 64" 64 "^Usage : .*--suite-conteneur" scripts/config-factory.sh "$option" x
+  verifier "ca11_$option suivie d'un argument vide : usage, code 64" 64 "^Usage : .*--suite-conteneur" scripts/config-factory.sh "$option" ""
+done
+
+# CA-12 : bornes des quatre réglages (valeurs du PRD) ; refus à l'égalité exacte du message, donc sans la valeur
+sc_message() { # sc_message <clé> : le message de refus attendu, recopié ici (source indépendante du code)
+  local attendu
+  case "$1" in
+    CONTAINER_SUITE) attendu="yes ou no" ;;
+    CONTAINER_SUITE_CPUS) attendu="entier entre 1 et 64" ;;
+    CONTAINER_SUITE_MEMORY) attendu="1 à 4 chiffres sans zéro initial suivis de m ou g, de 512m à 256g," ;;
+    CONTAINER_SUITE_TIMEOUT) attendu="entier entre 1 et 720" ;;
+    CONTAINER_SUITE_ENGINE) attendu="auto, docker ou podman" ;;
+  esac
+  printf '%s invalide : %s attendu (voir .factory.conf, .factory.local.conf, FACTORY_%s).' "$1" "$attendu" "$1"
+}
+sc_cas() { # sc_cas <clé> <valeur> <accepte|refus> : la valeur vient de FACTORY_<clé>, lue par --suite-conteneur
+  if [ "$3" = accepte ]; then sc_option --suite-conteneur 0 no "" "FACTORY_$1=$2"; else sc_option --suite-conteneur 64 "" "$(sc_message "$1")" "FACTORY_$1=$2"; fi
+}
+sc_serie() { # sc_serie <clé> <accepte|refus> <valeur...>
+  local cle="$1" attendu="$2" v; shift 2
+  for v in "$@"; do verifier "ca12_$cle=« $v » : $attendu" 0 "" sc_cas "$cle" "$v" "$attendu"; done
+}
+sc_serie CONTAINER_SUITE_CPUS accepte 1 4 64
+sc_serie CONTAINER_SUITE_CPUS refus 0 65 04 4.5 -1 '4 ' ''
+sc_serie CONTAINER_SUITE_MEMORY accepte 512m 3g 256g 1g 9999m
+sc_serie CONTAINER_SUITE_MEMORY refus 511m 257g 0g 3G 3 03g '3 g' '' 10000m g 3k -3g 3gg
+sc_serie CONTAINER_SUITE_TIMEOUT accepte 1 60 720
+sc_serie CONTAINER_SUITE_TIMEOUT refus 0 721 1h ''
+sc_serie CONTAINER_SUITE_ENGINE accepte auto docker podman
+sc_serie CONTAINER_SUITE_ENGINE refus Docker rkt ''
+printf 'CONTAINER_SUITE_MEMORY=511m\n' > .factory.conf
+verifier "ca12_valeur refusée venue de .factory.conf : 64, même message" 0 "" sc_option --suite-conteneur 64 "" "$(sc_message CONTAINER_SUITE_MEMORY)"
+printf 'CONTAINER_SUITE_MEMORY=3g\n' > .factory.local.conf
+verifier "ca12_.factory.local.conf valide l'emporte sur la valeur refusée de .factory.conf" 0 "" sc_option --suite-conteneur 0 no ""
+rm -f .factory.conf .factory.local.conf
+verifier "ca12_clés absentes : les défauts sont acceptés (code 0)" 0 "" sc_option --suite-conteneur 0 no ""
+
+# CA-32 : choix du moteur. PATH fermé : les seuls outils nécessaires (liens) et des faux moteurs, jamais un vrai docker ou podman de la machine.
+sc_bin="$(mktemp -d "$racine_tmp/moteurs.XXXXXX")"; mkdir "$sc_bin/base" "$sc_bin/docker" "$sc_bin/podman" "$sc_bin/rkt"
+for outil in bash dirname awk; do ln -s "$(command -v "$outil")" "$sc_bin/base/$outil"; done
+for outil in docker podman rkt; do faux_moteur "$sc_bin/$outil/$outil"; done
+export FAUX_JOURNAL="$sc_bin/appels"
+sc_moteur() { # sc_moteur <attendu : docker|podman|aucun> <dossiers de faux moteurs, séparés par des espaces> [VARIABLE=valeur...] : sortie exacte, sortie d'erreur vide, code 0
+  local attendu="$1" chemin="" d; for d in $2; do chemin="$chemin$sc_bin/$d:"; done; shift 2
+  : > "$FAUX_JOURNAL"; sc_option --moteur-conteneur 0 "$attendu" "" "PATH=$chemin$sc_bin/base" ${1+"$@"}
+}
+sc_appels() { [ "$(tr '\n' '|' < "$FAUX_JOURNAL")" = "$1" ] || { echo "appels : $(tr '\n' '|' < "$FAUX_JOURNAL")"; return 1; }; } # sc_appels <appels attendus, « nom arguments| »>
+verifier "ca32_seul un faux docker : docker" 0 "" sc_moteur docker docker
+verifier "ca32_seul un faux podman : podman" 0 "" sc_moteur podman podman
+verifier "ca32_les deux : docker" 0 "" sc_moteur docker "docker podman"
+verifier "ca32_les deux, docker répond : seul « docker info » est appelé" 0 "" sc_appels "docker info|"
+verifier "ca32_aucun moteur : aucun" 0 "" sc_moteur aucun ""
+verifier "ca32_les deux, « docker info » échoue : podman" 0 "" sc_moteur podman "docker podman" FAUX_DOCKER_INFO=1
+verifier "ca32_les deux, « docker info » échoue : docker puis podman essayés par « info »" 0 "" sc_appels "docker info|podman info|"
+verifier "ca32_les deux en échec : aucun" 0 "" sc_moteur aucun "docker podman" FAUX_DOCKER_INFO=1 FAUX_PODMAN_INFO=1
+verifier "ca32_CONTAINER_SUITE_ENGINE=auto explicite : comme absent" 0 "" sc_moteur docker "docker podman" FACTORY_CONTAINER_SUITE_ENGINE=auto
+verifier "ca32_CONTAINER_SUITE_ENGINE=podman, les deux présents : podman" 0 "" sc_moteur podman "docker podman" FACTORY_CONTAINER_SUITE_ENGINE=podman
+verifier "ca32_CONTAINER_SUITE_ENGINE=podman : docker n'est jamais appelé" 0 "" sc_appels "podman info|"
+verifier "ca32_CONTAINER_SUITE_ENGINE=docker, seul podman présent : aucun" 0 "" sc_moteur aucun podman FACTORY_CONTAINER_SUITE_ENGINE=docker
+verifier "ca32_CONTAINER_SUITE_ENGINE=docker, seul podman présent : podman n'est pas appelé" 0 "" sc_appels ""
+printf 'CONTAINER_SUITE_ENGINE=podman\n' > .factory.conf
+verifier "ca32_CONTAINER_SUITE_ENGINE=podman dans .factory.conf : podman" 0 "" sc_moteur podman "docker podman"
+rm -f .factory.conf
+verifier "ca32_une fonction shell exportée « docker » n'est pas un moteur du PATH : aucun" 0 "" sc_moteur aucun "" 'BASH_FUNC_docker%%=() { return 0; }'
+chmod -x "$sc_bin/rkt/rkt"; cp "$sc_bin/rkt/rkt" "$sc_bin/rkt/docker"
+verifier "ca32_un fichier « docker » non exécutable n'est pas un moteur : aucun" 0 "" sc_moteur aucun rkt
+chmod +x "$sc_bin/rkt/rkt"; rm -f "$sc_bin/rkt/docker"
+sc_hors_liste() { : > "$FAUX_JOURNAL"; sc_option --moteur-conteneur 64 "" "$(sc_message CONTAINER_SUITE_ENGINE)" "PATH=$sc_bin/rkt:$sc_bin/base" FACTORY_CONTAINER_SUITE_ENGINE=rkt && sc_appels ""; }
+verifier "ca32_moteur hors liste blanche (rkt, pourtant sur le PATH) : 64, jamais appelé" 0 "" sc_hors_liste
+
+# CS-03 : valeurs hostiles pour chacune des cinq clés, lues par les deux options ; fin-issue.sh et lancer-suite.sh : dans leurs fichiers de tests
+sc_long="$(awk 'BEGIN { for (i = 0; i < 100000; i++) printf "a" }')"
+sc_cs03() { # sc_cs03 <env|conf|local> <clé> <valeur> : 64 et le message exact par les deux options, rien sur la sortie standard, aucun appel au moteur, aucun fichier « marque »
+  local option args=()
+  rm -f .factory.conf .factory.local.conf marque; : > "$FAUX_JOURNAL"
+  case "$1" in env) args=("FACTORY_$2=$3") ;; conf) printf '%s=%s\n' "$2" "$3" > .factory.conf ;; local) printf '%s=%s\n' "$2" "$3" > .factory.local.conf ;; esac
+  for option in --suite-conteneur --moteur-conteneur; do
+    sc_option "$option" 64 "" "$(sc_message "$2")" "PATH=$sc_bin/docker:$sc_bin/podman:$PATH" ${args[@]+"${args[@]}"} || return 1
+  done
+  [ ! -e marque ] && sc_appels ""
+}
+for cle in CONTAINER_SUITE CONTAINER_SUITE_CPUS CONTAINER_SUITE_MEMORY CONTAINER_SUITE_TIMEOUT CONTAINER_SUITE_ENGINE; do
+  for v in 'yes;touch marque' '$(touch marque)' '`touch marque`' '*' '--help' 'YES' ' yes' $'yes\nno' '' "$sc_long"; do
+    verifier "cs03_FACTORY_$cle=« $(printf '%s' "${v:0:20}" | tr '\n' '~') » : 64, message sans la valeur, rien exécuté, moteur non appelé" 0 "" sc_cs03 env "$cle" "$v"
+  done
+  # dans un fichier, une valeur tient sur une ligne et ses espaces de bord sont retirés par le lecteur (règle existante) : « deux lignes » et « espace initial » ne valent que pour la variable
+  for v in 'yes;touch marque' '$(touch marque)' '`touch marque`' '*' '--help' 'YES' '' "$sc_long"; do
+    for mode in conf local; do
+      verifier "cs03_$cle=« ${v:0:20} » ($mode) : 64, message sans la valeur, rien exécuté, moteur non appelé" 0 "" sc_cs03 "$mode" "$cle" "$v"
+    done
+  done
+done
+printf 'CONTAINER_SUITE=$(touch marque)\nCONTAINER_SUITE_CPUS=`touch marque`\nCONTAINER_SUITE_ENGINE=yes;touch marque\n' > .factory.conf
+verifier "cs03_liste sans option, valeurs hostiles : affichées telles que lues (code 0), rien exécuté" 0 "" sh -c 'scripts/config-factory.sh >/dev/null 2>&1 && [ ! -e marque ]'
+rm -f .factory.conf marque
+
+# Isolement de la suite : une variable FACTORY_CONTAINER_SUITE* du poste (par exemple « no » pour désactiver le conteneur) ne doit pas fausser les cas
+sc_isolee() { # sc_isolee <clé> : les lignes « unset » de lib/entete.sh retirent FACTORY_<clé> de l'environnement
+  env "FACTORY_$1=x" bash -c 'eval "$(grep "^unset FACTORY_" "$1")"; v="FACTORY_$2"; [ -z "${!v+x}" ]' sh "$ici/lib/entete.sh" "$1"
+}
+for cle in $(scripts/config-factory.sh | sed -n 's/^\(CONTAINER_SUITE[A-Z_]*\)=.*/\1/p'); do
+  verifier "ca10_la suite retire FACTORY_$cle de l'environnement appelant" 0 "" sc_isolee "$cle"
+done
 fi
 
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

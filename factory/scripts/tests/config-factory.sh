@@ -67,7 +67,8 @@ HISTORY_COMMITS=1000
 BASH_TEST_FUNCTIONS=verifier verdict_cas
 TESTS_DIR=
 REUSE_SUITE_RESULT=yes
-VERSION_FILE=" scripts/config-factory.sh
+VERSION_FILE=
+CONTAINER_SUITE=no" scripts/config-factory.sh
 verifier "option inconnue = 64 et usage" 64 "^Usage" scripts/config-factory.sh --bidon
 printf 'NOTIFICATION_RECIPIENT=commun@example.com\nNOTIFICATION_COMMAND=sendmail -oi\n' >> .factory.conf; printf 'NOTIFICATION_RECIPIENT=\n' > .factory.local.conf
 out="$(scripts/config-factory.sh)"; printf '%s\n' "$out" | grep_entier -x 'NOTIFICATION_RECIPIENT=' && ok "valeur vide dans .factory.local.conf : efface la valeur de .factory.conf (désactivation locale)" || ko "valeur vide locale prioritaire" "$(scripts/config-factory.sh | tr '\n' '|')"
@@ -321,7 +322,8 @@ HISTORY_COMMITS=1000
 BASH_TEST_FUNCTIONS=verifier verdict_cas
 TESTS_DIR=
 REUSE_SUITE_RESULT=yes
-VERSION_FILE=" # REUSE_SUITE_RESULT : clé ajoutée par le PRD 013 (013-02), dernière de la liste
+VERSION_FILE=
+CONTAINER_SUITE=no" # REUSE_SUITE_RESULT : clé ajoutée par le PRD 013 (013-02), dernière de la liste
 liste_sans_nouvelles() { scripts/config-factory.sh | grep -v -x -e 'CLEANUP_AFTER_MERGE=.*' -e 'AUTO_CLOSE_NEED=.*' -e 'AUTO_START=.*'; }
 verifier_exact "ca03_sans option, sans clé : les autres lignes sont celles d'avant, dans le même ordre" 0 "$ancienne_liste" liste_sans_nouvelles
 verifier_exact "ca03_sans option, sans clé : CLEANUP_AFTER_MERGE=no, AUTO_CLOSE_NEED=no, AUTO_START=no" 0 "AUTO_CLOSE_NEED=no
@@ -732,6 +734,25 @@ v20_modele() { # v20_modele : le modèle copié tel quel donne la configuration 
 }
 verifier "ca15_modèle de .factory.conf copié : valeurs par défaut en anglais, sortie d'erreur vide" 0 "" v20_modele
 rm -f .factory.conf
+fi
+
+if section "PRD 035 / issue 035-03 : CONTAINER_SUITE, réglages du conteneur et choix du moteur (CA-09 à CA-12, CA-32, CS-03)" \
+  .factory.conf factory/templates/.factory.conf factory/scripts/config-factory.sh factory/scripts/lib-config.sh scripts/config-factory.sh; then
+p="$(nouveau_projet)"; cd "$p" || exit 1
+
+# CA-09
+verifier_exact "ca09_sans la clé : --suite-conteneur affiche no, rien d'autre" 0 "no" scripts/config-factory.sh --suite-conteneur
+printf 'CONTAINER_SUITE=yes\n' > .factory.conf
+verifier_exact "ca09_CONTAINER_SUITE=yes dans .factory.conf : yes" 0 "yes" scripts/config-factory.sh --suite-conteneur
+printf 'CONTAINER_SUITE=no\n' > .factory.conf
+verifier_exact "ca09_CONTAINER_SUITE=no dans .factory.conf : no" 0 "no" scripts/config-factory.sh --suite-conteneur
+rm -f .factory.conf
+verifier_exact "ca09_le .factory.conf de ce dépôt contient CONTAINER_SUITE=yes, une seule affectation" 0 "CONTAINER_SUITE=yes" sh -c 'printf "%s\n" "$1" | grep -E "^[[:space:]]*CONTAINER_SUITE[[:space:]]*="' sh "$(lire_depot "$depot" .factory.conf)"
+verifier_exact "ca09_le modèle factory/templates/.factory.conf contient CONTAINER_SUITE=no, une seule affectation" 0 "CONTAINER_SUITE=no" sh -c 'printf "%s\n" "$1" | grep -E "^[[:space:]]*CONTAINER_SUITE[[:space:]]*="' sh "$(lire_depot "$depot" factory/templates/.factory.conf)"
+sc_commentaire() { # sc_commentaire : les lignes de commentaire contiguës juste au-dessus de CONTAINER_SUITE= dans le modèle
+  lire_depot "$depot" factory/templates/.factory.conf | awk '/^#/ { b = b $0 "\n"; next } index($0, "CONTAINER_SUITE=") == 1 { printf "%s", b; exit } { b = "" }'
+}
+verifier "ca09_le commentaire du modèle dit ce que fait CONTAINER_SUITE, ses valeurs et son défaut" 0 "" grep_entier -xF "# Suite de tests dans un conteneur jetable (Docker ou Podman) : CONTAINER_SUITE=yes la demande, no la fait tourner sur la machine. Exactement yes ou no (minuscules), défaut no ; autre valeur, vide comprise : refus (code 64)." <<< "$(sc_commentaire)"
 fi
 
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

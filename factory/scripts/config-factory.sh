@@ -49,11 +49,12 @@ defaut() { # defaut <clé> : valeur par défaut d'une clé connue
     HISTORY_COMMITS) echo "$HISTORY_COMMITS_DEFAUT" ;;
     BASH_TEST_FUNCTIONS) echo "$BASH_TEST_FUNCTIONS_DEFAUT" ;;
     REUSE_SUITE_RESULT) echo "$REUSE_SUITE_RESULT_DEFAUT" ;;
+    CONTAINER_SUITE) echo "$CONTAINER_SUITE_DEFAUT" ;;
     *) echo "" ;;
   esac
 }
 
-usage() { echo "Usage : $0 [--correspondance | --max-iterations | --max-criteres | --mode-revue | --nettoyage-apres-fusion | --besoin-fait-auto | --demarrage-auto]" >&2; exit 64; }
+usage() { echo "Usage : $0 [--correspondance | --max-iterations | --max-criteres | --mode-revue | --nettoyage-apres-fusion | --besoin-fait-auto | --demarrage-auto | --suite-conteneur]" >&2; exit 64; }
 limite() { # limite <clé> : valeur de la clé, entier >= 1, sinon code 64
   local valeur
   valeur="$(config_valeur "$1" "$(defaut "$1")")"
@@ -76,5 +77,6 @@ case "${1:-}" in
   --nettoyage-apres-fusion) [ $# -eq 1 ] || usage; config_oui_non CLEANUP_AFTER_MERGE ;;
   --besoin-fait-auto) [ $# -eq 1 ] || usage; config_oui_non AUTO_CLOSE_NEED ;;
   --demarrage-auto) [ $# -eq 1 ] || usage; config_oui_non AUTO_START ;;
+  --suite-conteneur) [ $# -eq 1 ] || usage; config_valeur CONTAINER_SUITE "$CONTAINER_SUITE_DEFAUT" ;;
   *) usage ;;
 esac

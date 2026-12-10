@@ -86,6 +86,10 @@ END_ISSUE_ALLOWED_SKIPPED_TESTS inconnu unknown"
 CONFIG_CLES="$CONFIG_CLES VERSION_FILE"
 VERSION_FILE_DEFAUT=
 
+# Suite en conteneur (PRD 035) : clés nées en anglais, sans ancien nom.
+CONFIG_CLES="$CONFIG_CLES CONTAINER_SUITE"
+CONTAINER_SUITE_DEFAUT=no         # yes ou no : la suite complète dans un conteneur jetable
+
 # config_fichier_valeur <fichier> <clé> : affiche la valeur de la clé dans le fichier ; code 1 si le fichier ou la clé est absent.
 config_fichier_valeur() {
   [ -f "$1" ] || return 1

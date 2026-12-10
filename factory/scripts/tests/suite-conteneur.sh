@@ -48,6 +48,10 @@ verifier "ca13_construire : un Dockerfile remplacé par un lien symbolique est r
 verifier "ca13_lien symbolique : aucun appel au moteur" 0 "" sct_appels ""
 mv factory/docker factory/docker.vrai; ln -s docker.vrai factory/docker; rm factory/docker.vrai/Dockerfile; cp "$sct_d/Dockerfile.cible" factory/docker.vrai/Dockerfile
 verifier "ca13_construire : un dossier factory/docker en lien symbolique est refusé" 0 "" sct_attendu 1 "" "SUITE REFUSÉE : factory/docker/Dockerfile absent ou non sûr" docker -- construire
+sct_projet
+mv factory factory.vrai && ln -s factory.vrai factory || exit 1
+verifier "ca13_construire : un dossier factory en lien symbolique est refusé" 0 "" sct_attendu 1 "" "SUITE REFUSÉE : factory/docker/Dockerfile absent ou non sûr" docker -- construire
+verifier "ca13_dossier factory en lien symbolique : aucun appel au moteur" 0 "" sct_appels ""
 
 # CA-13 : image absente : avis, puis la suite sur la machine ; jamais de construction implicite
 sct_projet
@@ -102,6 +106,11 @@ sct_cles() { git config --file "$sct_m/.git/config" --list --name-only | LC_ALL=
 verifier_exact "ca15_copie : la configuration Git ne contient que le nécessaire au dépôt" 0 "core.bare core.filemode core.logallrefupdates core.repositoryformatversion " sct_cles
 verifier_exact "ca15_copie : lisible par l'utilisateur 1000 du conteneur même sous umask 077" 0 "" find "$sct_m" \( -type f ! -perm -004 \) -o \( -type d ! -perm -005 \)
 verifier_exact "ca15_dossier temporaire : droits 700" 0 "drwx------" echo "$sct_droits"
+# Le cas ci-dessus tourne sous umask 077, qui donnerait 700 de lui-même : les droits sont aussi relevés sous des masques ouverts
+sct_droits_sous() { ( umask "$1"; sct docker -- verifier ) && cat "$sct_d/cap/droits-parent"; }
+for sct_u in 022 000; do
+  verifier_exact "ca15_dossier temporaire sous umask $sct_u : droits 700, les autres comptes ne lisent pas la copie" 0 "drwx------" sct_droits_sous "$sct_u"
+done
 sct_montages() { grep -c '^-v$' "$sct_d/args-copie"; grep -E ':/source' "$sct_d/args-copie" | sed -E "s|factory-suite-[0-9a-f]{12}|factory-suite-X|"; grep -cE '^(--volume|--mount)' "$sct_d/args-copie"; true; }
 verifier_exact "ca15_montage : un seul, la copie sous un dossier au nom aléatoire, en lecture seule" 0 "1
 $sct_tmp/factory-suite-X/depot:/source:ro
@@ -137,7 +146,18 @@ verifier "ca15_fichier suivi modifié : refus" 0 "" sct_refus "$sct_sale" docker
 verifier "ca15_dossier non propre : ni moteur ni suite sur la machine, même sans image" 0 "" sct_refus "$sct_sale" docker FAUX_IMAGE=1 -- historique
 sct_git checkout -q suivi.txt; : > nouveau.txt
 verifier "ca15_fichier non suivi non ignoré : refus" 0 "" sct_refus "$sct_sale" docker -- historique
+sct_git config status.showUntrackedFiles no
+verifier "ca15_status.showUntrackedFiles=no : un fichier non suivi est quand même refusé" 0 "" sct_refus "$sct_sale" docker -- historique
+sct_git config --unset status.showUntrackedFiles
 rm nouveau.txt
+cp .git/index "$sct_d/index.sain"; echo illisible > .git/index
+sct_illisible() { # état illisible (index corrompu) : code 1, le refus en dernière ligne d'erreur (après celles de Git), ni moteur ni suite
+  local code; sct docker -- verifier; code=$?
+  [ "$code" -eq 1 ] && [ ! -s "$sct_d/out" ] && [ "$(tail -n 1 "$sct_d/err")" = "SUITE REFUSÉE : $sct_sale" ] && sct_appels "" && return 0
+  echo "code $code ; out : $(head -c 300 "$sct_d/out") ; err : $(head -c 300 "$sct_d/err")"; return 1
+}
+verifier "ca15_git status en échec : refus, jamais pris pour un dossier propre" 0 "" sct_illisible
+cp "$sct_d/index.sain" .git/index
 verifier "ca15_dossier temporaire inutilisable : refus" 0 "" sct_refus "copie temporaire impossible" docker "TMPDIR=$sct_d/absent" -- verifier
 mkdir "$sct_d/a:b"
 verifier "ca15_dossier temporaire contenant « : » (il casserait le montage) : refus" 0 "" sct_refus "copie temporaire impossible" docker "TMPDIR=$sct_d/a:b" -- verifier

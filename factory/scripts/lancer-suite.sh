@@ -252,18 +252,9 @@ etape() { # etape <fin-issue|verify|aucune> <commande...> : lance la commande, a
   return 0
 }
 
-# Commande de la suite complète avec l'historique : factory/scripts/tests/run.sh dans le dépôt de la factory, sinon la commande de build de verify-clean.sh (même ordre de recherche).
-commande_historique() { # écrit la commande sur la sortie standard ; code 1 s'il n'y en a pas
-  if [ -f .factory-depot ] && [ ! -L .factory-depot ] && [ -f factory/scripts/tests/run.sh ] && [ ! -L factory/scripts/tests/run.sh ]; then printf '%s' 'factory/scripts/tests/run.sh'; return 0; fi
-  if [ -n "${COMMANDE_VERIFY:-}" ]; then printf '%s' "$COMMANDE_VERIFY"; return 0; fi
-  if [ -f .factory-verify ] && [ ! -L .factory-verify ]; then head -n 1 .factory-verify; return 0; fi
-  if [ -x mvnw ] && [ ! -L mvnw ]; then printf '%s' './mvnw -B clean verify'; return 0; fi
-  if [ -x gradlew ] && [ ! -L gradlew ]; then printf '%s' './gradlew --no-daemon clean build'; return 0; fi
-  return 1
-}
 etape_historique() {
   local commande
-  commande="$(commande_historique)" || { echo "Aucune commande de suite complète : créez .factory-verify (une ligne) ou définissez COMMANDE_VERIFY."; code_fin=64; return 1; }
+  commande="$(config_commande_historique)" || { echo "Aucune commande de suite complète : créez .factory-verify (une ligne) ou définissez COMMANDE_VERIFY."; code_fin=64; return 1; }
   etape aucune bash -c "$commande"
 }
 

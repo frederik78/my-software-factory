@@ -341,20 +341,20 @@ config_conteneur_memoire() {
   return 64
 }
 
-# config_conteneur_lire : lit et valide les cinq clés de la suite en conteneur (PRD 035, RG-06 à RG-08) ; met dans CONFIG_SUITE la valeur de CONTAINER_SUITE (yes ou no)
-# et dans CONFIG_MOTEUR celle de CONTAINER_SUITE_ENGINE (auto, docker ou podman).
+# config_conteneur_lire : lit et valide les cinq clés de la suite en conteneur (PRD 035, RG-06 à RG-08) ; met dans CONFIG_SUITE la valeur de CONTAINER_SUITE (yes ou no),
+# dans CONFIG_MOTEUR celle de CONTAINER_SUITE_ENGINE (auto, docker ou podman), dans CONFIG_CPUS, CONFIG_MEMOIRE et CONFIG_DUREE (minutes) les trois autres.
 # Une seule valeur invalide suffit : une ligne sur la sortie d'erreur, qui ne la recopie pas, et code 64 (échec fermé : jamais lue comme le défaut, comme yes ni comme no).
 # Valeurs exactes, sans ancienne valeur à traduire (« oui » est refusé) ; données non fiables, comparées comme texte, jamais évaluées.
 config_conteneur_lire() {
-  CONFIG_SUITE=""; CONFIG_MOTEUR=""
+  CONFIG_SUITE=""; CONFIG_MOTEUR=""; CONFIG_CPUS=""; CONFIG_MEMOIRE=""; CONFIG_DUREE=""
   config_valeur_exacte CONTAINER_SUITE "$CONTAINER_SUITE_DEFAUT" || return 64
   case "$CONFIG_VALEUR" in
     yes|no) CONFIG_SUITE="$CONFIG_VALEUR" ;;
     *) echo "CONTAINER_SUITE invalide : yes ou no attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE)." >&2; return 64 ;;
   esac
-  config_entier CONTAINER_SUITE_CPUS 1 64 || return 64
-  config_conteneur_memoire || return 64
-  config_entier CONTAINER_SUITE_TIMEOUT 1 720 || return 64
+  config_entier CONTAINER_SUITE_CPUS 1 64 || return 64; CONFIG_CPUS="$CONFIG_ENTIER"
+  config_conteneur_memoire || return 64; CONFIG_MEMOIRE="$CONFIG_VALEUR"
+  config_entier CONTAINER_SUITE_TIMEOUT 1 720 || return 64; CONFIG_DUREE="$CONFIG_ENTIER"
   config_valeur_exacte CONTAINER_SUITE_ENGINE "$CONTAINER_SUITE_ENGINE_DEFAUT" || return 64
   case "$CONFIG_VALEUR" in
     auto|docker|podman) CONFIG_MOTEUR="$CONFIG_VALEUR" ;;
@@ -362,14 +362,46 @@ config_conteneur_lire() {
   esac
 }
 
+# config_borner <secondes> <commande> [arguments] : lance le programme (cherché sur le PATH : ni fonction ni alias), entrée vide ; sans réponse après <secondes>, il est tué
+# (code non nul). Écrit en bash : « timeout » n'est pas livré partout.
+CONFIG_DELAI_MOTEUR=20 # secondes laissées au moteur pour répondre (info, image inspect, ps, rm)
+config_borner() {
+  local duree="$1" cible garde code
+  shift
+  ( exec "$@" ) </dev/null &
+  cible=$!
+  ( trap - EXIT HUP INT TERM; attente=""; trap '[ -z "$attente" ] || { kill "$attente"; wait "$attente"; } 2>/dev/null; exit 0' TERM
+    sleep "$duree" & attente=$!
+    wait "$attente" && kill -KILL "$cible" ) </dev/null >/dev/null 2>&1 &
+  garde=$!
+  wait "$cible" 2>/dev/null; code=$?
+  kill "$garde" 2>/dev/null; wait "$garde" 2>/dev/null
+  return "$code"
+}
+
 # config_moteur_conteneur <auto|docker|podman> : affiche le moteur utilisable (PRD 035, RG-25), « docker » ou « podman », sinon « aucun » ; l'argument est CONFIG_MOTEUR, déjà validé.
 # auto : le premier de docker puis podman présent sur le PATH et dont « info » réussit ; sinon seul le moteur nommé est essayé. Les noms lancés sont les littéraux d'ici,
-# jamais une valeur lue ; « type -P » et « command » écartent une fonction ou un alias de même nom. La sortie de « info » est jetée (elle décrit la machine).
+# jamais une valeur lue ; « type -P » et config_borner écartent une fonction ou un alias de même nom. La sortie de « info » est jetée (elle décrit la machine) ; un moteur qui
+# ne répond pas est écarté après CONFIG_DELAI_MOTEUR secondes.
 config_moteur_conteneur() {
   local candidats moteur
   case "$1" in auto) candidats="docker podman" ;; docker) candidats="docker" ;; podman) candidats="podman" ;; *) return 64 ;; esac
   for moteur in $candidats; do
-    if type -P "$moteur" >/dev/null && command "$moteur" info </dev/null >/dev/null 2>&1; then printf '%s\n' "$moteur"; return 0; fi
+    if type -P "$moteur" >/dev/null && config_borner "$CONFIG_DELAI_MOTEUR" "$moteur" info >/dev/null 2>&1; then printf '%s\n' "$moteur"; return 0; fi
   done
   echo aucun
+}
+
+# config_depot_factory : le projet courant est-il le dépôt de la factory (marqueur .factory-depot, jamais un lien) ?
+config_depot_factory() { [ -f .factory-depot ] && [ ! -L .factory-depot ]; }
+
+# config_commande_historique : écrit la commande de la suite complète avec l'historique du projet courant (lancer-suite.sh, repli de suite-conteneur.sh) : factory/scripts/tests/run.sh
+# dans le dépôt de la factory, sinon la commande de build de verify-clean.sh (même ordre de recherche) ; code 1 s'il n'y en a pas.
+config_commande_historique() {
+  if config_depot_factory && [ -f factory/scripts/tests/run.sh ] && [ ! -L factory/scripts/tests/run.sh ]; then printf '%s' 'factory/scripts/tests/run.sh'; return 0; fi
+  if [ -n "${COMMANDE_VERIFY:-}" ]; then printf '%s' "$COMMANDE_VERIFY"; return 0; fi
+  if [ -f .factory-verify ] && [ ! -L .factory-verify ]; then head -n 1 .factory-verify; return 0; fi
+  if [ -x mvnw ] && [ ! -L mvnw ]; then printf '%s' './mvnw -B clean verify'; return 0; fi
+  if [ -x gradlew ] && [ ! -L gradlew ]; then printf '%s' './gradlew --no-daemon clean build'; return 0; fi
+  return 1
 }

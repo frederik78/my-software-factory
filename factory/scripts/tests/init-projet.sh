@@ -35,4 +35,101 @@ git init -q .
 verifier "sans --stack : squelette et rappel de créer .factory-verify" 0 "créer .factory-verify" ./factory/init-projet.sh
 grep -q 'scripts/verify-clean.sh' .github/workflows/ci.yml && ! grep -q 'uses: actions/setup-' .github/workflows/ci.yml && [ ! -e .factory-verify ] && ok "stack aucune : CI neutre, pas de .factory-verify imposé" || ko "stack aucune"
 fi
+if section "init-projet.sh liens symboliques" \
+  factory/init-projet.sh factory/scripts/tests/ref/init-projet-avant.sh; then
+p="$(mktemp -d "$racine_tmp/ls.XXXXXX")"
+lien_nb=0
+nouveau_lien() { # nouveau_lien : projet jetable dans un conteneur (hors = dossier hors du projet), on s'y place ; range dans proj, cont, hors
+  lien_nb=$((lien_nb + 1)); cont="$p/c$lien_nb"; mkdir "$cont" "$cont/hors"; hors="$cont/hors"
+  proj="$cont/proj"; mkdir "$proj"; cp -R "$factory" "$proj/factory"; rm -rf "$proj/factory/scripts/tests"; git -C "$proj" init -q .; cd "$proj" || exit 1
+}
+lancer_init() { sortie="$(./factory/init-projet.sh "$@" 2>&1)" && code=0 || code=$?; }
+snap() { # snap <dossier> [<exclu>] : liste et sommes de contrôle de l'arborescence
+  local dir="$1" ex="${2:-$1/__aucun__}"
+  { find "$dir" -path "$ex" -prune -o -print | LC_ALL=C sort; find "$dir" -path "$ex" -prune -o -type f -exec cksum {} + | LC_ALL=C sort; }
+}
+refus() { printf 'refusé     %s : lien symbolique, rien n'"'"'est écrit' "$1"; }
+
+# CA-06 : destination de modèle en lien symbolique
+for cas in pendant-fichier-hors pendant-dossier-hors circulaire; do
+  nouveau_lien; mkdir "$hors/dossier"
+  case "$cas" in
+    pendant-fichier-hors) ln -s "$hors/absent" AGENTS.md ;;
+    pendant-dossier-hors) ln -s "$hors/dossier/absent" AGENTS.md ;;
+    circulaire) ln -s AGENTS.md AGENTS.md ;;
+  esac
+  avant="$(snap "$hors")"; lancer_init
+  [ "$(snap "$hors")" = "$avant" ] && [ ! -e "$hors/absent" ] && [ ! -e "$hors/dossier/absent" ] && ok "ca06_destination_lien_$cas : rien n'est écrit hors du projet" || ko "ca06_destination_lien_$cas : écriture hors du projet" "$(snap "$hors" | tr '\n' ' ')"
+  printf '%s\n' "$sortie" | grep_entier -xF "$(refus AGENTS.md)" && ok "ca06_destination_lien_$cas : ligne refusé" || ko "ca06_destination_lien_$cas : ligne refusé" "$(printf '%s' "$sortie" | grep AGENTS.md)"
+  ! printf '%s' "$sortie" | grep_entier -F "créé       AGENTS.md" && [ -L AGENTS.md ] && ok "ca06_destination_lien_$cas : le lien reste, pas de ligne créé" || ko "ca06_destination_lien_$cas : lien remplacé ou ligne créé"
+done
+nouveau_lien; printf 'contenu hors\n' > "$hors/existant"; touch -t 202001010000 "$hors/existant"; ln -s "$hors/existant" AGENTS.md
+avant="$(ls -l "$hors/existant")"; lancer_init
+printf '%s\n' "$sortie" | grep_entier -xF "conservé   AGENTS.md" && [ "$(cat "$hors/existant")" = "contenu hors" ] && [ "$(ls -l "$hors/existant")" = "$avant" ] && ok "ca06_lien_vers_fichier_existant : conservé, contenu et date intacts" || ko "ca06_lien_vers_fichier_existant" "$(printf '%s' "$sortie" | grep AGENTS.md)"
+! printf '%s' "$sortie" | grep_entier -F "refusé" && [ "$code" -eq 0 ] && ok "ca06_lien_vers_fichier_existant : ni refusé ni code 1" || ko "ca06_lien_vers_fichier_existant : code $code"
+
+# CA-07 : composant de chemin en lien symbolique vers un dossier hors du projet
+for comp in docs .claude scripts docs/issues; do
+  nouveau_lien; mkdir "$hors/d"; mkdir -p "$(dirname "$comp")"; ln -s "$hors/d" "$comp"
+  avant="$(snap "$hors")"; lancer_init; nom="ca07_composant_$(printf '%s' "$comp" | tr '/.' '__')"
+  [ "$(snap "$hors")" = "$avant" ] && ok "$nom : rien n'est créé hors du projet" || ko "$nom : écriture hors du projet" "$(snap "$hors" | tr '\n' ' ')"
+  case "$comp" in scripts) dest=scripts ;; docs) dest=docs/lessons.md ;; docs/issues) dest=docs/issues/README.md ;; *) dest=.claude/settings.json ;; esac
+  printf '%s\n' "$sortie" | grep_entier -xF "$(refus "$dest")" && ok "$nom : destination refusée" || ko "$nom : ligne refusé pour $dest" "$(printf '%s' "$sortie" | grep refus | head -3)"
+  printf '%s\n' "$sortie" | grep_entier -E '^créé +AGENTS.md$' && [ -f AGENTS.md ] && ok "$nom : les autres fichiers sont créés" || ko "$nom : autres fichiers"
+  [ "$code" -eq 1 ] && ok "$nom : code 1" || ko "$nom : code $code au lieu de 1"
+done
+nouveau_lien; ln -s "$hors/gi" .gitignore; ln -s "$hors/fv" .factory-version
+avant="$(snap "$hors")"; lancer_init --stack java-maven
+[ "$(snap "$hors")" = "$avant" ] && [ ! -e "$hors/gi" ] && [ ! -e "$hors/fv" ] && ok "ca07_gitignore_factory_version_pendants : rien n'est écrit hors du projet" || ko "ca07_gitignore_factory_version_pendants : écriture hors du projet" "$(snap "$hors" | tr '\n' ' ')"
+printf '%s\n' "$sortie" | grep_entier -xF "$(refus .gitignore)" && printf '%s\n' "$sortie" | grep_entier -xF "$(refus .factory-version)" && ok "ca07_gitignore_factory_version_pendants : les deux refusés" || ko "ca07_gitignore_factory_version_pendants : lignes refusé" "$(printf '%s' "$sortie" | grep -i 'gitignore\|version' | head -4)"
+[ -d scripts ] && [ ! -L scripts ] && [ -L scripts/statuts.sh ] && [ -L scripts/verify-clean.sh ] && ok "ca07_liens_scripts : les liens scripts/*.sh sont créés dans le vrai dossier" || ko "ca07_liens_scripts"
+nouveau_lien; printf 'x\n' > "$hors/gi"; printf '0.0.1\n' > "$hors/fv"; ln -s "$hors/gi" .gitignore; ln -s "$hors/fv" .factory-version
+avant="$(snap "$hors")"; lancer_init --stack java-maven
+[ "$(snap "$hors")" = "$avant" ] && ok "ca07_liens_resolus_gitignore_factory_version : fichiers cibles intacts (pas d'ajout ni de redirection)" || ko "ca07_liens_resolus_gitignore_factory_version : cibles modifiées" "$(cat "$hors/gi" "$hors/fv" | tr '\n' ' ')"
+nouveau_lien; ln -s "$hors" .agents; avant="$(snap "$hors")"; lancer_init
+[ "$(snap "$hors")" = "$avant" ] && ok "ca07_agents_lien : rien n'est écrit hors du projet (sync.sh non lancé à travers le lien)" || ko "ca07_agents_lien" "$(snap "$hors" | tr '\n' ' ')"
+
+# CA-08 : sortie identique à la référence sans lien, résumé et code avec refus
+normaliser() { sed -e "s|$proj|<P>|g" -e "s|$(cd "$proj" && pwd)|<P>|g" -e "s|$(cd "$proj" && pwd -P)|<P>|g"; } # le chemin du projet (aussi résolu : /private/var sous macOS) devient <P>
+for pile in aucune java-maven; do
+  nouveau_lien; cp "$ici/ref/init-projet-avant.sh" factory/init-projet-avant.sh; chmod +x factory/init-projet-avant.sh
+  nouveau_lien_ref="$proj"
+  cont2="$cont"; hors2="$hors"
+  mkdir "$cont2/ref"; cp -R "$proj/factory" "$cont2/ref/factory"; git -C "$cont2/ref" init -q .
+  lancer_init --nom Demo --stack "$pile"; sortie1="$sortie"; code1="$code"
+  ./factory/init-projet.sh --nom Demo --stack "$pile" > "$cont2/nv2.txt" 2>&1; sortie2="$(cat "$cont2/nv2.txt")"
+  sums_nv="$(snap "$proj" "$proj/factory"; )"
+  ( cd "$cont2/ref" && ./factory/init-projet-avant.sh --nom Demo --stack "$pile" > "$cont2/r1.txt" 2>&1; echo "code $?" >> "$cont2/r1.txt"; ./factory/init-projet-avant.sh --nom Demo --stack "$pile" > "$cont2/r2.txt" 2>&1 )
+  refn() { sed -e "s|$cont2/ref|<P>|g" -e "s|$(cd "$cont2/ref" && pwd)|<P>|g" -e "s|$(cd "$cont2/ref" && pwd -P)|<P>|g"; }
+  ref1="$(cat "$cont2/r1.txt")"; ref1="${ref1%code *}"; ref1="${ref1%$'\n'}"
+  [ "$(printf '%s' "$sortie1" | normaliser)" = "$(printf '%s' "$ref1" | refn)" ] && ok "ca08_sortie_identique_$pile : première sortie identique à la référence" || ko "ca08_sortie_identique_$pile : première sortie" "$(diff <(printf '%s' "$sortie1" | normaliser) <(printf '%s' "$ref1" | refn) | head -4 | tr '\n' '|')"
+  [ "$(printf '%s' "$sortie2" | normaliser)" = "$(refn < "$cont2/r2.txt")" ] && ok "ca08_sortie_identique_$pile : seconde sortie identique à la référence" || ko "ca08_sortie_identique_$pile : seconde sortie"
+  [ "$(snap "$proj" "$proj/factory" | sed -e "s|$proj|<P>|g")" = "$(snap "$cont2/ref" "$cont2/ref/factory" | sed -e "s|$cont2/ref|<P>|g")" ] && ok "ca08_sortie_identique_$pile : fichiers créés identiques" || ko "ca08_sortie_identique_$pile : fichiers créés"
+  [ "$code1" -eq 0 ] && ! printf '%s' "$sortie1$sortie2" | grep_entier -F "refusé" && ok "ca08_sortie_identique_$pile : code 0, ni refusé ni suffixe" || ko "ca08_sortie_identique_$pile : code $code1 ou refusé"
+done
+nouveau_lien; ln -s "$hors/a" AGENTS.md; ln -s "$hors/b" backlog.md; lancer_init
+printf '%s\n' "$sortie" | grep_entier -E ' fichier\(s\) créé\(s\), [0-9]+ conservé\(s\) \(stack : aucune\)\. Étapes suivantes : voir factory/START-A-PROJECT\.md, 2 refusé\(s\)$' && [ "$code" -eq 1 ] && ok "ca08_resume_refus : résumé terminé par « , 2 refusé(s) » et code 1" || ko "ca08_resume_refus : code $code" "$(printf '%s' "$sortie" | grep 'fichier(s)')"
+
+# CS-03 : le dossier visé n'est jamais touché, aucun message ne cite la cible
+for cible in hors parent racine circulaire pendant; do
+  for dest in docs AGENTS.md .claude scripts .gitignore .factory-version; do
+    nouveau_lien; mkdir "$hors/sous"; printf 'v\n' > "$hors/sous/f"; fausse="$cont/racine"; mkdir -p "$fausse/etc" "$fausse/usr/bin"; printf 'k\n' > "$fausse/etc/passwd"
+    ex="$proj"
+    case "$cible" in
+      hors) vise="$hors"; surveille="$hors"; ex="" ;;
+      parent) vise=".."; surveille="$cont"; ex="$proj" ;;
+      racine) vise="$fausse"; surveille="$fausse"; ex="" ;;
+      circulaire) vise="$dest"; surveille="$hors"; ex="" ;;
+      pendant) vise="$hors/inexistant"; surveille="$hors"; ex="" ;;
+    esac
+    ln -s "$vise" "$dest"
+    avant="$(snap "$surveille" "${ex:-$surveille/__aucun__}")"; lancer_init --stack java-maven
+    [ "$(snap "$surveille" "${ex:-$surveille/__aucun__}")" = "$avant" ] && ok "cs03_lien_${cible}_${dest} : arborescence et sommes inchangées" || ko "cs03_lien_${cible}_${dest} : dossier visé modifié"
+    if [ "$cible" = parent ]; then cite="$cont"; else cite="$vise"; fi
+    [ "$cible" = circulaire ] && cite="$cont" # la cible d'un lien circulaire est le chemin lui-même : on vérifie seulement le dossier du conteneur
+    ! printf '%s' "$sortie" | grep_entier -F -- "$cite" && ok "cs03_lien_${cible}_${dest} : aucun message ne cite la cible" || ko "cs03_lien_${cible}_${dest} : cible citée" "$(printf '%s' "$sortie" | grep -F -- "$cite" | head -2)"
+  done
+done
+fi
+
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

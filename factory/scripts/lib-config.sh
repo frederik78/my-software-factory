@@ -361,3 +361,15 @@ config_conteneur_lire() {
     *) echo "CONTAINER_SUITE_ENGINE invalide : auto, docker ou podman attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_ENGINE)." >&2; return 64 ;;
   esac
 }
+
+# config_moteur_conteneur <auto|docker|podman> : affiche le moteur utilisable (PRD 035, RG-25), « docker » ou « podman », sinon « aucun » ; l'argument est CONFIG_MOTEUR, déjà validé.
+# auto : le premier de docker puis podman présent sur le PATH et dont « info » réussit ; sinon seul le moteur nommé est essayé. Les noms lancés sont les littéraux d'ici,
+# jamais une valeur lue ; « type -P » et « command » écartent une fonction ou un alias de même nom. La sortie de « info » est jetée (elle décrit la machine).
+config_moteur_conteneur() {
+  local candidats moteur
+  case "$1" in auto) candidats="docker podman" ;; docker) candidats="docker" ;; podman) candidats="podman" ;; *) return 64 ;; esac
+  for moteur in $candidats; do
+    if type -P "$moteur" >/dev/null && command "$moteur" info </dev/null >/dev/null 2>&1; then printf '%s\n' "$moteur"; return 0; fi
+  done
+  echo aucun
+}

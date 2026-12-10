@@ -835,6 +835,39 @@ printf 'CONTAINER_SUITE_MEMORY=3g\n' > .factory.local.conf
 verifier "ca12_.factory.local.conf valide l'emporte sur la valeur refusée de .factory.conf" 0 "" sc_option --suite-conteneur 0 no ""
 rm -f .factory.conf .factory.local.conf
 verifier "ca12_clés absentes : les défauts sont acceptés (code 0)" 0 "" sc_option --suite-conteneur 0 no ""
+
+# CA-32 : choix du moteur. PATH fermé : les seuls outils nécessaires (liens) et des faux moteurs, jamais un vrai docker ou podman de la machine.
+sc_bin="$(mktemp -d "$racine_tmp/moteurs.XXXXXX")"; mkdir "$sc_bin/base" "$sc_bin/docker" "$sc_bin/podman" "$sc_bin/rkt"
+for outil in bash dirname awk; do ln -s "$(command -v "$outil")" "$sc_bin/base/$outil"; done
+for outil in docker podman rkt; do faux_moteur "$sc_bin/$outil/$outil"; done
+export FAUX_JOURNAL="$sc_bin/appels"
+sc_moteur() { # sc_moteur <attendu : docker|podman|aucun> <dossiers de faux moteurs, séparés par des espaces> [VARIABLE=valeur...] : sortie exacte, sortie d'erreur vide, code 0
+  local attendu="$1" chemin="" d; for d in $2; do chemin="$chemin$sc_bin/$d:"; done; shift 2
+  : > "$FAUX_JOURNAL"; sc_option --moteur-conteneur 0 "$attendu" "" "PATH=$chemin$sc_bin/base" ${1+"$@"}
+}
+sc_appels() { [ "$(tr '\n' '|' < "$FAUX_JOURNAL")" = "$1" ] || { echo "appels : $(tr '\n' '|' < "$FAUX_JOURNAL")"; return 1; }; } # sc_appels <appels attendus, « nom arguments| »>
+verifier "ca32_seul un faux docker : docker" 0 "" sc_moteur docker docker
+verifier "ca32_seul un faux podman : podman" 0 "" sc_moteur podman podman
+verifier "ca32_les deux : docker" 0 "" sc_moteur docker "docker podman"
+verifier "ca32_les deux, docker répond : seul « docker info » est appelé" 0 "" sc_appels "docker info|"
+verifier "ca32_aucun moteur : aucun" 0 "" sc_moteur aucun ""
+verifier "ca32_les deux, « docker info » échoue : podman" 0 "" sc_moteur podman "docker podman" FAUX_DOCKER_INFO=1
+verifier "ca32_les deux, « docker info » échoue : docker puis podman essayés par « info »" 0 "" sc_appels "docker info|podman info|"
+verifier "ca32_les deux en échec : aucun" 0 "" sc_moteur aucun "docker podman" FAUX_DOCKER_INFO=1 FAUX_PODMAN_INFO=1
+verifier "ca32_CONTAINER_SUITE_ENGINE=auto explicite : comme absent" 0 "" sc_moteur docker "docker podman" FACTORY_CONTAINER_SUITE_ENGINE=auto
+verifier "ca32_CONTAINER_SUITE_ENGINE=podman, les deux présents : podman" 0 "" sc_moteur podman "docker podman" FACTORY_CONTAINER_SUITE_ENGINE=podman
+verifier "ca32_CONTAINER_SUITE_ENGINE=podman : docker n'est jamais appelé" 0 "" sc_appels "podman info|"
+verifier "ca32_CONTAINER_SUITE_ENGINE=docker, seul podman présent : aucun" 0 "" sc_moteur aucun podman FACTORY_CONTAINER_SUITE_ENGINE=docker
+verifier "ca32_CONTAINER_SUITE_ENGINE=docker, seul podman présent : podman n'est pas appelé" 0 "" sc_appels ""
+printf 'CONTAINER_SUITE_ENGINE=podman\n' > .factory.conf
+verifier "ca32_CONTAINER_SUITE_ENGINE=podman dans .factory.conf : podman" 0 "" sc_moteur podman "docker podman"
+rm -f .factory.conf
+verifier "ca32_une fonction shell exportée « docker » n'est pas un moteur du PATH : aucun" 0 "" sc_moteur aucun "" 'BASH_FUNC_docker%%=() { return 0; }'
+chmod -x "$sc_bin/rkt/rkt"; cp "$sc_bin/rkt/rkt" "$sc_bin/rkt/docker"
+verifier "ca32_un fichier « docker » non exécutable n'est pas un moteur : aucun" 0 "" sc_moteur aucun rkt
+chmod +x "$sc_bin/rkt/rkt"; rm -f "$sc_bin/rkt/docker"
+sc_hors_liste() { : > "$FAUX_JOURNAL"; sc_option --moteur-conteneur 64 "" "$(sc_message CONTAINER_SUITE_ENGINE)" "PATH=$sc_bin/rkt:$sc_bin/base" FACTORY_CONTAINER_SUITE_ENGINE=rkt && sc_appels ""; }
+verifier "ca32_moteur hors liste blanche (rkt, pourtant sur le PATH) : 64, jamais appelé" 0 "" sc_hors_liste
 fi
 
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

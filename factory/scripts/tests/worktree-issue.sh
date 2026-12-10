@@ -540,4 +540,50 @@ f9_cas master MASTER && f9_distant "$f9_d" "master:$f9_w" "MASTER:$f9_b" && git 
 git -C "$f9_p" checkout -q -b autre "$f9_w" # HEAD contient la branche, pour que « git branch -d » la supprime ; la master locale ne la contient pas
 verifier "ca09_nettoyer : fusionnée dans la master du distant (variante à côté) : supprimée, code 0" 0 "" eval '[ "$(f9_nettoyer | head -n 1)" = "0 supprimé : $f9_p-001-01" ] && [ ! -e "$f9_p-001-01" ] && ! git -C "$f9_p" rev-parse -q --verify refs/heads/feat/f >/dev/null'
 fi
+# PRD 027, issue 027-03 : en-tête, version, CHANGELOG, UPGRADE (CA-10) et fichiers touchés par le besoin (CS-04).
+if section "worktree-issue.sh : documentation, version et périmètre du PRD 027 (issue 027-03)" \
+  docs/issues/ factory/CHANGELOG.md factory/UPGRADE.md factory/VERSION factory/init-projet.sh factory/scripts/criteres-sans-test.sh factory/scripts/lib-issues.sh factory/scripts/tests/* factory/scripts/worktree-issue.sh scripts/criteres-sans-test.sh; then
+d27_dit() { # d27_dit <texte> <phrase>... : chaque phrase y figure telle quelle (littéral, casse comprise)
+  local texte="$1" p; shift
+  for p in "$@"; do grep -qF -e "$p" <<<"$texte" || { echo "absent : $p"; return 1; }; done
+}
+d27_entete="$(lire_depot "$depot" factory/scripts/worktree-issue.sh | awk '/^set -/ { exit } NR > 1 { sub(/^# ? ? ?/, ""); print }')"
+verifier "ca10_en_tete_creer_refuse_la_variante_de_casse" 0 "" d27_dit "$d27_entete" "creer : une branche locale existante ne diffère de celle de l'issue que par la casse (la branche exacte existante garde « existe déjà »)"
+verifier "ca10_en_tete_nettoyer_refuse_quand_seule_la_variante_existe" 0 "" d27_dit "$d27_entete" "nettoyer : seule une branche qui n'en diffère que par la casse existe"
+verifier "ca10_en_tete_le_prefixe_refs_ou_heads_est_invalide" 0 "" d27_dit "$d27_entete" "Un champ \`branche:\` qui commence par \`refs/\` ou \`heads/\` (casse ignorée) est invalide (code 64)."
+verifier "ca10_en_tete_le_dossier_cible_lien_symbolique_est_refuse" 0 "" d27_dit "$d27_entete" "creer et nettoyer : le dossier cible est un lien symbolique (même pendant)"
+verifier "ca10_en_tete_le_worktree_detache_au_chemin_inattendu_est_refuse" 0 "" d27_dit "$d27_entete" "nettoyer : un worktree détaché est enregistré sous un autre chemin que le dossier attendu"
+verifier "ca10_en_tete_ces_refus_valent_meme_avec_force" 0 "" d27_dit "$d27_entete" "Refus (code 1, rien n'est créé, déplacé ni supprimé, même avec --force)"
+verifier "ca10_en_tete_dit_comment_la_fusion_sur_origin_est_lue" 0 "" d27_dit "$d27_entete" "nettoyer ne lit origin/<base> qu'après un fetch de cette seule branche, réécrite avec le commit reçu" "distant injoignable ou branche absente du distant : aucune conclusion à partir d'origin"
+verifier "ca10_en_tete_la_limite_des_noms_hors_ascii" 0 "" d27_dit "$d27_entete" "Limite : une branche locale existante au nom hors ASCII que le système de fichiers confond avec un nom ASCII (\`feat/ſy\` et \`feat/sy\` sous APFS) n'est pas détectée."
+d27_usage() { (cd "$depot" && factory/scripts/worktree-issue.sh danser 2>&1); }
+verifier "ca10_usage_affiche_l_en_tete_entier_sans_le_code" 0 "" eval 'u="$(d27_usage)"; grep -qF "Code de sortie : " <<<"$u" && grep -qF "n'\''est pas détectée." <<<"$u" && ! grep -qF "set -uo" <<<"$u"'
+d27_version="$(lire_depot "$depot" factory/VERSION | head -n1)"
+d27_cl="$(lire_depot "$depot" factory/CHANGELOG.md | awk '/^## 1\.41\.0$/ { p = 1; next } /^## / { p = 0 } p')"
+d27_up="$(lire_depot "$depot" factory/UPGRADE.md | awk '/^## .*\(1\.41\.0\)$/ { p = 1; next } /^## / { p = 0 } p')"
+verifier "ca10_version_au_moins_1_41_0" 0 "" plus_recente_ou_egale "$d27_version" 1.41.0
+verifier "ca10_changelog_1_41_0_decrit_le_changement" 0 "" d27_dit "$d27_cl" "F-20" "PRD 027" "n'en diffère que par la casse" "\`refs/\` ou \`heads/\`" "lien symbolique" "worktree détaché" "\`init-projet.sh\` n'écrit jamais à travers un lien symbolique" \
+  "tout fichier \`.md\` en lien symbolique sous \`.claude/agents\` est refusé, même un agent que la factory n'écrit pas" "\`MASTER\`" "\`maſter\`" "Changement de comportement" "factory/UPGRADE.md"
+verifier "ca10_changelog_1_41_0_precede_1_40_0" 0 "" test "$(lire_depot "$depot" factory/CHANGELOG.md | grep -E '^## ' | grep -A1 -x -F '## 1.41.0' | tr '\n' ' ')" = "## 1.41.0 ## 1.40.0 "
+verifier "ca10_upgrade_1_41_0_decrit_le_changement_et_la_migration" 0 "" d27_dit "$d27_up" "Changement de comportement" "distant injoignable" "tout fichier \`.md\` en lien symbolique sous \`.claude/agents\` est refusé, même un agent que la factory n'écrit pas" "code 1" "remplacez \`factory/\`"
+# Fichiers modifiés par les commits du besoin, lus dans l'historique (sans historique : sans objet ; la suite avec historique le fait)
+d27_historique() { depot_git "$depot" && git -C "$depot" rev-parse -q --verify develop >/dev/null; }
+d27_fichiers() {
+  local m b r
+  r="$(git -C "$depot" log --merges --format=%H --grep="^Merge branch '[a-z]*/027-0" | while read -r m; do echo "$m^1..$m^2"; done)"
+  b="$(git -C "$depot" rev-parse --abbrev-ref HEAD)"
+  case "$b" in */027-03-*) r="$r $(git -C "$depot" merge-base develop HEAD)..HEAD" ;; esac
+  for m in $r; do git -C "$depot" log --no-merges --format= --name-only "$m"; done | grep -v '^$' | LC_ALL=C sort -u
+}
+d27_hors_perimetre() { # filtre : les fichiers que CS-04 ne permet pas
+  local f; while IFS= read -r f; do
+    case "$f" in factory/scripts/worktree-issue.sh|factory/init-projet.sh|factory/scripts/tests/*|docs/*|factory/VERSION|factory/CHANGELOG.md|factory/UPGRADE.md|backlog.md) ;; *) echo "$f" ;; esac
+  done
+}
+verifier "cs04_le_filtre_voit_un_prompt_une_regle_de_refus_et_un_autre_script" 0 "" test "$(printf '%s\n' factory/prompts/developer.md .claude/settings.json factory/sync.sh factory/init-projet.sh docs/x.md backlog.md | d27_hors_perimetre | tr '\n' ' ')" = "factory/prompts/developer.md .claude/settings.json factory/sync.sh "
+d27_perimetre() { d27_historique || return 0; local h; h="$(d27_fichiers | d27_hors_perimetre)"; [ -z "$h" ] || { echo "$h"; return 1; }; }
+verifier "cs04_les_commits_du_besoin_ne_modifient_que_les_fichiers_permis" 0 "" d27_perimetre
+d27_sans_test() { local i s r=0; for i in 027-01 027-02 027-03; do s="$(cd "$depot" && scripts/criteres-sans-test.sh $i)" || r=1; grep -q '^OK ' <<<"$s" || { echo "$s"; r=1; }; done; return $r; }
+verifier "ca10_criteres_sans_test_ne_rend_rien_pour_les_issues_du_prd_027" 0 "" d27_sans_test
+fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

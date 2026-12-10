@@ -1,5 +1,15 @@
 # Historique des versions
 
+## 1.41.0
+- `worktree-issue.sh` et `init-projet.sh` ne touchent que ce que l'issue nomme exactement (F-20, PRD 027, issues 027-01 à 027-03).
+- `worktree-issue.sh` : `creer` refuse quand une branche existante n'en diffère que par la casse, `nettoyer` quand seule une telle variante existe ; un champ `branche:` en `refs/` ou `heads/` est invalide (code 64) ; un dossier cible en lien symbolique et un worktree détaché enregistré sous un autre chemin sont refusés, même avec `--force`.
+- Défaut prouvé puis corrigé (mesure sous macOS, git 2.54) : après `git fetch -q origin`, `git rev-parse origin/master` valait le commit de la branche distante `MASTER` (de même `maſter`), et `nettoyer --branche` supprimait une branche fusionnée dans la seule variante. `nettoyer` refait le fetch de la seule branche de base et réécrit `origin/<base>` avec le commit reçu avant de la lire.
+- `init-projet.sh` n'écrit jamais à travers un lien symbolique, même pendant : ligne `refusé`, résumé `, <n> refusé(s)`, code 1. Règle gardée : tout fichier `.md` en lien symbolique sous `.claude/agents` est refusé, même un agent que la factory n'écrit pas.
+- Changement de comportement : les refus ci-dessus ; `nettoyer` ne conclut plus à une fusion à partir d'`origin` quand le distant est injoignable (la base locale reste lue). Limite : une branche locale au nom hors ASCII confondue par le système de fichiers avec un nom ASCII n'est pas détectée.
+- Inchangé : aucun prompt, aucune règle de refus, aucun autre script ; sans lien symbolique, la sortie d'`init-projet.sh` est la même.
+- Tests : `factory/scripts/tests/worktree-issue.sh` et `init-projet.sh` couvrent CA-01 à CA-10 et CS-01 à CS-04 du PRD 027.
+- Migration : remplacer `factory/`. Voir `factory/UPGRADE.md`.
+
 ## 1.40.0
 - `fin-issue.sh` lit le résumé de la suite de la factory en échec ou partielle (F-18, PRD 025, issues 025-01 et 025-02) : `TESTS EN ECHEC : x sur n` donne la raison `x test(s) en échec` (au lieu de « nombre de tests ignorés illisible ») ; `TESTS PARTIELS …` donne la raison `suite de tests partielle : aucun succès annoncé` ; un `TESTS EN ECHEC` illisible (x nul, x supérieur à n, n nul, plus de 9 chiffres, texte non numérique) donne `résumé de la suite de la factory illisible : aucun succès annoncé`.
 - Changement de comportement : ces deux familles de résumé sont toujours refusées (`FIN-ISSUE ECHEC`, code 1), quel que soit le code de sortie du build (0 compris) et l'autorisation d'ignorés, `unknown` comprise (`.factory.conf`, `.factory.local.conf`, variable `FACTORY_END_ISSUE_ALLOWED_SKIPPED_TESTS`, anciens noms compris). Avant, `unknown` laissait passer un tel résumé avec un build à 0 (`FIN-ISSUE OK … tests non comptés, ignorés inconnus`). `unknown` garde sa tolérance pour le résumé sans nombre lisible d'un autre outil de test.

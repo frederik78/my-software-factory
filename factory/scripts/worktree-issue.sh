@@ -22,6 +22,15 @@
 # Protection : nettoyer refuse toujours `main`, `master` et `develop`, même avec --force (champ `branche:` hostile, quelle que soit la casse ; tout nom hors ASCII `[A-Za-z0-9._/-]` aussi),
 #   refuse un dossier cible où l'une d'elles (ou un nom hors ASCII) est active, et refuse d'être lancé depuis le dossier de l'issue (code 1, rien supprimé) ;
 #   creer refuse de même `main`, `master` et `develop` quelle que soit la casse, et tout nom hors ASCII (code 1, rien créé ni déplacé : sous APFS, `MASTER` ou `maſter` désigne `master`).
+# Refus (code 1, rien n'est créé, déplacé ni supprimé, même avec --force) ; les messages ne recopient pas le champ `branche:` :
+#   - creer : une branche locale existante ne diffère de celle de l'issue que par la casse (la branche exacte existante garde « existe déjà ») ;
+#   - nettoyer : seule une branche qui n'en diffère que par la casse existe ;
+#   - creer et nettoyer : le dossier cible est un lien symbolique (même pendant) ;
+#   - nettoyer : un worktree détaché est enregistré sous un autre chemin que le dossier attendu.
+# Un champ `branche:` qui commence par `refs/` ou `heads/` (casse ignorée) est invalide (code 64).
+# Fusion vue sur origin : un système de fichiers peut confondre `origin/MASTER` ou `origin/maſter` avec `origin/master` ; nettoyer ne lit origin/<base> qu'après un fetch de cette seule branche, réécrite avec le commit reçu ;
+#   distant injoignable ou branche absente du distant : aucune conclusion à partir d'origin (la base locale reste lue) ; une base qui n'est qu'une variante de main, master ou develop (origin/HEAD) n'est jamais lue sur origin.
+# Limite : une branche locale existante au nom hors ASCII que le système de fichiers confond avec un nom ASCII (`feat/ſy` et `feat/sy` sous APFS) n'est pas détectée.
 # Limite : `nettoyer --branche` lancé depuis un HEAD qui ne contient pas la branche supprime le dossier, puis échoue (code 1) et laisse la branche : lancez-le sur la branche où la fusion a eu lieu.
 # Code de sortie : 0 ; 1 si l'opération est refusée ; 64 en cas d'erreur d'usage.
 set -uo pipefail
@@ -32,7 +41,7 @@ cd "$racine" || exit 1
 # shellcheck source=lib-issues.sh
 . "$(dirname "$0")/lib-issues.sh"
 
-usage() { sed -n 2,26p "$0" | sed 's/^# \{0,1\}//' >&2; exit 64; }
+usage() { sed -n 2,35p "$0" | sed 's/^# \{0,1\}//' >&2; exit 64; }
 if [ "${1:-}" = "initialiser" ]; then
   [ $# -eq 3 ] || usage
   absolu() { case "$1" in /*) printf '%s' "$1" ;; *) printf '%s/%s' "$dossier_appel" "$1" ;; esac; }

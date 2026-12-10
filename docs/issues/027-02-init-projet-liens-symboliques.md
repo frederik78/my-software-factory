@@ -3,7 +3,7 @@ id: 027-02
 titre: init-projet.sh : jamais d'écriture à travers un lien symbolique
 prd: docs/prd/027-worktree-issue-branche-exacte.md
 besoin: F-20
-statut: En revue
+statut: En cours
 depend_de: []
 criteres: [CA-06, CA-07, CA-08, CS-03]
 branche: feat/027-02-init-projet-liens-symboliques

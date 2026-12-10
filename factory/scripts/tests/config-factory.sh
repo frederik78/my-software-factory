@@ -894,6 +894,14 @@ done
 printf 'CONTAINER_SUITE=$(touch marque)\nCONTAINER_SUITE_CPUS=`touch marque`\nCONTAINER_SUITE_ENGINE=yes;touch marque\n' > .factory.conf
 verifier "cs03_liste sans option, valeurs hostiles : affichées telles que lues (code 0), rien exécuté" 0 "" sh -c 'scripts/config-factory.sh >/dev/null 2>&1 && [ ! -e marque ]'
 rm -f .factory.conf marque
+
+# Isolement de la suite : une variable FACTORY_CONTAINER_SUITE* du poste (par exemple « no » pour désactiver le conteneur) ne doit pas fausser les cas
+sc_isolee() { # sc_isolee <clé> : les lignes « unset » de lib/entete.sh retirent FACTORY_<clé> de l'environnement
+  env "FACTORY_$1=x" bash -c 'eval "$(grep "^unset FACTORY_" "$1")"; v="FACTORY_$2"; [ -z "${!v+x}" ]' sh "$ici/lib/entete.sh" "$1"
+}
+for cle in $(scripts/config-factory.sh | sed -n 's/^\(CONTAINER_SUITE[A-Z_]*\)=.*/\1/p'); do
+  verifier "ca10_la suite retire FACTORY_$cle de l'environnement appelant" 0 "" sc_isolee "$cle"
+done
 fi
 
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

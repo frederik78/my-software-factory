@@ -124,8 +124,7 @@ done
 normaliser() { sed -e "s|$proj|<P>|g" -e "s|$(cd "$proj" && pwd)|<P>|g" -e "s|$(cd "$proj" && pwd -P)|<P>|g"; } # le chemin du projet (aussi résolu : /private/var sous macOS) devient <P>
 for pile in aucune java-maven; do
   nouveau_lien; cp "$ici/ref/init-projet-avant.sh" factory/init-projet-avant.sh; chmod +x factory/init-projet-avant.sh
-  nouveau_lien_ref="$proj"
-  cont2="$cont"; hors2="$hors"
+  cont2="$cont"
   mkdir "$cont2/ref"; cp -R "$proj/factory" "$cont2/ref/factory"; git -C "$cont2/ref" init -q .
   lancer_init --nom Demo --stack "$pile"; sortie1="$sortie"; code1="$code"
   ./factory/init-projet.sh --nom Demo --stack "$pile" > "$cont2/nv2.txt" 2>&1; sortie2="$(cat "$cont2/nv2.txt")"
@@ -145,7 +144,6 @@ printf '%s\n' "$sortie" | grep_entier -E ' fichier\(s\) créé\(s\), [0-9]+ cons
 for cible in hors parent racine circulaire pendant; do
   for dest in docs AGENTS.md .claude scripts .gitignore .factory-version; do
     nouveau_lien; mkdir "$hors/sous"; printf 'v\n' > "$hors/sous/f"; fausse="$cont/racine"; mkdir -p "$fausse/etc" "$fausse/usr/bin"; printf 'k\n' > "$fausse/etc/passwd"
-    ex="$proj"
     case "$cible" in
       hors) vise="$hors"; surveille="$hors"; ex="" ;;
       parent) vise=".."; surveille="$cont"; ex="$proj" ;;

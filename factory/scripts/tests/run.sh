@@ -59,6 +59,7 @@ lancer-suite.sh
 doc-controle-fusion.sh
 fusionner-issue.sh
 doc-gitattributes.sh
+suite-conteneur.sh
 valider-rapport.sh
 )
 suite_outils=(reprise-branches.sh) # outils du dossier des tests : ni fichiers de tests, ni chargés (RG-08)

@@ -1,0 +1,17 @@
+suite OK|0|FIN-ISSUE OK 001-01 <c> : 120 tests, 0 échec, 0 ignoré
+Maven sans ignoré|0|FIN-ISSUE OK 001-01 <c> : 7 tests, 0 échec, 0 ignoré
+Maven ignorés refusés|1|FIN-ISSUE ECHEC : 6 test(s) ignoré(s), non autorisé(s) par END_ISSUE_ALLOWED_SKIPPED_TESTS
+Maven ignorés autorisés|0|FIN-ISSUE OK 001-01 <c> : 7 tests, 0 échec, 6 ignorés (autorisés) ; autorisation d'ignorés venue de l'environnement
+Maven en échec|1|FIN-ISSUE ECHEC : build en échec (code 1) ; 2 test(s) en échec
+pytest sans ignoré|0|FIN-ISSUE OK 001-01 <c> : 5 tests, 0 échec, 0 ignoré
+pytest ignorés|1|FIN-ISSUE ECHEC : 2 test(s) ignoré(s), non autorisé(s) par END_ISSUE_ALLOWED_SKIPPED_TESTS
+jest sans ignoré|0|FIN-ISSUE OK 001-01 <c> : 5 tests, 0 échec, 0 ignoré
+jest ignorés|1|FIN-ISSUE ECHEC : 1 test(s) ignoré(s), non autorisé(s) par END_ISSUE_ALLOWED_SKIPPED_TESTS
+node:test sans ignoré|0|FIN-ISSUE OK 001-01 <c> : 5 tests, 0 échec, 0 ignoré
+node:test ignorés|1|FIN-ISSUE ECHEC : 1 test(s) ignoré(s), non autorisé(s) par END_ISSUE_ALLOWED_SKIPPED_TESTS
+unittest sans ignoré|0|FIN-ISSUE OK 001-01 <c> : 4 tests, 0 échec, 0 ignoré
+unittest ignorés|1|FIN-ISSUE ECHEC : 1 test(s) ignoré(s), non autorisé(s) par END_ISSUE_ALLOWED_SKIPPED_TESTS
+unittest en échec|1|FIN-ISSUE ECHEC : 3 test(s) en échec
+résumé illisible d'un autre outil|1|FIN-ISSUE ECHEC : nombre de tests ignorés illisible dans le résumé (« inconnu »), aucun succès annoncé
+résumé illisible, unknown|0|FIN-ISSUE OK 001-01 <c> : tests non comptés, ignorés inconnus (autorisé) ; autorisation d'ignorés venue de l'environnement
+build rouge sans résumé|1|FIN-ISSUE ECHEC : build en échec (code 3) ; nombre de tests ignorés illisible dans le résumé (« inconnu »), aucun succès annoncé

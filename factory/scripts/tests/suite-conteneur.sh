@@ -5,7 +5,7 @@ if section "suite-conteneur.sh (image, copie du commit, moteur Docker ou Podman 
   factory/scripts/suite-conteneur.sh scripts/suite-conteneur.sh factory/docker 'factory/docker*' factory/scripts/tests factory/scripts/lib-config.sh scripts/verify-clean.sh; then
 # sct_* : projets jetables et PATH fermé (liens vers les seuls outils nécessaires, puis les faux moteurs) : un vrai docker ou podman de la machine n'est jamais atteignable.
 sct_d="$(mktemp -d "$racine_tmp/sct.XXXXXX")" && mkdir "$sct_d/base" "$sct_d/docker" "$sct_d/podman" "$sct_d/tmp" || exit 1
-for sct_o in bash sh env git dirname basename awk sed od tr mkdir chmod rm cp ls cut cat grep wc cmp date; do ln -s "$(command -v "$sct_o")" "$sct_d/base/$sct_o"; done
+for sct_o in bash sh env git dirname basename awk sed od tr mkdir chmod rm cp ls cut cat grep wc cmp date tail tee mkfifo find sleep touch head; do ln -s "$(command -v "$sct_o")" "$sct_d/base/$sct_o"; done
 faux_moteur "$sct_d/docker/docker"; faux_moteur "$sct_d/podman/podman"
 sct_git() { garde_git sct_git "$@" || return $?; git -c user.name=g -c user.email=g@g -c commit.gpgsign=false "$@"; }
 sct_projet() { # sct_projet : projet jetable commité (dépôt de la factory factice : marqueur, image livrée, suites factices) dans sct_p ; on s'y place
@@ -130,7 +130,8 @@ sct_rejouer() {
   bash -c "${sct_programme//\/travail\/depot/$x/depot}" suite-conteneur sh -c 'pwd -P; printf "[%s]\n" "$@"; git log --oneline | wc -l | tr -d " "' sh -- "a b" '$(touch marque)' || return 1
   [ ! -e "$x/depot/marque" ]
 }
-verifier_exact "ca15_dans le conteneur : copie de travail jetable de /source, arguments transmis tels quels" 0 "$(cd "$sct_d" && pwd -P)/rejeu/depot
+verifier_exact "ca15_dans le conteneur : repère de démarrage, puis copie de travail jetable de /source, arguments transmis tels quels" 0 "FACTORY-SUITE-DEMARREE
+$(cd "$sct_d" && pwd -P)/rejeu/depot
 [--]
 [a b]
 [\$(touch marque)]
@@ -190,7 +191,7 @@ for sct_b in 'feat/035-x;touch${IFS}marque' '$(touch${IFS}marque)'; do
   verifier_exact "cs05_branche « $sct_b » : les quatre appels, arguments exacts (nom aléatoire, utilisateur 1000, sans réseau, une variable et des proxys vides, montage ro)" 0 \
     "docker info
 docker image inspect factory-suite:local
-docker run --rm --name factory-suite-X --label factory-suite.fin=N --pull=never --user 1000:1000 --network none --cap-drop ALL --security-opt no-new-privileges --pids-limit 4096 --cpus 4 --memory 3g --env FACTORY_EN_CONTENEUR=1 --env http_proxy= --env https_proxy= --env ftp_proxy= --env no_proxy= --env all_proxy= --env HTTP_PROXY= --env HTTPS_PROXY= --env FTP_PROXY= --env NO_PROXY= --env ALL_PROXY= -v TMP/factory-suite-X/depot:/source:ro factory-suite:local bash -c cp -R /source /travail/depot && cd /travail/depot && git config core.fileMode true && exec \"\$@\" suite-conteneur scripts/verify-clean.sh
+docker run --rm --name factory-suite-X --label factory-suite.fin=N --pull=never --user 1000:1000 --network none --cap-drop ALL --security-opt no-new-privileges --pids-limit 4096 --cpus 4 --memory 3g --env FACTORY_EN_CONTENEUR=1 --env http_proxy= --env https_proxy= --env ftp_proxy= --env no_proxy= --env all_proxy= --env HTTP_PROXY= --env HTTPS_PROXY= --env FTP_PROXY= --env NO_PROXY= --env ALL_PROXY= -v TMP/factory-suite-X/depot:/source:ro factory-suite:local bash -c echo FACTORY-SUITE-DEMARREE && cp -R /source /travail/depot && cd /travail/depot && git config core.fileMode true && exec \"\$@\" suite-conteneur scripts/verify-clean.sh
 docker rm -f factory-suite-X" sct_normaliser "$sct_d/appels"
   verifier_exact "cs05_branche « $sct_b » : le conteneur et le dossier temporaire ont un seul nom, de la forme factory-suite-<12 hex>" 0 "1" sh -c 'printf "%s\n" "$1" | grep -cxE "factory-suite-[0-9a-f]{12}"' sh "$(sct_noms)"
   verifier "cs05_branche « $sct_b » : le nom change à chaque lancement" 1 "" test "$(sct_noms)" = "$sct_premier"
@@ -238,8 +239,9 @@ sct_octets() { # sct_octets <code> <sortie du conteneur (printf %b)> <commande> 
   [ "$code" -eq "$1" ] && [ ! -s "$sct_d/err" ] || { echo "code $code ; err : $(head -c 300 "$sct_d/err")"; return 1; }
   { echo "SUITE EN CONTENEUR : $(sct_noms)"; printf '%b' "$2"; } | cmp - "$sct_d/out"
 }
+verifier "ca34_podman, verifier : succès, sortie octet pour octet et code 0" 0 "" sct_octets 0 'Tests : TESTS OK : 5 vérifications\nVERIFY OK\n' verifier
+verifier "ca34_podman, historique : succès, sortie octet pour octet et code 0" 0 "" sct_octets 0 'TESTS OK : 5 vérifications\n' historique
 for sct_c in verifier historique; do
-  verifier "ca34_podman, $sct_c : succès, sortie octet pour octet et code 0" 0 "" sct_octets 0 'Tests : TESTS OK : 5 vérifications\nVERIFY OK\n' "$sct_c"
   verifier "ca34_podman, $sct_c : échec, sortie sans saut de ligne final et code 1" 0 "" sct_octets 1 'TESTS EN ECHEC : 2 sur 7\nVERIFY ECHEC (code 1)' "$sct_c"
 done
 verifier "ca34_historique : la commande donnée au conteneur est la suite avec l'historique" 0 "" grep -qE ' suite-conteneur factory/scripts/tests/run.sh$' "$sct_d/appels"
@@ -286,6 +288,81 @@ for sct_c in docker podman; do
 done
 verifier "ca14_CONTAINER_SUITE_CPUS=2 et MEMORY=1g : code 0" 0 "" sct docker FACTORY_CONTAINER_SUITE_CPUS=2 FACTORY_CONTAINER_SUITE_MEMORY=1g -- verifier
 verifier_exact "ca14_ces clés : --cpus 2 et --memory 1g" 0 "$(sct_options_attendues 2 1g)" sct_options
+
+# CA-17 : le verdict du conteneur est propagé octet pour octet, précédé de la seule ligne « SUITE EN CONTENEUR », avec son code
+sct_projet
+sct_verdict() { # sct_verdict <code> <sortie du conteneur (printf %b)> : comme sct_octets, avec docker et verifier
+  local code
+  sct docker "FAUX_RUN_CODE=$1" "FAUX_RUN_SORTIE=$2" -- verifier; code=$?
+  [ "$code" -eq "$1" ] && [ ! -s "$sct_d/err" ] || { echo "code $code ; err : $(head -c 300 "$sct_d/err")"; return 1; }
+  { echo "SUITE EN CONTENEUR : $(sct_noms)"; printf '%b' "$2"; } | cmp - "$sct_d/out"
+}
+verifier "ca17_succès : SUITE EN CONTENEUR puis la sortie du conteneur, code 0" 0 "" sct_verdict 0 'Tests : TESTS OK : 5 vérifications\nVERIFY OK\n'
+verifier "ca17_échec : même chose, code 1, aucune ligne ajoutée" 0 "" sct_verdict 1 'TESTS EN ECHEC : 2 sur 7\nVERIFY ECHEC (code 1)\n'
+verifier "ca17_octets quelconques (tabulation, retour chariot, octet non UTF-8, repère répété, ligne vide finale) inchangés" 0 "" sct_verdict 0 'a\tb\r\n\0377\nFACTORY-SUITE-DEMARREE\n  \\n\nVERIFY OK\n\n'
+verifier "ca17_autre code de la suite (3) : propagé" 0 "" sct_verdict 3 'sans saut de ligne'
+verifier "ca17_la sortie d'erreur du conteneur reste sur la sortie d'erreur" 0 "" sct docker 'FAUX_RUN_ERREUR=attention\n' -- verifier
+verifier_exact "ca17_sortie d'erreur exacte" 0 "attention" cat "$sct_d/err"
+
+# CA-16 : conteneur impossible à démarrer : avis, SUITE SUR LA MACHINE, puis la suite sur la machine avec son code et ses lignes
+sct_repli() { # sct_repli <raison> <verifier|historique> <dossiers de faux moteurs> [VARIABLE=valeur...]
+  local raison="$1" cmd="$2" dossiers="$3" ligne="verify-clean machine : "; shift 3
+  [ "$cmd" = verifier ] || ligne="historique machine : "
+  sct_attendu 3 "SUITE SUR LA MACHINE : $raison
+$ligne" "$(sct_avis "$raison")" "$dossiers" FAUX_MACHINE_CODE=3 "$@" -- "$cmd" && [ -z "$(ls -A "$sct_d/tmp")" ]
+}
+for sct_c in verifier historique; do
+  verifier "ca16_$sct_c, aucun moteur sur le PATH : repli" 0 "" sct_repli "moteur absent (docker ou podman)" "$sct_c" ""
+  verifier "ca16_$sct_c, info en échec : repli « démon arrêté »" 0 "" sct_repli "démon arrêté" "$sct_c" "docker podman" FAUX_DOCKER_INFO=1 FAUX_PODMAN_INFO=1
+  verifier "ca16_$sct_c, moteur nommé dont le démon est arrêté : repli « démon arrêté »" 0 "" sct_repli "démon arrêté" "$sct_c" "docker podman" FACTORY_CONTAINER_SUITE_ENGINE=podman FAUX_PODMAN_INFO=1
+  verifier "ca16_$sct_c, image absente : repli" 0 "" sct_repli "$sct_raison" "$sct_c" docker FAUX_IMAGE=1
+  verifier "ca16_$sct_c, run refusé (code 125) avant la suite : repli" 0 "" sct_repli "démarrage du conteneur refusé" "$sct_c" docker FAUX_RUN_REFUS=125
+  verifier "ca16_$sct_c, run refusé : le conteneur est quand même supprimé par son nom" 0 "" grep -qE '^docker rm -f factory-suite-[0-9a-f]{12}$' "$sct_d/appels"
+done
+# Conteneur démarré (repère écrit) puis en échec ou arrêté : jamais de repli, jamais de succès
+sct_arrete() { # sct_arrete <code attendu> <sortie attendue après « SUITE EN CONTENEUR » (vide : aucune ligne SUITE EN CONTENEUR si sct_sans=1)> <verifier|historique> [VARIABLE=valeur...]
+  local c="$1" o="$2" cmd="$3" code tete; shift 3
+  sct docker "$@" -- "$cmd"; code=$?
+  tete="SUITE EN CONTENEUR : $(sct_noms)
+"; [ -z "${sct_sans:-}" ] || tete=""
+  [ "$code" -eq "$c" ] && [ "$(cat "$sct_d/out")" = "$tete$o" ] && [ ! -s "$sct_d/err" ] && [ -z "$(ls -A "$sct_d/tmp")" ] && return 0
+  echo "code $code ; out : $(head -c 400 "$sct_d/out") ; err : $(head -c 400 "$sct_d/err")"; return 1
+}
+for sct_c in verifier historique; do
+  verifier "ca16_$sct_c, conteneur démarré qui rend 1 : code 1, sa sortie seule, aucun repli" 0 "" sct_arrete 1 "rouge" "$sct_c" FAUX_RUN_CODE=1 'FAUX_RUN_SORTIE=rouge\n'
+  verifier "ca16_$sct_c, code 137 : conteneur arrêté, code 1" 0 "" sct_arrete 1 "partiel
+SUITE ECHEC : conteneur arrêté (code 137)" "$sct_c" FAUX_RUN_CODE=137 'FAUX_RUN_SORTIE=partiel\n'
+  verifier "ca16_$sct_c, ligne coupée puis 137 : SUITE ECHEC sur sa propre ligne" 0 "" sct_arrete 1 "coupé
+SUITE ECHEC : conteneur arrêté (code 137)" "$sct_c" FAUX_RUN_CODE=137 'FAUX_RUN_SORTIE=coupé'
+  verifier "ca16_$sct_c, disparition (le client rend 125 après le démarrage) : conteneur arrêté, aucun repli" 0 "" sct_arrete 1 "SUITE ECHEC : conteneur arrêté (code 125)" "$sct_c" FAUX_RUN_CODE=125 FAUX_RUN_SORTIE=
+  verifier "ca16_$sct_c, code 0 sans ligne de succès : échec" 0 "" sct_arrete 1 "presque
+SUITE ECHEC : code 0 sans ligne de succès" "$sct_c" 'FAUX_RUN_SORTIE=presque\n'
+done
+verifier "ca16_verifier : la ligne de succès de l'autre suite ne compte pas" 0 "" sct_arrete 1 "TESTS OK : 5 vérifications
+SUITE ECHEC : code 0 sans ligne de succès" verifier 'FAUX_RUN_SORTIE=TESTS OK : 5 vérifications\n'
+verifier "ca16_historique : un succès partiel n'est pas un succès" 0 "" sct_arrete 1 "TESTS PARTIELS OK : 5 vérifications
+SUITE ECHEC : code 0 sans ligne de succès" historique 'FAUX_RUN_SORTIE=TESTS PARTIELS OK : 5 vérifications\n'
+verifier "ca16_verifier : VERIFY OK suivi d'une autre ligne n'est pas un succès" 0 "" sct_arrete 1 "VERIFY OK
+après
+SUITE ECHEC : code 0 sans ligne de succès" verifier 'FAUX_RUN_SORTIE=VERIFY OK\naprès\n'
+sct_sans=1
+verifier "ca16_client tué avant le repère (137) : le démarrage a pu avoir lieu, aucun repli" 0 "" sct_arrete 1 "SUITE ECHEC : conteneur arrêté (code 137)" verifier FAUX_RUN_REFUS=137
+verifier "ca16_code 0 sans repère : jamais un succès, aucun repli" 0 "" sct_arrete 1 "SUITE ECHEC : conteneur arrêté (code 0)" verifier FAUX_RUN_REFUS=0
+sct_sans=""
+# Projet autre que la factory (pas de .factory-depot, ou un lien à sa place) : repli sans contacter le moteur ; « historique » y est la suite complète du projet
+sct_git rm -q .factory-depot; printf '%s\n' 'echo "suite du projet"; exit 3' > .factory-verify; sct_git add -A; sct_git commit -qm projet
+sct_raison_projet="projet autre que la factory"
+verifier "ca16_projet sans .factory-depot, verifier : repli" 0 "" sct_repli "$sct_raison_projet" verifier docker
+verifier "ca16_projet sans .factory-depot : le moteur n'est pas appelé" 0 "" sct_appels ""
+verifier "ca16_projet sans .factory-depot, historique : la commande de suite complète du projet, son code" 0 "" sct_attendu 3 "SUITE SUR LA MACHINE : $sct_raison_projet
+suite du projet" "$(sct_avis "$sct_raison_projet")" docker -- historique
+ln -s suivi.txt .factory-depot; sct_git add -A; sct_git commit -qm lien
+verifier "ca16_.factory-depot en lien symbolique : le projet n'est pas la factory" 0 "" sct_repli "$sct_raison_projet" verifier docker
+rm .factory-depot; : > .factory-verify; sct_git add -A; sct_git commit -qm vide
+verifier "ca16_.factory-verify à la première ligne vide, historique : code 64, jamais un succès" 64 "" sct docker -- historique
+sct_git rm -q .factory-verify; sct_git commit -qm sans-commande
+verifier "ca16_projet sans aucune commande de suite complète, historique : code 64, aucun succès" 0 "" sct_attendu 64 "SUITE SUR LA MACHINE : $sct_raison_projet" "$(sct_avis "$sct_raison_projet")
+Aucune commande de suite complète : créez .factory-verify (une ligne) ou définissez COMMANDE_VERIFY." docker -- historique
 
 # CA-13 : le fichier livré
 sct_df="$(lire_depot "$depot" factory/docker/Dockerfile)"

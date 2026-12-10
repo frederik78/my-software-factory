@@ -45,12 +45,20 @@ commande_construire() {
   command "$moteur" build -t "$IMAGE" -f Dockerfile . || exit 1
 }
 
-# repli <raison> : la suite tourne sur la machine, comme avec CONTAINER_SUITE=no (RG-14).
+# repli <raison> : la suite tourne sur la machine, comme avec CONTAINER_SUITE=no (RG-14). Hors de la factory, « historique » est la commande de suite complète du projet.
 repli() {
   printf 'AVIS CONTAINER_SUITE : %s ; la suite tourne sur la machine (une seule suite à la fois).\n' "$1" >&2
   printf 'SUITE SUR LA MACHINE : %s\n' "$1"
-  # Un lien à la place de la suite de la factory n'est pas exécuté (scripts/verify-clean.sh est un lien par convention).
-  [ "${suite_machine[0]}" != "$SUITE_HISTORIQUE" ] || { [ -f "$SUITE_HISTORIQUE" ] && [ ! -L "$SUITE_HISTORIQUE" ]; } || refus "$SUITE_HISTORIQUE absent ou non sûr"
+  if [ "${suite_machine[0]}" = "$SUITE_HISTORIQUE" ]; then
+    if config_depot_factory; then
+      # Un lien à la place de la suite de la factory n'est pas exécuté (scripts/verify-clean.sh est un lien par convention).
+      [ -f "$SUITE_HISTORIQUE" ] && [ ! -L "$SUITE_HISTORIQUE" ] || refus "$SUITE_HISTORIQUE absent ou non sûr"
+    else
+      local commande
+      commande="$(config_commande_historique)" && [ -n "$commande" ] || { echo "Aucune commande de suite complète : créez .factory-verify (une ligne) ou définissez COMMANDE_VERIFY." >&2; exit 64; }
+      exec bash -c "$commande"
+    fi
+  fi
   exec "${suite_machine[@]}"
 }
 
@@ -66,6 +74,36 @@ temporaire="" lance=""
 nettoyer() {
   [ -z "$lance" ] || command "$moteur" rm -f "$nom" </dev/null >/dev/null 2>&1
   [ -z "$temporaire" ] || rm -rf "$temporaire"
+  lance="" temporaire=""
+}
+
+# filtrer_sortie : recopie la sortie du conteneur. Son premier mot est le repère de démarrage : il est remplacé par « SUITE EN CONTENEUR : <nom> », noté dans $temporaire,
+# et la suite est recopiée octet pour octet (aussi dans $temporaire/sortie, pour le verdict). Sans repère, la sortie du moteur est recopiée telle quelle.
+filtrer_sortie() {
+  local LC_ALL=C ligne=""
+  if IFS= read -r ligne; then
+    if [ "$ligne" = "$REPERE" ]; then
+      : > "$temporaire/demarre"
+      printf 'SUITE EN CONTENEUR : %s\n' "$nom"
+      tee "$temporaire/sortie"
+      return
+    fi
+    printf '%s\n' "$ligne"
+  else
+    printf '%s' "$ligne"
+  fi
+  cat
+}
+
+echec_suite() { # echec_suite <raison> : verdict d'échec, sur une ligne à lui (la sortie du conteneur a pu être coupée), code 1
+  [ ! -s "$temporaire/sortie" ] || [ -z "$(tail -c 1 "$temporaire/sortie")" ] || echo
+  printf 'SUITE ECHEC : %s\n' "$1"
+  exit 1
+}
+
+succes_annonce() { # la dernière ligne non vide de la sortie du conteneur est-elle la ligne de succès attendue ($ligne_succes) ?
+  case "$(LC_ALL=C awk 'NF { l = $0 } END { print l }' "$temporaire/sortie")" in "$ligne_succes"*) return 0 ;; esac
+  return 1
 }
 
 # copier_commit <commit> : dépôt neuf $temporaire/depot qui ne contient que ce commit, extrait, son historique et les étiquettes vX.Y.Z (avec leur historique). Git y est lancé sans configuration de la machine ni de
@@ -98,34 +136,68 @@ preparer_copie() { # preparer_copie <commit>
   copier_commit "$1" 2>/dev/null || refus "copie temporaire impossible"
 }
 
-# Programme du conteneur : texte fixe ; la commande et ses arguments arrivent en paramètres positionnels, jamais dans le texte.
-PROGRAMME='cp -R /source /travail/depot && cd /travail/depot && git config core.fileMode true && exec "$@"'
+# Programme du conteneur : texte fixe ; la commande et ses arguments arrivent en paramètres positionnels, jamais dans le texte. Sa première ligne écrite est le repère de démarrage.
+REPERE=FACTORY-SUITE-DEMARREE
+PROGRAMME="echo $REPERE && "'cp -R /source /travail/depot && cd /travail/depot && git config core.fileMode true && exec "$@"'
 
 VARIABLES_PROXY="http_proxy https_proxy ftp_proxy no_proxy all_proxy HTTP_PROXY HTTPS_PROXY FTP_PROXY NO_PROXY ALL_PROXY"
+
+raison_sans_moteur() { # un moteur essayé est présent sur le PATH : son démon ne répond pas ; sinon aucun n'est installé
+  local candidat candidats="$CONFIG_MOTEUR"
+  [ "$candidats" != auto ] || candidats="docker podman"
+  for candidat in $candidats; do
+    if type -P "$candidat" >/dev/null; then echo "démon arrêté"; return; fi
+  done
+  echo "moteur absent (docker ou podman)"
+}
 
 commande_suite() { # commande_suite : la suite, avec ses arguments, est dans $suite_machine (la même commande dans le conteneur et, en repli, sur la machine)
   local commit
   commit="$(git rev-parse --verify -q 'HEAD^{commit}')" || refus "aucun commit à tester"
   [ -z "$(git status --porcelain --untracked-files=normal || echo illisible)" ] || refus "arbre Git non propre : commitez ou ignorez ces fichiers"
+  config_conteneur_lire || exit 64
+  config_depot_factory || repli "projet autre que la factory"
   choisir_moteur
-  [ "$moteur" != aucun ] || repli "moteur absent (docker ou podman)"
+  [ "$moteur" != aucun ] || repli "$(raison_sans_moteur)"
   command "$moteur" image inspect "$IMAGE" </dev/null >/dev/null 2>&1 || repli "image absente (scripts/suite-conteneur.sh construire)"
   nom_nouveau
   trap nettoyer EXIT
   preparer_copie "$commit"
-  echo "SUITE EN CONTENEUR : $nom"
+  mkfifo "$temporaire/flux" 2>/dev/null || refus "copie temporaire impossible"
   lance=1
   local variable vides=()
   for variable in $VARIABLES_PROXY; do vides+=(--env "$variable="); done
   # Échéance, notée sur le conteneur : au-delà, il est orphelin.
   local fin=$(($(date +%s) + CONFIG_DUREE * 60 + 60))
+  filtrer_sortie < "$temporaire/flux" &
+  local filtre=$! client code
   (
     unset $VARIABLES_PROXY
     exec "$moteur" run --rm --name "$nom" --label "factory-suite.fin=$fin" --pull=never --user 1000:1000 --network none \
       --cap-drop ALL --security-opt no-new-privileges --pids-limit "$PROCESSUS_MAX" --cpus "$CONFIG_CPUS" --memory "$CONFIG_MEMOIRE" \
       --env FACTORY_EN_CONTENEUR=1 "${vides[@]}" \
-      -v "$temporaire/depot:/source:ro" "$IMAGE" bash -c "$PROGRAMME" suite-conteneur "${suite_machine[@]}" </dev/null
-  )
+      -v "$temporaire/depot:/source:ro" "$IMAGE" bash -c "$PROGRAMME" suite-conteneur "${suite_machine[@]}"
+  ) </dev/null > "$temporaire/flux" &
+  client=$!
+  wait "$client" 2>/dev/null; code=$?
+  wait "$filtre"
+  conclure "$code"
+}
+
+# conclure <code du moteur> : verdict de la suite (RG-14). Repli seulement si le conteneur n'a pas démarré : pas de repère, et un code de refus (1 à 127).
+conclure() {
+  local code="$1"
+  if [ ! -e "$temporaire/demarre" ]; then
+    if [ "$code" -ge 1 ] && [ "$code" -le 127 ]; then
+      nettoyer
+      repli "démarrage du conteneur refusé"
+    fi
+    echec_suite "conteneur arrêté (code $code)"
+  fi
+  # 125 : erreur du moteur lui-même ; 128 et plus : tué (mémoire, suppression extérieure).
+  [ "$code" -ne 125 ] && [ "$code" -lt 128 ] || echec_suite "conteneur arrêté (code $code)"
+  [ "$code" -ne 0 ] || succes_annonce || echec_suite "code 0 sans ligne de succès"
+  exit "$code"
 }
 
 # Des variables Git héritées (crochet : GIT_DIR, GIT_WORK_TREE…) désigneraient un autre dépôt que le dossier courant.
@@ -136,12 +208,12 @@ case "${1:-}" in
   construire) [ $# -eq 1 ] || usage; commande_construire ;;
   verifier)
     shift
-    suite_machine=(scripts/verify-clean.sh)
+    suite_machine=(scripts/verify-clean.sh) ligne_succes="VERIFY OK"
     if [ $# -gt 0 ]; then [ "$1" = -- ] || usage; suite_machine+=("$@"); fi
     commande_suite ;;
   historique)
     [ $# -eq 1 ] || usage
-    suite_machine=("$SUITE_HISTORIQUE")
+    suite_machine=("$SUITE_HISTORIQUE") ligne_succes="TESTS OK : "
     commande_suite ;;
   *) usage ;;
 esac

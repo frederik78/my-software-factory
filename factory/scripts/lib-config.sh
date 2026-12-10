@@ -373,3 +373,17 @@ config_moteur_conteneur() {
   done
   echo aucun
 }
+
+# config_depot_factory : le projet courant est-il le dépôt de la factory (marqueur .factory-depot, jamais un lien) ?
+config_depot_factory() { [ -f .factory-depot ] && [ ! -L .factory-depot ]; }
+
+# config_commande_historique : écrit la commande de la suite complète avec l'historique du projet courant (lancer-suite.sh, repli de suite-conteneur.sh) : factory/scripts/tests/run.sh
+# dans le dépôt de la factory, sinon la commande de build de verify-clean.sh (même ordre de recherche) ; code 1 s'il n'y en a pas.
+config_commande_historique() {
+  if config_depot_factory && [ -f factory/scripts/tests/run.sh ] && [ ! -L factory/scripts/tests/run.sh ]; then printf '%s' 'factory/scripts/tests/run.sh'; return 0; fi
+  if [ -n "${COMMANDE_VERIFY:-}" ]; then printf '%s' "$COMMANDE_VERIFY"; return 0; fi
+  if [ -f .factory-verify ] && [ ! -L .factory-verify ]; then head -n 1 .factory-verify; return 0; fi
+  if [ -x mvnw ] && [ ! -L mvnw ]; then printf '%s' './mvnw -B clean verify'; return 0; fi
+  if [ -x gradlew ] && [ ! -L gradlew ]; then printf '%s' './gradlew --no-daemon clean build'; return 0; fi
+  return 1
+}

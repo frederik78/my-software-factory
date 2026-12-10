@@ -91,6 +91,8 @@ branche_de() { # branche_de <id> : champ « branche » de l'issue, sinon feat/<n
   if [ -n "$b" ]; then
     # Le dashboard et etat-issues suivent ce champ : la branche créée doit être celle-là, jamais un nom reconstruit.
     case "$b" in -*|*..*) return 2 ;; esac
+    # « refs/… » et « heads/… » (casse ignorée) désignent une référence complète, pas un nom de branche : refusés en texte littéral.
+    case "$(printf '%s' "${b%%/*}" | LC_ALL=C tr 'A-Z' 'a-z')" in refs|heads) return 2 ;; esac
     git check-ref-format "refs/heads/$b" 2>/dev/null || return 2
     printf '%s' "$b"; return 0
   fi
@@ -156,6 +158,36 @@ dossier_sur_branche_protegee() { # dossier_sur_branche_protegee <dossier> : code
   return 1
 }
 
+# Comparaison littérale (jamais un motif, jamais une option), sur la liste des références locales (fichiers ou compactées) : sur un système de fichiers
+# insensible à la casse (macOS), `git show-ref` lit le fichier d'une branche voisine ; le refus est le même sous Linux, où elles pourraient coexister.
+etat_branche() { # etat_branche <branche> : code 0 = la branche exacte existe, 1 = seule une variante de casse existe, 2 = aucune
+  local ref nom voulu variante=2
+  voulu="$(printf '%s' "$1" | LC_ALL=C tr 'A-Z' 'a-z')"
+  while IFS= read -r ref; do
+    nom="${ref#refs/heads/}"
+    if [ "$nom" = "$1" ]; then return 0; fi
+    [ "$(printf '%s' "$nom" | LC_ALL=C tr 'A-Z' 'a-z')" = "$voulu" ] && variante=1
+  done < <(git for-each-ref --format='%(refname)' refs/heads)
+  return "$variante"
+}
+
+# Dossier réel attendu d'un dossier cible : le dossier du conteneur, résolu, suivi du nom.
+chemin_attendu() { # chemin_attendu <dossier>
+  printf '%s/%s' "$(cd "$(dirname "$1")" && pwd -P)" "$(basename "$1")"
+}
+
+dossier_detache_inattendu() { # dossier_detache_inattendu <dossier> : code 0 si un worktree détaché, enregistré pour le même dossier, l'est sous un autre chemin que le chemin réel attendu
+  local ligne chemin="" attendu
+  attendu="$(chemin_attendu "$1")"
+  while IFS= read -r ligne; do
+    case "$ligne" in
+      "worktree "*) chemin="${ligne#worktree }" ;;
+      detached) [ "$chemin" -ef "$1" ] && [ "$chemin" != "$attendu" ] && return 0 ;;
+    esac
+  done < <(git worktree list --porcelain)
+  return 1
+}
+
 dossier_de() { # dossier_de <id> <branche>
   local c
   if c="$(conteneur_bare)"; then printf '%s/%s' "$c" "$(printf '%s' "$2" | tr '/' '-')"; return; fi
@@ -184,10 +216,18 @@ case "$commande" in
     mise_a_jour
     base="${base:-$(base_par_defaut)}" || { echo "Aucune base trouvée (develop, origin/develop, origin/HEAD, main, master) : passez --base." >&2; exit 64; }
     git rev-parse --verify --quiet "$base^{commit}" >/dev/null || { echo "Base inconnue : $base" >&2; exit 64; }
-    if [ "$(git rev-parse --abbrev-ref HEAD)" = "$branche" ] || git show-ref --verify --quiet "refs/heads/$branche"; then
+    etat_branche "$branche"; etat=$?
+    if [ "$(git rev-parse --abbrev-ref HEAD)" = "$branche" ] || [ "$etat" -eq 0 ]; then
       echo "La branche $branche existe déjà : reprenez-la (git worktree add <dossier> $branche) ou supprimez-la." >&2; exit 1
     fi
+    if [ "$etat" -eq 1 ]; then
+      echo "Branche de l'en-tête de l'issue $id : une branche existante n'en diffère que par la casse ; rien n'est créé ni déplacé." >&2; exit 1
+    fi
     dossier="$(dossier_de "$id" "$branche")"
+    # Un lien symbolique (même pendant, que -e laisserait passer) n'est ni lu, ni suivi, ni modifié.
+    if [ -L "$dossier" ]; then
+      echo "Le dossier cible de l'issue $id est un lien symbolique : rien n'est créé ni supprimé." >&2; exit 1
+    fi
     [ ! -e "$dossier" ] || { echo "Le dossier existe déjà : $dossier" >&2; exit 1; }
     avertir_retard "$base"
     git worktree add -q -b "$branche" "$dossier" "$base" || exit 1
@@ -224,6 +264,18 @@ case "$commande" in
       echo "Branche hors ASCII (lettres, chiffres, « . », « _ », « / », « - ») dans l'en-tête de l'issue $id (champ « branche ») : elle pourrait désigner main, master ou develop sur ce système de fichiers ; rien n'est supprimé, même avec --force." >&2; exit 1
     fi
     dossier="$(dossier_de "$id" "$branche")"
+    if [ -L "$dossier" ]; then
+      echo "Le dossier cible de l'issue $id est un lien symbolique : rien n'est créé ni supprimé." >&2; exit 1
+    fi
+    # Seule la branche exacte est supprimée : une variante de casse (autre branche, ou fichier de référence confondu par le système de fichiers) n'est jamais touchée.
+    etat_branche "$branche"
+    if [ $? -eq 1 ]; then
+      echo "Branche de l'en-tête de l'issue $id : seule une branche qui n'en diffère que par la casse existe ; rien n'est supprimé, même avec --force." >&2; exit 1
+    fi
+    # Worktree détaché enregistré sous un autre chemin que le dossier attendu (lien symbolique dans le chemin, develop en rebase interrompu) : jamais supprimé.
+    if [ -d "$dossier" ] && dossier_detache_inattendu "$dossier"; then
+      echo "Le dossier de l'issue $id est un worktree détaché dont le chemin réel n'est pas celui attendu : rien n'est supprimé, même avec --force." >&2; exit 1
+    fi
     # Le dossier cible lui-même : refusé si une branche protégée y est active, quel que soit le nom qui y mène.
     if [ -d "$dossier" ] && dossier_sur_branche_protegee "$dossier"; then
       echo "Le dossier $dossier est sur une branche protégée : rien n'est supprimé, même avec --force." >&2; exit 1

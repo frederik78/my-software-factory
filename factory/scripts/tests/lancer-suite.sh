@@ -5,7 +5,7 @@
 if section "lancer-suite.sh (suite complète détachée : verrou unique, journal, état)" \
   factory/scripts/lancer-suite.sh scripts/lancer-suite.sh factory/scripts/worktree-issue.sh scripts/worktree-issue.sh factory/scripts/tests/lancer-suite.sh \
   scripts/fin-issue.sh scripts/verify-clean.sh factory/scripts/tests/run.sh docs/a docs/A docs/x \
-  factory/stacks/java-maven/gitignore.append factory/stacks/node/gitignore.append factory/stacks/python/gitignore.append .gitignore; then
+  factory/stacks/java-maven/gitignore.append factory/stacks/node/gitignore.append factory/stacks/python/gitignore.append .gitignore factory/scripts/lib-config.sh; then
 # ls_* : dépôts jetables en structure bare (dossier Git commun, dossier de develop, dossiers d'issues frères), sous le dossier temporaire de la suite seulement.
 # Les suites sont factices et de durée bornée : scripts/fin-issue.sh, scripts/verify-clean.sh et la suite avec l'historique (.factory-verify) du projet jetable ;
 # leur comportement est réglé par FAKE_MODE (ok, echec, sans-ok, hostile-fin, hostile-controle ; fin-issue.sh et verify-clean.sh), FAKE_HIST (ok, echec ; suite avec l'historique) et FAKE_DUREE (secondes).
@@ -327,5 +327,38 @@ rm -f "$ls_journal"; printf 'sortie\nSUITE FIN : ECHEC (code \033[31m)\n' > "$ls
 ls_etat="$(ls_cmd etat fin-issue 001-01 2>&1)"
 verifier_exact "cs02_dernière ligne qui ressemble à une ligne de fin sans l'être (contrôle) : ECHEC (interrompue), sans caractère de contrôle" 0 "SUITE TERMINÉE : fin-issue 001-01 sur $ls_court : ECHEC (interrompue) ; journal : $ls_journal" sh -c 'printf "%s\n" "$1" | tr -d "\033"' sh "$ls_etat"
 verifier_exact "cs02_etat sur cette dernière ligne : aucun caractère de contrôle écrit" 0 "0" sh -c 'printf "%s" "$1" | LC_ALL=C grep -c "[[:cntrl:]]"; true' sh "$ls_etat"
+
+# CS-03 (PRD 035, 035-03) : une clé de suite en conteneur invalide : « lancer » refuse (64) avant tout : ni journal, ni verrou, ni suite, ni appel au moteur
+ls_base; ls_pret
+ls_bin="$(mktemp -d "$racine_tmp/moteurs.XXXXXX")"; faux_moteur "$ls_bin/docker"; faux_moteur "$ls_bin/podman"
+ls_cs03() { # ls_cs03 <message attendu> <type> [cible] ; l'environnement vient de ls_env
+  local message="$1" code; shift
+  : > "$ls_bin/appels"
+  env ${ls_env[@]+"${ls_env[@]}"} "PATH=$ls_bin:$PATH" "FAUX_JOURNAL=$ls_bin/appels" scripts/lancer-suite.sh lancer "$@" > "$ls_bin/out" 2> "$ls_bin/err"; code=$?
+  [ "$code" -eq 64 ] && [ ! -s "$ls_bin/out" ] && [ "$(cat "$ls_bin/err")" = "$message" ] && [ ! -s "$ls_bin/appels" ] &&
+    [ ! -e "$ls_c/feat-001-01-x/.factory" ] && [ ! -e "$ls_c/develop/.factory" ] && [ ! -e "$ls_c/.git/factory-suite.lock" ] && [ ! -e marque ] && return 0
+  echo "code $code ; $(head -c 300 "$ls_bin/out") ; $(head -c 300 "$ls_bin/err")"; return 1
+}
+ls_long="$(awk 'BEGIN { for (i = 0; i < 100000; i++) printf "a" }')"
+while IFS='|' read -r ls_cle ls_message; do
+  for v in 'yes;touch marque' '$(touch marque)' '`touch marque`' '*' '--help' 'YES' ' yes' $'yes\nno' '' "$ls_long"; do
+    ls_env=("FACTORY_$ls_cle=$v")
+    verifier "cs03_lancer fin-issue, FACTORY_$ls_cle=« $(printf '%s' "${v:0:20}" | tr '\n' '~') » : 64, rien lancé ni écrit" 0 "" ls_cs03 "$ls_message" fin-issue 001-01
+  done
+done <<'MESSAGES'
+CONTAINER_SUITE|CONTAINER_SUITE invalide : yes ou no attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE).
+CONTAINER_SUITE_CPUS|CONTAINER_SUITE_CPUS invalide : entier entre 1 et 64 attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_CPUS).
+CONTAINER_SUITE_MEMORY|CONTAINER_SUITE_MEMORY invalide : 1 à 4 chiffres sans zéro initial suivis de m ou g, de 512m à 256g, attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_MEMORY).
+CONTAINER_SUITE_TIMEOUT|CONTAINER_SUITE_TIMEOUT invalide : entier entre 1 et 720 attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_TIMEOUT).
+CONTAINER_SUITE_ENGINE|CONTAINER_SUITE_ENGINE invalide : auto, docker ou podman attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_ENGINE).
+MESSAGES
+ls_env=(FACTORY_CONTAINER_SUITE=YES)
+ls_invalide="CONTAINER_SUITE invalide : yes ou no attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE)."
+verifier "cs03_lancer avant-fusion : même refus, rien lancé" 0 "" ls_cs03 "$ls_invalide" avant-fusion 001-01
+verifier "cs03_lancer develop : même refus, rien lancé" 0 "" ls_cs03 "$ls_invalide" develop
+# la valeur lue est celle du dossier de la cible (celui où la suite tournerait), même quand « lancer » part d'un autre dossier
+printf 'CONTAINER_SUITE=YES\n' > .factory.conf; gd_ add .factory.conf; gd_ commit -q -m "clé invalide"
+cd "$ls_c/develop" || exit 1; ls_env=()
+verifier "cs03_.factory.conf invalide du dossier de la cible, lancé depuis develop : 64, rien lancé" 0 "" ls_cs03 "$ls_invalide" fin-issue 001-01
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

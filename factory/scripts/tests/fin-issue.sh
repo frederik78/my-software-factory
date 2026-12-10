@@ -402,17 +402,17 @@ fi25_dit() { local t; for t in "$@"; do fi25_entete | grep -qF -e "$t" || { echo
 verifier "ca09_l_en_tete_nomme_les_deux_familles_et_dit_qu_elles_sont_toujours_refusees" 0 "" fi25_dit 'TESTS EN ECHEC' 'TESTS PARTIELS' 'toujours refusé'
 verifier "ca09_l_en_tete_precise_la_portee_de_unknown" 0 "" fi25_dit "unknown : tolère un résumé sans nombre lisible d'un autre outil de test, jamais « TESTS EN ECHEC » ni « TESTS PARTIELS »"
 fi25_version() { lire_depot "$depot" factory/VERSION | head -n1; }
-verifier "ca09_version_au_moins_1_38_0" 0 "" plus_recente_ou_egale "$(fi25_version)" 1.38.0
+verifier "ca09_version_au_moins_1_40_0" 0 "" plus_recente_ou_egale "$(fi25_version)" 1.40.0
 fi25_zone() { # fi25_zone <chemin> <ERE de début> <texte fixe>... : la section (jusqu'au « ## » suivant) contient chaque texte
   local c="$1" a="$2" z t; shift 2
   z="$(lire_depot "$depot" "$c" | awk -v a="$a" '$0 ~ a && !d { d = 1; print; next } d && /^## / { exit } d')"
   [ -n "$z" ] || { echo "section « $a » absente de $c"; return 1; }
   for t in "$@"; do grep -qF -e "$t" <<<"$z" || { echo "« $t » absent de la section « $a » de $c"; return 1; }; done
 }
-verifier "ca09_changelog_decrit_le_changement" 0 "" fi25_zone factory/CHANGELOG.md '^## 1\.38\.0$' 'F-18' 'PRD 025' 'TESTS EN ECHEC' 'TESTS PARTIELS' 'x test(s) en échec' 'suite de tests partielle : aucun succès annoncé' 'Changement de comportement'
-verifier "ca09_changelog_1_38_0_precede_1_37_0" 0 "" test "$(lire_depot "$depot" factory/CHANGELOG.md | grep -E '^## ' | grep -A1 -E '^## 1\.38\.0$' | tr '\n' ' ')" = "## 1.38.0 ## 1.37.0 "
-verifier "ca09_upgrade_decrit_le_changement" 0 "" fi25_zone factory/UPGRADE.md '^## .*[(]1[.]38[.]0[)]$' 'TESTS EN ECHEC' 'TESTS PARTIELS' 'Changement de comportement' 'unknown'
-verifier "ca09_upgrade_section_1_38_0_avant_1_37_0" 0 "" test "$(lire_depot "$depot" factory/UPGRADE.md | grep -E '^## .*\([0-9.]+\)$' | grep -o -E '\([0-9.]+\)$' | sed -n '1,2p' | tr '\n' ' ')" = "(1.38.0) (1.37.0) "
+verifier "ca09_changelog_decrit_le_changement" 0 "" fi25_zone factory/CHANGELOG.md '^## 1\.40\.0$' 'F-18' 'PRD 025' 'TESTS EN ECHEC' 'TESTS PARTIELS' 'x test(s) en échec' 'suite de tests partielle : aucun succès annoncé' 'Changement de comportement'
+verifier "ca09_changelog_1_40_0_precede_1_39_0" 0 "" test "$(lire_depot "$depot" factory/CHANGELOG.md | grep -E '^## ' | grep -A1 -E '^## 1\.40\.0$' | tr '\n' ' ')" = "## 1.40.0 ## 1.39.0 "
+verifier "ca09_upgrade_decrit_le_changement" 0 "" fi25_zone factory/UPGRADE.md '^## .*[(]1[.]40[.]0[)]$' 'TESTS EN ECHEC' 'TESTS PARTIELS' 'Changement de comportement' 'unknown'
+verifier "ca09_upgrade_section_1_40_0_avant_1_39_0" 0 "" test "$(lire_depot "$depot" factory/UPGRADE.md | grep -E '^## .*\([0-9.]+\)$' | grep -o -E '\([0-9.]+\)$' | sed -n '1,2p' | tr '\n' ' ')" = "(1.40.0) (1.39.0) "
 # Périmètre (CS-03, CA-09 pour les prompts) : les fichiers modifiés par les commits du besoin, lus dans l'historique (sans historique : sans objet)
 fi25_historique() { depot_git "$depot" && git -C "$depot" rev-parse -q --verify develop >/dev/null; }
 fi25_plages() { # plages de commits du besoin, une par ligne : celle de chaque branche 025-0x fusionnée, puis celle de la branche 025-02 en cours
@@ -431,5 +431,32 @@ fi25_sans_test() { local i s r=0; for i in 025-01 025-02; do s="$(cd "$depot" &&
 verifier "ca10_criteres_sans_test_ne_rend_rien_pour_les_issues_025_01_et_025_02" 0 "" fi25_sans_test
 fi25_effets() { [ "$(fi25_etat)" = "$fi25_etat_avant" ] || { echo "dépôt de travail modifié depuis le début de la section"; return 1; }; }
 verifier "ca10_la_section_ne_modifie_aucun_fichier_du_depot_de_travail" 0 "" fi25_effets
+fi
+if section "PRD 035 / issue 035-03 : fin-issue.sh refuse une configuration de suite en conteneur invalide (CS-03)" \
+  docs/prd/001-m.md factory/scripts/fin-issue.sh factory/scripts/lib-config.sh scripts/fin-issue.sh; then
+p="$(nouveau_projet)"; cd "$p" || exit 1
+git init -q .; printf 'build-lance.txt\nappels\n' > .gitignore
+issue_id "$p" 001-01 "En cours" docs/prd/001-m.md "[CA-10]" "[]"
+fin_projet "touch '$p/build-lance.txt'; echo '[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0'"
+fc_bin="$(mktemp -d "$racine_tmp/moteurs.XXXXXX")"; faux_moteur "$fc_bin/docker"; faux_moteur "$fc_bin/podman"
+fc_cas() { # fc_cas <clé> <valeur> <message attendu> : 64, message exact seul, rien sur la sortie standard, build non lancé, moteur non appelé, aucun fichier « marque »
+  local code
+  /bin/rm -f build-lance.txt marque; : > "$fc_bin/appels"
+  env "PATH=$fc_bin:$PATH" "FAUX_JOURNAL=$fc_bin/appels" FACTORY_REUSE_SUITE_RESULT=no "FACTORY_$1=$2" scripts/fin-issue.sh 001-01 > "$fc_bin/out" 2> "$fc_bin/err"; code=$?
+  [ "$code" -eq 64 ] && [ ! -s "$fc_bin/out" ] && [ "$(cat "$fc_bin/err")" = "$3" ] && [ ! -e build-lance.txt ] && [ ! -e marque ] && [ ! -s "$fc_bin/appels" ] && return 0
+  echo "code $code ; $(head -c 300 "$fc_bin/out") ; $(head -c 300 "$fc_bin/err")"; return 1
+}
+fc_long="$(awk 'BEGIN { for (i = 0; i < 100000; i++) printf "a" }')"
+while IFS='|' read -r cle message; do
+  for v in 'yes;touch marque' '$(touch marque)' '`touch marque`' '*' '--help' 'YES' ' yes' $'yes\nno' '' "$fc_long"; do
+    verifier "cs03_fin-issue.sh, FACTORY_$cle=« $(printf '%s' "${v:0:20}" | tr '\n' '~') » : 64, aucune suite" 0 "" fc_cas "$cle" "$v" "$message"
+  done
+done <<'MESSAGES'
+CONTAINER_SUITE|CONTAINER_SUITE invalide : yes ou no attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE).
+CONTAINER_SUITE_CPUS|CONTAINER_SUITE_CPUS invalide : entier entre 1 et 64 attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_CPUS).
+CONTAINER_SUITE_MEMORY|CONTAINER_SUITE_MEMORY invalide : 1 à 4 chiffres sans zéro initial suivis de m ou g, de 512m à 256g, attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_MEMORY).
+CONTAINER_SUITE_TIMEOUT|CONTAINER_SUITE_TIMEOUT invalide : entier entre 1 et 720 attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_TIMEOUT).
+CONTAINER_SUITE_ENGINE|CONTAINER_SUITE_ENGINE invalide : auto, docker ou podman attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_ENGINE).
+MESSAGES
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

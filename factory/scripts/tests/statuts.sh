@@ -775,7 +775,10 @@ ERREUR E12 issue 004-81 : besoin « .* » inconnu du backlog
 ERREUR E12 issue 004-82 : besoin « $(touch${IFS}marque) » inconnu du backlog
 STATUTS : 9 erreur(s), 0 avis
 TXT
-verifier "ca19_besoin : valeurs hostiles ($(…), *, .*, 0x1F) lues comme du texte : le fichier « marque » n'existe pas" 0 "" test ! -e marque
+verifier "ca19_besoin : valeurs hostiles (\$(…), *, .*, 0x1F) lues comme du texte : le fichier « marque » n'existe pas" 0 "" test ! -e marque
+# CA-08 (PRD 035, RG-04) : la ligne ci-dessus, relue dans ce fichier et évaluée avec un « verifier » qui n'écrit que le titre : le titre sort tel quel, rien d'autre sur les deux flux
+st_titre_hostile() { ( verifier() { ok "$1"; }; eval "$(grep '^verifier .ca19_besoin : valeurs hostiles' "$ici/statuts.sh")" ) 2>&1; }
+verifier_exact "ca08_titre_de_ca19_besoin_ecrit_tel_quel : aucune commande exécutée, aucun « command not found »" 0 "  ok   ca19_besoin : valeurs hostiles (\$(…), *, .*, 0x1F) lues comme du texte : le fichier « marque » n'existe pas" st_titre_hostile
 
 # ca20 : besoin Spécifié, En cours, En revue ou Fait sans PRD valide = E06 ; les autres statuts n'exigent rien
 bs_depot

@@ -58,6 +58,7 @@ doc-revue-parallele.sh
 lancer-suite.sh
 doc-controle-fusion.sh
 fusionner-issue.sh
+doc-gitattributes.sh
 )
 suite_outils=(reprise-branches.sh) # outils du dossier des tests : ni fichiers de tests, ni chargés (RG-08)
 for suite_f in ${suite_fichiers[@]+"${suite_fichiers[@]}"}; do suite_fichier_fini=""; . "$ici/$suite_f"; [ "$suite_fichier_fini" = "$suite_f" ] || suite_arret "chargement interrompu" "$suite_f"; done # chargement : liste

@@ -3,7 +3,7 @@ id: 033-01
 titre: Sondes de lancer-suite.sh, signaux par défaut et environnement de la suite
 prd: docs/prd/033-suites-detachees-sans-faux-echec.md
 besoin: F-54
-statut: À faire
+statut: En cours
 depend_de: []
 criteres: [CA-01, CA-02, CA-03, CA-04, CA-05, CS-01, CS-02, CS-03]
 branche: feat/033-01-sondes-signaux-et-environnement

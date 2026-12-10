@@ -92,11 +92,17 @@ executer_sur_machine() {
 supprimer_conteneur() { config_borner "$CONFIG_DELAI_MOTEUR" "$moteur" rm -f "$1" >/dev/null 2>&1; } # supprimer_conteneur <nom>
 
 temporaire="" lance="" client="" filtre="" minuteur=""
+# Terme atteint : le minuteur finit sa suppression, il est attendu (appel borné) ; sinon il est arrêté avec son attente.
+arreter_minuteur() {
+  [ -n "$minuteur" ] || return 0
+  if [ -e "$temporaire/depasse" ]; then wait "$minuteur" 2>/dev/null; else config_arreter_groupe "$minuteur"; fi
+  minuteur=""
+}
 nettoyer() {
   # Seul le processus principal nettoie : sous bash 5, un fils tué dès sa création (minuteur, garde de config_borner) peut exécuter ce piège avant de l'avoir oublié, et
   # effacerait la copie et le verdict d'une suite en cours (mesuré : 3 fois sur 3000). bash 3.2, sans BASHPID, ne le fait pas.
   [ "${BASHPID:-$$}" = "$$" ] || return 0
-  [ -z "$minuteur" ] || { kill "$minuteur" 2>/dev/null; wait "$minuteur" 2>/dev/null; }
+  arreter_minuteur
   [ -z "$lance" ] || supprimer_conteneur "$nom"
   [ -z "$temporaire" ] || rm -rf "$temporaire"
   lance="" temporaire="" minuteur=""
@@ -114,11 +120,9 @@ interrompre() {
 # minuter <secondes> : durée maximale de la suite. Processus à part, qui survit à un lanceur tué par KILL : au terme, il le note, supprime le conteneur et arrête le client.
 # Le client n'est tué que si le lanceur vit encore : sinon il a pu finir depuis longtemps et son numéro être celui d'un programme étranger.
 minuter() {
+  set +m # son attente reste dans son groupe
   trap - EXIT HUP INT TERM
-  local attente=""
-  trap '[ -z "$attente" ] || { kill "$attente"; wait "$attente"; } 2>/dev/null; exit 0' TERM
-  sleep "$1" & attente=$!
-  wait "$attente" || exit 0
+  sleep "$1" || exit 0
   : > "$temporaire/depasse"
   supprimer_conteneur "$nom"
   ! kill -0 "$$" 2>/dev/null || kill -KILL "$client" 2>/dev/null
@@ -231,11 +235,12 @@ commande_suite() { # commande_suite : la suite, avec ses arguments, est dans $su
       -v "$temporaire/depot:/source:ro" "$CONFIG_IMAGE" bash -c "$PROGRAMME" suite-conteneur "${suite_machine[@]}"
   ) </dev/null > "$temporaire/flux" &
   client=$!
+  set -m # le minuteur a son propre groupe de processus (config_arreter_groupe)
   minuter $((CONFIG_DUREE * 60)) </dev/null >/dev/null 2>&1 &
   minuteur=$!
+  set +m
   wait "$client" 2>/dev/null; code=$?
-  [ -e "$temporaire/depasse" ] || kill "$minuteur" 2>/dev/null # au terme de la durée, il finit sa suppression
-  wait "$minuteur" 2>/dev/null; minuteur=""
+  arreter_minuteur
   wait "$filtre"
   conclure "$code"
 }

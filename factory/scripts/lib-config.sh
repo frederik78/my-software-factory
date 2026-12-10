@@ -369,18 +369,23 @@ config_en_conteneur() { [ "${FACTORY_EN_CONTENEUR:-}" = 1 ]; } # ce processus to
 # (code non nul). Écrit en bash : « timeout » n'est pas livré partout.
 CONFIG_DELAI_MOTEUR=20 # secondes laissées au moteur pour répondre (info, image inspect, ps, rm)
 config_borner() {
-  local duree="$1" cible garde code
+  local duree="$1" cible garde code taches=""
   shift
   ( exec "$@" ) </dev/null &
   cible=$!
-  ( trap - EXIT HUP INT TERM; attente=""; trap '[ -z "$attente" ] || { kill "$attente"; wait "$attente"; } 2>/dev/null; exit 0' TERM
-    sleep "$duree" & attente=$!
-    wait "$attente" && kill -KILL "$cible" ) </dev/null >/dev/null 2>&1 &
+  case "$-" in *m*) taches=1 ;; esac
+  set -m # la garde a son propre groupe de processus (config_arreter_groupe)
+  ( set +m; trap - EXIT HUP INT TERM; sleep "$duree" && kill -KILL "$cible" ) </dev/null >/dev/null 2>&1 &
   garde=$!
+  [ -n "$taches" ] || set +m
   wait "$cible" 2>/dev/null; code=$?
-  kill "$garde" 2>/dev/null; wait "$garde" 2>/dev/null
+  config_arreter_groupe "$garde"
   return "$code"
 }
+
+# config_arreter_groupe <processus> : arrête un fils lancé sous « set -m » (chef de son groupe) et son attente, puis l'attend. KILL et non TERM : sous bash 5, un TERM reçu à la
+# création d'un fils peut se perdre, et l'attente de ce fils durait alors jusqu'au bout (mesuré sous Linux : une suite finie, bloquée pour toute sa durée maximale).
+config_arreter_groupe() { { kill -KILL -- "-$1" || kill -KILL "$1"; wait "$1" || true; } 2>/dev/null; }
 
 # config_moteur_conteneur <auto|docker|podman> : affiche le moteur utilisable (PRD 035, RG-25), « docker » ou « podman », sinon « aucun » ; l'argument est CONFIG_MOTEUR, déjà validé.
 # auto : le premier de docker puis podman présent sur le PATH et dont « info » réussit ; sinon seul le moteur nommé est essayé. Les noms lancés sont les littéraux d'ici,

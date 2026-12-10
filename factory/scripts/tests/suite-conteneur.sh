@@ -406,6 +406,12 @@ sct_sans_reste() { # une suite finie dans les temps : code 0, et l'attente de la
   sct_neuf; sct "temps docker" FAUX_DUREE_LONGUE=3600 "FAUX_RUN_ATTENTE=$sct_att" -- verifier && sct_mort "$sct_att"
 }
 verifier "ca14_suite finie à temps : aucune attente ne reste" 0 "" sct_sans_reste
+sct_term_perdu() { # TERM ignoré à l'entrée : aucun processus fils ne peut le recevoir, comme celui que bash 5 perd s'il arrive à la création du fils
+  local debut=$SECONDS
+  ( trap '' TERM; sct_sans_reste ) && [ ! -s "$sct_d/err" ] && [ $((SECONDS - debut)) -lt 15 ] && return 0
+  echo "$((SECONDS - debut)) s ; err : $(head -c 300 "$sct_d/err")"; return 1
+}
+verifier "ca14_TERM perdu par un fils : ni la durée maximale ni la borne des appels au moteur ne sont attendues, aucune attente ne reste" 0 "" sct_term_perdu
 # Lanceur tué par KILL (aucun nettoyage possible) : le minuteur lui survit ; le terme de la durée n'arrive qu'après sa mort
 sct_jusqu_a() { local i=0; until "$@"; do [ "$i" -lt 400 ] || return 1; sleep 0.05; i=$((i + 1)); done; } # sct_jusqu_a <commande> : 20 s au moins
 sct_tue() { # sct_tue [VARIABLE=valeur...] : KILL pendant que le faux conteneur attend, puis terme ; réussit quand le conteneur est supprimé par son nom

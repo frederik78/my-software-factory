@@ -447,6 +447,13 @@ sct_signal() { # sct_signal <signal> <code attendu> <verifier|historique> : lanc
 verifier "ca18_TERM : rm -f, copie supprimée, code 143" 0 "" sct_signal TERM 143 verifier
 verifier "ca18_INT : rm -f, copie supprimée, code 130" 0 "" sct_signal INT 130 historique
 verifier "ca18_HUP : rm -f, copie supprimée, code 129" 0 "" sct_signal HUP 129 verifier
+# Un fils de bash 5 tué dès sa création peut exécuter le piège hérité : non reproductible à la demande, la fonction est donc appelée depuis un fils (BASHPID, que bash 5
+# donne de lui-même, est posé à la main pour bash 3.2 qui ne l'a pas). Elle finit ce fils avec le code du signal sans toucher au client du lanceur.
+sct_fils() {
+  bash -c 'eval "$(awk "/^interrompre\(\) \{/,/^}/" "$1")"; sleep 30 & client=$! filtre=""
+    ( BASHPID=0; interrompre 143 ) 2>/dev/null; code=$?; kill -0 "$client" 2>/dev/null; vivant=$?; kill "$client" 2>/dev/null; echo "$code $vivant"' sh scripts/suite-conteneur.sh
+}
+verifier_exact "ca18_signal reçu par un processus fils : il finit avec le code du signal, le client du moteur n'est pas tué (0 : vivant)" 0 "143 0" sct_fils
 sct_fin_normale() { # sct_fin_normale <code> : fin normale ou en échec : rm -f par le nom, aucun dossier temporaire
   sct docker "FAUX_RUN_CODE=$1" -- verifier; [ $? -eq "$1" ] && grep -qx "docker rm -f $(sct_noms)" "$sct_d/appels" && [ -z "$(ls -A "$sct_d/tmp")" ]
 }

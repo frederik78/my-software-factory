@@ -89,8 +89,9 @@ nettoyer() {
 }
 
 # interrompre <code> : sur signal, le client du moteur est arrêté puis le nettoyage de fin (conteneur, copie) a lieu. Un second signal ne l'interrompt pas
-# (« : » et non « '' » : un signal ignoré le resterait dans les processus lancés ensuite).
+# (« : » et non « '' » : un signal ignoré le resterait dans les processus lancés ensuite). Un fils qui exécute le piège hérité (voir nettoyer) finit sans rien tuer.
 interrompre() {
+  [ "${BASHPID:-$$}" = "$$" ] || exit "$1"
   trap : HUP INT TERM
   [ -z "$client$filtre" ] || { kill -KILL $client $filtre 2>/dev/null; wait $client $filtre 2>/dev/null; }
   exit "$1"

@@ -204,6 +204,19 @@ verifier "ca34_moteur nommé absent du PATH : avis « moteur absent », suite su
 verify-clean machine : " "$(sct_avis "moteur absent (docker ou podman)")" podman FACTORY_CONTAINER_SUITE_ENGINE=docker -- verifier
 verifier "ca34_moteur nommé absent : l'autre n'est jamais appelé" 0 "" sct_appels ""
 
+# Repli et appels du moteur : la suite sur la machine garde l'environnement de l'appelant ; une fonction shell héritée n'est pas le moteur ; un lien n'est pas exécuté
+sct_projet
+printf '%s\n' '#!/bin/sh' 'echo "locale ${LC_ALL-absente}"' > factory/scripts/tests/run.sh; sct_git commit -qam locale
+verifier "ca13_repli : la suite sur la machine reçoit la locale de l'appelant, inchangée" 0 "" sct_attendu 0 "SUITE SUR LA MACHINE : $sct_raison
+locale fr_FR.UTF-8" "$(sct_avis "$sct_raison")" docker FAUX_IMAGE=1 LC_ALL=fr_FR.UTF-8 -- historique
+for sct_c in construire verifier; do
+  verifier "ca34_$sct_c : une fonction shell exportée « docker » ne remplace pas le moteur du PATH" 0 "" sct docker 'BASH_FUNC_docker%%=() { echo detourne >> "$FAUX_JOURNAL"; }' -- "$sct_c"
+  verifier_exact "ca34_$sct_c : la fonction n'est jamais appelée" 1 "" grep detourne "$sct_d/appels"
+done
+mv factory/scripts/tests/run.sh "$sct_d/run.cible"; ln -s "$sct_d/run.cible" factory/scripts/tests/run.sh; sct_git commit -qam lien
+verifier "ca13_repli historique : factory/scripts/tests/run.sh en lien symbolique n'est pas exécuté" 0 "" sct_attendu 1 "SUITE SUR LA MACHINE : $sct_raison" "$(sct_avis "$sct_raison")
+SUITE REFUSÉE : factory/scripts/tests/run.sh absent ou non sûr" docker FAUX_IMAGE=1 -- historique
+
 # CA-13 : le fichier livré
 sct_df="$(lire_depot "$depot" factory/docker/Dockerfile)"
 sct_lignes() { grep -E "$1" <<<"$sct_df"; return 0; }

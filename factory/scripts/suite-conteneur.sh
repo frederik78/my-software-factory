@@ -15,14 +15,14 @@
 # Moteur : docker ou podman (CONTAINER_SUITE_ENGINE, voir config_moteur_conteneur) ; les deux reçoivent les mêmes sous-commandes et les mêmes arguments.
 #   Podman n'est pas vérifié sous un vrai moteur.
 # Code de sortie : celui de la suite ; 1 (échec, refus) ; 64 (usage, configuration invalide).
-set -uo pipefail
-export LC_ALL=C
+set -uo pipefail # LC_ALL n'est pas exporté : la suite en repli garde l'environnement de l'appelant
 
 dossier_scripts="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=lib-config.sh
 . "$dossier_scripts/lib-config.sh"
 
 IMAGE=factory-suite:local
+SUITE_HISTORIQUE=factory/scripts/tests/run.sh
 
 usage() { echo "Usage : scripts/suite-conteneur.sh construire | verifier [-- <arguments de build>] | historique" >&2; exit 64; }
 refus() { printf 'SUITE REFUSÉE : %s\n' "$1" >&2; exit 1; }
@@ -39,19 +39,21 @@ commande_construire() {
   [ "$moteur" != aucun ] || refus "aucun moteur utilisable (docker ou podman)"
   # Le contexte est le seul factory/docker/ : aucun autre fichier du projet n'est envoyé au moteur, et aucun chemin de la machine n'est dans les arguments.
   cd factory/docker || exit 1
-  "$moteur" build -t "$IMAGE" -f Dockerfile . || exit 1
+  command "$moteur" build -t "$IMAGE" -f Dockerfile . || exit 1
 }
 
 # repli <raison> : la suite tourne sur la machine, comme avec CONTAINER_SUITE=no (RG-14).
 repli() {
   printf 'AVIS CONTAINER_SUITE : %s ; la suite tourne sur la machine (une seule suite à la fois).\n' "$1" >&2
   printf 'SUITE SUR LA MACHINE : %s\n' "$1"
+  # Un lien à la place de la suite de la factory n'est pas exécuté (scripts/verify-clean.sh est un lien par convention).
+  [ "${suite_machine[0]}" != "$SUITE_HISTORIQUE" ] || { [ -f "$SUITE_HISTORIQUE" ] && [ ! -L "$SUITE_HISTORIQUE" ]; } || refus "$SUITE_HISTORIQUE absent ou non sûr"
   exec "${suite_machine[@]}"
 }
 
 # nom_nouveau : met dans $nom « factory-suite- » suivi de 12 chiffres hexadécimaux aléatoires, sans autre source (ni dépôt, ni branche, ni environnement).
 nom_nouveau() {
-  local hex forme='^[0-9a-f]{12}$'
+  local LC_ALL=C hex forme='^[0-9a-f]{12}$'
   hex="$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')"
   [[ "$hex" =~ $forme ]] || refus "nom aléatoire impossible"
   nom="factory-suite-$hex"
@@ -59,7 +61,7 @@ nom_nouveau() {
 
 temporaire="" lance=""
 nettoyer() {
-  [ -z "$lance" ] || "$moteur" rm -f "$nom" </dev/null >/dev/null 2>&1
+  [ -z "$lance" ] || command "$moteur" rm -f "$nom" </dev/null >/dev/null 2>&1
   [ -z "$temporaire" ] || rm -rf "$temporaire"
 }
 
@@ -97,7 +99,7 @@ commande_suite() { # commande_suite : la suite, avec ses arguments, est dans $su
   [ -z "$(git status --porcelain --untracked-files=normal || echo illisible)" ] || refus "arbre Git non propre : commitez ou ignorez ces fichiers"
   choisir_moteur
   [ "$moteur" != aucun ] || repli "moteur absent (docker ou podman)"
-  "$moteur" image inspect "$IMAGE" </dev/null >/dev/null 2>&1 || repli "image absente (scripts/suite-conteneur.sh construire)"
+  command "$moteur" image inspect "$IMAGE" </dev/null >/dev/null 2>&1 || repli "image absente (scripts/suite-conteneur.sh construire)"
   nom_nouveau
   trap nettoyer EXIT
   preparer_copie "$commit"
@@ -123,7 +125,7 @@ case "${1:-}" in
     commande_suite ;;
   historique)
     [ $# -eq 1 ] || usage
-    suite_machine=(factory/scripts/tests/run.sh)
+    suite_machine=("$SUITE_HISTORIQUE")
     commande_suite ;;
   *) usage ;;
 esac

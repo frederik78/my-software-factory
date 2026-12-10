@@ -383,6 +383,21 @@ ls_envs_identiques() { # ls_envs_identiques <script> [retirer] : l'environnement
   perl -0ne 'BEGIN { $r = shift @ARGV } print unless defined $r && $r ne "" && /^\Q$r\E=/' "${2:-}" "$racine_tmp/ls.env-ref" | cmp - "$racine_tmp/ls.env-$1"
 }
 
+# CA-01 et CA-02 (RG-06) : « lancer » rend la main même quand sa sortie est capturée : aucun processus détaché ne garde le tube du lanceur. Sans horloge : la suite attend un feu vert
+# (20 s au plus), donné après le retour de « lancer » ; si « lancer » attend la suite, le journal porte déjà sa ligne de fin.
+ls_base
+printf '#!/usr/bin/env bash\ni=0; while [ "$i" -lt 400 ] && [ ! -e "$FAKE_FEU" ]; do sleep 0.05; i=$((i + 1)); done\necho "FIN-ISSUE OK $1 abc1234 : feu"\n' > scripts/fin-issue.sh
+ls_pret
+ls_court="$(ls_court)"; ls_journal="$PWD/.factory/suites/001-01-$ls_court-fin-issue.log"
+for ls_variante in avec sans; do
+  if [ "$ls_variante" = avec ]; then ls_chemin="$(ls_avec_setsid)"; else ls_chemin="$(ls_sans_setsid)"; fi
+  rm -f "$racine_tmp/ls.feu" "$ls_journal"
+  ls_sortie="$(FAKE_FEU="$racine_tmp/ls.feu" PATH="$ls_chemin" scripts/lancer-suite.sh lancer fin-issue 001-01 2>&1)"
+  ls_au_retour="$(grep -c '^SUITE FIN : ' "$ls_journal")"
+  : > "$racine_tmp/ls.feu"; ls_attendre "$ls_journal"; ls_libre
+  verifier_exact "ca01_$ls_variante setsid, sortie de lancer capturée : lancer rend la main avant la fin de la suite" 0 "0" echo "$ls_au_retour"
+done
+
 # CA-01 et CA-02 : HUP, INT, QUIT et TERM par défaut pour la suite et pour un fils, pour chaque type, avec (CA-01) et sans (CA-02) setsid ; la ligne SUITE FIN : OK
 ls_base; ls_ecrire_sondes; ls_pret
 git --git-dir="$ls_c/.git" worktree add -q -b docs/x "$ls_c/docs-x" develop

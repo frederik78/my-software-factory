@@ -155,11 +155,12 @@ commande_lancer() {
   # Détachée (RG-10, D-126) : séparation du lanceur, jamais un signal ignoré (ni nohup, ni lancement asynchrone sans contrôle des tâches, qui ignorent HUP, INT et QUIT et que la suite hériterait) :
   # session propre avec setsid, lancé depuis un sous-shell (qui n'est pas chef de groupe, setsid peut donc créer la session), sinon groupe de processus propre (set -m) ; puis disown.
   # L'instance reçoit la langue du lanceur et la variable interne ; elle les retire avant de lancer la suite.
+  # Les redirections portent sur le sous-shell, jamais sur l'appel de la fonction : bash y garderait une copie de la sortie du lanceur, et « lancer » à sortie capturée attendrait la fin de la suite.
   set -m
   if command -v setsid >/dev/null 2>&1; then
-    ( instance_lancer setsid bash "$chemin_script" executer "$type" "$cible" >&3 2>&3 3>&- </dev/null ) &
+    ( instance_lancer setsid bash "$chemin_script" executer "$type" "$cible" ) >&3 2>&3 3>&- </dev/null &
   else
-    instance_lancer bash "$chemin_script" executer "$type" "$cible" >&3 2>&3 3>&- </dev/null &
+    ( instance_lancer bash "$chemin_script" executer "$type" "$cible" ) >&3 2>&3 3>&- </dev/null &
   fi
   disown "$!" 2>/dev/null
   set +m

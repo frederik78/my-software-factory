@@ -10,7 +10,8 @@
 #         scripts/consigner.sh besoin <id> cadrage | specifie <prd> | en-cours | en-revue | fait | abandonner <raison>
 #         scripts/consigner.sh decision <texte> <besoin>...
 #         scripts/consigner.sh passation <issue> contexte <note> | consigne <faits>
-#   Lignes de gravité de « ## Constats » : une ligne qui dit une absence (« BLOQUANT : aucun. », « MINEUR (aucune action requise) : ») n'est pas un constat (liste fermée aucun, aucune, néant ; PRD 026).
+#   Lignes de gravité de « ## Constats » : une ligne qui dit une absence (« BLOQUANT : aucun. », « MINEUR (aucune action requise) : ») n'est pas un constat (liste fermée aucun, aucune, néant ; PRD 026) ;
+#   chaque ligne ignorée écrit une note sur la sortie d'erreur (« consigner.sh : ligne de gravité sans constat ignorée : <GRAVITÉ> <extrait> », extrait neutralisé, 40 caractères au plus puis « ... »), jamais au tableau, au fichier de revue ni au commit ; la phrase « Aucun constat. » n'est pas une ligne de gravité.
 #   Options de revue : --suivi <num>=corrigé | --suivi <num>=refusé:<raison> (répétable) ; --fusion <num>+<num> (mode parallele, répétable).
 # Étapes : demarrer = transition de démarrage (statut d'arrivée de statuts.table, champ branche:) ; en-revue = mise en revue ; revue = fichier de revue docs/reviews/<issue>.md
 #   (ligne de tête VERDICT:, tableau « Suivi des constats », section « Itération <n> », « Commit relu : <sha> ») et, si le verdict est CHANGEMENTS DEMANDÉS, retour en corrections
@@ -391,14 +392,27 @@ ligne_absence() {
   mot_absence_debut "$r" neant
 }
 
+# note_absence_ignoree <gravité> <reste de la ligne> : une note sur la sortie d'erreur, une seule ligne, pour une ligne de gravité ignorée (PRD 026, RG-12) : l'extrait (parenthèse et texte, espaces, « : », « . » et « - » de tête
+# retirés) est une donnée non fiable : neutralisé comme un résumé (contrôles, C1, bidirectionnels), séparateurs de ligne Unicode U+2028 et U+2029 remplacés par une espace, 40 caractères au plus puis « ... » si la ligne est coupée.
+# Rien n'est évalué ; la note n'est écrite ni au tableau, ni au fichier de revue, ni dans le commit ; elle ne change ni le code de sortie ni la sortie standard.
+note_absence_ignoree() {
+  local x="$2" court long
+  x="${x#"${x%%[![:space:]:.-]*}"}"
+  x="$(LC_ALL=C; x="${x//$'\xe2\x80\xa8'/ }"; printf '%s' "${x//$'\xe2\x80\xa9'/ }")"
+  CONSTAT_VALEUR_MAX=41; constat_neutraliser "$x"; long="$neutre"
+  CONSTAT_VALEUR_MAX=40; constat_neutraliser "$x"; court="$neutre"
+  [ "$court" = "$long" ] || court="${court%…}..."
+  printf 'consigner.sh : ligne de gravité sans constat ignorée : %s %s\n' "$1" "$court" >&2
+}
+
 # constats_ajouter <rapport assaini> <relecteur> <rang> : une ligne du tableau par constat (BLOQUANT, IMPORTANT ou MINEUR en tête de ligne dans « ## Constats »), résumé neutralisé, tronqué, « | » échappé.
 # Une ligne de gravité qui dit une absence (« BLOQUANT : aucun. », « MINEUR (aucune action requise) : », liste fermée aucun, aucune, néant : ligne_absence) n'est pas un constat : ni ligne de tableau, ni numéro,
-# ni compte dans CONSTATS_PAR_RAPPORT_MAX (PRD 026, RG-05) ; elle reste dans le texte du rapport recopié au fichier de revue. Un constat dont « aucun » vient plus loin reste un constat.
+# ni compte dans CONSTATS_PAR_RAPPORT_MAX (PRD 026, RG-05) ; elle reste dans le texte du rapport recopié au fichier de revue, et une note sur la sortie d'erreur la signale (RG-12 : note_absence_ignoree). Un constat dont « aucun » vient plus loin reste un constat.
 constats_ajouter() {
   local ligne grav reste n=0
   while IFS= read -r ligne; do
     grav="${ligne%%[!A-Z]*}"; reste="${ligne#"$grav"}"
-    ! ligne_absence "$reste" || continue
+    if ligne_absence "$reste"; then note_absence_ignoree "$grav" "$reste"; continue; fi
     n=$((n + 1)); [ "$n" -le "$CONSTATS_PAR_RAPPORT_MAX" ] || echec "plus de $CONSTATS_PAR_RAPPORT_MAX constats dans un rapport"
     reste="${reste#"${reste%%[![:space:]:.-]*}"}"
     CONSTAT_VALEUR_MAX="$RESUME_MAX"; constat_neutraliser "$reste"

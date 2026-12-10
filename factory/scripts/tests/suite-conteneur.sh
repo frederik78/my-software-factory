@@ -350,6 +350,16 @@ sct_sans=1
 verifier "ca16_client tué avant le repère (137) : le démarrage a pu avoir lieu, aucun repli" 0 "" sct_arrete 1 "SUITE ECHEC : conteneur arrêté (code 137)" verifier FAUX_RUN_REFUS=137
 verifier "ca16_code 0 sans repère : jamais un succès, aucun repli" 0 "" sct_arrete 1 "SUITE ECHEC : conteneur arrêté (code 0)" verifier FAUX_RUN_REFUS=0
 sct_sans=""
+# Bornes des codes : 127 est le dernier code d'une commande, 128 le premier d'un conteneur tué ; avec et sans repère de démarrage
+verifier "ca16_code 127 après le démarrage : code de la suite, propagé sans ligne ajoutée" 0 "" sct_arrete 127 "rouge" verifier FAUX_RUN_CODE=127 'FAUX_RUN_SORTIE=rouge\n'
+verifier "ca16_code 128 après le démarrage : conteneur arrêté, code 1" 0 "" sct_arrete 1 "rouge
+SUITE ECHEC : conteneur arrêté (code 128)" verifier FAUX_RUN_CODE=128 'FAUX_RUN_SORTIE=rouge\n'
+for sct_n in 1 127; do
+  verifier "ca16_code $sct_n sans repère : démarrage refusé, repli" 0 "" sct_repli "démarrage du conteneur refusé" verifier docker "FAUX_RUN_REFUS=$sct_n"
+done
+sct_sans=1
+verifier "ca16_code 128 sans repère : aucun repli" 0 "" sct_arrete 1 "SUITE ECHEC : conteneur arrêté (code 128)" verifier FAUX_RUN_REFUS=128
+sct_sans=""
 # Projet autre que la factory (pas de .factory-depot, ou un lien à sa place) : repli sans contacter le moteur ; « historique » y est la suite complète du projet
 sct_git rm -q .factory-depot; printf '%s\n' 'echo "suite du projet"; exit 3' > .factory-verify; sct_git add -A; sct_git commit -qm projet
 sct_raison_projet="projet autre que la factory"
@@ -369,9 +379,11 @@ Aucune commande de suite complète : créez .factory-verify (une ligne) ou défi
 sct_projet
 mkdir "$sct_d/temps"; sct_dormir="$(command -v sleep)"
 printf '%s\n' '#!/bin/sh' 'if [ "$1" = "${FAUX_DUREE:-}" ]; then' \
-  '  i=0; while [ ! -e "$FAUX_RUN_ATTENTE.pret" ] && [ "$i" -lt 400 ]; do '"$sct_dormir"' 0.05; i=$((i + 1)); done; exit 0' 'fi' \
+  '  i=0; while [ ! -e "${FAUX_TERME:-$FAUX_RUN_ATTENTE.pret}" ] && [ "$i" -lt 400 ]; do '"$sct_dormir"' 0.05; i=$((i + 1)); done; exit 0' 'fi' \
   'if [ "$1" = "${FAUX_DUREE_LONGUE:-}" ]; then echo "$$" > "$FAUX_RUN_ATTENTE"; exec '"$sct_dormir"' 30; fi' \
-  'if [ "$1" = "${FAUX_BORNE:-}" ]; then exec '"$sct_dormir"' 0.3; fi' "exec $sct_dormir \"\$@\"" > "$sct_d/temps/sleep"
+  'if [ "$1" = "${FAUX_BORNE:-}" ]; then' \
+  '  i=0; while [ ! -e "$FAUX_MUET_TRACE.pret" ] && [ "$i" -lt 600 ]; do '"$sct_dormir"' 0.05; i=$((i + 1)); done; rm -f "$FAUX_MUET_TRACE.pret"; exit 0' 'fi' \
+  "exec $sct_dormir \"\$@\"" > "$sct_d/temps/sleep"
 chmod +x "$sct_d/temps/sleep"
 sct_att="$sct_d/attente"
 sct_neuf() { rm -f "$sct_att" "$sct_att.pret" "$sct_att.tue" "$sct_att.pid"; }
@@ -393,6 +405,22 @@ sct_sans_reste() { # une suite finie dans les temps : code 0, et l'attente de la
   sct_neuf; sct "temps docker" FAUX_DUREE_LONGUE=3600 "FAUX_RUN_ATTENTE=$sct_att" -- verifier && sct_mort "$sct_att"
 }
 verifier "ca14_suite finie à temps : aucune attente ne reste" 0 "" sct_sans_reste
+# Lanceur tué par KILL (aucun nettoyage possible) : le minuteur lui survit ; le terme de la durée n'arrive qu'après sa mort
+sct_jusqu_a() { local i=0; until "$@"; do [ "$i" -lt 400 ] || return 1; sleep 0.05; i=$((i + 1)); done; } # sct_jusqu_a <commande> : 20 s au moins
+sct_tue() { # sct_tue [VARIABLE=valeur...] : KILL pendant que le faux conteneur attend, puis terme ; réussit quand le conteneur est supprimé par son nom
+  local pid; sct_neuf; rm -f "$sct_d/terme"; : > "$sct_d/appels"
+  env "PATH=$sct_d/temps:$sct_d/docker:$sct_d/base" "TMPDIR=$sct_d/tmp" "FAUX_JOURNAL=$sct_d/appels" "FAUX_RUN_ATTENTE=$sct_att" FACTORY_CONTAINER_SUITE_TIMEOUT=1 \
+    FAUX_DUREE=60 "FAUX_TERME=$sct_d/terme" "$@" scripts/suite-conteneur.sh verifier > "$sct_d/out" 2> "$sct_d/err" &
+  pid=$!
+  sct_jusqu_a test -e "$sct_att.pret" || return 1
+  kill -KILL "$pid"; wait "$pid" 2>/dev/null
+  ! grep -q '^docker rm ' "$sct_d/appels" || { echo "suppression avant le terme"; return 1; }
+  : > "$sct_d/terme"
+  sct_jusqu_a grep -qx "docker rm -f $(sct_noms)" "$sct_d/appels" || { echo "appels : $(tr '\n' '|' < "$sct_d/appels")"; return 1; }
+}
+sct_survie() { sct_tue && sct_jusqu_a sct_mort "$sct_att.pid"; }
+verifier "ca14_lanceur tué par KILL : au terme de la durée, le conteneur est quand même supprimé par son nom" 0 "" sct_survie
+rm -rf "$sct_d/tmp"; mkdir "$sct_d/tmp"
 
 # CA-18 : HUP, INT ou TERM pendant que le conteneur attend : conteneur supprimé par son nom, client arrêté, copie supprimée, code du signal
 sct_perl="$(command -v perl)"
@@ -453,9 +481,22 @@ for sct_c in docker podman; do
 $sct_c rm -f $(sct_noms | grep -v -e 111111111111)" grep ' rm ' "$sct_d/appels"
 done
 
-# CA-16 : un moteur qui ne répond pas est borné (« info » après 20 s, abrégées ici) et traité comme un démon arrêté
-sct_muet() { local debut=$SECONDS; sct_repli "démon arrêté" verifier "temps docker" FAUX_INFO_ATTENTE=1 FAUX_BORNE=20 && [ $((SECONDS - debut)) -lt 10 ]; }
-verifier "ca16_« info » sans réponse : repli « démon arrêté » sans attendre le moteur" 0 "" sct_muet
+# CA-16, CA-14, CA-18 : chaque appel au moteur qui ne répond pas est borné (20 s, abrégées ici jusqu'à ce que le faux moteur se taise) : le faux moteur est tué avant de finir
+sct_muet() { # sct_muet <sous-commande> <vérification> [arguments] : la vérification reçoit à la fin les variables qui rendent la sous-commande muette
+  local s="$1"; shift; rm -f "$sct_d/muet.vu" "$sct_d/muet.pret" "$sct_d/muet.fini"
+  "$@" "FAUX_MUET=$s" "FAUX_MUET_TRACE=$sct_d/muet" FAUX_BORNE=20 || return 1
+  [ -e "$sct_d/muet.vu" ] && [ ! -e "$sct_d/muet.fini" ] || { echo "« $s » non appelé, ou attendu jusqu'à sa fin"; return 1; }
+}
+sct_vert() { # sct_vert [VARIABLE=valeur...] : suite verte en conteneur, conteneur supprimé, aucune copie ne reste
+  local code; sct "temps docker" "$@" -- verifier; code=$?
+  [ "$code" -eq 0 ] && [ "$(cat "$sct_d/out")" = "SUITE EN CONTENEUR : $(sct_noms)
+VERIFY OK" ] && [ ! -s "$sct_d/err" ] && grep -qx "docker rm -f $(sct_noms)" "$sct_d/appels" && [ -z "$(ls -A "$sct_d/tmp")" ] && return 0
+  echo "code $code ; out : $(head -c 300 "$sct_d/out") ; err : $(head -c 300 "$sct_d/err")"; return 1
+}
+verifier "ca16_« info » sans réponse : repli « démon arrêté » sans attendre le moteur" 0 "" sct_muet info sct_repli "démon arrêté" verifier "temps docker"
+verifier "ca16_« image inspect » sans réponse : repli « image absente » sans attendre le moteur" 0 "" sct_muet image sct_repli "$sct_raison" verifier "temps docker"
+verifier "ca18_« ps » sans réponse : la suite tourne sans attendre la recherche des orphelins" 0 "" sct_muet ps sct_vert
+verifier "ca18_« rm » sans réponse : le nettoyage de fin n'attend pas le moteur, verdict et copie inchangés" 0 "" sct_muet rm sct_vert
 
 # CA-13 : le fichier livré
 sct_df="$(lire_depot "$depot" factory/docker/Dockerfile)"

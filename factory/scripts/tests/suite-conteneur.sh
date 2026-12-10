@@ -454,6 +454,21 @@ sct_signal() { # sct_signal <signal> <code attendu> <verifier|historique> : lanc
 verifier "ca18_TERM : rm -f, copie supprimée, code 143" 0 "" sct_signal TERM 143 verifier
 verifier "ca18_INT : rm -f, copie supprimée, code 130" 0 "" sct_signal INT 130 historique
 verifier "ca18_HUP : rm -f, copie supprimée, code 129" 0 "" sct_signal HUP 129 verifier
+# Signal envoyé à tout le groupe (lancer-suite.sh) : le client meurt en même temps que le signal arrive. Ordre rejoué à coup sûr : lanceur suspendu, client terminé, TERM, reprise.
+sct_groupe() {
+  local pid code i=0 debut nom; sct_neuf; : > "$sct_d/appels"
+  env "PATH=$sct_d/docker:$sct_d/base" "TMPDIR=$sct_d/tmp" "FAUX_JOURNAL=$sct_d/appels" "FAUX_RUN_ATTENTE=$sct_att" FACTORY_CONTAINER_SUITE_TIMEOUT=1 \
+    "$sct_perl" -e '$SIG{HUP} = $SIG{INT} = $SIG{TERM} = "DEFAULT"; exec @ARGV' scripts/suite-conteneur.sh verifier > "$sct_d/out" 2> "$sct_d/err" &
+  pid=$!
+  while [ ! -e "$sct_att.pret" ] && [ "$i" -lt 400 ]; do sleep 0.05; i=$((i + 1)); done
+  sleep 0.3; debut=$SECONDS
+  kill -STOP "$pid"; kill -TERM "$(cat "$sct_att.pid")"; sleep 0.3; kill -TERM "$pid"; kill -CONT "$pid"
+  wait "$pid"; code=$?
+  nom="$(sct_noms)"
+  [ "$code" -eq 143 ] && [ $((SECONDS - debut)) -lt 15 ] && grep -qx "docker rm -f $nom" "$sct_d/appels" && [ -z "$(ls -A "$sct_d/tmp")" ] && return 0
+  echo "code $code ; $((SECONDS - debut)) s ; appels : $(tr '\n' '|' < "$sct_d/appels") ; reste : $(ls -A "$sct_d/tmp")"; return 1
+}
+verifier "ca18_TERM à tout le groupe, client mort avant le piège : rm -f, copie supprimée, code 143, sans attendre la durée maximale" 0 "" sct_groupe
 # Un fils de bash 5 tué dès sa création peut exécuter le piège hérité : non reproductible à la demande, la fonction est donc appelée depuis un fils (BASHPID, que bash 5
 # donne de lui-même, est posé à la main pour bash 3.2 qui ne l'a pas). Elle finit ce fils avec le code du signal sans toucher au client du lanceur.
 sct_fils() {

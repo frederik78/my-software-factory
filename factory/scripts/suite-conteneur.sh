@@ -113,6 +113,8 @@ nettoyer() {
 interrompre() {
   [ "${BASHPID:-$$}" = "$$" ] || exit "$1"
   trap : HUP INT TERM
+  # Le minuteur d'abord : un signal à tout le groupe tue le client en même temps, et le « wait » ci-dessous attendrait alors le seul fils restant, jusqu'à la durée maximale.
+  arreter_minuteur
   [ -z "$client$filtre" ] || { kill -KILL $client $filtre 2>/dev/null; wait $client $filtre 2>/dev/null; }
   exit "$1"
 }

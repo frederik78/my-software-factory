@@ -28,3 +28,5 @@ Un test par critère, RED constaté puis GREEN ; `scripts/criteres-sans-test.sh 
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-12-10 : FIN-ISSUE OK 035-02 7f6aca8 : 6690 tests, 0 échec, 0 ignoré
+- 2026-12-10 : le refus en administrateur vaut aussi pour --lister-sections et les fichiers de tests lancés seuls (jugé conforme en revue).
+- 2026-12-10 : .gitattributes applique text=auto eol=lf à tout nom sans point ; .factory-verify, .factory-version, garde-statuts.awk et golden/* ne sont pas forcés en LF (liste de RG-24 incomplète : décision de l'utilisateur en attente).

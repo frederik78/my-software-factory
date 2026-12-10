@@ -68,7 +68,11 @@ BASH_TEST_FUNCTIONS=verifier verdict_cas
 TESTS_DIR=
 REUSE_SUITE_RESULT=yes
 VERSION_FILE=
-CONTAINER_SUITE=no" scripts/config-factory.sh
+CONTAINER_SUITE=no
+CONTAINER_SUITE_CPUS=4
+CONTAINER_SUITE_MEMORY=3g
+CONTAINER_SUITE_TIMEOUT=60
+CONTAINER_SUITE_ENGINE=auto" scripts/config-factory.sh
 verifier "option inconnue = 64 et usage" 64 "^Usage" scripts/config-factory.sh --bidon
 printf 'NOTIFICATION_RECIPIENT=commun@example.com\nNOTIFICATION_COMMAND=sendmail -oi\n' >> .factory.conf; printf 'NOTIFICATION_RECIPIENT=\n' > .factory.local.conf
 out="$(scripts/config-factory.sh)"; printf '%s\n' "$out" | grep_entier -x 'NOTIFICATION_RECIPIENT=' && ok "valeur vide dans .factory.local.conf : efface la valeur de .factory.conf (désactivation locale)" || ko "valeur vide locale prioritaire" "$(scripts/config-factory.sh | tr '\n' '|')"
@@ -323,7 +327,11 @@ BASH_TEST_FUNCTIONS=verifier verdict_cas
 TESTS_DIR=
 REUSE_SUITE_RESULT=yes
 VERSION_FILE=
-CONTAINER_SUITE=no" # REUSE_SUITE_RESULT : clé ajoutée par le PRD 013 (013-02), dernière de la liste
+CONTAINER_SUITE=no
+CONTAINER_SUITE_CPUS=4
+CONTAINER_SUITE_MEMORY=3g
+CONTAINER_SUITE_TIMEOUT=60
+CONTAINER_SUITE_ENGINE=auto" # REUSE_SUITE_RESULT : clé ajoutée par le PRD 013 (013-02), dernière de la liste
 liste_sans_nouvelles() { scripts/config-factory.sh | grep -v -x -e 'CLEANUP_AFTER_MERGE=.*' -e 'AUTO_CLOSE_NEED=.*' -e 'AUTO_START=.*'; }
 verifier_exact "ca03_sans option, sans clé : les autres lignes sont celles d'avant, dans le même ordre" 0 "$ancienne_liste" liste_sans_nouvelles
 verifier_exact "ca03_sans option, sans clé : CLEANUP_AFTER_MERGE=no, AUTO_CLOSE_NEED=no, AUTO_START=no" 0 "AUTO_CLOSE_NEED=no
@@ -773,6 +781,25 @@ verifier "ca10_deux lignes de la clé : la dernière l'emporte (yes puis no, .fa
 rm -f .factory.conf .factory.local.conf
 for v in YES Yes oui non 1 true 'yes ' ' yes' 'yes no' $'yes\n'; do
   verifier "ca10_FACTORY_CONTAINER_SUITE=« $(printf '%s' "$v" | tr '\n' '~') » : 64, message sans la valeur, jamais lue comme yes ni no" 0 "" sc_option --suite-conteneur 64 "" "$sc_invalide" "FACTORY_CONTAINER_SUITE=$v"
+done
+
+# CA-11 : la liste sans option, et les deux options suivies d'un argument
+sc_liste() { scripts/config-factory.sh | grep '^CONTAINER_SUITE'; }
+verifier_exact "ca11_liste sans option, sans clé : les cinq clés à leurs défauts (no, 4, 3g, 60, auto)" 0 "CONTAINER_SUITE=no
+CONTAINER_SUITE_CPUS=4
+CONTAINER_SUITE_MEMORY=3g
+CONTAINER_SUITE_TIMEOUT=60
+CONTAINER_SUITE_ENGINE=auto" sc_liste
+printf 'CONTAINER_SUITE=yes\nCONTAINER_SUITE_CPUS=2\nCONTAINER_SUITE_MEMORY=1g\n' > .factory.conf; printf 'CONTAINER_SUITE_TIMEOUT=30\n' > .factory.local.conf
+verifier_exact "ca11_liste sans option : les cinq clés avec leurs valeurs lues (fichiers et variable)" 0 "CONTAINER_SUITE=yes
+CONTAINER_SUITE_CPUS=2
+CONTAINER_SUITE_MEMORY=1g
+CONTAINER_SUITE_TIMEOUT=30
+CONTAINER_SUITE_ENGINE=podman" env FACTORY_CONTAINER_SUITE_ENGINE=podman sh -c 'scripts/config-factory.sh | grep "^CONTAINER_SUITE"'
+rm -f .factory.conf .factory.local.conf
+for option in --suite-conteneur --moteur-conteneur; do
+  verifier "ca11_$option suivie d'un argument : usage, code 64" 64 "^Usage : .*--suite-conteneur" scripts/config-factory.sh "$option" x
+  verifier "ca11_$option suivie d'un argument vide : usage, code 64" 64 "^Usage : .*--suite-conteneur" scripts/config-factory.sh "$option" ""
 done
 fi
 

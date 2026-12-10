@@ -87,8 +87,12 @@ CONFIG_CLES="$CONFIG_CLES VERSION_FILE"
 VERSION_FILE_DEFAUT=
 
 # Suite en conteneur (PRD 035) : clés nées en anglais, sans ancien nom.
-CONFIG_CLES="$CONFIG_CLES CONTAINER_SUITE"
+CONFIG_CLES="$CONFIG_CLES CONTAINER_SUITE CONTAINER_SUITE_CPUS CONTAINER_SUITE_MEMORY CONTAINER_SUITE_TIMEOUT CONTAINER_SUITE_ENGINE"
 CONTAINER_SUITE_DEFAUT=no         # yes ou no : la suite complète dans un conteneur jetable
+CONTAINER_SUITE_CPUS_DEFAUT=4     # processeurs du conteneur, 1 à 64
+CONTAINER_SUITE_MEMORY_DEFAUT=3g  # mémoire du conteneur, de 512m à 256g
+CONTAINER_SUITE_TIMEOUT_DEFAUT=60 # durée maximale d'une suite en minutes, 1 à 720
+CONTAINER_SUITE_ENGINE_DEFAUT=auto # moteur : auto, docker ou podman
 
 # config_fichier_valeur <fichier> <clé> : affiche la valeur de la clé dans le fichier ; code 1 si le fichier ou la clé est absent.
 config_fichier_valeur() {

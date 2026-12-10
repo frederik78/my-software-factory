@@ -13,6 +13,7 @@
 #   (les variables de proxy sont retirées de l'environnement du moteur : podman les transmet de lui-même). Sortie : « SUITE EN CONTENEUR : <nom> », puis celle du conteneur.
 #   À la fin : conteneur supprimé par son nom, copie supprimée.
 # Moteur : docker ou podman (CONTAINER_SUITE_ENGINE, voir config_moteur_conteneur) ; les deux reçoivent les mêmes sous-commandes et les mêmes arguments.
+#   Podman n'est pas vérifié sous un vrai moteur.
 # Code de sortie : celui de la suite ; 1 (échec, refus) ; 64 (usage, configuration invalide).
 set -uo pipefail
 export LC_ALL=C

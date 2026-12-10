@@ -5,7 +5,7 @@ if section "suite-conteneur.sh (image, copie du commit, moteur Docker ou Podman 
   factory/scripts/suite-conteneur.sh scripts/suite-conteneur.sh factory/docker/Dockerfile factory/scripts/lib-config.sh scripts/verify-clean.sh; then
 # sct_* : projets jetables et PATH fermé (liens vers les seuls outils nécessaires, puis les faux moteurs) : un vrai docker ou podman de la machine n'est jamais atteignable.
 sct_d="$(mktemp -d "$racine_tmp/sct.XXXXXX")" && mkdir "$sct_d/base" "$sct_d/docker" "$sct_d/podman" "$sct_d/tmp" || exit 1
-for sct_o in bash sh env git dirname basename awk sed od tr mkdir chmod rm cp ls cut cat grep wc; do ln -s "$(command -v "$sct_o")" "$sct_d/base/$sct_o"; done
+for sct_o in bash sh env git dirname basename awk sed od tr mkdir chmod rm cp ls cut cat grep wc cmp; do ln -s "$(command -v "$sct_o")" "$sct_d/base/$sct_o"; done
 faux_moteur "$sct_d/docker/docker"; faux_moteur "$sct_d/podman/podman"
 sct_git() { garde_git sct_git "$@" || return $?; git -c user.name=g -c user.email=g@g -c commit.gpgsign=false "$@"; }
 sct_projet() { # sct_projet : projet jetable commité (dépôt de la factory factice : marqueur, image livrée, suites factices) dans sct_p ; on s'y place
@@ -146,6 +146,63 @@ verifier "ca15_aucun commit : refus" 0 "" sct_refus "aucun commit à tester" doc
 rm -rf .git
 verifier "ca15_hors dépôt Git : refus" 0 "" sct_refus "le dossier courant n'est pas dans un dépôt Git" docker -- verifier
 cd "$sct_p" || exit 1
+
+# CS-05 : secrets de la machine et noms hostiles
+sct_projet
+sct_tmp="$(cd "$sct_d/tmp" && pwd -P)"
+sct_secrets=(FAKE_TOKEN=secret-essai GITHUB_TOKEN=secret-essai-gh AWS_SECRET_ACCESS_KEY=secret-essai-aws "HOME=$sct_d/maison-secret-essai" \
+  HTTP_PROXY=http://u:secret-essai@proxy.invalid https_proxy=http://u:secret-essai@proxy.invalid ALL_PROXY=secret-essai no_proxy=secret-essai)
+sct_normaliser() { sed -E -e "s|$sct_tmp|TMP|g" -e 's/factory-suite-[0-9a-f]{12}/factory-suite-X/g' "$@"; }
+sct_noms() { grep -oE 'factory-suite-[^ /:]+' "$sct_d/appels" | LC_ALL=C sort -u; }
+# git refuse un espace dans un nom de branche : les deux noms du critère sont écrits avec ${IFS}
+sct_premier=""
+for sct_b in 'feat/035-x;touch${IFS}marque' '$(touch${IFS}marque)'; do
+  sct_git checkout -qb "$sct_b" || exit 1
+  verifier "cs05_branche « $sct_b » et secrets : verifier, code 0" 0 "" sct docker "${sct_secrets[@]}" -- verifier
+  verifier_exact "cs05_branche « $sct_b » : aucune valeur de la machine ni nom de branche dans les arguments du moteur" 1 "" grep -E 'secret-essai|035-x|marque|maison' "$sct_d/appels"
+  verifier_exact "cs05_branche « $sct_b » : les quatre appels, arguments exacts (nom aléatoire, utilisateur 1000, sans réseau, une seule variable, montage ro)" 0 \
+    "docker info
+docker image inspect factory-suite:local
+docker run --name factory-suite-X --pull=never --user 1000:1000 --network none --env FACTORY_EN_CONTENEUR=1 -v TMP/factory-suite-X/depot:/source:ro factory-suite:local bash -c cp -R /source /travail/depot && cd /travail/depot && git config core.fileMode true && exec \"\$@\" suite-conteneur scripts/verify-clean.sh
+docker rm -f factory-suite-X" sct_normaliser "$sct_d/appels"
+  verifier_exact "cs05_branche « $sct_b » : le conteneur et le dossier temporaire ont un seul nom, de la forme factory-suite-<12 hex>" 0 "1" sh -c 'printf "%s\n" "$1" | grep -cxE "factory-suite-[0-9a-f]{12}"' sh "$(sct_noms)"
+  verifier "cs05_branche « $sct_b » : le nom change à chaque lancement" 1 "" test "$(sct_noms)" = "$sct_premier"
+  sct_premier="$(sct_noms)"
+  verifier_exact "cs05_branche « $sct_b » : aucune variable de proxy dans l'environnement du « run » (podman les transmettrait)" 1 "" grep -iE '^[a-z_]*proxy=' "$sct_d/cap/env-run"
+  verifier_exact "cs05_branche « $sct_b » : aucun fichier « marque »" 0 "" find "$sct_p" "$sct_d" -name marque
+  sct_git checkout -q develop
+done
+verifier "cs05_construire avec les mêmes secrets : code 0" 0 "" sct docker "${sct_secrets[@]}" -- construire
+verifier_exact "cs05_construire : aucune valeur de la machine dans les arguments" 1 "" grep -E 'secret-essai|maison' "$sct_d/appels"
+
+# CA-34 : Podman reçoit les mêmes appels que Docker (CA-13 à CA-15) et rend la sortie et le code du conteneur
+sct_projet
+sct_trace() { # sct_trace <moteur attendu> <dossiers de faux moteurs> [VARIABLE=valeur...] : appels de construire, verifier -- a et historique, moteur et noms normalisés
+  local m="$1" dossiers="$2" cmd; shift 2
+  for cmd in construire "verifier -- a" historique; do
+    sct "$dossiers" "$@" -- $cmd || return 1
+    sct_normaliser -e "s/^$m /MOTEUR /" "$sct_d/appels"
+  done
+}
+sct_ref="$(sct_trace docker docker)"
+verifier "ca34_référence docker : build, run (2) et rm (2) sont appelés" 0 "" test "$(printf '%s\n' "$sct_ref" | awk '{ print $2 }' | tr '\n' ' ')" = "info build info image run rm info image run rm "
+verifier_exact "ca34_seul un faux podman : les mêmes appels, avec les mêmes arguments" 0 "$sct_ref" sct_trace podman podman
+verifier_exact "ca34_CONTAINER_SUITE_ENGINE=podman, les deux présents : les mêmes appels, tous à podman" 0 "$sct_ref" sct_trace podman "docker podman" FACTORY_CONTAINER_SUITE_ENGINE=podman
+verifier_exact "ca34_CONTAINER_SUITE_ENGINE=podman : le faux docker n'est jamais appelé" 1 "" grep '^docker ' "$sct_d/appels"
+sct_octets() { # sct_octets <code> <sortie du conteneur (printf %b)> <commande> : « SUITE EN CONTENEUR : <nom> » puis la sortie du conteneur octet pour octet, son code
+  local code
+  sct podman "FAUX_RUN_CODE=$1" "FAUX_RUN_SORTIE=$2" -- "$3"; code=$?
+  [ "$code" -eq "$1" ] && [ ! -s "$sct_d/err" ] || { echo "code $code ; err : $(head -c 300 "$sct_d/err")"; return 1; }
+  { echo "SUITE EN CONTENEUR : $(sct_noms)"; printf '%b' "$2"; } | cmp - "$sct_d/out"
+}
+for sct_c in verifier historique; do
+  verifier "ca34_podman, $sct_c : succès, sortie octet pour octet et code 0" 0 "" sct_octets 0 'Tests : TESTS OK : 5 vérifications\nVERIFY OK\n' "$sct_c"
+  verifier "ca34_podman, $sct_c : échec, sortie sans saut de ligne final et code 1" 0 "" sct_octets 1 'TESTS EN ECHEC : 2 sur 7\nVERIFY ECHEC (code 1)' "$sct_c"
+done
+verifier "ca34_historique : la commande donnée au conteneur est la suite avec l'historique" 0 "" grep -qE ' suite-conteneur factory/scripts/tests/run\.sh$' "$sct_d/appels"
+verifier "ca34_moteur nommé absent du PATH : avis « moteur absent », suite sur la machine" 0 "" sct_attendu 0 "SUITE SUR LA MACHINE : moteur absent (docker ou podman)
+verify-clean machine : " "$(sct_avis "moteur absent (docker ou podman)")" podman FACTORY_CONTAINER_SUITE_ENGINE=docker -- verifier
+verifier "ca34_moteur nommé absent : l'autre n'est jamais appelé" 0 "" sct_appels ""
 
 # CA-13 : le fichier livré
 sct_df="$(lire_depot "$depot" factory/docker/Dockerfile)"

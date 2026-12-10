@@ -424,6 +424,7 @@ sct_copie_ancienne() { # sct_copie_ancienne <nom> [échéance] : dossier de copi
 sct_orphelines() {
   sct_copie_ancienne factory-suite-aaaaaaaaaaaa; sct_copie_ancienne factory-suite-bbbbbbbbbbbb 1000000000; sct_copie_ancienne factory-suite-cccccccccccc 999999999999
   mkdir "$sct_d/tmp/factory-suite-dddddddddddd"; sct_copie_ancienne factory-suite-zzzz; sct_copie_ancienne autre
+  mkdir -p "$sct_d/tmp/factory-suite-ffffffffffff"; echo 999999999999 > "$sct_d/echeance"; ln -s "$sct_d/echeance" "$sct_d/tmp/factory-suite-ffffffffffff/fin"; touch -t 202001010000 "$sct_d/tmp/factory-suite-ffffffffffff"
   mkdir -p "$sct_d/cible"; touch -t 202001010000 "$sct_d/cible"; ln -s "$sct_d/cible" "$sct_d/tmp/factory-suite-eeeeeeeeeeee"
 }
 sct_reste="autre
@@ -432,12 +433,13 @@ factory-suite-dddddddddddd
 factory-suite-eeeeeeeeeeee
 factory-suite-zzzz"
 sct_avis_copies="AVIS CONTAINER_SUITE : copie orpheline supprimée : factory-suite-aaaaaaaaaaaa
-AVIS CONTAINER_SUITE : copie orpheline supprimée : factory-suite-bbbbbbbbbbbb"
+AVIS CONTAINER_SUITE : copie orpheline supprimée : factory-suite-bbbbbbbbbbbb
+AVIS CONTAINER_SUITE : copie orpheline supprimée : factory-suite-ffffffffffff"
 sct_copies() { # sct_copies [VARIABLE=valeur...] : orphelines posées, une suite lancée ; les avis d'erreur et ce qui reste du dossier temporaire
   sct_orphelines; sct docker "$@" -- verifier >/dev/null
   grep -v '^AVIS CONTAINER_SUITE : image absente' "$sct_d/err"; LC_ALL=C ls "$sct_d/tmp"; test -d "$sct_d/cible"
 }
-verifier_exact "ca18_copies orphelines : les anciennes sans échéance à venir sont supprimées avec un avis ; récente, échéance à venir, lien et autre nom restent" 0 "$sct_avis_copies
+verifier_exact "ca18_copies orphelines : les anciennes sans échéance à venir sont supprimées avec un avis ; une échéance en lien symbolique n'est pas lue ; récente, échéance à venir, dossier en lien et autre nom restent" 0 "$sct_avis_copies
 $sct_reste" sct_copies
 rm -rf "$sct_d/tmp"; mkdir "$sct_d/tmp"
 verifier_exact "ca18_copies orphelines : supprimées aussi quand la suite est en repli" 0 "$sct_avis_copies

@@ -121,6 +121,20 @@ mise_a_jour() { # fetch si possible, sans bloquer hors réseau
   GIT_TERMINAL_PROMPT=0 git fetch -q origin 2>/dev/null || echo "Avertissement : fetch impossible, références distantes peut-être anciennes." >&2
 }
 
+# Sur un système de fichiers qui confond MASTER (ou maſter) avec master, le fetch écrit refs/remotes/origin/MASTER, qui se lit ensuite comme origin/master (PRD 027, RG-13, mesuré).
+# Le contrôle de fusion refait donc le fetch de la seule branche et réécrit origin/<nom> avec le commit reçu (FETCH_HEAD) : git, qui croit la référence à jour, ne le ferait pas seul.
+actualiser_base_distante() { # actualiser_base_distante <nom> : code 0 si origin/<nom> est maintenant la branche <nom> du distant
+  # Une variante de main, master ou develop (casse, ou nom hors ASCII), par exemple visée par origin/HEAD, n'est jamais une base de fusion.
+  case "$1" in
+    main|master|develop) ;;
+    *) { branche_protegee "$1" || ! branche_ascii "$1"; } && return 1 ;;
+  esac
+  local recu
+  GIT_TERMINAL_PROMPT=0 git fetch -q origin "+refs/heads/$1:refs/remotes/origin/$1" 2>/dev/null || return 1
+  recu="$(git rev-parse -q --verify 'FETCH_HEAD^{commit}')" || return 1
+  git update-ref "refs/remotes/origin/$1" "$recu" 2>/dev/null
+}
+
 avertir_retard() { # avertir_retard <branche locale>
   local retard
   git show-ref --verify --quiet "refs/heads/$1" && git show-ref --verify --quiet "refs/remotes/origin/$1" || return 0
@@ -289,8 +303,12 @@ case "$commande" in
     base="$(base_par_defaut)" || { echo "Aucune base trouvée : impossible de vérifier la fusion." >&2; exit 64; }
     mise_a_jour
     fusionnee=0
-    git merge-base --is-ancestor "$branche" "$base" 2>/dev/null && fusionnee=1
-    git merge-base --is-ancestor "$branche" "origin/${base#origin/}" 2>/dev/null && fusionnee=1
+    # Une base « origin/… » n'est lue que par le chemin distant, ci-dessous.
+    case "$base" in
+      origin/*) ;;
+      *) git merge-base --is-ancestor "$branche" "$base" 2>/dev/null && fusionnee=1 ;;
+    esac
+    actualiser_base_distante "${base#origin/}" && git merge-base --is-ancestor "$branche" "refs/remotes/origin/${base#origin/}" 2>/dev/null && fusionnee=1
     if [ "$fusionnee" -ne 1 ] && [ "$force" -ne 1 ]; then
       echo "La branche $branche n'est pas fusionnée dans $base : rien n'est supprimé (--force pour passer outre)." >&2; exit 1
     fi

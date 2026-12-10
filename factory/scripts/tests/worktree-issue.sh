@@ -460,4 +460,81 @@ ln -s "$x27c/cible-dir" "$x27c/feat-lk"; ln -s "$x27c/cible-dir" "$x27c/feat-lk2
 x27_sortie="$(x27_res "$x27c/develop" creer 002-40) $(x27_res "$x27c/develop" nettoyer 002-41 --force)"; /bin/rm -f "$x27c/feat-lk" "$x27c/feat-lk2"
 verifier "cs02_messages de refus sur lien symbolique : ni le chemin du lien, ni celui de sa cible, ni le champ branche:" 0 "" test -z "$(printf '%s' "$x27_sortie" | grep -F -e "$x27c" -e cible-dir -e 'feat/lk')"
 fi
+if section "worktree-issue.sh : fetch d'une variante de casse d'une base (PRD 027, issue 027-03)" \
+  docs/prd/1.md factory/scripts/lib-issues.sh factory/scripts/statuts.table factory/scripts/worktree-issue.sh scripts/worktree-issue.sh; then
+f9g() { garde_git f9g "$@" || return $?; git -c user.name=t -c user.email=t@t -c commit.gpgsign=false "$@"; }
+f9_distant() { # f9_distant <distant bare> <branche>:<commit>... : le distant ne porte que ces branches, en références compactées (les deux casses coexistent même sans système de fichiers sensible)
+  local d="$1" r; shift
+  garde_ecriture f9_distant "$d" || return $?
+  /bin/rm -rf "$d/refs/heads"; mkdir -p "$d/refs/heads"
+  { printf '# pack-refs with: peeled fully-peeled sorted \n'; for r in "$@"; do printf '%s refs/heads/%s\n' "${r#*:}" "${r%%:*}"; done | LC_ALL=C sort -k2; } > "$d/packed-refs"
+}
+# f9_cas <base> <variante> : distant local portant <base>, clone, branche d'issue feat/f (un commit) créée dans son dossier, puis le distant gagne
+# <variante> à ce commit (fusion de feat/f dans la seule variante). Positionne f9_p (clone), f9_d (distant), f9_b (commit de la base), f9_w (commit de feat/f).
+f9_cas() {
+  garde_git f9_cas || return $?
+  local src t
+  src="$(nouveau_projet)"; t="$(mktemp -d "$racine_tmp/f9.XXXXXX")"; f9_d="$t/distant.git"; f9_p="$t/clone"
+  printf -- '---\nid: 001-01\ntitre: T\nprd: docs/prd/1.md\nstatut: À faire\ndepend_de: []\ncriteres: [CA-1]\nbranche: feat/f\n---\n' > "$src/docs/issues/001-01-x.md"
+  git -C "$src" init -q -b "$1" . && git -C "$src" add -A && f9g -C "$src" commit -qm init &&
+    git clone -q --bare "$src" "$f9_d" && git clone -q "$f9_d" "$f9_p" || return 1
+  f9_p="$(cd "$f9_p" && pwd -P)"; f9_b="$(git -C "$f9_p" rev-parse HEAD)"
+  (cd "$f9_p" && scripts/worktree-issue.sh creer 001-01 >/dev/null 2>&1) && f9g -C "$f9_p-001-01" commit -q --allow-empty -m travail || return 1
+  f9_w="$(git -C "$f9_p" rev-parse refs/heads/feat/f)"
+  git -C "$f9_p" push -q origin feat/f && f9_distant "$f9_d" "$1:$f9_b" "$2:$f9_w"
+}
+f9_confondus() { # f9_confondus <nom> <variante> : vrai si le système de fichiers des tests tient les deux noms pour un seul fichier
+  local t; t="$(mktemp -d "$racine_tmp/f9fs.XXXXXX")"; : > "$t/$1"; [ -e "$t/$2" ]
+}
+f9_mesure() { # f9_mesure <base> <variante> : ce que fait un « git fetch origin » ordinaire (sur une copie du clone) ; mesure complète ou cas équivalent selon le système de fichiers
+  local c lu
+  c="$(mktemp -d "$racine_tmp/f9m.XXXXXX")/copie"; cp -R "$f9_p" "$c" || return 1
+  git -C "$c" fetch -q origin || return 1
+  lu="$(git -C "$c" rev-parse "refs/remotes/origin/$1")"
+  if f9_confondus "$1" "$2"; then # insensible : le défaut est là, origin/<base> se lit comme la variante
+    [ "$lu" = "$f9_w" ] || { echo "origin/$1 = $lu, attendu le commit de $2 ($f9_w)"; return 1; }
+  else # sensible : les deux références coexistent, origin/<base> reste la base du distant
+    [ "$lu" = "$f9_b" ] && [ "$(git -C "$c" rev-parse "refs/remotes/origin/$2")" = "$f9_w" ] || { echo "origin/$1 = $lu, attendu $f9_b, et origin/$2 = $f9_w"; return 1; }
+  fi
+}
+f9_nettoyer() { # f9_nettoyer : « code sortie » de nettoyer 001-01 --branche dans le clone, sans les avertissements du fetch
+  local r c; r="$(cd "$f9_p" && scripts/worktree-issue.sh nettoyer 001-01 --branche 2>&1)"; c=$?
+  printf '%s %s' "$c" "$(printf '%s\n' "$r" | grep -v '^Avertissement : ')"
+}
+f9_intact() { [ -d "$f9_p-001-01" ] && [ "$(git -C "$f9_p" rev-parse -q --verify refs/heads/feat/f)" = "$f9_w" ]; }
+f9_origine() { git -C "$f9_p" rev-parse -q --verify "refs/remotes/origin/$1"; }
+f9_refus() { printf "1 La branche feat/f n'est pas fusionnée dans %s : rien n'est supprimé (--force pour passer outre)." "$1"; }
+# CA-09 : base locale (sans origin/HEAD) ; la variante d'une base protégée, par la casse ou par une lettre hors ASCII, ne vaut jamais fusion.
+for f9 in "master MASTER" "master maſter" "develop DEVELOP" "main MAIN"; do
+  read -r f9n f9v <<<"$f9"
+  f9_cas "$f9n" "$f9v" || ko "ca09_préalable $f9v : distant et clone jetables" "création impossible"
+  git -C "$f9_p" remote set-head origin -d
+  verifier "ca09_mesure $f9v : après un git fetch ordinaire, origin/$f9n (écrasé si le système confond les noms, intact sinon)" 0 "" f9_mesure "$f9n" "$f9v"
+  verifier_exact "ca09_nettoyer $f9v (base $f9n) : fusionnée dans la seule variante, refus sans --force, code 1" 0 "$(f9_refus "$f9n")" f9_nettoyer
+  verifier "ca09_nettoyer $f9v (base $f9n) : origin/$f9n vaut le commit de $f9n du distant" 0 "" test "$(f9_origine "$f9n")" = "$f9_b"
+  verifier "ca09_nettoyer $f9v (base $f9n) : ni le dossier ni la branche ne sont supprimés" 0 "" f9_intact
+done
+for f9v in MASTER maſter; do
+  # Base lue sur le distant (origin/HEAD) : même refus.
+  f9_cas master "$f9v" || ko "ca09_préalable $f9v : distant et clone jetables" "création impossible"
+  verifier_exact "ca09_nettoyer $f9v (base origin/master) : refus, code 1" 0 "$(f9_refus origin/master)" f9_nettoyer
+  verifier "ca09_nettoyer $f9v (base origin/master) : origin/master vaut le commit de master du distant, branche intacte" 0 "" eval '[ "$(f9_origine master)" = "$f9_b" ] && f9_intact'
+  # Un git fetch ordinaire a déjà eu lieu avant nettoyer (référence peut-être déjà écrasée).
+  f9_cas master "$f9v" && git -C "$f9_p" fetch -q origin && git -C "$f9_p" remote set-head origin -d || ko "ca09_préalable $f9v : fetch préalable" "création impossible"
+  verifier_exact "ca09_nettoyer $f9v après un git fetch déjà fait : refus, code 1" 0 "$(f9_refus master)" f9_nettoyer
+  verifier "ca09_nettoyer $f9v après un git fetch déjà fait : origin/master réparé, branche intacte" 0 "" eval '[ "$(f9_origine master)" = "$f9_b" ] && f9_intact'
+  # Le même, distant devenu injoignable : la référence gardée en local ne sert pas à conclure.
+  f9_cas master "$f9v" && git -C "$f9_p" fetch -q origin && git -C "$f9_p" remote set-head origin -d && git -C "$f9_p" remote set-url origin "$racine_tmp/f9-absent.git" || ko "ca09_préalable $f9v : distant injoignable" "création impossible"
+  verifier_exact "ca09_nettoyer $f9v, distant injoignable : refus, code 1" 0 "$(f9_refus master)" f9_nettoyer
+  verifier "ca09_nettoyer $f9v, distant injoignable : branche intacte" 0 "" f9_intact
+  # origin/HEAD vise la variante elle-même : elle n'est pas une base protégée.
+  f9_cas master "$f9v" && git -C "$f9_p" fetch -q origin && git -C "$f9_p" symbolic-ref refs/remotes/origin/HEAD "refs/remotes/origin/$f9v" || ko "ca09_préalable $f9v : origin/HEAD" "création impossible"
+  verifier_exact "ca09_nettoyer $f9v quand origin/HEAD vise $f9v : refus, code 1" 0 "$(f9_refus "origin/$f9v")" f9_nettoyer
+  verifier "ca09_nettoyer $f9v quand origin/HEAD vise $f9v : branche intacte" 0 "" f9_intact
+done
+# Non-régression : fusionnée dans la vraie master du distant, avec une variante à côté, la branche est toujours reconnue fusionnée.
+f9_cas master MASTER && f9_distant "$f9_d" "master:$f9_w" "MASTER:$f9_b" && git -C "$f9_p" remote set-head origin -d || ko "ca09_préalable : fusion dans la vraie master" "création impossible"
+git -C "$f9_p" checkout -q -b autre "$f9_w" # HEAD contient la branche, pour que « git branch -d » la supprime ; la master locale ne la contient pas
+verifier "ca09_nettoyer : fusionnée dans la master du distant (variante à côté) : supprimée, code 0" 0 "" eval '[ "$(f9_nettoyer | head -n 1)" = "0 supprimé : $f9_p-001-01" ] && [ ! -e "$f9_p-001-01" ] && ! git -C "$f9_p" rev-parse -q --verify refs/heads/feat/f >/dev/null'
+fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

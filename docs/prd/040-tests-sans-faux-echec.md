@@ -7,12 +7,13 @@ besoin: F-61
 **Le problème.** Plusieurs suites de tests peuvent tourner en même temps (D-161). La machine est alors plus lente, et des tests qui exigent « moins de 2 secondes » échouent alors que le code est juste (constaté : 5 s pour 3 s permises ; 21 s pour 20 s). Un faux échec bloque une fusion et pousse à relancer sans comprendre.
 
 **Ce que ce besoin change** (F-61)
-1. Un test d'attente vérifie **ce qui s'est passé avant quoi**, plus combien de temps cela a pris. Une limite très large reste, seulement pour qu'un test ne bloque jamais.
-2. Un test de coût garde une mesure de temps, avec une limite large ou un rapport entre deux mesures.
+1. Un test d'attente vérifie **ce qui s'est passé avant quoi**, plus combien de temps cela a pris. Une limite très large (au moins 120 s) reste, seulement pour qu'un test ne bloque jamais.
+2. Un test de coût garde une mesure de temps, avec une limite large ou un rapport entre deux mesures. La borne de 40 s écrite dans deux anciens PRD passe à 120 s.
 3. Les tests intermittents sont corrigés quelle qu'en soit la cause.
 4. Chaque test modifié prouve qu'il échoue encore quand on casse ce qu'il protège.
+5. Seuls les tests changent : un défaut établi dans un script de la factory est d'abord remonté à l'utilisateur, avec sa preuve.
 
-Décisions : D-172, D-173, D-175. Tant que ce besoin n'est pas livré, le critère CA-26 du PRD 035 (deux suites en conteneur puis un `fin-issue.sh`, les trois OK) reste non atteint. Le « produit » est la suite de tests de la factory (`factory/scripts/tests/`). Contraintes : bash 3.2 à 5, macOS, Linux (dont le conteneur de suite), Windows (Git Bash et WSL), aucune dépendance ajoutée, aucun réseau. Pas d'ADR.
+Décisions : D-172, D-173, D-175 et réponses de l'utilisateur du 2026-12-11 (section 11). Tant que ce besoin n'est pas livré, le critère CA-26 du PRD 035 (deux suites en conteneur puis un `fin-issue.sh`, les trois OK) reste non atteint. Le « produit » est la suite de tests de la factory (`factory/scripts/tests/`). Contraintes : bash 3.2 à 5, macOS, Linux (dont le conteneur de suite), Windows (Git Bash et WSL), aucune dépendance ajoutée, aucun réseau. Pas d'ADR.
 
 ## 1. Contexte : ce qui est observé
 
@@ -39,7 +40,8 @@ Relevé par lecture du code ; rien n'a été relancé pour ce document. L'invent
 | C-04 | `statuts.sh`, `cs04_lineaire` | rapport 4,75 (marge annoncée par le test : environ 20 %) |
 | C-05 | `statuts.sh`, `cs03_volumes` | 10 s |
 | C-06 | `statuts.sh`, `ca07_cout_neutralisation` | 30 s annoncées dans le titre |
-| C-07 | `statuts.sh`, `cs04_volumes`, `cs03_a17`, `cs04_volume_chaine`, `cs04_volume_cycle` | 40 s |
+| C-07 | `statuts.sh`, `cs04_volumes`, `cs04_volume_chaine`, `cs04_volume_cycle` | 40 s, passe à 120 s (RG-15) |
+| C-08 | `statuts.sh`, `cs03_a17` | 40 s |
 
 Pour C-06, la lecture montre une durée affichée dans le titre ; aucune comparaison à 30 s n'a été vue à la ligne du test (à vérifier).
 
@@ -65,7 +67,7 @@ Observé une fois, sur la suite complète en conteneur : la sortie est la seule 
 - H3 : la suite s'est arrêtée avant d'atteindre le conteneur (copie, créneau).
 - H4, la moins probable : un processus fils de la suite exécute le nettoyage de fin hérité et rend le créneau. `suite-conteneur.sh` se protège de ce cas (observé sous bash 5), `lancer-suite.sh` non.
 
-**Défaut du lanceur ?** Non établi. H1 et H4 seraient des comportements du lanceur et non du test : si l'une est confirmée, elle est remontée à l'utilisateur avant toute modification du lanceur (RG-11).
+**Défaut du lanceur ?** Non établi. H1 et H4 seraient des comportements du lanceur et non du test : si l'une est établie, elle est remontée à l'utilisateur avec la preuve avant toute modification du lanceur (RG-11).
 
 ## 2. Exigences et règles de gestion
 
@@ -73,7 +75,7 @@ Observé une fois, sur la suite complète en conteneur : la sortie est la seule 
 - **RG-01** Un test d'attente conclut sur l'**ordre des événements** : ce qui doit « ne pas attendre » rend la main alors que la chose à ne pas attendre n'est pas finie, et ne peut pas finir avant que le test le lui permette (feu vert).
 - **RG-02** Un double qui abandonne de lui-même (faux conteneur, fausse suite, fausse attente) laisse une **trace d'abandon**. Un test qui prouve qu'une attente n'a pas été subie vérifie l'absence de cette trace.
 - **RG-03** Une suite factice « en cours » le reste jusqu'au feu vert du test, jamais pendant une durée choisie.
-- **RG-04** Une limite de sécurité n'existe que contre le blocage. Elle vaut au moins 120 s (valeur proposée, [À CLARIFIER Q-03]). Quand elle expire, le test échoue **à cet endroit** avec un message qui nomme ce qui était attendu ; il ne continue pas.
+- **RG-04** Une limite de sécurité n'existe que contre le blocage. Elle vaut au moins 120 s. Quand elle expire, le test échoue **à cet endroit** avec un message qui nomme ce qui était attendu ; il ne continue pas.
 - **RG-05** Avant de vérifier un effet, le test vérifie sa préparation (la commande de préparation a réussi, le processus visé est identifié et vivant). Une préparation manquée est un échec dont le message dit « préparation », avec la sortie de la commande et le journal de la suite.
 - **RG-06** Une pause fixe ne sert jamais à supposer qu'un état est atteint : le test attend l'état lui-même.
 - **RG-07** `cs05` de la boucle du dashboard compte des **tours** (une attente demandée par la boucle entre deux lancements) et non des secondes : au plus un lancement et un message par tour, sur 5 tours.
@@ -81,15 +83,22 @@ Observé une fois, sur la suite complète en conteneur : la sortie est la seule 
 ### 2.2 Tests de coût (D-173)
 - **RG-08** Un test de coût compare soit à une limite large, soit à une autre mesure prise dans la même exécution. Il mesure plus finement que la seconde.
 - **RG-09** Un rapport entre deux mesures alterne les deux mesures (A, B, A, B, A, B) et garde la meilleure de chaque côté, pour qu'une charge passagère les touche toutes deux.
-- **RG-10** Une limite absolue vaut au moins le double de la plus longue durée mesurée sur le code juste avec deux suites en cours, **et** reste inférieure à la durée mesurée avec le défaut injecté. Si les deux ne sont pas possibles, le test passe au rapport. Les mesures sont écrites dans l'issue. Une limite écrite dans un PRD ne change qu'avec l'accord de l'utilisateur ([À CLARIFIER Q-01, Q-02]).
+- **RG-10** Une limite absolue **choisie par une issue** vaut au moins le double de la plus longue durée mesurée sur le code juste avec deux suites en cours, **et** reste inférieure à la durée mesurée avec le défaut injecté. Si les deux ne sont pas possibles, le test passe au rapport. Les mesures sont écrites dans l'issue. Une limite écrite dans un PRD ne change qu'avec l'accord de l'utilisateur. La borne de 120 s de RG-15 est fixée par l'utilisateur : RG-10 ne la recalcule pas.
 
 ### 2.3 Périmètre et lanceur
-- **RG-11** Ce besoin ne modifie que les tests et leurs doubles. Un défaut des scripts de la factory découvert en route est décrit à l'utilisateur, qui décide ([À CLARIFIER Q-04] ; lecture provisoire : aucun script de la factory modifié).
+- **RG-11** Ce besoin ne modifie que les tests et leurs doubles. Un défaut établi dans un script de la factory est remonté à l'utilisateur avec la preuve avant toute modification.
 - **RG-12** Chaque issue relit en entier les fichiers qu'elle touche et complète l'inventaire de 1.1 à 1.3 (limites, pauses, durées de suites factices). Chaque entrée est corrigée ou gardée avec sa raison.
 - **RG-13** Aucune vérification n'est supprimée, ignorée ni relancée automatiquement jusqu'au succès. Les codes et sorties attendus restent les mêmes.
 - **RG-14** La version et le journal des changements suivent la règle de versionnement de la factory.
 
-### 2.4 Hors périmètre
+### 2.4 Borne portée à 120 s
+- **RG-15** La borne de 40 s des PRD 011 CS-04 et 037 CS-04 (cas C-07, et le test de 037 CS-04) passe à **120 s**. Conséquences :
+  - un ralentissement qui reste sous 120 s n'est plus détecté par ces cas ; la croissance du coût reste surveillée par le rapport de C-04 ;
+  - leur défaut injecté est choisi pour dépasser 120 s ;
+  - la limite de sécurité d'une exécution mesurée par ces cas est strictement supérieure à 120 s (le code actuel coupe certaines à 120 s), pour qu'un dépassement soit dit comme tel ;
+  - si le code juste dépasse 60 s avec deux suites en cours, la mesure est remontée à l'utilisateur.
+
+### 2.5 Hors périmètre
 - Réduire la durée des suites (PRD 038).
 - La règle « jamais deux suites en même temps » écrite dans `AGENTS.md` et la skill `deliver` : son alignement sur D-161 relève de l'issue 035-08.
 - Une machine saturée au point que les limites de sécurité expirent.
@@ -102,7 +111,7 @@ Aucune donnée persistante ni clé de configuration nouvelle.
 - **Défaut injecté** : modification volontaire, dans une copie jetable, qui recrée ce que le test protège.
 
 ## 4. Contrats
-Formats inchangés de la suite : `  ok`, `  ECHEC`, `TESTS OK : <n> vérifications`, `TESTS EN ECHEC : <x> sur <n>`, mêmes codes. Les identifiants de critère dans les noms de tests sont gardés ; un titre qui annonce une durée disparue est corrigé.
+Formats inchangés de la suite : `  ok`, `  ECHEC`, `TESTS OK : <n> vérifications`, `TESTS EN ECHEC : <x> sur <n>`, mêmes codes. Les identifiants de critère dans les noms de tests sont gardés ; un titre qui annonce une durée disparue ou changée est corrigé.
 
 ## 5. Cas limites
 - Le défaut injecté fait bloquer la commande observée : le test échoue à la limite de sécurité, sans laisser de processus.
@@ -125,16 +134,21 @@ Aucun critère ne se juge sur une durée serrée. « Défaut injecté » : toujo
 - **CA-08** Given une génération en échec permanent, When la boucle fait 5 tours, Then il y a au plus un lancement et une ligne d'erreur par tour, sans processus accumulé, quel que soit le temps d'un tour ; Given le défaut « relance sans attente après un échec », Then le test échoue.
 
 ### Coûts
-- **CA-09** Given les cas C-01 à C-07 modifiés, When on lit l'issue, Then chacun a ses mesures (code juste seul, code juste avec deux suites, code avec le défaut injecté) et respecte RG-08 à RG-10.
-- **CA-10** Given pour chacun de C-01 à C-07 le défaut de coût qu'il protège (neutralisation sans borne préalable ; relecture du backlog pour chaque identifiant d'une liste ; recherche linéaire de chaque dépendance ; coût quadratique sur le volume), When le cas s'exécute, Then il échoue. Un cas qui reste vert n'est pas accepté.
+- **CA-09** Given les cas C-01 à C-08, When on lit l'issue, Then chacun a ses mesures (code juste seul, code juste avec deux suites, code avec le défaut injecté) et respecte RG-08 à RG-10 ; les cas C-07 ont la borne de 120 s et respectent RG-15.
+- **CA-10** Given pour chacun de C-01 à C-08 le défaut de coût qu'il protège (neutralisation sans borne préalable ; relecture du backlog pour chaque identifiant d'une liste ; recherche linéaire de chaque dépendance ; coût quadratique sur le volume), When le cas s'exécute, Then il échoue (pour C-07, avec un défaut qui dépasse 120 s). Un cas qui reste vert n'est pas accepté.
 
 ### Tout le périmètre
 - **CA-11** Given chaque entrée de 1.3 et chaque entrée ajoutée par RG-12, When on lit le code des tests, Then aucune vérification ne dépend d'une durée de suite factice ni d'une pause fixe, et toute attente expirée fait échouer le test à cet endroit ; les entrées gardées sont listées avec leur raison.
 - **CA-12** Given la suite avant et après, When on compare, Then aucun identifiant de critère couvert ne disparaît, le nombre de vérifications ne baisse pas et aucun cas nouveau n'est sauté.
 
 ### Preuve réelle
-- **CA-13** Given la branche finale, When deux suites en conteneur de cibles différentes tournent ensemble puis un `fin-issue.sh` réel en conteneur, trois fois de suite ([À CLARIFIER Q-05]), Then toutes finissent OK sans relance ni exclusion, les durées sont consignées et aucun conteneur ni copie ne reste. C'est la preuve attendue par CA-26 du PRD 035.
-- **CA-14** Given la branche finale, When deux suites complètes tournent en même temps directement sur la machine (macOS), Then les deux finissent par `TESTS OK`, et la durée de chacune est consignée.
+- **CA-13** Given la branche finale, When deux suites en conteneur de cibles différentes tournent ensemble puis un `fin-issue.sh` réel en conteneur, une fois, Then toutes finissent OK sans relance ni exclusion, les durées sont consignées et aucun conteneur ni copie ne reste. C'est la preuve attendue par CA-26 du PRD 035.
+- **CA-14** Given la branche finale, When deux suites complètes tournent en même temps directement sur la machine (macOS), une fois, Then les deux finissent par `TESTS OK`, et la durée de chacune est consignée.
+
+### Réécriture des anciens PRD (section 10)
+- **CA-15** Given la branche de 040-01, When on lit les PRD 021 (RG-10, CA-01 à CA-03) et 033 (RG-06, CA-07), Then leurs durées sont remplacées par un ordre des événements (« sans attendre la fin de la suite », suite factice qui attend un feu vert), avec la limite de sécurité d'au moins 120 s, et 033 CA-07 n'exige plus que le cas CA-02 du PRD 021 passe sans modification.
+- **CA-16** Given la branche de 040-02, When on lit le PRD 008 CA-14 et le test qui le contrôle dans `dashboard.sh`, Then le texte dit « aucun cas qui réussit n'attend 30 s » et le test accepte les limites de sécurité d'au moins 120 s sans accepter un cas réussi qui attend 30 s.
+- **CA-17** Given la branche de 040-03, When on lit les PRD 011 (CS-04 et sa reprise plus loin dans le document) et 037 CS-04, Then la borne écrite est 120 s.
 
 ## 7. Sécurité (owasp-check)
 
@@ -161,7 +175,7 @@ Aucune entrée nouvelle des scripts de la factory.
 ### Critères d'acceptation de sécurité
 - **CS-01** Given un numéro de processus vide, `0`, négatif, non numérique ou appartenant au groupe de la suite de tests, When un test s'apprête à envoyer un signal, Then aucun signal n'est envoyé et le cas échoue.
 - **CS-02** Given un test interrompu par sa limite de sécurité (défaut injecté qui bloque), When la section finit, Then aucun processus lancé par ce test ne reste et rien n'est écrit hors du dossier temporaire de la suite.
-- **CS-03** Given la branche livrée, When on liste les fichiers modifiés, Then seuls `factory/scripts/tests/`, `factory/VERSION`, `factory/CHANGELOG.md`, `factory/UPGRADE.md`, `docs/` et `backlog.md` (statuts) le sont (sauf décision Q-04), aucune dépendance n'est ajoutée.
+- **CS-03** Given la branche livrée, When on liste les fichiers modifiés, Then seuls `factory/scripts/tests/`, `factory/VERSION`, `factory/CHANGELOG.md`, `factory/UPGRADE.md`, `docs/` et `backlog.md` (statuts) le sont, sauf accord de l'utilisateur donné sur preuve (RG-11) ; aucune dépendance n'est ajoutée.
 
 ## 8. Seams de test
 La suite elle-même, par ses sections (`--section`) : chaque test modifié est lancé sur le code juste, avec retard injecté, puis avec défaut injecté. Aucun nouveau test de fonction interne.
@@ -169,22 +183,25 @@ La suite elle-même, par ses sections (`--section`) : chaque test modifié est l
 ## 9. Découpage indicatif (issues)
 | Issue | Contenu | Critères | Dépend de |
 |---|---|---|---|
-| 040-01 | `lancer-suite.sh` : T-01 à T-03, test du `KILL`, I-01 et attentes de ce fichier | CA-01 à CA-05, CS-01 (6) | aucune |
-| 040-02 | `suite-conteneur.sh`, hook, boucle du dashboard : T-04 à T-08 | CA-06 à CA-08, CS-02 (4) | aucune |
-| 040-03 | Tests de coût C-01 à C-07 | CA-09, CA-10 (2) | aucune |
+| 040-01 | `lancer-suite.sh` : T-01 à T-03, test du `KILL`, I-01 et attentes de ce fichier ; réécriture des PRD 021 et 033 | CA-01 à CA-05, CA-15, CS-01 (7) | aucune |
+| 040-02 | `suite-conteneur.sh`, hook, boucle du dashboard : T-04 à T-08 ; réécriture du PRD 008 CA-14 et de son test | CA-06 à CA-08, CA-16, CS-02 (5) | aucune |
+| 040-03 | Tests de coût C-01 à C-08 ; réécriture des PRD 011 et 037 | CA-09, CA-10, CA-17 (3) | aucune |
 | 040-04 | Reste de I-02 et I-03, non-régression, version, preuve réelle | CA-11 à CA-14, CS-03 (5) | 040-01 à 040-03 |
 
 ## 10. Critères d'autres PRD touchés
-| PRD, critère | Texte écrit | Effet proposé |
-|---|---|---|
-| 021 RG-10 et CA-01 ; 033 RG-06 et CA-07 | « moins de 5 s » | Remplacé par « sans attendre la fin de la suite » (Q-01) |
-| 021 CA-03 | « en moins de 2 s » | Remplacé par « sans attendre la fin de la suite en cours » (Q-01) |
-| 021 CA-01, CA-02 ; 033 CA-07 | « suite factice de 3 s / 5 s » | « suite factice qui attend un feu vert » (Q-01) |
-| 011 CS-04 ; 037 CS-04 | borne de 40 s | Q-02 |
-| 008 CA-14 | « aucun cas n'attend 30 s » | Q-03 |
-| 008 CS-05 ; 023 CS-04 | « 5 tours, au plus 6 » ; « au plus 3 fois » | Inchangés |
-| 004 CS-04 ; 005 CS-03 ; 007 CS-03 | « temps borné », sans chiffre | Inchangés : les chiffres sont ceux des tests |
-| 029 CA-48 (non livré) | « au plus 3 fois » | Inchangé ; RG-08 et RG-09 s'appliquent à son test |
+Ces PRD ne sont pas modifiés avec le présent document : l'issue indiquée les réécrit.
+
+| PRD, critère | Texte écrit | Nouveau texte attendu | Issue |
+|---|---|---|---|
+| 021 RG-10 et CA-01 ; 033 RG-06 et CA-07 | « moins de 5 s » | « sans attendre la fin de la suite » | 040-01 |
+| 021 CA-03 | « en moins de 2 s » | « sans attendre la fin de la suite en cours » | 040-01 |
+| 021 CA-01, CA-02 ; 033 CA-07 | « suite factice de 3 s / 5 s » | « suite factice qui attend un feu vert » | 040-01 |
+| 008 CA-14 | « aucun cas n'attend 30 s » | « aucun cas qui réussit n'attend 30 s » | 040-02 |
+| 011 CS-04 ; 037 CS-04 | borne de 40 s | borne de 120 s | 040-03 |
+
+Inchangés : 008 CS-05 (« 5 tours, au plus 6 ») ; 023 CS-04 (« au plus 3 fois ») ; 004 CS-04, 005 CS-03, 007 CS-03 (« temps borné », sans chiffre : les chiffres sont ceux des tests) ; 029 CA-48, non livré (« au plus 3 fois » ; RG-08 et RG-09 s'appliquent à son test).
+
+Si le test de 037 CS-04 existe quand 040-03 est livrée, elle le porte à 120 s ; sinon il naît avec 120 s.
 
 ## 11. Décisions reflétées
 | Décision | Contenu | Reflété dans |
@@ -193,3 +210,9 @@ La suite elle-même, par ses sections (`--section`) : chaque test modifié est l
 | D-173 | Ordre des événements ; coût avec limite large ou rapport ; borne de PRD changée avec accord | RG-01, RG-08, RG-10, section 10 |
 | D-175 | Les tests intermittents sont couverts | 1.4, CA-04, CA-05 |
 | D-161 | Plusieurs suites peuvent tourner | CA-13, CA-14 |
+| Q-01 et Q-03 (utilisateur, 2026-12-11) | Durées des PRD 021 et 033 réécrites en ordre des événements ; limite de sécurité d'au moins 120 s ; PRD 008 CA-14 réécrit | RG-04, CA-15, CA-16 |
+| Q-02 (utilisateur, 2026-12-11) | Borne de 40 s des PRD 011 CS-04 et 037 CS-04 portée à 120 s | RG-15, CA-17 |
+| Q-04 (utilisateur, 2026-12-11) | F-61 ne touche que les tests ; défaut d'un script remonté avec la preuve | RG-11, CS-03 |
+| Q-05 (utilisateur, 2026-12-11) | Preuve avec deux suites faite une fois | CA-13, CA-14 |
+
+## QUESTIONS : aucune

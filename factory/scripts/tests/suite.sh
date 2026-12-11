@@ -131,8 +131,8 @@ ca09_avance() { faux_ms=$((faux_ms + $1)); return "${2:-0}"; } # ca09_avance <ms
 ca09_chrono_ms() { chrono ca09_avance 1234 3; echo "$chrono_ms $chrono_code"; }
 verifier_exact "ca09_chrono : durée en millisecondes et code de la commande mesurée" 0 "1234 3" ca09_horloge ca09_chrono_ms
 ca09_ordre=""
-ca09_a() { ca09_ordre="${ca09_ordre}A"; ca09_n=$((ca09_n + 1)); case "$ca09_n" in 1) ca09_avance 900 ;; 3) ca09_avance 100 ;; *) ca09_avance 500 1 ;; esac; }
-ca09_b() { ca09_ordre="${ca09_ordre}B"; ca09_m=$((ca09_m + 1)); case "$ca09_m" in 3) ca09_avance 200 ;; *) ca09_avance 700 ;; esac; }
+ca09_a() { ca09_ordre="${ca09_ordre}A"; ca09_n=$((ca09_n + 1)); case "$ca09_n" in 1) ca09_avance 900 ;; 2) ca09_avance 100 1 ;; *) ca09_avance 500 ;; esac; }
+ca09_b() { ca09_ordre="${ca09_ordre}B"; ca09_m=$((ca09_m + 1)); case "$ca09_m" in 2) ca09_avance 200 ;; *) ca09_avance 700 ;; esac; }
 ca09_alterne() { ca09_n=0; ca09_m=0; chrono_alterne ca09_a ca09_b; echo "$ca09_ordre $chrono_a $chrono_b $chrono_codes"; }
 verifier_exact "ca09_alternance : A, B, A, B, A, B, la meilleure durée de chaque côté, les codes à la suite" 0 "ABABAB 100 200 001000" ca09_horloge ca09_alterne
 verifier_exact "ca09_limite_atteinte : une durée égale à la limite est acceptée" 0 "" cout_sous 500 0 0 500

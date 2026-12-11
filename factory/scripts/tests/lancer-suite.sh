@@ -50,7 +50,8 @@ ls_signaler_groupe() { # ls_signaler_groupe <signal> <groupe que ce test a cré�
 if section "lancer-suite.sh (suite complète détachée : verrou unique, journal, état)" \
   factory/scripts/lancer-suite.sh scripts/lancer-suite.sh factory/scripts/worktree-issue.sh scripts/worktree-issue.sh factory/scripts/tests/lancer-suite.sh \
   scripts/fin-issue.sh scripts/verify-clean.sh factory/scripts/tests/run.sh docs/a docs/A docs/x \
-  factory/stacks/java-maven/gitignore.append factory/stacks/node/gitignore.append factory/stacks/python/gitignore.append .gitignore factory/scripts/lib-config.sh factory/scripts/lib-suite.sh; then
+  factory/stacks/java-maven/gitignore.append factory/stacks/node/gitignore.append factory/stacks/python/gitignore.append .gitignore factory/scripts/lib-config.sh factory/scripts/lib-suite.sh \
+  docs/prd/021-procedures-deliver-en-scripts.md docs/prd/033-suites-detachees-sans-faux-echec.md; then
 # ls_* : dépôts jetables en structure bare (dossier Git commun, dossier de develop, dossiers d'issues frères), sous le dossier temporaire de la suite seulement.
 # Les suites sont factices et sans durée choisie : scripts/fin-issue.sh, scripts/verify-clean.sh et la suite avec l'historique (.factory-verify) du projet jetable ;
 # leur comportement est réglé par FAKE_MODE (ok, echec, sans-ok, hostile-fin, hostile-controle ; fin-issue.sh et verify-clean.sh), FAKE_HIST (ok, echec ; suite avec l'historique) et FAKE_FEU (la suite attend ce feu vert).
@@ -607,6 +608,23 @@ for ls_hostile in "" 0 1 -1 abc "$(ls_groupe "$$")"; do
 done
 verifier_exact "cs01_signal à un groupe refusé : aucun signal envoyé, aucun fichier « marque »" 0 "absent" sh -c 'cat "$1" 2>/dev/null; if [ -e marque ]; then echo présent; else echo absent; fi' sh "$racine_tmp/ls.signaux"
 kill "$ls_du_test" "$ls_etranger" "$ls_du_groupe"; wait "$ls_du_test" "$ls_etranger" "$ls_du_groupe" 2>/dev/null # $! : les trois témoins de ce cas
+
+# CA-15 (PRD 040, section 10) : les PRD 021 et 033 disent l'ordre des événements, avec la seule durée de la limite de sécurité
+ls_prd() { # ls_prd <PRD> <RG-xx ou CA-xx> <phrase attendue>... : la ligne porte chaque phrase et aucune autre durée que « au moins 120 s »
+  local l p
+  l="$(lire_depot "$depot" "docs/prd/$1" | grep "^- \*\*$2[ *]")"; shift 2
+  for p in "$@"; do [[ "$l" == *"$p"* ]] || { echo "phrase absente : $p"; return 1; }; done
+  l="${l//au moins 120 s/}"
+  [[ ! "$l" =~ [0-9]+\ (s|secondes?)([^[:alnum:]]|$) && "$l" != *"sans modification"* ]] || { echo "durée ou « sans modification » encore écrits : $l"; return 1; }
+}
+ls_prd021=021-procedures-deliver-en-scripts.md; ls_prd033=033-suites-detachees-sans-faux-echec.md
+ls_limite_prd="(limite de sécurité d'au moins 120 s)"
+verifier "ca15_PRD 021 RG-10 : lancer rend la main sans attendre la fin de la suite" 0 "" ls_prd "$ls_prd021" RG-10 "\`lancer\` rend la main sans attendre la fin de la suite, et la suite continue"
+verifier "ca15_PRD 021 CA-01 : suite factice qui attend un feu vert, sans attendre sa fin" 0 "" ls_prd "$ls_prd021" CA-01 "une suite factice qui attend un feu vert puis réussit" "rend la main sans attendre la fin de la suite $ls_limite_prd"
+verifier "ca15_PRD 021 CA-02 : suite factice qui attend un feu vert" 0 "" ls_prd "$ls_prd021" CA-02 "Given une suite factice qui attend un feu vert" "la suite va à son terme une fois le feu vert donné $ls_limite_prd"
+verifier "ca15_PRD 021 CA-03 : refus sans attendre la fin de la suite en cours" 0 "" ls_prd "$ls_prd021" CA-03 "(suite factice qui attend un feu vert)" "code 1, sans attendre la fin de la suite en cours $ls_limite_prd, rien lancé"
+verifier "ca15_PRD 033 RG-06 : lancer rend la main sans attendre la fin de la suite" 0 "" ls_prd "$ls_prd033" RG-06 "\`lancer\` rend la main sans attendre la fin de la suite, comme avant."
+verifier "ca15_PRD 033 CA-07 : feu vert, sans attendre la fin, et le CA-02 du PRD 021 n'est plus exigé inchangé" 0 "" ls_prd "$ls_prd033" CA-07 "une suite factice qui attend un feu vert" "\`lancer\` a rendu la main sans attendre la fin de la suite $ls_limite_prd, et le cas CA-02 du PRD 021 passe ;"
 fi
 if section "PRD 035 / issue 035-06 : lancer-suite.sh et la suite en conteneur (deux créneaux, copie du commit : CA-20 à CA-23, CS-06, CS-07)" \
   factory/scripts/lancer-suite.sh factory/scripts/suite-conteneur.sh factory/scripts/fin-issue.sh factory/scripts/verify-clean.sh factory/scripts/lib-suite.sh factory/scripts/lib-config.sh \

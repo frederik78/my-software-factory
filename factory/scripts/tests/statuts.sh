@@ -2298,16 +2298,19 @@ else
 fi
 
 # cs04 : volumes : chaîne de 5 000 besoins démarrés, cellule de 1 Mio de plus de 100 000 identifiants, cycle de 5 000 besoins, 2 000 fichiers d'issue ; borne de 120 s (PRD 040, RG-15)
-a18_volume() { # a18_volume <chaine|chaine_seule|cycle> <besoins> <issues> : projet jetable ; chaîne : chaque besoin En cours dépend du précédent, plus F-99999 à la cellule de 1 Mio (sans elle pour chaine_seule) ; cycle : besoins À faire en boucle
+a18_volume() { # a18_volume <chaine|chaine_seule|cycle> <besoins> <issues> : projet jetable ; chaîne : chaque besoin En cours dépend du précédent, plus F-99999 à la cellule de 1 Mio ; chaine_seule : sans elle, et deux des <besoins> sont Fait (avec leur issue Fait), dont chaque besoin de la chaîne dépend aussi ; cycle : besoins À faire en boucle
   garde_ecriture a18_volume || return $?
   bs_depot
   awk -v mode="$1" -v n="$2" -v m="$3" 'BEGIN {
     f = "backlog.md"
     print "# Backlog\n\n## Besoins fonctionnels\n\n| ID | Besoin | Priorité | Statut | PRD | Dépend de | Décisions |\n|--|--|--|--|--|--|--|" > f
+    finis = ""
+    if (mode == "chaine_seule") { n -= 2; finis = ", F-90001, F-90002"; for (k = 1; k <= 2; k++) fin[k] = sprintf("| F-9%04d | B | P1 | Fait | `docs/prd/p.md` | - | |", k) }
     for (i = 1; i <= n; i++) {
-      if (mode ~ /^chaine/) printf "| F-%05d | B | P1 | En cours | `docs/prd/p.md` | %s | |\n", i, (i == 1 ? "-" : sprintf("F-%05d", i - 1)) > f
+      if (mode ~ /^chaine/) printf "| F-%05d | B | P1 | En cours | `docs/prd/p.md` | %s | |\n", i, (i == 1 ? "-" : sprintf("F-%05d", i - 1) finis) > f
       else printf "| F-%05d | B | P1 | À faire | `docs/prd/p.md` | F-%05d | |\n", i, (i == n ? 1 : i + 1) > f
     }
+    for (k = 1; k in fin; k++) print fin[k] > f
     if (mode == "chaine") {
       c = sprintf("%130s", ""); gsub(/ /, "y", c)
       for (k = 1; k <= 140000; k++) c = c ", z" k
@@ -2316,6 +2319,7 @@ a18_volume() { # a18_volume <chaine|chaine_seule|cycle> <besoins> <issues> : pro
     close(f)
     for (i = 1; i <= m; i++) { g = sprintf("docs/issues/011-%04d-x.md", i); printf "---\nid: 011-%04d\ntitre: T\nbesoin: F-00001\nprd: docs/prd/p.md\nstatut: À faire\ndepend_de: []\ncriteres: [CA-01]\nbranche:\ncommits: []\nrevue:\n---\n", i > g; close(g) }
   }'
+  [ "$1" != chaine_seule ] || { bs_issue 011-9001 Fait F-90001 feat/b; bs_issue 011-9002 Fait F-90002 feat/b; }
 }
 a18_chrono() { # a18_chrono : durée en millisecondes de statuts.sh dans $a18_duree (code dans $a18_code), sous une limite de sécurité de 180 s
   chrono borne_groupe 180 scripts/statuts.sh > "$racine_tmp/st.out" 2> "$racine_tmp/st.err"; a18_code=$chrono_code; a18_duree=$chrono_ms
@@ -2340,16 +2344,18 @@ verifier "cs04_volume_cycle : statuts.sh, un E15 par besoin du cycle, liste de 1
 a18_volume cycle 300 0
 perl -e 'alarm 120; exec @ARGV' scripts/dashboard.sh --sortie "$racine_tmp/a18-vol.html" > "$racine_tmp/st.out" 2> "$racine_tmp/st.err"; a18_code=$?
 verifier "cs04_volume_cycle : le dashboard termine (code 0) sans boucler sur un cycle de 300 besoins, rien sur la sortie d'erreur, récapitulatif du contrôle dans la page" 0 "" test "$a18_code|$(wc -c < "$racine_tmp/st.err" | tr -d ' ')|$(grep -c 'STATUTS : 300 erreur(s), 0 avis' "$racine_tmp/a18-vol.html")" = "0|0|1"
-# cs04 : croissance linéaire (C-04) : quadrupler les besoins de la chaîne (1 250 puis 5 000, sans issue ni cellule de 1 Mio, dont le coût fixe masquerait la part quadratique)
-# multiplie la durée de statuts.sh par au plus 4,75. Les deux tailles s'alternent (1 250, 5 000, trois fois) et la meilleure durée de chacune est retenue : une charge passagère
-# de la machine touche les deux (PRD 040, RG-09). Les exécutions doivent finir (code 0 : avis seuls), sinon la limite de sécurité plafonnerait la durée.
+# cs04 : croissance linéaire (C-04) : quadrupler les besoins de la chaîne (1 250 puis 5 000, sans cellule de 1 Mio, dont le coût fixe masquerait la part quadratique)
+# multiplie la durée de statuts.sh par au plus 5,5. Chaque besoin de la chaîne dépend aussi de deux besoins terminés, placés en fin de tableau : ces dépendances ne donnent aucun
+# constat, mais une recherche de chacune par un parcours de la liste des besoins les cherche jusqu'au bout. Sans elles, ce défaut ne donnait qu'un rapport de 4,5 à 4,6 sous gawk,
+# sous l'ancien seuil (4,75). Les deux tailles s'alternent (1 250, 5 000, trois fois) et la meilleure durée de chacune est retenue : une charge passagère de la machine touche
+# les deux (PRD 040, RG-09). Les exécutions doivent finir (code 0 : avis seuls), sinon la limite de sécurité plafonnerait la durée.
 a18_volume chaine_seule 1250 0; a18_petit="$PWD"
 a18_volume chaine_seule 5000 0; a18_grand="$PWD"
 a18_sur() { cd "$1" || return 1; a18_chrono; return "$a18_code"; } # a18_sur <projet> : statuts.sh dans ce projet (la durée gardée est celle de chrono_alterne)
 a18_sur_petit() { a18_sur "$a18_petit"; }; a18_sur_grand() { a18_sur "$a18_grand"; }
 chrono_alterne a18_sur_petit a18_sur_grand; a18_t1=$chrono_a; a18_t2=$chrono_b; a18_codes=$chrono_codes
-echo "  mesure C-04 : chaîne de 1 250 puis 5 000 besoins (alternées, meilleure de trois) : $a18_t1 puis $a18_t2 ms, rapport $((a18_t2 * 100 / a18_t1)) centièmes (seuil 475)"
-verifier "cs04_lineaire (ca10_c04) : 5 000 besoins en au plus 4,75 fois le temps de 1 250 ($a18_t1 puis $a18_t2 ms, codes $a18_codes)" 0 "" test "$a18_codes|$([ $((4 * a18_t2)) -le $((19 * a18_t1)) ] && echo lineaire)" = "000000|lineaire"
+echo "  mesure C-04 : chaîne de 1 250 puis 5 000 besoins (alternées, meilleure de trois) : $a18_t1 puis $a18_t2 ms, rapport $((a18_t2 * 100 / a18_t1)) centièmes (seuil 550)"
+verifier "cs04_lineaire (ca10_c04) : 5 000 besoins en au plus 5,5 fois le temps de 1 250 ($a18_t1 puis $a18_t2 ms, codes $a18_codes)" 0 "" test "$a18_codes|$([ $((2 * a18_t2)) -le $((11 * a18_t1)) ] && echo lineaire)" = "000000|lineaire"
 fi
 if section "statuts.sh : limites de travail en cours, validation des clés et avis A19 (PRD 016, issue 016-01)" \
   backlog.md docs/issues/016- docs/issues/016-75-x.md docs/issues/016-76-x.md docs/issues/016-91-x.md docs/issues/016-92-x.md docs/issues/016-93-x.md docs/issues/016-94-x.md docs/issues/016-95-x.md docs/issues/016-96-x.md docs/prd/issue-cible.md docs/reviews/revue.md docs/prd/p.md factory/assets/pico.classless.min.css factory/scripts/dashboard.sh factory/scripts/etat-issues.sh \

@@ -3,7 +3,7 @@ id: 035-07
 titre: Preuve réelle sous Docker, une et deux suites en parallèle, moteur arrêté ; consignée dans l'issue (aucun code)
 prd: docs/prd/035-independance-os-et-suites-en-conteneur.md
 besoin: F-55
-statut: À faire
+statut: En cours
 depend_de: [035-06, 035-02]
 criteres: [CA-25, CA-26, CA-27]
 branche: feat/035-07-preuve-reelle-docker

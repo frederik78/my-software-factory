@@ -597,7 +597,7 @@ verifier "ca09_nettoyer : fusionnée dans la master du distant (variante à côt
 fi
 # PRD 027, issue 027-03 : en-tête, version, CHANGELOG, UPGRADE (CA-10) et fichiers touchés par le besoin (CS-04).
 if section "worktree-issue.sh : documentation, version et périmètre du PRD 027 (issue 027-03)" \
-  docs/issues/ factory/CHANGELOG.md factory/UPGRADE.md factory/VERSION factory/init-projet.sh factory/scripts/criteres-sans-test.sh factory/scripts/lib-issues.sh factory/scripts/tests/* factory/scripts/worktree-issue.sh scripts/criteres-sans-test.sh scripts/worktree-issue.sh; then
+  backlog.md docs/issues/ docs/x.md factory/CHANGELOG.md factory/UPGRADE.md factory/VERSION factory/init-projet.sh factory/prompts/developer.md factory/sync.sh factory/scripts/criteres-sans-test.sh factory/scripts/lib-issues.sh factory/scripts/tests/* factory/scripts/worktree-issue.sh scripts/criteres-sans-test.sh scripts/worktree-issue.sh; then
 d27_dit() { # d27_dit <texte> <phrase>... : chaque phrase y figure telle quelle (littéral, casse comprise)
   local texte="$1" p; shift
   for p in "$@"; do grep -qF -e "$p" <<<"$texte" || { echo "absent : $p"; return 1; }; done

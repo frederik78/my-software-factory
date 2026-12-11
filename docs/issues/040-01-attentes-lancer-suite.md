@@ -3,7 +3,7 @@ id: 040-01
 titre: Attentes de lancer-suite.sh sans durée serrée, test du KILL fiabilisé, réécriture des PRD 021 et 033
 prd: docs/prd/040-tests-sans-faux-echec.md
 besoin: F-61
-statut: À faire
+statut: En cours
 depend_de: []
 criteres: [CA-01, CA-02, CA-03, CA-04, CA-05, CA-15, CS-01]
 branche: feat/040-01-attentes-lancer-suite

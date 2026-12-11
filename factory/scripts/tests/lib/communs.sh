@@ -43,7 +43,7 @@ chercher_depot() { # chercher_depot <racine> [-i] <motif grep -E> [chemins exclu
 faux_moteur() { # faux_moteur <chemin> : faux docker ou podman (PRD 035) : consigne « nom arguments » dans $FAUX_JOURNAL, bavarde, rend le code FAUX_<NOM>_INFO (0 par défaut)
   # « image » rend FAUX_IMAGE (bavarde) ; « build » rend FAUX_BUILD. « run » : avec FAUX_RUN_REFUS, rend ce code sans rien démarrer ; sinon il écrit le repère de démarrage du
   # programme reçu, puis FAUX_RUN_SORTIE (format printf %b ; par défaut la ligne de succès de la suite demandée), FAUX_RUN_ERREUR sur l'erreur, et rend FAUX_RUN_CODE.
-  # Avec FAUX_RUN_ATTENTE (chemin), « run » note son processus (.pid), se dit prêt (.pret) puis attend ce fichier, 30 s au plus ; « rm » l'arrête (code 137), sauf
+  # Avec FAUX_RUN_ATTENTE (chemin), « run » note son processus (.pid), se dit prêt (.pret) puis attend ce fichier (sans lui, après 120 s au moins, il abandonne : trace .abandon, code 99) ; « rm » l'arrête (code 137), sauf
   # FAUX_RM_SANS_EFFET. « ps » écrit FAUX_PS seul, ou le contenu du fichier FAUX_PS_FICHIER ; FAUX_PS_CODE : il échoue avec ce code. FAUX_MUET (sous-commande) : celle-ci ne répond pas avant 10 s au moins ; elle le note dans FAUX_MUET_TRACE.vu et .pret,
   # puis dans .fini si personne ne l'a tuée avant. FAUX_VERIFY_SORTIE remplace la sortie par défaut d'une autre suite que run.sh. Avec FAUX_LECTURE (fichier), après
   # l'attente, « run » y écrit le commit du dossier monté et le contenu de son fichier « suivi.txt » : ce que le conteneur lit à ce moment-là.
@@ -75,7 +75,7 @@ case "$1" in
       echo "$$" > "$FAUX_RUN_ATTENTE.pid"; : > "$FAUX_RUN_ATTENTE.pret"; i=0
       while [ ! -e "$FAUX_RUN_ATTENTE" ]; do
         [ ! -e "$FAUX_RUN_ATTENTE.tue" ] || exit 137
-        i=$((i + 1)); [ "$i" -lt 600 ] || exit 99; sleep 0.05
+        i=$((i + 1)); [ "$i" -lt 2400 ] || { : > "$FAUX_RUN_ATTENTE.abandon"; exit 99; }; sleep 0.05
       done
     fi
     if [ -n "${FAUX_LECTURE:-}" ]; then

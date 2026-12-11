@@ -169,7 +169,7 @@ fi
 
 # PRD 027, issue 027-03 : l'en-tête d'init-projet.sh décrit les refus (CA-10, RG-09 à RG-11, D-167).
 if section "init-projet.sh : en-tête des refus de liens symboliques (PRD 027, issue 027-03)" \
-  factory/init-projet.sh; then
+  factory/init-projet.sh factory/sync.sh scripts/; then
 d27i_entete="$(lire_depot "$depot" factory/init-projet.sh | awk '/^set -/ { exit } NR > 1 { sub(/^# ? ? ?/, ""); print }')"
 d27i_dit() { grep -qF -e "$1" <<<"$d27i_entete" || { echo "absent : $1"; return 1; }; }
 verifier "ca10_en_tete_init_jamais_d_ecriture_a_travers_un_lien" 0 "" d27i_dit "N'écrit JAMAIS à travers un lien symbolique, même pendant : une destination, ou un dossier de son chemin sous la racine du projet, en lien = ligne « refusé », rien n'est écrit."

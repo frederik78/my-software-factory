@@ -572,6 +572,41 @@ verifier "cs03_lancer develop : même refus, rien lancé" 0 "" ls_cs03 "$ls_inva
 printf 'CONTAINER_SUITE=YES\n' > .factory.conf; gd_ add .factory.conf; gd_ commit -q -m "clé invalide"
 cd "$ls_c/develop" || exit 1; ls_env=()
 verifier "cs03_.factory.conf invalide du dossier de la cible, lancé depuis develop : 64, rien lancé" 0 "" ls_cs03 "$ls_invalide" fin-issue 001-01
+
+# CS-01 (PRD 040) : numéro vide, 0, négatif, non numérique, hors des processus du test ou du groupe de la suite de tests : aucun signal et le cas échoue.
+# « kill » est doublé : même une garde cassée n'enverrait rien.
+ls_garde() { (kill() { echo "$*" >> "$racine_tmp/ls.signaux"; }; ls_signaler TERM "$@"); }
+ls_signaux_envoyes() { cat "$racine_tmp/ls.signaux" 2>/dev/null; rm -f "$racine_tmp/ls.signaux"; }
+ls_refusee() { # ls_refusee <nom du cas> <cible> [groupe]
+  local nom="$1"; shift
+  rm -f "$racine_tmp/ls.signaux"
+  verifier_exact "cs01_signal, $nom : cas en échec" 1 "  ECHEC préparation : aucun signal TERM envoyé
+        cible « $1 » refusée" ls_garde "$@"
+  verifier_exact "cs01_signal, $nom : aucun signal envoyé" 0 "" ls_signaux_envoyes
+}
+perl -MPOSIX -e 'setpgid(0, 0); sleep shift' "$LS_LIMITE" "$racine_tmp/ls.du-test" & ls_du_test=$!
+perl -MPOSIX -e 'setpgid(0, 0); sleep shift' "$LS_LIMITE" & ls_etranger=$!
+perl -e 'sleep shift' "$LS_LIMITE" "$racine_tmp/ls.du-groupe" & ls_du_groupe=$!
+ls_jusqu_a "préparation : les deux témoins ont leur groupe" sh -c '[ "$(ps -o pgid= -p "$1" | tr -d " ")" = "$1" ] && [ "$(ps -o pgid= -p "$2" | tr -d " ")" = "$2" ]' sh "$ls_du_test" "$ls_etranger"
+ls_refusee "numéro vide" ""
+ls_refusee "numéro 0" 0
+ls_refusee "numéro négatif" "-$ls_du_test"
+ls_refusee "numéro 1 (« -1 » viserait tout)" 1
+ls_refusee "numéro non numérique" abc
+ls_refusee "deux numéros" "$ls_du_test $ls_du_test"
+ls_refusee "texte à évaluer" '$(touch marque)'
+ls_refusee "la suite de tests elle-même" "$$"
+ls_refusee "processus du groupe de la suite de tests" "$ls_du_groupe"
+ls_refusee "processus du groupe de la suite de tests, signal à son groupe" "$ls_du_groupe" groupe
+ls_refusee "processus qui n'est pas du test" "$ls_etranger"
+verifier_exact "cs01_signal, processus du test dans son groupe : accepté" 0 "" ls_garde "$ls_du_test"
+verifier_exact "cs01_signal, processus du test : un seul signal, à lui" 0 "-TERM $ls_du_test" ls_signaux_envoyes
+ls_groupe_refuse() { (kill() { [ "$1" = -0 ] || echo "$*" >> "$racine_tmp/ls.signaux"; }; ls_signaler_groupe TERM "$1"); }
+for ls_hostile in "" 0 1 -1 abc "$(ls_groupe "$$")"; do
+  verifier "cs01_signal à un groupe « $ls_hostile » : cas en échec" 1 "aucun signal TERM envoyé" ls_groupe_refuse "$ls_hostile"
+done
+verifier_exact "cs01_signal à un groupe refusé : aucun signal envoyé, aucun fichier « marque »" 0 "absent" sh -c 'cat "$1" 2>/dev/null; if [ -e marque ]; then echo présent; else echo absent; fi' sh "$racine_tmp/ls.signaux"
+kill "$ls_du_test" "$ls_etranger" "$ls_du_groupe"; wait "$ls_du_test" "$ls_etranger" "$ls_du_groupe" 2>/dev/null # $! : les trois témoins de ce cas
 fi
 if section "PRD 035 / issue 035-06 : lancer-suite.sh et la suite en conteneur (deux créneaux, copie du commit : CA-20 à CA-23, CS-06, CS-07)" \
   factory/scripts/lancer-suite.sh factory/scripts/suite-conteneur.sh factory/scripts/fin-issue.sh factory/scripts/verify-clean.sh factory/scripts/lib-suite.sh factory/scripts/lib-config.sh \

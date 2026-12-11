@@ -138,6 +138,7 @@ verifier_exact "ca09_alternance : A, B, A, B, A, B, la meilleure durée de chaqu
 verifier_exact "ca09_limite_atteinte : une durée égale à la limite est acceptée" 0 "" cout_sous 500 0 0 500
 verifier_exact "ca09_limite_depassee : une milliseconde de plus est refusée" 1 "501 ms pour 500 ms permises" cout_sous 501 0 0 500
 verifier_exact "ca09_limite_code : un autre code que l'attendu est refusé, même sous la limite" 1 "code 2 au lieu de 1 après 12 ms" cout_sous 12 2 1 500
+verifier_exact "ca09_limite_et_code : une durée dépassée est dite comme telle, même quand le code diffère aussi" 1 "98000 ms pour 20000 ms permises" cout_sous 98000 1 0 20000
 verifier_exact "ca09_limite_de_securite : l'arrêt à la limite de sécurité est dit comme tel" 1 "limite de sécurité dépassée : la fin de la commande mesurée était attendue (arrêtée après 900 ms)" cout_sous 900 142 1 500
 verifier "ca09_borne_groupe : le code de la commande est rendu tel quel" 3 "" borne_groupe 120 bash -c 'exit 3'
 ca09_fils() { # au terme (1 s, une expiration voulue), la commande et son fils sont arrêtés (code 142) ; le fils, lui, ne finirait pas de lui-même avant 600 s

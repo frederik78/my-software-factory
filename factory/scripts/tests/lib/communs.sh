@@ -16,8 +16,8 @@ chrono_alterne() { # chrono_alterne <A> <B> : A, B, A, B, A, B ; meilleure duré
 }
 cout_sous() { # cout_sous <durée ms> <code> <code attendu> <limite ms> : 0 si la commande mesurée a fini avec ce code sous la limite ; sinon 1 et la raison (code 142 : limite de sécurité)
   [ "$2" -ne 142 ] || { echo "limite de sécurité dépassée : la fin de la commande mesurée était attendue (arrêtée après $1 ms)"; return 1; }
-  [ "$2" -eq "$3" ] || { echo "code $2 au lieu de $3 après $1 ms"; return 1; }
   [ "$1" -le "$4" ] || { echo "$1 ms pour $4 ms permises"; return 1; }
+  [ "$2" -eq "$3" ] || { echo "code $2 au lieu de $3 après $1 ms"; return 1; }
 }
 borne_groupe() { # borne_groupe <secondes> <commande externe...> : limite de sécurité : au terme, la commande et ses fils (son groupe de processus) sont arrêtés, code 142
   perl -e '

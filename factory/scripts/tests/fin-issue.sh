@@ -412,7 +412,7 @@ fi25_zone() { # fi25_zone <chemin> <ERE de début> <texte fixe>... : la section 
 verifier "ca09_changelog_decrit_le_changement" 0 "" fi25_zone factory/CHANGELOG.md '^## 1\.40\.0$' 'F-18' 'PRD 025' 'TESTS EN ECHEC' 'TESTS PARTIELS' 'x test(s) en échec' 'suite de tests partielle : aucun succès annoncé' 'Changement de comportement'
 verifier "ca09_changelog_1_40_0_precede_1_39_0" 0 "" test "$(lire_depot "$depot" factory/CHANGELOG.md | grep -E '^## ' | grep -A1 -E '^## 1\.40\.0$' | tr '\n' ' ')" = "## 1.40.0 ## 1.39.0 "
 verifier "ca09_upgrade_decrit_le_changement" 0 "" fi25_zone factory/UPGRADE.md '^## .*[(]1[.]40[.]0[)]$' 'TESTS EN ECHEC' 'TESTS PARTIELS' 'Changement de comportement' 'unknown'
-verifier "ca09_upgrade_section_1_40_0_avant_1_39_0" 0 "" test "$(lire_depot "$depot" factory/UPGRADE.md | grep -E '^## .*\([0-9.]+\)$' | grep -o -E '\([0-9.]+\)$' | sed -n '1,2p' | tr '\n' ' ')" = "(1.40.0) (1.39.0) "
+verifier "ca09_upgrade_section_1_40_0_avant_1_39_0" 0 "" test "$(lire_depot "$depot" factory/UPGRADE.md | grep -E '^## .*\([0-9.]+\)$' | grep -o -E '\([0-9.]+\)$' | grep -A1 -x -F '(1.40.0)' | tr '\n' ' ')" = "(1.40.0) (1.39.0) " # une version plus récente peut précéder (027-03 : 1.41.0)
 # Périmètre (CS-03, CA-09 pour les prompts) : les fichiers modifiés par les commits du besoin, lus dans l'historique (sans historique : sans objet)
 fi25_historique() { depot_git "$depot" && git -C "$depot" rev-parse -q --verify develop >/dev/null; }
 fi25_plages() { # plages de commits du besoin, une par ligne : celle de chaque branche 025-0x fusionnée, puis celle de la branche 025-02 en cours

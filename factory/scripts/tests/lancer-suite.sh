@@ -718,6 +718,7 @@ verifier "ca21_LANCER_SUITE_CRENEAU forgée : suite-conteneur.sh refuse, rien la
 # RG-18 : une branche qui n'a pas les scripts de cette version lancerait son build sur la machine : elle ne prend pas de créneau mais le verrou de la machine
 lc_raison_ancienne="branche sans les scripts de la suite en conteneur de cette version"
 lc_ancienne() { # lc_ancienne <issue> <commande qui rend la branche ancienne> : commit dans la branche, puis lancer depuis une branche à jour
+  garde_git lc_ancienne || return $?
   local d="$lc_c/feat-$1-x" journal s
   (cd "$d" && eval "$2" && git add -A && git commit -qm ancienne) || return 1
   : > "$lc_bin/appels"; rm -f "$lc_bin/feu"
@@ -898,7 +899,7 @@ verifier "cs06_fichiers en plus : ignorés, une première suite part" 0 "^SUITE 
 verifier "cs06_fichiers en plus : une seconde" 0 "^SUITE LANCÉE" lc_attend 001-02
 verifier_exact "cs06_jamais plus de deux créneaux" 1 "SUITE REFUSÉE : 2 suites en conteneur déjà en cours" lc_attend 001-03
 lc_signal 001-01; lc_signal 001-02; lc_libre
-lc_forge() { rm -rf "$1"; mkdir -p "$1/depot"; echo x > "$1/temoin"; } # lc_forge <dossier> : une fausse copie, sous-dossier « depot » compris
+lc_forge() { garde_ecriture lc_forge "$1" || return $?; rm -rf "$1"; mkdir -p "$1/depot"; echo x > "$1/temoin"; } # lc_forge <dossier> : une fausse copie, sous-dossier « depot » compris
 lc_intact() { [ "$(cat "$1/temoin" 2>/dev/null)" = x ] && [ -d "$1/depot" ] || { echo "dossier désigné atteint : $(ls -A "$1" 2>&1)"; return 1; }; }
 lc_executer_forge() { # lc_executer_forge <valeur de LANCER_SUITE_COPIE> : executer la refuse et le dossier désigné reste
   local code

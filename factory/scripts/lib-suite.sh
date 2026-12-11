@@ -25,7 +25,8 @@ conteneur_present() { # après conteneur_analyser : 0 le conteneur existe, 1 il 
 }
 
 # creneau_conteneur_vit <créneau> : le conteneur noté tient-il encore le créneau ? Oui tant que suite-conteneur.sh tourne ou que le moteur le montre. Moteur muet : oui
-# jusqu'à l'échéance seulement, jamais au-delà (aucun créneau bloqué pour toujours). Échéance passée et conteneur montré : sa suppression est demandée d'abord.
+# jusqu'à l'échéance seulement. Échéance passée et conteneur montré : sa suppression est demandée ; s'il résiste à « rm -f » et reste montré, le créneau reste pris, sans
+# limite (D-168 : jamais plus de deux conteneurs) : il faut alors supprimer le conteneur à la main.
 creneau_conteneur_vit() {
   local maintenant etat
   conteneur_analyser "$1.conteneur" || return 1

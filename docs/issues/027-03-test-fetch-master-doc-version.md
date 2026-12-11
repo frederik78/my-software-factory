@@ -3,7 +3,7 @@ id: 027-03
 titre: Test du fetch MASTER, documentation, version et preuve de la suite
 prd: docs/prd/027-worktree-issue-branche-exacte.md
 besoin: F-20
-statut: En cours
+statut: En revue
 depend_de: [027-01]
 criteres: [CA-09, CA-10, CS-04]
 branche: feat/027-03-test-fetch-master-doc-version

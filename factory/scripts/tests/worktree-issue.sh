@@ -535,6 +535,61 @@ for f9v in MASTER maſter; do
   verifier_exact "ca09_nettoyer $f9v quand origin/HEAD vise $f9v : refus, code 1" 0 "$(f9_refus "origin/$f9v")" f9_nettoyer
   verifier "ca09_nettoyer $f9v quand origin/HEAD vise $f9v : branche intacte" 0 "" f9_intact
 done
+# Revue 1 : étiquettes homonymes, fetch concurrent, seules écritures, noms hors ASCII, branche locale « origin/… ».
+f9_etiquette() { # f9_etiquette <distant bare> <nom> <commit> : étiquette compactée (les deux casses coexistent) ; à appeler après f9_distant
+  garde_ecriture f9_etiquette "$1" || return $?
+  printf '%s refs/tags/%s\n' "$3" "$2" >> "$1/packed-refs"
+}
+f9_refs() { git -C "$f9_p" for-each-ref --format='%(refname) %(objectname)' | grep -v -E "^refs/remotes/origin/(HEAD|$1) "; }
+# CA-09 : la base et la branche sont lues par leur nom complet ; une étiquette de même nom (à la casse près ou non) ne vaut jamais fusion.
+for f9v in master MASTER; do
+  f9_cas master autre && git -C "$f9_p" push -q -u origin feat/f 2>/dev/null && f9_distant "$f9_d" "master:$f9_b" "feat/f:$f9_w" && f9_etiquette "$f9_d" "$f9v" "$f9_w" && git -C "$f9_p" remote set-head origin -d || ko "ca09_préalable étiquette $f9v" "création impossible"
+  verifier_exact "ca09_nettoyer, étiquette $f9v du distant sur le commit non fusionné : refus, code 1" 0 "$(f9_refus master)" f9_nettoyer
+  verifier "ca09_nettoyer, étiquette $f9v : ni le dossier ni la branche ne sont supprimés" 0 "" f9_intact
+done
+f9_cas master autre && git -C "$f9_p" tag feat/f "$f9_b" && git -C "$f9_p" remote set-head origin -d || ko "ca09_préalable étiquette feat/f" "création impossible"
+verifier_exact "ca09_nettoyer, étiquette du nom de la branche sur un commit fusionné : refus, code 1" 0 "$(f9_refus master)" f9_nettoyer
+verifier "ca09_nettoyer, étiquette du nom de la branche : ni le dossier ni la branche ne sont supprimés" 0 "" f9_intact
+git -C "$f9_p" merge -q --ff-only refs/heads/feat/f >/dev/null && git -C "$f9_p" remote set-head origin -d && git -C "$f9_p" config --unset branch.feat/f.merge || ko "ca09_préalable étiquette feat/f fusionnée" "fusion impossible" # un git récent recrée origin/HEAD au fetch ; « git branch -d » lirait sinon le suivi
+verifier "ca09_nettoyer, étiquette du nom de la branche, branche vraiment fusionnée : supprimée, code 0" 0 "" eval '[ "$(f9_nettoyer | head -n 1)" = "0 supprimé : $f9_p-001-01" ] && [ ! -e "$f9_p-001-01" ] && ! git -C "$f9_p" rev-parse -q --verify refs/heads/feat/f >/dev/null'
+# CA-09 : un autre fetch, entre le fetch ciblé et la lecture du commit reçu, ne change pas la conclusion.
+f9_cas main autre && f9_distant "$f9_d" "main:$f9_b" "feat/f:$f9_w" && git -C "$f9_p" remote set-head origin -d || ko "ca09_préalable fetch concurrent" "création impossible"
+f9_bin="$(mktemp -d "$racine_tmp/f9bin.XXXXXX")"; f9_git="$(command -v git)"
+printf '#!/bin/sh\n"%s" "$@"; code=$?\ncase "$*" in *+refs/heads/*) "%s" fetch -q origin feat/f && : > "%s/concurrent" ;; esac\nexit $code\n' "$f9_git" "$f9_git" "$f9_bin" > "$f9_bin/git"; chmod +x "$f9_bin/git"
+verifier_exact "ca09_nettoyer avec un fetch concurrent d'une autre branche : refus, code 1" 0 "$(f9_refus main)" eval 'PATH="$f9_bin:$PATH" f9_nettoyer'
+verifier "ca09_nettoyer avec un fetch concurrent : il a bien eu lieu, origin/main reste la base du distant, branche intacte" 0 "" eval '[ -e "$f9_bin/concurrent" ] && [ "$(f9_origine main)" = "$f9_b" ] && f9_intact'
+# CA-09 : le contrôle de fusion n'écrit que refs/remotes/origin/<base> (ni la branche locale de base, ni référence temporaire laissée).
+f9_cas master autre && git -C "$f9_p" remote set-head origin -d || ko "ca09_préalable seules écritures" "création impossible"
+f9_n="$(f9g --git-dir="$f9_d" commit-tree -m avance -p "$f9_b" "$f9_b^{tree}")" && f9_distant "$f9_d" "master:$f9_n" || ko "ca09_préalable seules écritures" "base du distant non avancée"
+f9_avant="$(f9_refs master)"
+verifier_exact "ca09_nettoyer, base du distant avancée : refus, code 1" 0 "$(f9_refus master)" f9_nettoyer
+verifier "ca09_nettoyer n'écrit que origin/master : branche locale de base inchangée, aucune référence ajoutée" 0 "" eval '[ "$(f9_refs master)" = "$f9_avant" ] && [ "$(f9_origine master)" = "$f9_n" ]'
+# CA-09 : origin/<base> transformée à la main en référence symbolique : la branche visée n'est pas déplacée.
+f9_cas master autre && git -C "$f9_p" branch cible "$f9_b" && git -C "$f9_p" symbolic-ref refs/remotes/origin/master refs/heads/cible && git -C "$f9_p" remote set-head origin -d || ko "ca09_préalable référence symbolique" "création impossible"
+f9_n="$(f9g --git-dir="$f9_d" commit-tree -m avance -p "$f9_b" "$f9_b^{tree}")" && f9_distant "$f9_d" "master:$f9_n" || ko "ca09_préalable référence symbolique" "base du distant non avancée"
+verifier_exact "ca09_nettoyer, origin/master symbolique : refus, code 1" 0 "$(f9_refus master)" f9_nettoyer
+verifier "ca09_nettoyer, origin/master symbolique : la branche locale visée garde son commit" 0 "" eval '[ "$(git -C "$f9_p" rev-parse refs/heads/cible)" = "$f9_b" ]'
+# CA-09 : branche de base absente du distant : la référence gardée en local ne sert pas, la base locale reste lue.
+f9_cas master autre && f9_distant "$f9_d" "autre:$f9_w" && git -C "$f9_p" update-ref refs/remotes/origin/master "$f9_w" && git -C "$f9_p" remote set-head origin -d || ko "ca09_préalable base absente du distant" "création impossible"
+verifier_exact "ca09_nettoyer, base absente du distant, origin/master ancienne contenant la branche : refus, code 1" 0 "$(f9_refus master)" f9_nettoyer
+verifier "ca09_nettoyer, base absente du distant : branche intacte" 0 "" f9_intact
+git -C "$f9_p" merge -q --ff-only refs/heads/feat/f >/dev/null || ko "ca09_préalable base locale fusionnée" "fusion impossible"
+verifier "ca09_nettoyer, base absente du distant, base locale qui contient la branche : supprimée, code 0" 0 "" eval '[ "$(f9_nettoyer | head -n 1)" = "0 supprimé : $f9_p-001-01" ] && [ ! -e "$f9_p-001-01" ]'
+# CA-09 : seules les imitations de main, master et develop sont écartées (casse, et les trois caractères que APFS confond : ſ, ﬅ, ﬆ).
+for f9v in maﬆer maﬅer MAſTER Main Develop; do
+  f9_cas master "$f9v" && git -C "$f9_p" fetch -q origin && git -C "$f9_p" symbolic-ref refs/remotes/origin/HEAD "refs/remotes/origin/$f9v" || ko "ca09_préalable origin/HEAD $f9v" "création impossible"
+  f9_lue="origin/$f9v"; [ "$f9v" != Develop ] || ! f9_confondus develop Develop || f9_lue=origin/develop # la base par défaut est alors origin/develop, absente du distant
+  verifier_exact "ca09_nettoyer quand origin/HEAD vise $f9v (imitation d'une base protégée) : refus, code 1" 0 "$(f9_refus "$f9_lue")" f9_nettoyer
+  verifier "ca09_nettoyer quand origin/HEAD vise $f9v : branche intacte" 0 "" f9_intact
+done
+for f9v in intégration maître; do
+  f9_cas "$f9v" autre && f9_distant "$f9_d" "$f9v:$f9_w" && git -C "$f9_p" checkout -q -b suite "$f9_w" || ko "ca09_préalable base $f9v" "création impossible"
+  verifier "ca09_nettoyer, base par défaut $f9v (hors ASCII, n'imite aucune base protégée) : fusion reconnue sur origin, supprimée" 0 "" eval '[ "$(f9_nettoyer | head -n 1)" = "0 supprimé : $f9_p-001-01" ] && [ ! -e "$f9_p-001-01" ]'
+done
+# CA-09 : une branche locale « origin/trunk » rend le nom court ambigu ; la référence distante n'est pas lue sans actualisation.
+f9_cas trunk autre && git -C "$f9_p" branch origin/trunk "$f9_b" && git -C "$f9_p" update-ref refs/remotes/origin/trunk "$f9_w" && git -C "$f9_p" remote set-url origin "$racine_tmp/f9-absent.git" || ko "ca09_préalable branche locale origin/trunk" "création impossible"
+verifier_exact "ca09_nettoyer, branche locale origin/trunk et distant injoignable : refus, code 1" 0 "$(f9_refus origin/trunk)" f9_nettoyer
+verifier "ca09_nettoyer, branche locale origin/trunk : branche intacte" 0 "" f9_intact
 # Non-régression : fusionnée dans la vraie master du distant, avec une variante à côté, la branche est toujours reconnue fusionnée.
 f9_cas master MASTER && f9_distant "$f9_d" "master:$f9_w" "MASTER:$f9_b" && git -C "$f9_p" remote set-head origin -d || ko "ca09_préalable : fusion dans la vraie master" "création impossible"
 git -C "$f9_p" checkout -q -b autre "$f9_w" # HEAD contient la branche, pour que « git branch -d » la supprime ; la master locale ne la contient pas
@@ -542,7 +597,7 @@ verifier "ca09_nettoyer : fusionnée dans la master du distant (variante à côt
 fi
 # PRD 027, issue 027-03 : en-tête, version, CHANGELOG, UPGRADE (CA-10) et fichiers touchés par le besoin (CS-04).
 if section "worktree-issue.sh : documentation, version et périmètre du PRD 027 (issue 027-03)" \
-  docs/issues/ factory/CHANGELOG.md factory/UPGRADE.md factory/VERSION factory/init-projet.sh factory/scripts/criteres-sans-test.sh factory/scripts/lib-issues.sh factory/scripts/tests/* factory/scripts/worktree-issue.sh scripts/criteres-sans-test.sh; then
+  docs/issues/ factory/CHANGELOG.md factory/UPGRADE.md factory/VERSION factory/init-projet.sh factory/scripts/criteres-sans-test.sh factory/scripts/lib-issues.sh factory/scripts/tests/* factory/scripts/worktree-issue.sh scripts/criteres-sans-test.sh scripts/worktree-issue.sh; then
 d27_dit() { # d27_dit <texte> <phrase>... : chaque phrase y figure telle quelle (littéral, casse comprise)
   local texte="$1" p; shift
   for p in "$@"; do grep -qF -e "$p" <<<"$texte" || { echo "absent : $p"; return 1; }; done
@@ -555,6 +610,8 @@ verifier "ca10_en_tete_le_dossier_cible_lien_symbolique_est_refuse" 0 "" d27_dit
 verifier "ca10_en_tete_le_worktree_detache_au_chemin_inattendu_est_refuse" 0 "" d27_dit "$d27_entete" "nettoyer : un worktree détaché est enregistré sous un autre chemin que le dossier attendu"
 verifier "ca10_en_tete_ces_refus_valent_meme_avec_force" 0 "" d27_dit "$d27_entete" "Refus (code 1, rien n'est créé, déplacé ni supprimé, même avec --force)"
 verifier "ca10_en_tete_dit_comment_la_fusion_sur_origin_est_lue" 0 "" d27_dit "$d27_entete" "nettoyer ne lit origin/<base> qu'après un fetch de cette seule branche, réécrite avec le commit reçu" "distant injoignable ou branche absente du distant : aucune conclusion à partir d'origin"
+verifier "ca10_en_tete_distant_injoignable_et_base_origin_reseau_ou_force" 0 "" d27_dit "$d27_entete" "Une base locale (develop, ou main et master sans origin/HEAD) reste lue ; quand la base est « origin/… » (origin/develop sans develop locale, ou la branche d'origin/HEAD), il faut le réseau ou --force."
+verifier "ca10_en_tete_imitations_et_branche_par_defaut_master" 0 "" d27_dit "$d27_entete" "Une base « origin/… » qui imite main, master ou develop (casse, ſ, ﬅ, ﬆ), par exemple une branche par défaut \`Master\`, \`Main\` ou \`Develop\`, n'est jamais lue : seul --force passe."
 verifier "ca10_en_tete_la_limite_des_noms_hors_ascii" 0 "" d27_dit "$d27_entete" "Limite : une branche locale existante au nom hors ASCII que le système de fichiers confond avec un nom ASCII (\`feat/ſy\` et \`feat/sy\` sous APFS) n'est pas détectée."
 d27_p="$(nouveau_projet)"; git -C "$d27_p" init -q .
 d27_usage() { (cd "$d27_p" && scripts/worktree-issue.sh danser 2>&1); } # projet jetable : en copie propre, le dépôt n'a pas de .git
@@ -562,6 +619,8 @@ verifier "ca10_usage_affiche_l_en_tete_entier_sans_le_code" 0 "" eval 'u="$(d27_
 d27_version="$(lire_depot "$depot" factory/VERSION | head -n1)"
 d27_cl="$(lire_depot "$depot" factory/CHANGELOG.md | awk '/^## 1\.41\.0$/ { p = 1; next } /^## / { p = 0 } p')"
 d27_up="$(lire_depot "$depot" factory/UPGRADE.md | awk '/^## .*\(1\.41\.0\)$/ { p = 1; next } /^## / { p = 0 } p')"
+verifier "ca10_changelog_et_upgrade_distant_injoignable_reseau_ou_force_quand_la_base_est_origin" 0 "" eval 'for z in "$d27_cl" "$d27_up"; do d27_dit "$z" "quand la base est \`origin/…\`, il faut le réseau ou \`--force\`" "branche par défaut \`Master\`, \`Main\` ou \`Develop\`" "seul \`--force\` passe" || exit 1; done'
+verifier "ca10_plus_de_conseil_faux_sur_la_base_locale" 0 "" eval '! grep -qF -e "mettez la base locale à jour" -e "(la base locale reste lue)" <<<"$d27_cl$d27_up$d27_entete"'
 verifier "ca10_version_au_moins_1_41_0" 0 "" plus_recente_ou_egale "$d27_version" 1.41.0
 verifier "ca10_changelog_1_41_0_decrit_le_changement" 0 "" d27_dit "$d27_cl" "F-20" "PRD 027" "n'en diffère que par la casse" "\`refs/\` ou \`heads/\`" "lien symbolique" "worktree détaché" "\`init-projet.sh\` n'écrit jamais à travers un lien symbolique" \
   "tout fichier \`.md\` en lien symbolique sous \`.claude/agents\` est refusé, même un agent que la factory n'écrit pas" "\`MASTER\`" "\`maſter\`" "Changement de comportement" "factory/UPGRADE.md"

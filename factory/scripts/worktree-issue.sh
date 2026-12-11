@@ -29,7 +29,8 @@
 #   - nettoyer : un worktree détaché est enregistré sous un autre chemin que le dossier attendu.
 # Un champ `branche:` qui commence par `refs/` ou `heads/` (casse ignorée) est invalide (code 64).
 # Fusion vue sur origin : un système de fichiers peut confondre `origin/MASTER` ou `origin/maſter` avec `origin/master` ; nettoyer ne lit origin/<base> qu'après un fetch de cette seule branche, réécrite avec le commit reçu ;
-#   distant injoignable ou branche absente du distant : aucune conclusion à partir d'origin (la base locale reste lue) ; une base qui n'est qu'une variante de main, master ou develop (origin/HEAD) n'est jamais lue sur origin.
+#   distant injoignable ou branche absente du distant : aucune conclusion à partir d'origin. Une base locale (develop, ou main et master sans origin/HEAD) reste lue ; quand la base est « origin/… » (origin/develop sans develop locale, ou la branche d'origin/HEAD), il faut le réseau ou --force.
+#   Une base « origin/… » qui imite main, master ou develop (casse, ſ, ﬅ, ﬆ), par exemple une branche par défaut `Master`, `Main` ou `Develop`, n'est jamais lue : seul --force passe.
 # Limite : une branche locale existante au nom hors ASCII que le système de fichiers confond avec un nom ASCII (`feat/ſy` et `feat/sy` sous APFS) n'est pas détectée.
 # Limite : `nettoyer --branche` lancé depuis un HEAD qui ne contient pas la branche supprime le dossier, puis échoue (code 1) et laisse la branche : lancez-le sur la branche où la fusion a eu lieu.
 # Code de sortie : 0 ; 1 si l'opération est refusée ; 64 en cas d'erreur d'usage.
@@ -41,7 +42,7 @@ cd "$racine" || exit 1
 # shellcheck source=lib-issues.sh
 . "$(dirname "$0")/lib-issues.sh"
 
-usage() { sed -n 2,35p "$0" | sed 's/^# \{0,1\}//' >&2; exit 64; }
+usage() { sed -n 2,36p "$0" | sed 's/^# \{0,1\}//' >&2; exit 64; }
 if [ "${1:-}" = "initialiser" ]; then
   [ $# -eq 3 ] || usage
   absolu() { case "$1" in /*) printf '%s' "$1" ;; *) printf '%s/%s' "$dossier_appel" "$1" ;; esac; }
@@ -130,18 +131,26 @@ mise_a_jour() { # fetch si possible, sans bloquer hors réseau
   GIT_TERMINAL_PROMPT=0 git fetch -q origin 2>/dev/null || echo "Avertissement : fetch impossible, références distantes peut-être anciennes." >&2
 }
 
+# Un nom qui n'est pas exactement main, master ou develop mais que le système de fichiers peut confondre avec l'un d'eux : casse, et les trois caractères
+# qu'APFS tient pour des lettres ASCII de ces noms (ſ, ﬅ, ﬆ ; mesuré sur tout Unicode). Les autres noms accentués n'imitent rien.
+imite_base_protegee() { # imite_base_protegee <nom>
+  case "$1" in main|master|develop) return 1 ;; esac
+  local n="${1//ſ/s}"
+  n="${n//ﬅ/st}"
+  branche_protegee "${n//ﬆ/st}"
+}
+
 # Sur un système de fichiers qui confond MASTER (ou maſter) avec master, le fetch écrit refs/remotes/origin/MASTER, qui se lit ensuite comme origin/master (PRD 027, RG-13, mesuré).
-# Le contrôle de fusion refait donc le fetch de la seule branche et réécrit origin/<nom> avec le commit reçu (FETCH_HEAD) : git, qui croit la référence à jour, ne le ferait pas seul.
+# Le contrôle de fusion refait donc le fetch de la seule branche et réécrit origin/<nom> avec le commit reçu : git, qui croit la référence à jour, ne le ferait pas seul.
+# Le commit est reçu dans une référence propre à ce processus : FETCH_HEAD serait remplacé par un fetch concurrent (IDE, autre session).
 actualiser_base_distante() { # actualiser_base_distante <nom> : code 0 si origin/<nom> est maintenant la branche <nom> du distant
-  # Une variante de main, master ou develop (casse, ou nom hors ASCII), par exemple visée par origin/HEAD, n'est jamais une base de fusion.
-  case "$1" in
-    main|master|develop) ;;
-    *) { branche_protegee "$1" || ! branche_ascii "$1"; } && return 1 ;;
-  esac
-  local recu
-  GIT_TERMINAL_PROMPT=0 git fetch -q origin "+refs/heads/$1:refs/remotes/origin/$1" 2>/dev/null || return 1
-  recu="$(git rev-parse -q --verify 'FETCH_HEAD^{commit}')" || return 1
-  git update-ref "refs/remotes/origin/$1" "$recu" 2>/dev/null
+  # Une imitation, par exemple visée par origin/HEAD, n'est jamais une base de fusion.
+  imite_base_protegee "$1" && return 1
+  local temporaire="refs/factory/nettoyer-$$" recu
+  GIT_TERMINAL_PROMPT=0 git fetch -q --no-tags origin "+refs/heads/$1:$temporaire" 2>/dev/null || return 1
+  recu="$(git rev-parse -q --verify "$temporaire^{commit}")"
+  git update-ref -d "$temporaire"
+  [ -n "$recu" ] && git update-ref --no-deref "refs/remotes/origin/$1" "$recu" 2>/dev/null
 }
 
 avertir_retard() { # avertir_retard <branche locale>
@@ -310,20 +319,22 @@ case "$commande" in
       esac
     fi
     base="$(base_par_defaut)" || { echo "Aucune base trouvée : impossible de vérifier la fusion." >&2; exit 64; }
+    # Nom court ambigu (une branche locale ou une étiquette « origin/… ») : git rend « remotes/origin/… », qui est toujours la référence distante.
+    base="${base#refs/}"; base="${base#remotes/}"
     mise_a_jour
     fusionnee=0
-    # Une base « origin/… » n'est lue que par le chemin distant, ci-dessous.
+    # Noms complets : un nom court désigne d'abord une étiquette. Une base « origin/… » n'est lue que par le chemin distant, ci-dessous.
     case "$base" in
       origin/*) ;;
-      *) git merge-base --is-ancestor "$branche" "$base" 2>/dev/null && fusionnee=1 ;;
+      *) git merge-base --is-ancestor "refs/heads/$branche" "refs/heads/$base" 2>/dev/null && fusionnee=1 ;;
     esac
-    actualiser_base_distante "${base#origin/}" && git merge-base --is-ancestor "$branche" "refs/remotes/origin/${base#origin/}" 2>/dev/null && fusionnee=1
+    actualiser_base_distante "${base#origin/}" && git merge-base --is-ancestor "refs/heads/$branche" "refs/remotes/origin/${base#origin/}" 2>/dev/null && fusionnee=1
     if [ "$fusionnee" -ne 1 ] && [ "$force" -ne 1 ]; then
       echo "La branche $branche n'est pas fusionnée dans $base : rien n'est supprimé (--force pour passer outre)." >&2; exit 1
     fi
     if [ -d "$dossier" ]; then
       if [ "$force" -ne 1 ]; then
-        tete="$(git -C "$dossier" symbolic-ref -q --short HEAD || echo détaché)"
+        tete="$(git -C "$dossier" symbolic-ref -q HEAD || echo détaché)"; tete="${tete#refs/heads/}"
         if [ "$tete" != "$branche" ]; then
           echo "Le dossier $dossier n'est pas sur la branche $branche ($tete) : ses commits seraient perdus, rien n'est supprimé (--force pour passer outre)." >&2; exit 1
         fi

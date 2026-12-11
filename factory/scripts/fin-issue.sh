@@ -6,7 +6,9 @@
 #         <issue> = chemin du fichier, ou id (ex. 001-03)
 # Configuration (lib-config.sh, jamais exécutée) :
 #   END_ISSUE_BUILD_ARGUMENTS        arguments de build propres au poste, séparés par « | », espaces gardés ; placés avant ceux de la ligne de commande
-#   CONTAINER_SUITE et réglages CONTAINER_SUITE_*  validés avant toute suite (code 64) ; leur effet sur la suite n'est pas encore porté par ce script (PRD 035)
+#   CONTAINER_SUITE et réglages CONTAINER_SUITE_*  validés avant toute suite (code 64). Avec « yes », le build passe par « suite-conteneur.sh verifier » (PRD 035, RG-16) :
+#     arbre propre, critères et tests ignorés restent contrôlés ici ; la ligne OK finit par « ; suite en conteneur » si le build y a tourné (jamais en repli sur la machine) ;
+#     le résultat gardé n'est alors ni lu ni écrit sur la machine, et COMMANDE_VERIFY n'est pas transmise au conteneur.
 #   END_ISSUE_ALLOWED_SKIPPED_TESTS  vide : aucun test ignoré admis ; n : au plus n ; unknown : tolère un résumé sans nombre lisible d'un autre outil de test, jamais « TESTS EN ECHEC » ni « TESTS PARTIELS » (ancienne valeur « inconnu » : encore lue, avec un avertissement)
 # Anciens noms (FIN_ISSUE_ARGUMENTS, FIN_ISSUE_IGNORES_AUTORISES, DOSSIER_TESTS) : encore lus, avec un avertissement (lib-config.sh, PRD 020).
 # Arbre propre exigé, fichiers non suivis non ignorés compris : verify-clean.sh les copie, ils seraient testés sans être dans le commit annoncé.
@@ -97,7 +99,9 @@ fi
 commit="$(git rev-parse HEAD)"; court="$(git rev-parse --short HEAD)"
 echo "Commit vérifié : $commit"
 
-sortie="$("$dossier_scripts/verify-clean.sh" -- ${conf_args[@]+"${conf_args[@]}"} ${args[@]+"${args[@]}"} 2>&1)"; code=$?
+build=("$dossier_scripts/verify-clean.sh")
+[ "$CONFIG_SUITE" = no ] || build=("$dossier_scripts/suite-conteneur.sh" verifier)
+sortie="$("${build[@]}" -- ${conf_args[@]+"${conf_args[@]}"} ${args[@]+"${args[@]}"} 2>&1)"; code=$?
 printf '%s\n' "$sortie"
 [ "$code" -ne 64 ] || { echo "FIN-ISSUE ECHEC : vérification impossible à lancer"; exit 64; }
 
@@ -189,12 +193,21 @@ if [ "${#conf_args[@]}" -gt 0 ]; then
   note="$note ; arguments : ${conf_args[*]} ($source_conf)"
 fi
 [ "${#args[@]}" -eq 0 ] || note="$note ; arguments : ${args[*]} (ligne de commande)"
-[ -z "${COMMANDE_VERIFY:-}" ] || note="$note ; commande de build venue de COMMANDE_VERIFY"
+# Où le build a tourné : la première des deux lignes écrites par suite-conteneur.sh avant toute sortie de la suite (la suite, donnée non fiable, ne peut pas la précéder).
+conteneur="" sortie_build="$sortie"
+if [ "$CONFIG_SUITE" = yes ]; then
+  case "$(printf '%s\n' "$sortie" | sed -n -E '/^(SUITE EN CONTENEUR : factory-suite-[0-9a-f]{12}$|SUITE SUR LA MACHINE : )/{p;q;}')" in
+    "SUITE EN CONTENEUR : "*) conteneur=1 ;;
+    "SUITE SUR LA MACHINE : "*) sortie_build="$(printf '%s\n' "$sortie" | awk 'f; /^SUITE SUR LA MACHINE : / { f = 1 }')" ;;
+  esac
+fi
+[ -n "$conteneur" ] || [ -z "${COMMANDE_VERIFY:-}" ] || note="$note ; commande de build venue de COMMANDE_VERIFY"
 [ -z "${FACTORY_END_ISSUE_ALLOWED_SKIPPED_TESTS:-}${FACTORY_FIN_ISSUE_IGNORES_AUTORISES:-}" ] || note="$note ; autorisation d'ignorés venue de l'environnement"
 
 # Réutilisation : la première ligne de verify-clean.sh la dit ; la date n'est reprise que dans sa forme stricte (liste blanche de caractères).
-reutilise="$(printf '%s\n' "$sortie" | head -1 | sed -n -E 's/^Résultat réutilisé : commit [0-9a-f]+, vérifié le ([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z)$/\1/p')"
+reutilise="$(printf '%s\n' "$sortie_build" | head -1 | sed -n -E 's/^Résultat réutilisé : commit [0-9a-f]+, vérifié le ([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z)$/\1/p')"
 [ -z "$reutilise" ] || note="$note ; suite réutilisée (vérifiée le $reutilise)"
+[ -z "$conteneur" ] || note="$note ; suite en conteneur"
 
 if [ -z "$ignores" ]; then
   echo "FIN-ISSUE OK $id $court : tests non comptés, ignorés inconnus (autorisé)$note"

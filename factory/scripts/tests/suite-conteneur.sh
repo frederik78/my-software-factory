@@ -2,7 +2,7 @@
 # Tests de factory/scripts/suite-conteneur.sh (un fichier de tests par script testé, PRD 022 ; PRD 035, issues 035-04 et 035-05). Aucun vrai moteur : faux docker et faux podman.
 [ "${suite_initialisee:-}" = "$$" ] || { suite_entete="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/entete.sh"; [ ! -L "$suite_entete" ] || { echo "GARDE-FOU : fichier de tests lien symbolique (lib/entete.sh) : arrêt de la suite" >&2; exit 2; }; [ -f "$suite_entete" ] && [ -r "$suite_entete" ] || { echo "GARDE-FOU : fichier de tests absent ou illisible (lib/entete.sh) : arrêt de la suite" >&2; exit 2; }; . "$suite_entete"; } # chargement : lib/entete.sh
 if section "suite-conteneur.sh (image, copie du commit, moteur, repli, verdict, durée, nettoyage, sécurité : PRD 035, issues 035-04 et 035-05)" \
-  factory/scripts/suite-conteneur.sh scripts/suite-conteneur.sh factory/docker 'factory/docker*' factory/scripts/tests factory/scripts/lib-config.sh scripts/verify-clean.sh; then
+  factory/scripts/suite-conteneur.sh scripts/suite-conteneur.sh factory/docker 'factory/docker*' factory/scripts/tests factory/scripts/lib-config.sh factory/scripts/lib-suite.sh scripts/verify-clean.sh; then
 # sct_* : projets jetables et PATH fermé (liens vers les seuls outils nécessaires, puis les faux moteurs) : un vrai docker ou podman de la machine n'est jamais atteignable.
 sct_d="$(mktemp -d "$racine_tmp/sct.XXXXXX")" && mkdir "$sct_d/base" "$sct_d/docker" "$sct_d/podman" "$sct_d/tmp" || exit 1
 for sct_o in bash sh env git dirname basename awk sed od tr mkdir chmod rm cp ls cut cat grep wc cmp date tail tee mkfifo find sleep touch head; do ln -s "$(command -v "$sct_o")" "$sct_d/base/$sct_o"; done
@@ -59,12 +59,13 @@ sct_raison="image absente (scripts/suite-conteneur.sh construire)"
 sct_avis() { echo "AVIS CONTAINER_SUITE : $1 ; la suite tourne sur la machine (une seule suite à la fois)."; }
 verifier "ca13_image absente, verifier : avis exact, SUITE SUR LA MACHINE, puis verify-clean.sh sur la machine" 0 "" sct_attendu 0 "SUITE SUR LA MACHINE : $sct_raison
 verify-clean machine : " "$(sct_avis "$sct_raison")" docker FAUX_IMAGE=1 -- verifier
-verifier "ca13_image absente, verifier : « image inspect » seul, sans build ni run" 0 "" sct_appels "docker info|docker image inspect factory-suite:local|"
+sct_sans_image='docker info|docker image inspect factory-suite:local|docker ps -a --filter name=factory-suite- --format {{.Names}} {{.Label "factory-suite.fin"}}|'
+verifier "ca13_image absente, verifier : « image inspect » puis la recherche des restes, sans build ni run" 0 "" sct_appels "$sct_sans_image"
 verifier "ca13_image absente : les arguments de build et le code de la suite sur la machine sont ceux d'avant" 0 "" sct_attendu 3 "SUITE SUR LA MACHINE : $sct_raison
 verify-clean machine : -- -Dx=1 a b" "$(sct_avis "$sct_raison")" docker FAUX_IMAGE=1 FAUX_MACHINE_CODE=3 -- verifier -- -Dx=1 "a b"
 verifier "ca13_image absente, historique : avis puis factory/scripts/tests/run.sh sur la machine" 0 "" sct_attendu 0 "SUITE SUR LA MACHINE : $sct_raison
 historique machine : " "$(sct_avis "$sct_raison")" docker FAUX_IMAGE=1 -- historique
-verifier "ca13_image absente, historique : sans build ni run" 0 "" sct_appels "docker info|docker image inspect factory-suite:local|"
+verifier "ca13_image absente, historique : sans build ni run" 0 "" sct_appels "$sct_sans_image"
 for sct_args in "" "autre" "construire x" "historique x" "verifier x" "verifier -x"; do
   verifier "ca13_usage « $sct_args » : code 64, aucun appel au moteur" 64 "" sct docker -- $sct_args
   verifier "ca13_usage « $sct_args » : aucun appel" 0 "" sct_appels ""
@@ -405,6 +406,12 @@ sct_sans_reste() { # une suite finie dans les temps : code 0, et l'attente de la
   sct_neuf; sct "temps docker" FAUX_DUREE_LONGUE=3600 "FAUX_RUN_ATTENTE=$sct_att" -- verifier && sct_mort "$sct_att"
 }
 verifier "ca14_suite finie à temps : aucune attente ne reste" 0 "" sct_sans_reste
+sct_term_perdu() { # TERM ignoré à l'entrée : aucun processus fils ne peut le recevoir, comme celui que bash 5 perd s'il arrive à la création du fils
+  local debut=$SECONDS
+  ( trap '' TERM; sct_sans_reste ) && [ ! -s "$sct_d/err" ] && [ $((SECONDS - debut)) -lt 15 ] && return 0
+  echo "$((SECONDS - debut)) s ; err : $(head -c 300 "$sct_d/err")"; return 1
+}
+verifier "ca14_TERM perdu par un fils : ni la durée maximale ni la borne des appels au moteur ne sont attendues, aucune attente ne reste" 0 "" sct_term_perdu
 # Lanceur tué par KILL (aucun nettoyage possible) : le minuteur lui survit ; le terme de la durée n'arrive qu'après sa mort
 sct_jusqu_a() { local i=0; until "$@"; do [ "$i" -lt 400 ] || return 1; sleep 0.05; i=$((i + 1)); done; } # sct_jusqu_a <commande> : 20 s au moins
 sct_tue() { # sct_tue [VARIABLE=valeur...] : KILL pendant que le faux conteneur attend, puis terme ; réussit quand le conteneur est supprimé par son nom
@@ -447,13 +454,28 @@ sct_signal() { # sct_signal <signal> <code attendu> <verifier|historique> : lanc
 verifier "ca18_TERM : rm -f, copie supprimée, code 143" 0 "" sct_signal TERM 143 verifier
 verifier "ca18_INT : rm -f, copie supprimée, code 130" 0 "" sct_signal INT 130 historique
 verifier "ca18_HUP : rm -f, copie supprimée, code 129" 0 "" sct_signal HUP 129 verifier
+# Signal envoyé à tout le groupe (lancer-suite.sh) : le client meurt en même temps que le signal arrive. Ordre rejoué à coup sûr : lanceur suspendu, client terminé, TERM, reprise.
+sct_groupe() {
+  local pid code i=0 debut nom; sct_neuf; : > "$sct_d/appels"
+  env "PATH=$sct_d/docker:$sct_d/base" "TMPDIR=$sct_d/tmp" "FAUX_JOURNAL=$sct_d/appels" "FAUX_RUN_ATTENTE=$sct_att" FACTORY_CONTAINER_SUITE_TIMEOUT=1 \
+    "$sct_perl" -e '$SIG{HUP} = $SIG{INT} = $SIG{TERM} = "DEFAULT"; exec @ARGV' scripts/suite-conteneur.sh verifier > "$sct_d/out" 2> "$sct_d/err" &
+  pid=$!
+  while [ ! -e "$sct_att.pret" ] && [ "$i" -lt 400 ]; do sleep 0.05; i=$((i + 1)); done
+  sleep 0.3; debut=$SECONDS
+  kill -STOP "$pid"; kill -TERM "$(cat "$sct_att.pid")"; sleep 0.3; kill -TERM "$pid"; kill -CONT "$pid"
+  wait "$pid"; code=$?
+  nom="$(sct_noms)"
+  [ "$code" -eq 143 ] && [ $((SECONDS - debut)) -lt 15 ] && grep -qx "docker rm -f $nom" "$sct_d/appels" && [ -z "$(ls -A "$sct_d/tmp")" ] && return 0
+  echo "code $code ; $((SECONDS - debut)) s ; appels : $(tr '\n' '|' < "$sct_d/appels") ; reste : $(ls -A "$sct_d/tmp")"; return 1
+}
+verifier "ca18_TERM à tout le groupe, client mort avant le piège : rm -f, copie supprimée, code 143, sans attendre la durée maximale" 0 "" sct_groupe
 # Un fils de bash 5 tué dès sa création peut exécuter le piège hérité : non reproductible à la demande, la fonction est donc appelée depuis un fils (BASHPID, que bash 5
 # donne de lui-même, est posé à la main pour bash 3.2 qui ne l'a pas). Elle finit ce fils avec le code du signal sans toucher au client du lanceur.
 sct_fils() {
   bash -c 'eval "$(awk "/^interrompre\(\) \{/,/^}/" "$1")"; sleep 30 & client=$! filtre=""
-    ( BASHPID=0; interrompre 143 ) 2>/dev/null; code=$?; kill -0 "$client" 2>/dev/null; vivant=$?; kill "$client" 2>/dev/null; echo "$code $vivant"' sh scripts/suite-conteneur.sh
+    ( BASHPID=0; interrompre 143 ) 2>/dev/null; code=$?; kill "$client" 2>/dev/null; wait "$client" 2>/dev/null; echo "$code $?"' sh scripts/suite-conteneur.sh
 }
-verifier_exact "ca18_signal reçu par un processus fils : il finit avec le code du signal, le client du moteur n'est pas tué (0 : vivant)" 0 "143 0" sct_fils
+verifier_exact "ca18_signal reçu par un processus fils : il finit avec le code du signal, le client du moteur n'est pas tué (il finit par le TERM du test, 143, et non par un KILL, 137)" 0 "143 143" sct_fils
 sct_fin_normale() { # sct_fin_normale <code> : fin normale ou en échec : rm -f par le nom, aucun dossier temporaire
   sct docker "FAUX_RUN_CODE=$1" -- verifier; [ $? -eq "$1" ] && grep -qx "docker rm -f $(sct_noms)" "$sct_d/appels" && [ -z "$(ls -A "$sct_d/tmp")" ]
 }
@@ -495,6 +517,9 @@ for sct_c in docker podman; do
   verifier_exact "ca18_$sct_c : rm -f de cet orphelin et du conteneur de la suite, d'aucun autre" 0 "$sct_c rm -f factory-suite-111111111111
 $sct_c rm -f $(sct_noms | grep -v -e 111111111111)" grep ' rm ' "$sct_d/appels"
 done
+
+verifier "ca18_image absente, moteur qui répond : repli" 0 "" sct docker FAUX_IMAGE=1 'FAUX_PS=factory-suite-111111111111 1000000000\n' -- verifier
+verifier "ca18_image absente : le conteneur orphelin est quand même supprimé, avec son avis" 0 "" sh -c 'grep -qx "docker rm -f factory-suite-111111111111" "$1/appels" && grep -qx "AVIS CONTAINER_SUITE : conteneur orphelin supprimé : factory-suite-111111111111" "$1/err"' sh "$sct_d"
 
 # CA-16, CA-14, CA-18 : chaque appel au moteur qui ne répond pas est borné (20 s, abrégées ici jusqu'à ce que le faux moteur se taise) : le faux moteur est tué avant de finir
 sct_muet() { # sct_muet <sous-commande> <vérification> [arguments] : la vérification reçoit à la fin les variables qui rendent la sous-commande muette

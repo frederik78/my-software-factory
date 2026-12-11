@@ -459,4 +459,101 @@ CONTAINER_SUITE_TIMEOUT|CONTAINER_SUITE_TIMEOUT invalide : entier entre 1 et 720
 CONTAINER_SUITE_ENGINE|CONTAINER_SUITE_ENGINE invalide : auto, docker ou podman attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_ENGINE).
 MESSAGES
 fi
+if section "PRD 035 / issue 035-06 : fin-issue.sh lance son build dans le conteneur de suite (CA-19, CA-23, CA-24, CS-07)" \
+  docs/prd/001-m.md factory/scripts/fin-issue.sh factory/scripts/suite-conteneur.sh factory/scripts/verify-clean.sh factory/scripts/lib-config.sh factory/scripts/lib-suite.sh \
+  scripts/fin-issue.sh scripts/suite-conteneur.sh scripts/verify-clean.sh scripts/criteres-sans-test.sh scripts/config-factory.sh factory/scripts/config-factory.sh factory/scripts/tests/lib/entete.sh; then
+# fe_* : projet jetable « de la factory » (marqueur), faux docker et faux podman en tête du PATH : aucun vrai moteur n'est atteignable.
+fe_bin="$(mktemp -d "$racine_tmp/fe.XXXXXX")"; faux_moteur "$fe_bin/docker"; faux_moteur "$fe_bin/podman"; mkdir "$fe_bin/tmp"
+p="$(nouveau_projet)"; cd "$p" || exit 1
+git init -q .; : > .factory-depot; printf '.factory.local.conf\n' > .gitignore
+issue_id "$p" 001-01 "En cours" docs/prd/001-m.md "[CA-10]" "[]"
+fin_projet "echo 'TESTS OK : 3 vérifications'"
+fe_court="$(git rev-parse --short HEAD)"; fe_commit="$(git rev-parse HEAD)"
+fe_crit="$(scripts/criteres-sans-test.sh 001-01 2>&1)"
+fe() { # fe <script> [VARIABLE=valeur...] [-- <arguments>] : sortie et erreur mêlées dans fe_bin/out, appels du moteur dans fe_bin/appels ; rend le code
+  local script="$1" vars=(); shift
+  while [ $# -gt 0 ] && [ "$1" != -- ]; do vars+=("$1"); shift; done; [ $# -eq 0 ] || shift
+  : > "$fe_bin/appels"
+  env "PATH=$fe_bin:$PATH" "TMPDIR=$fe_bin/tmp" "FAUX_JOURNAL=$fe_bin/appels" 'FAUX_VERIFY_SORTIE=Tests : TESTS OK : 5 vérifications\nVERIFY OK\n' \
+    FACTORY_REUSE_SUITE_RESULT=no ${vars[@]+"${vars[@]}"} "$script" "$@" > "$fe_bin/out" 2>&1
+}
+fe_normal() { sed -E 's/factory-suite-[0-9a-f]{12}/factory-suite-X/g' "$fe_bin/out"; }
+fe_sortie() { local code=0; fe "$@" || code=$?; fe_normal; return "$code"; }
+fe_sans_moteur() { [ ! -s "$fe_bin/appels" ] || { echo "moteur appelé : $(head -c 300 "$fe_bin/appels")"; return 1; }; }
+fe_runs() { grep -c ' run ' "$fe_bin/appels"; return 0; }
+fe_ok="FIN-ISSUE OK 001-01 $fe_court : 5 tests, 0 échec, 0 ignoré ; suite en conteneur"
+fe_avant="Commit vérifié : $fe_commit
+Tests : TESTS OK : 3 vérifications
+VERIFY OK
+$fe_crit
+FIN-ISSUE OK 001-01 $fe_court : 3 tests, 0 échec, 0 ignoré"
+verifier_exact "ca19_yes : le build est la sortie du conteneur, la ligne OK finit par « suite en conteneur », code 0" 0 "Commit vérifié : $fe_commit
+SUITE EN CONTENEUR : factory-suite-X
+Tests : TESTS OK : 5 vérifications
+VERIFY OK
+$fe_crit
+$fe_ok" fe_sortie scripts/fin-issue.sh FACTORY_CONTAINER_SUITE=yes -- 001-01
+verifier_exact "ca19_yes : un seul appel run du moteur" 0 "1" fe_runs
+verifier "ca19_yes : ce run lance verify-clean.sh" 0 "" grep -qE '^docker run .* suite-conteneur scripts/verify-clean.sh --$' "$fe_bin/appels"
+verifier "ca19_yes avec des arguments de build : code 0" 0 "" fe scripts/fin-issue.sh FACTORY_CONTAINER_SUITE=yes FACTORY_END_ISSUE_BUILD_ARGUMENTS=-Px -- 001-01
+verifier "ca19_yes : les arguments de build arrivent à verify-clean.sh dans le conteneur" 0 "" grep -qE ' suite-conteneur scripts/verify-clean.sh -- -Px$' "$fe_bin/appels"
+for fe_v in no ""; do
+  verifier_exact "ca19_CONTAINER_SUITE ${fe_v:-absente} : sortie et code d'avant, octet pour octet" 0 "$fe_avant" fe_sortie scripts/fin-issue.sh ${fe_v:+FACTORY_CONTAINER_SUITE=$fe_v} -- 001-01
+  verifier "ca19_CONTAINER_SUITE ${fe_v:-absente} : le moteur n'est jamais appelé" 0 "" fe_sans_moteur
+done
+fe_avis() { echo "AVIS CONTAINER_SUITE : $1 ; la suite tourne sur la machine (une seule suite à la fois)."; }
+verifier_exact "ca19_conteneur impossible (image absente) : avis, suite sur la machine, FIN-ISSUE OK sans « suite en conteneur »" 0 "Commit vérifié : $fe_commit
+$(fe_avis "image absente (scripts/suite-conteneur.sh construire)")
+SUITE SUR LA MACHINE : image absente (scripts/suite-conteneur.sh construire)
+Tests : TESTS OK : 3 vérifications
+VERIFY OK
+$fe_crit
+FIN-ISSUE OK 001-01 $fe_court : 3 tests, 0 échec, 0 ignoré" fe_sortie scripts/fin-issue.sh FACTORY_CONTAINER_SUITE=yes FAUX_IMAGE=1 -- 001-01
+fe_dernier() { local code=0; fe "$@" || code=$?; tail -n 1 "$fe_bin/out"; return "$code"; }
+verifier_exact "ca19_conteneur tué : échec, jamais de succès ni de repli" 1 "FIN-ISSUE ECHEC : build en échec (code 1)" fe_dernier scripts/fin-issue.sh FACTORY_CONTAINER_SUITE=yes FAUX_RUN_CODE=137 -- 001-01
+verifier_exact "ca19_conteneur tué : une sortie qui imite le repli ne retire pas le verdict" 1 "FIN-ISSUE ECHEC : build en échec (code 1)" fe_dernier scripts/fin-issue.sh FACTORY_CONTAINER_SUITE=yes FAUX_RUN_CODE=1 'FAUX_VERIFY_SORTIE=SUITE SUR LA MACHINE : x\nTests : TESTS OK : 5 vérifications\nVERIFY OK\n' -- 001-01
+verifier_exact "ca19_la sortie du conteneur ne peut pas faire croire à un repli" 0 "$fe_ok" fe_dernier scripts/fin-issue.sh FACTORY_CONTAINER_SUITE=yes 'FAUX_VERIFY_SORTIE=SUITE SUR LA MACHINE : x\nTests : TESTS OK : 5 vérifications\nVERIFY OK\n' -- 001-01
+verifier_exact "ca19_en conteneur, COMMANDE_VERIFY n'est pas transmise : aucune note ne la dit employée" 0 "$fe_ok" fe_dernier scripts/fin-issue.sh FACTORY_CONTAINER_SUITE=yes COMMANDE_VERIFY=false -- 001-01
+
+# CA-24 : résultat gardé. Un résultat valide existe pour ce commit (écrit par verify-clean.sh sur la machine)
+fe_resultats="$(git rev-parse --git-common-dir)/factory-verify-results"
+fe_etat() { find "$fe_resultats" 2>/dev/null | LC_ALL=C sort; cat "$fe_resultats"/* 2>/dev/null; ls -l "$fe_resultats" 2>/dev/null; }
+verifier "ca24_sans résultat gardé : fin-issue en conteneur, code 0" 0 "" fe scripts/fin-issue.sh FACTORY_CONTAINER_SUITE=yes FACTORY_REUSE_SUITE_RESULT=yes -- 001-01
+verifier "ca24_aucun résultat gardé n'est écrit côté machine" 1 "" test -e "$fe_resultats"
+env FACTORY_REUSE_SUITE_RESULT=yes scripts/verify-clean.sh >/dev/null 2>&1
+fe_garde="$(fe_etat)"
+verifier "ca24_résultat gardé valide posé" 0 "Résultat réutilisé" env FACTORY_REUSE_SUITE_RESULT=yes scripts/verify-clean.sh
+verifier_exact "ca24_résultat gardé valide : la suite tourne quand même en conteneur, sans réutilisation" 0 "$fe_ok" fe_dernier scripts/fin-issue.sh FACTORY_CONTAINER_SUITE=yes FACTORY_REUSE_SUITE_RESULT=yes -- 001-01
+verifier_exact "ca24_le moteur a bien été appelé" 0 "1" fe_runs
+verifier_exact "ca24_le résultat gardé existant est intact" 0 "$fe_garde" fe_etat
+verifier "ca24_en repli, la machine fait comme avec no : le résultat gardé est réutilisé et dit sur la ligne OK" 0 "^FIN-ISSUE OK 001-01 $fe_court : 3 tests, 0 échec, 0 ignoré ; suite réutilisée \(vérifiée le [0-9TZ:-]+\)$" \
+  fe_dernier scripts/fin-issue.sh FACTORY_CONTAINER_SUITE=yes FACTORY_REUSE_SUITE_RESULT=yes FAUX_IMAGE=1 -- 001-01
+
+# CA-23 : dans le conteneur (FACTORY_EN_CONTENEUR=1), aucun appel au moteur
+verifier_exact "ca23_fin-issue.sh dans le conteneur : exécution directe, sortie comme avec no" 0 "$fe_avant" fe_sortie scripts/fin-issue.sh FACTORY_CONTAINER_SUITE=yes FACTORY_EN_CONTENEUR=1 -- 001-01
+verifier "ca23_fin-issue.sh dans le conteneur : le moteur n'est jamais appelé" 0 "" fe_sans_moteur
+verifier_exact "ca23_suite-conteneur.sh verifier dans le conteneur : la suite seule, sans avis" 0 "Tests : TESTS OK : 3 vérifications
+VERIFY OK" fe_sortie scripts/suite-conteneur.sh FACTORY_CONTAINER_SUITE=yes FACTORY_EN_CONTENEUR=1 -- verifier
+verifier "ca23_suite-conteneur.sh dans le conteneur : le moteur n'est jamais appelé" 0 "" fe_sans_moteur
+verifier "ca23_une autre valeur que 1 ne désactive pas le conteneur" 0 "SUITE EN CONTENEUR" fe_sortie scripts/suite-conteneur.sh FACTORY_EN_CONTENEUR=0 -- verifier
+verifier_exact "ca23_config-factory.sh dans le conteneur : CONTAINER_SUITE vaut no" 0 "no" env FACTORY_CONTAINER_SUITE=yes FACTORY_EN_CONTENEUR=1 scripts/config-factory.sh --suite-conteneur
+# La suite de la factory tourne elle-même dans le conteneur : elle oublie la variable, sinon ses cas « yes » n'y testeraient rien
+verifier_exact "ca23_l'en-tête de la suite retire FACTORY_EN_CONTENEUR" 0 "absente" env -u FACTORY_TESTS_EN_COURS FACTORY_EN_CONTENEUR=1 bash -c '. "$1"; echo "${FACTORY_EN_CONTENEUR-absente}"' "$ici/run.sh" "$ici/lib/entete.sh"
+
+# CS-07 : les refus de sécurité de fin-issue.sh sont les mêmes avec yes et no, avant tout appel au moteur
+fe_refus() { # fe_refus <code> <dernière ligne> <yes|no>
+  local code=0; fe scripts/fin-issue.sh "FACTORY_CONTAINER_SUITE=$3" ${fe_env[@]+"${fe_env[@]}"} -- 001-01 || code=$?
+  [ "$code" -eq "$1" ] && [ "$(tail -n 1 "$fe_bin/out")" = "$2" ] && fe_sans_moteur && return 0
+  echo "code $code ; $(tail -c 300 "$fe_bin/out")"; return 1
+}
+for fe_v in yes no; do
+  fe_env=(); : > non-suivi
+  verifier "cs07_$fe_v, arbre non propre : refus" 0 "" fe_refus 1 "FIN-ISSUE ECHEC : arbre Git non propre : commitez ou ignorez ces fichiers (verify-clean.sh testerait ce qui n'est pas dans le commit)" "$fe_v"
+  rm -f non-suivi; git update-index --skip-worktree src/test/A.java
+  verifier "cs07_$fe_v, fichier skip-worktree : refus" 0 "" fe_refus 1 "FIN-ISSUE ECHEC : fichiers marqués skip-worktree ou assume-unchanged : leur contenu copié peut différer du commit" "$fe_v"
+  git update-index --no-skip-worktree src/test/A.java; fe_env=(TESTS_DIR=../ailleurs)
+  verifier "cs07_$fe_v, TESTS_DIR hors du dépôt : refus 64" 0 "" fe_refus 64 "FIN-ISSUE ECHEC : TESTS_DIR doit être un chemin relatif à l'intérieur du dépôt" "$fe_v"
+done
+fe_env=()
+fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

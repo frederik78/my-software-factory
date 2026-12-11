@@ -590,6 +590,29 @@ done
 f9_cas trunk autre && git -C "$f9_p" branch origin/trunk "$f9_b" && git -C "$f9_p" update-ref refs/remotes/origin/trunk "$f9_w" && git -C "$f9_p" remote set-url origin "$racine_tmp/f9-absent.git" || ko "ca09_préalable branche locale origin/trunk" "création impossible"
 verifier_exact "ca09_nettoyer, branche locale origin/trunk et distant injoignable : refus, code 1" 0 "$(f9_refus origin/trunk)" f9_nettoyer
 verifier "ca09_nettoyer, branche locale origin/trunk : branche intacte" 0 "" f9_intact
+# Revue 2 : origin/<base> réécrite par un autre fetch après coup, arrêt en cours de contrôle, étiquette apparue pendant le contrôle.
+f9_enveloppe() { # f9_enveloppe <motif des arguments> <commande sh> : pose f9_bin/git, qui lance le vrai git puis, si les arguments portent le motif, la commande et la marque f9_bin/lancee
+  f9_bin="$(mktemp -d "$racine_tmp/f9bin.XXXXXX")"
+  printf '#!/bin/sh\n"%s" "$@"; code=$?\ncase "$*" in *"%s"*) : > "%s/lancee"; %s ;; esac\nexit $code\n' "$(command -v git)" "$1" "$f9_bin" "$2" > "$f9_bin/git"; chmod +x "$f9_bin/git"
+}
+# CA-09 : origin/<base> remise sur le commit non fusionné juste après sa réécriture (fetch d'un IDE) : la conclusion porte sur le commit reçu.
+for f9n in master origin/master; do
+  f9_cas master autre || ko "ca09_préalable réécriture concurrente ($f9n)" "création impossible"
+  [ "$f9n" != master ] || git -C "$f9_p" remote set-head origin -d
+  f9_enveloppe "update-ref --no-deref" "\"$(command -v git)\" -C \"$f9_p\" update-ref refs/remotes/origin/master $f9_w"
+  verifier_exact "ca09_nettoyer, origin/master réécrite par un autre après coup (base $f9n) : refus, code 1" 0 "$(f9_refus "$f9n")" eval 'PATH="$f9_bin:$PATH" f9_nettoyer'
+  verifier "ca09_nettoyer, origin/master réécrite après coup (base $f9n) : la réécriture a bien eu lieu, branche intacte" 0 "" eval '[ -e "$f9_bin/lancee" ] && [ "$(f9_origine master)" = "$f9_w" ] && f9_intact'
+done
+# CA-09 : arrêt du contrôle juste après le fetch ciblé : aucune référence temporaire ne reste.
+f9_cas master autre && git -C "$f9_p" remote set-head origin -d || ko "ca09_préalable arrêt en cours de contrôle" "création impossible"
+f9_enveloppe "+refs/heads/master:refs/factory/" 'kill -TERM $PPID'
+verifier_exact "ca09_nettoyer arrêté pendant le contrôle de fusion : refus, code 1" 0 "$(f9_refus master)" eval 'PATH="$f9_bin:$PATH" f9_nettoyer | grep "La branche" | sed "s/^.*La branche/1 La branche/"'
+verifier "ca09_nettoyer arrêté pendant le contrôle de fusion : l'arrêt a bien eu lieu, aucune référence temporaire, branche intacte" 0 "" eval '[ -e "$f9_bin/lancee" ] && [ -z "$(git -C "$f9_p" for-each-ref refs/factory)" ] && f9_intact'
+# CA-09 : le fetch ciblé ne rapporte aucune étiquette, même apparue sur le distant après le fetch d'ensemble.
+f9_cas master autre && git -C "$f9_p" remote set-head origin -d || ko "ca09_préalable étiquette tardive" "création impossible"
+f9_enveloppe "fetch -q origin" "case \"\$*\" in *+refs/*) ;; *) printf '%s refs/tags/tardive\\n' $f9_b >> \"$f9_d/packed-refs\" ;; esac"
+verifier_exact "ca09_nettoyer, étiquette apparue sur le distant après le fetch d'ensemble : refus, code 1" 0 "$(f9_refus master)" eval 'PATH="$f9_bin:$PATH" f9_nettoyer'
+verifier "ca09_nettoyer n'écrit aucune étiquette par son fetch ciblé" 0 "" eval 'grep -q " refs/tags/tardive$" "$f9_d/packed-refs" && [ -z "$(git -C "$f9_p" for-each-ref refs/tags)" ]'
 # Non-régression : fusionnée dans la vraie master du distant, avec une variante à côté, la branche est toujours reconnue fusionnée.
 f9_cas master MASTER && f9_distant "$f9_d" "master:$f9_w" "MASTER:$f9_b" && git -C "$f9_p" remote set-head origin -d || ko "ca09_préalable : fusion dans la vraie master" "création impossible"
 git -C "$f9_p" checkout -q -b autre "$f9_w" # HEAD contient la branche, pour que « git branch -d » la supprime ; la master locale ne la contient pas

@@ -142,16 +142,18 @@ imite_base_protegee() { # imite_base_protegee <nom>
 
 # Sur un système de fichiers qui confond MASTER (ou maſter) avec master, le fetch écrit refs/remotes/origin/MASTER, qui se lit ensuite comme origin/master (PRD 027, RG-13, mesuré).
 # Le contrôle de fusion refait donc le fetch de la seule branche et réécrit origin/<nom> avec le commit reçu : git, qui croit la référence à jour, ne le ferait pas seul.
-# Le commit est reçu dans une référence propre à ce processus : FETCH_HEAD serait remplacé par un fetch concurrent (IDE, autre session).
-actualiser_base_distante() { # actualiser_base_distante <nom> : code 0 si origin/<nom> est maintenant la branche <nom> du distant
+# Le commit est reçu dans une référence propre à ce processus et la fusion se juge sur lui : FETCH_HEAD comme origin/<nom> peuvent être réécrits
+# par un fetch concurrent (IDE, autre session). Le corps est un sous-shell : la référence temporaire est supprimée même s'il est arrêté.
+base_distante_recue() ( # base_distante_recue <nom> : affiche le commit de la branche <nom> du distant et en réécrit origin/<nom> ; code 1 si elle n'est pas reçue
   # Une imitation, par exemple visée par origin/HEAD, n'est jamais une base de fusion.
-  imite_base_protegee "$1" && return 1
-  local temporaire="refs/factory/nettoyer-$$" recu
-  GIT_TERMINAL_PROMPT=0 git fetch -q --no-tags origin "+refs/heads/$1:$temporaire" 2>/dev/null || return 1
-  recu="$(git rev-parse -q --verify "$temporaire^{commit}")"
-  git update-ref -d "$temporaire"
-  [ -n "$recu" ] && git update-ref --no-deref "refs/remotes/origin/$1" "$recu" 2>/dev/null
-}
+  imite_base_protegee "$1" && exit 1
+  temporaire="refs/factory/nettoyer-$$"
+  trap 'git update-ref -d "$temporaire" 2>/dev/null' EXIT
+  GIT_TERMINAL_PROMPT=0 git fetch -q --no-tags origin "+refs/heads/$1:$temporaire" 2>/dev/null || exit 1
+  recu="$(git rev-parse -q --verify "$temporaire^{commit}")" || exit 1
+  git update-ref --no-deref "refs/remotes/origin/$1" "$recu" 2>/dev/null
+  printf '%s' "$recu"
+)
 
 avertir_retard() { # avertir_retard <branche locale>
   local retard
@@ -328,7 +330,7 @@ case "$commande" in
       origin/*) ;;
       *) git merge-base --is-ancestor "refs/heads/$branche" "refs/heads/$base" 2>/dev/null && fusionnee=1 ;;
     esac
-    actualiser_base_distante "${base#origin/}" && git merge-base --is-ancestor "refs/heads/$branche" "refs/remotes/origin/${base#origin/}" 2>/dev/null && fusionnee=1
+    recu="$(base_distante_recue "${base#origin/}")" && git merge-base --is-ancestor "refs/heads/$branche" "$recu" 2>/dev/null && fusionnee=1
     if [ "$fusionnee" -ne 1 ] && [ "$force" -ne 1 ]; then
       echo "La branche $branche n'est pas fusionnée dans $base : rien n'est supprimé (--force pour passer outre)." >&2; exit 1
     fi

@@ -142,11 +142,11 @@ verifier_exact "ca09_limite_et_code : une durée dépassée est dite comme telle
 verifier_exact "ca09_limite_de_securite : l'arrêt à la limite de sécurité est dit comme tel" 1 "limite de sécurité dépassée : la fin de la commande mesurée était attendue (arrêtée après 900 ms)" cout_sous 900 142 1 500
 verifier "ca09_borne_groupe : le code de la commande est rendu tel quel" 3 "" borne_groupe 120 bash -c 'exit 3'
 ca09_fils() { # au terme (1 s, une expiration voulue), la commande et son fils sont arrêtés (code 142) ; le fils, lui, ne finirait pas de lui-même avant 600 s
-  local f="$racine_tmp/ca09.fils" c pid i=0; rm -f "$f"
+  local f="$racine_tmp/ca09.fils" c pid fin=$((SECONDS + 120)); rm -f "$f"
   borne_groupe 1 bash -c 'sleep 600 & echo $! > "$1"; wait' _ "$f"; c=$?
-  pid="$(cat "$f")"; case "$pid" in ""|0*|*[!0-9]*) echo "préparation : numéro du fils illisible"; return 1 ;; esac
+  pid="$(cat "$f")"; case "$pid" in ""|0*|1|*[!0-9]*) echo "préparation : numéro du fils illisible"; return 1 ;; esac
   while kill -0 "$pid" 2>/dev/null && [ "$(ps -o stat= -p "$pid" 2>/dev/null | cut -c1)" != Z ]; do
-    i=$((i + 1)); [ "$i" -lt 2400 ] || { echo "fin du fils attendue : il vit encore"; return 1; }; sleep 0.05
+    [ "$SECONDS" -lt "$fin" ] || { echo "fin du fils attendue (120 s) : il vit encore"; kill "$pid" 2>/dev/null; return 1; }; sleep 0.05
   done
   echo "code $c"
 }

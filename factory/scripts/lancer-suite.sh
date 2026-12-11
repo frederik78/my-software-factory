@@ -20,6 +20,9 @@
 #   - copie : avant de rendre la main, un dépôt neuf du commit annoncé (et .factory.local.conf, refusée si c'est un lien) dans un dossier temporaire 700
 #     « factory-suite-<12 hex> » ; toute la suite y tourne : commit, changement de branche, nettoyage ou suppression du dossier de la cible ne l'atteignent plus (le journal,
 #     lui, reste dans ce dossier et disparaît avec lui). La copie est supprimée à la fin de la suite.
+#   - conteneur (D-168) : suite-conteneur.sh note le sien à côté du créneau (1.conteneur, 2.conteneur). Tant qu'il vit, le créneau reste pris, même lanceur tué par KILL : deux
+#     conteneurs au plus. Moteur qui ne répond pas : pris jusqu'à l'échéance du conteneur (durée maximale et une minute), jamais au-delà.
+#   - branche dont les scripts ne suivent pas ce protocole (SUITE_PROTOCOLE de son lib-suite.sh) : lancée comme avec « no », sous le verrou, avec l'avis dans le journal.
 #   - un « run » refusé replie la suite sur la machine : elle prend alors le verrou des suites sur la machine, ou est refusée.
 #   Sinon (« no », repli, ou dans le conteneur) : verrou unique et dossier de la cible, comme avant.
 # Une à la fois (RG-11, D-125) : un verrou unique par dépôt, dans le dossier Git commun (factory-suite.lock), pris par un lien matériel d'un fichier complet (atomique : deux « lancer » simultanés,
@@ -80,12 +83,14 @@ suite_vivante() { suite_lire "$1" && verrou_vivant "$v_pid"; } # suite_vivante <
 creneaux_surs() { # ni le dossier ni un créneau (ni le fichier de la prise) n'est un lien symbolique ou un objet d'un autre type
   local x
   [ ! -L "$creneaux" ] && { [ ! -e "$creneaux" ] || [ -d "$creneaux" ]; } || return 1
-  for x in "$creneaux/1" "$creneaux/2" "$creneaux/prise"; do [ ! -L "$x" ] && { [ ! -e "$x" ] || [ -f "$x" ]; } || return 1; done
+  for x in "$creneaux/1" "$creneaux/2" "$creneaux/prise" "$creneaux/1.conteneur" "$creneaux/2.conteneur"; do [ ! -L "$x" ] && { [ ! -e "$x" ] || [ -f "$x" ]; } || return 1; done
 }
 
-creneau_de_la_cible() { # creneau_de_la_cible <type> <cible> : une suite en cours dans un créneau porte cette cible (v_* la décrivent)
+creneau_pris() { suite_vivante "$1" || creneau_conteneur_vit "$1"; } # creneau_pris <créneau> : par sa suite, ou par son conteneur encore là ; v_* viennent du créneau
+
+creneau_de_la_cible() { # creneau_de_la_cible <type> <cible> : un créneau pris porte cette cible (v_* la décrivent)
   local n
-  for n in 1 2; do suite_vivante "$creneaux/$n" && [ "$v_type" = "$1" ] && [ "$v_cible" = "$2" ] && return 0; done
+  for n in 1 2; do creneau_pris "$creneaux/$n" && [ "$v_type" = "$1" ] && [ "$v_cible" = "$2" ] && return 0; done
   return 1
 }
 
@@ -101,11 +106,11 @@ creneau_prendre() {
   done
   tenu=""
   for n in 1 2; do
-    if [ -e "$creneaux/$n" ] && ! suite_vivante "$creneaux/$n"; then
+    if { [ -e "$creneaux/$n" ] || [ -e "$creneaux/$n.conteneur" ]; } && ! creneau_pris "$creneaux/$n"; then
       if suite_lire "$creneaux/$n"; then echo "Créneau périmé repris : $v_type $v_cible sur $v_sha (processus terminé)"; else echo "Créneau périmé repris : créneau illisible"; fi
-      rm -f "$creneaux/$n"
+      rm -f "$creneaux/$n" "$creneaux/$n.conteneur"
     fi
-    [ -n "$tenu" ] || [ -e "$creneaux/$n" ] || tenu="$creneaux/$n"
+    [ -n "$tenu" ] || [ -e "$creneaux/$n" ] || [ -e "$creneaux/$n.conteneur" ] || tenu="$creneaux/$n"
   done
   if creneau_de_la_cible "$1" "$2" || { suite_vivante "$verrou" && [ "$v_type" = "$1" ] && [ "$v_cible" = "$2" ]; }; then
     rm -f "$creneaux/prise"; refus "$(verrou_en_cours)"
@@ -174,10 +179,16 @@ commande_lancer() {
   journal="$dossier/.factory/suites/$(journal_nom "$type" "$cible" "$court")"
   journal_sur "$dossier" "$journal" || refus "emplacement du journal non sûr" # avant l'état du dossier : un lien à la place de .factory y paraît comme un fichier non suivi
   [ -z "$(git -C "$dossier" status --porcelain --untracked-files=normal 2>/dev/null)" ] || refus "dossier de travail non propre ($cible)"
-  unset LANCER_SUITE_COPIE LANCER_SUITE_CRENEAU # posées ci-dessous seulement : une valeur héritée n'est jamais suivie
+  unset LANCER_SUITE_COPIE LANCER_SUITE_CRENEAU LANCER_SUITE_PID LANCER_SUITE_ANCIENNE # posées ci-dessous seulement : une valeur héritée n'est jamais suivie
   creneaux_surs || refus "emplacement du créneau non sûr"
   # La durée maximale n'est écrite que si le conteneur peut démarrer : la suite prend alors un créneau.
-  conteneur="$(cd "$dossier" && config_conteneur_lire && [ "$CONFIG_SUITE" = yes ] && config_conteneur_utilisable && printf '%s' "$CONFIG_DUREE")"
+  # Branche sans les scripts de cette version (RG-18) : son build tournerait sur la machine tout en tenant un créneau ; elle est lancée comme avec « no », sous le verrou.
+  conteneur=""
+  if (cd "$dossier" && config_conteneur_lire && [ "$CONFIG_SUITE" = yes ] && config_depot_factory) && ! suite_commit_porte "$dossier" "$sha"; then
+    export LANCER_SUITE_ANCIENNE=1
+  else
+    conteneur="$(cd "$dossier" && config_conteneur_lire && [ "$CONFIG_SUITE" = yes ] && config_conteneur_utilisable && printf '%s' "$CONFIG_DUREE")"
+  fi
   texte="$(verrou_texte "$$" "$type" "$cible" "$court" "$(date_iso)" "$journal")"
   copie=""
   if [ -n "$conteneur" ]; then
@@ -325,19 +336,26 @@ interrompre_suite() {
 
 terminer_suite() { # fin de la suite, quel que soit son résultat : copie supprimée, créneau et verrou rendus
   if [ -n "$copie" ]; then cd / && rm -rf "$copie"; verrou_liberer "$verrou"; fi
-  verrou_liberer "$tenu"
+  [ -e "$tenu.conteneur" ] || verrou_liberer "$tenu" # conteneur peut-être encore là : le créneau reste, le lancer suivant le vérifie
 }
 
 commande_executer() {
   local type="${1:-}" cible="${2:-}" dossier ok=1
   [ "${LANCER_SUITE_EXECUTEUR:-}" = 1 ] && [ $# -eq 2 ] && cible_valide "$type" "$cible" || usage
   cible_suite="$cible" copie="${LANCER_SUITE_COPIE:-}"
+  if [ "${LANCER_SUITE_ANCIENNE:-}" = 1 ]; then # écrit dans le journal ; « no » pour toute la suite
+    local raison="branche sans les scripts de la suite en conteneur de cette version"
+    printf 'AVIS CONTAINER_SUITE : %s ; la suite tourne sur la machine (une seule suite à la fois).\nSUITE SUR LA MACHINE : %s\n' "$raison" "$raison"
+    export FACTORY_CONTAINER_SUITE=no
+    unset LANCER_SUITE_ANCIENNE
+  fi
   unset LANCER_SUITE_EXECUTEUR LANCER_SUITE_COPIE # réservées à cette instance : ni la suite ni ses fils ne les reçoivent
   if [ -n "$copie" ]; then # suite en conteneur : la copie faite par « lancer » et le créneau ; LANCER_SUITE_CRENEAU reste transmise à suite-conteneur.sh, pour son repli
     [[ "${copie##*/}" =~ $FORME_NOM ]] && [ ! -L "$copie" ] && [ -O "$copie" ] && [ -d "$copie/depot" ] || exit 1
     tenu="${LANCER_SUITE_CRENEAU:-}"
     case "$tenu" in "$creneaux/1"|"$creneaux/2") ;; *) exit 1 ;; esac
     dossier="$copie/depot"
+    export LANCER_SUITE_PID=$$ # suite-conteneur.sh ne démarre un conteneur que si ce processus tient encore le créneau
   else
     unset LANCER_SUITE_CRENEAU
     tenu="$verrou"

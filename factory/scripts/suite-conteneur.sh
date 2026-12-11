@@ -7,6 +7,7 @@
 # Repli (RG-14, RG-15) : projet autre que la factory, aucun moteur, démon arrêté, image absente, « run » refusé avant le début de la suite : « AVIS CONTAINER_SUITE : … »,
 #   « SUITE SUR LA MACHINE : … », puis la même suite sur la machine (hors de la factory, « historique » est sa commande de suite complète) ; jamais de construction implicite.
 #   Suite lancée par lancer-suite.sh dans un créneau : le repli prend d'abord le verrou des suites sur la machine, sinon « SUITE REFUSÉE » (code 1).
+#   Dans un créneau, le conteneur est noté avant « run » (D-168) ; lanceur disparu : « SUITE REFUSÉE : le créneau n'est plus tenu par cette suite », rien démarré.
 # Dans le conteneur (FACTORY_EN_CONTENEUR=1) : « verifier » et « historique » lancent la suite directement, sans avis ni appel au moteur.
 # Conteneur démarré (son programme a écrit le repère de démarrage) : jamais de repli. « SUITE ECHEC : conteneur arrêté (code <n>) » (tué : 128 et plus, ou erreur du moteur : 125),
 #   « SUITE ECHEC : durée maximale dépassée », « SUITE ECHEC : code 0 sans ligne de succès » (« VERIFY OK » ou « TESTS OK : » en dernière ligne) ; code 1.
@@ -65,7 +66,7 @@ repli() {
 # suites sur la machine (RG-18, D-125), au nom du processus qui tient le créneau et le rendra. Verrou tenu par une autre suite : refus, rien lancé.
 prendre_verrou_machine() {
   local creneau="${LANCER_SUITE_CRENEAU:-}" texte pid verrou
-  unset LANCER_SUITE_CRENEAU # ni la suite ni ses fils ne la reçoivent
+  unset LANCER_SUITE_CRENEAU LANCER_SUITE_PID # ni la suite ni ses fils ne les reçoivent
   [ -n "$creneau" ] || return 0
   case "$creneau" in /*/factory-suite.creneaux/[12]) ;; *) refus "emplacement du créneau non sûr" ;; esac
   [ ! -L "$creneau" ] && [ -f "$creneau" ] && texte="$(head -c 4096 "$creneau")" && verrou_analyser "$texte" || refus "emplacement du créneau non sûr"
@@ -91,7 +92,40 @@ executer_sur_machine() {
 
 supprimer_conteneur() { config_borner "$CONFIG_DELAI_MOTEUR" "$moteur" rm -f "$1" >/dev/null 2>&1; } # supprimer_conteneur <nom>
 
-temporaire="" lance="" client="" filtre="" minuteur=""
+temporaire="" lance="" client="" filtre="" minuteur="" registre=""
+
+# creneau_inscrire : suite lancée dans un créneau (LANCER_SUITE_CRENEAU, LANCER_SUITE_PID). Avant « run », le conteneur à venir est noté à côté du créneau, qui doit
+# être encore tenu par son lanceur (D-168) : une suite dont le lanceur a disparu ne démarre rien. « prise » exclut un lancer qui examine les créneaux au même moment.
+creneau_inscrire() {
+  local creneau="${LANCER_SUITE_CRENEAU:-}" texte prise essai=0 raison=""
+  [ -n "$creneau" ] || return 0
+  case "$creneau" in /*/factory-suite.creneaux/[12]) ;; *) refus "emplacement du créneau non sûr" ;; esac
+  [ ! -L "$creneau" ] && [ -f "$creneau" ] && texte="$(head -c 4096 "$creneau")" && verrou_analyser "$texte" || refus "emplacement du créneau non sûr"
+  prise="${creneau%/*}/prise"
+  [ ! -L "$prise" ] && [ ! -L "$creneau.conteneur" ] || refus "emplacement du créneau non sûr"
+  texte="$(verrou_texte "$$" "$v_type" "$v_cible" "$v_sha" "$v_date" "$v_journal")"
+  until (umask 077; verrou_prendre "$prise" "$texte" >/dev/null); do
+    essai=$((essai + 1)); [ "$essai" -lt 1200 ] || refus "le créneau n'a pas pu être pris"
+    sleep 0.05
+  done
+  if verrou_analyser "$(head -c 4096 "$creneau" 2>/dev/null)" && [ "$v_pid" = "${LANCER_SUITE_PID:-}" ] && verrou_vivant "$v_pid"; then
+    (umask 077; printf '%s %s %s %s\n' "$moteur" "$nom" "$$" "$echeance" > "$creneau.conteneur") && registre="$creneau.conteneur" || raison="emplacement du créneau non sûr"
+  else
+    raison="le créneau n'est plus tenu par cette suite"
+  fi
+  rm -f "$prise"
+  [ -z "$raison" ] || refus "$raison"
+}
+
+# creneau_desinscrire : le registre n'est retiré que si le moteur confirme que le conteneur n'existe plus.
+creneau_desinscrire() {
+  [ -n "$registre" ] || return 0
+  if conteneur_analyser "$registre" && [ "$c_nom" = "$nom" ]; then
+    conteneur_present
+    [ $? -ne 1 ] || rm -f "$registre"
+  fi
+  registre=""
+}
 # Terme atteint : le minuteur finit sa suppression, il est attendu (appel borné) ; sinon il est arrêté avec son attente.
 arreter_minuteur() {
   [ -n "$minuteur" ] || return 0
@@ -103,7 +137,7 @@ nettoyer() {
   # effacerait la copie et le verdict d'une suite en cours (mesuré : 3 fois sur 3000). bash 3.2, sans BASHPID, ne le fait pas.
   [ "${BASHPID:-$$}" = "$$" ] || return 0
   arreter_minuteur
-  [ -z "$lance" ] || supprimer_conteneur "$nom"
+  [ -z "$lance" ] || { supprimer_conteneur "$nom"; creneau_desinscrire; }
   [ -z "$temporaire" ] || rm -rf "$temporaire"
   lance="" temporaire="" minuteur=""
 }
@@ -224,6 +258,7 @@ commande_suite() { # commande_suite : la suite, avec ses arguments, est dans $su
   trap 'interrompre 143' TERM
   preparer_copie "$commit"
   mkfifo "$temporaire/flux" 2>/dev/null || refus "copie temporaire impossible"
+  creneau_inscrire
   lance=1
   local variable vides=()
   for variable in $VARIABLES_PROXY; do vides+=(--env "$variable="); done

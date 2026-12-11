@@ -3,6 +3,42 @@
 
 FORME_NOM='^factory-suite-[0-9a-f]{12}$' # dossiers temporaires et conteneurs de suite : ce que le nettoyage des orphelins reconnaît
 
+# Protocole des créneaux (qui prend quoi, registre du conteneur). Une branche dont lib-suite.sh n'a pas cette ligne a des scripts qui l'ignorent : à changer avec lui.
+SUITE_PROTOCOLE=1
+
+# suite_commit_porte <dépôt> <commit> : les scripts de ce commit suivent-ils ce protocole ?
+suite_commit_porte() { [ "$(git -C "$1" show "$2:factory/scripts/lib-suite.sh" 2>/dev/null | grep -cx "SUITE_PROTOCOLE=$SUITE_PROTOCOLE")" = 1 ]; }
+
+# Registre d'un créneau (<créneau>.conteneur) : « <moteur> <nom du conteneur> <processus de suite-conteneur.sh> <échéance> », écrit avant « run » et retiré quand le moteur
+# confirme que le conteneur n'existe plus. Tant que ce conteneur vit, le créneau reste pris, lanceur tué compris (D-168). Une donnée : liste blanche, jamais évaluée.
+conteneur_analyser() { # conteneur_analyser <registre> : c_moteur c_nom c_pid c_fin ; code 1 s'il est absent ou illisible
+  local LC_ALL=C ligne re='^(docker|podman) (factory-suite-[0-9a-f]{12}) ([1-9][0-9]{0,9}) ([0-9]{1,12})$'
+  [ -f "$1" ] && [ ! -L "$1" ] && ligne="$(head -c 200 "$1" 2>/dev/null | tr -d '\000')" && [[ "$ligne" =~ $re ]] || return 1
+  c_moteur="${BASH_REMATCH[1]}" c_nom="${BASH_REMATCH[2]}" c_pid="${BASH_REMATCH[3]}" c_fin="${BASH_REMATCH[4]}"
+}
+
+conteneur_present() { # après conteneur_analyser : 0 le conteneur existe, 1 il n'existe plus, 2 le moteur ne répond pas (appel borné)
+  local liste
+  liste="$(config_borner "$CONFIG_DELAI_MOTEUR" "$c_moteur" ps -a --filter "name=$c_nom" --format '{{.Names}}' 2>/dev/null)" || return 2
+  case $'\n'"$liste"$'\n' in *$'\n'"$c_nom"$'\n'*) return 0 ;; esac
+  return 1
+}
+
+# creneau_conteneur_vit <créneau> : le conteneur noté tient-il encore le créneau ? Oui tant que suite-conteneur.sh tourne ou que le moteur le montre. Moteur muet : oui
+# jusqu'à l'échéance seulement, jamais au-delà (aucun créneau bloqué pour toujours). Échéance passée et conteneur montré : sa suppression est demandée d'abord.
+creneau_conteneur_vit() {
+  local maintenant etat
+  conteneur_analyser "$1.conteneur" || return 1
+  maintenant="$(date +%s)"
+  [ "$maintenant" -ge "$c_fin" ] || ! verrou_vivant "$c_pid" || return 0
+  conteneur_present; etat=$?
+  [ "$etat" -ne 1 ] || return 1
+  [ "$maintenant" -ge "$c_fin" ] || return 0
+  [ "$etat" -eq 0 ] || return 1
+  config_borner "$CONFIG_DELAI_MOTEUR" "$c_moteur" rm -f "$c_nom" >/dev/null 2>&1
+  conteneur_present; [ $? -eq 0 ]
+}
+
 # suite_nom_nouveau : écrit « factory-suite- » suivi de 12 chiffres hexadécimaux aléatoires, sans autre source (ni dépôt, ni branche, ni environnement).
 suite_nom_nouveau() {
   local LC_ALL=C hex forme='^[0-9a-f]{12}$'

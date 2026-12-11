@@ -44,8 +44,9 @@ faux_moteur() { # faux_moteur <chemin> : faux docker ou podman (PRD 035) : consi
   # « image » rend FAUX_IMAGE (bavarde) ; « build » rend FAUX_BUILD. « run » : avec FAUX_RUN_REFUS, rend ce code sans rien démarrer ; sinon il écrit le repère de démarrage du
   # programme reçu, puis FAUX_RUN_SORTIE (format printf %b ; par défaut la ligne de succès de la suite demandée), FAUX_RUN_ERREUR sur l'erreur, et rend FAUX_RUN_CODE.
   # Avec FAUX_RUN_ATTENTE (chemin), « run » note son processus (.pid), se dit prêt (.pret) puis attend ce fichier, 30 s au plus ; « rm » l'arrête (code 137), sauf
-  # FAUX_RM_SANS_EFFET. « ps » écrit FAUX_PS seul. FAUX_MUET (sous-commande) : celle-ci ne répond pas avant 10 s au moins ; elle le note dans FAUX_MUET_TRACE.vu et .pret,
-  # puis dans .fini si personne ne l'a tuée avant.
+  # FAUX_RM_SANS_EFFET. « ps » écrit FAUX_PS seul, ou le contenu du fichier FAUX_PS_FICHIER ; FAUX_PS_CODE : il échoue avec ce code. FAUX_MUET (sous-commande) : celle-ci ne répond pas avant 10 s au moins ; elle le note dans FAUX_MUET_TRACE.vu et .pret,
+  # puis dans .fini si personne ne l'a tuée avant. FAUX_VERIFY_SORTIE remplace la sortie par défaut d'une autre suite que run.sh. Avec FAUX_LECTURE (fichier), après
+  # l'attente, « run » y écrit le commit du dossier monté et le contenu de son fichier « suivi.txt » : ce que le conteneur lit à ce moment-là.
   # Avec FAUX_CAPTURE (dossier) : args-<sous-commande> (un argument par ligne), env-<sous-commande>, et pour « run » la copie « montage » du dossier monté et les droits de son parent.
   cat > "$1" <<'FAUX' && chmod +x "$1"
 #!/bin/sh
@@ -68,7 +69,7 @@ case "$1" in
     [ -z "${FAUX_RUN_REFUS:-}" ] || exit "$FAUX_RUN_REFUS"
     echo FACTORY-SUITE-DEMARREE
     for a in "$@"; do dernier="$a"; done
-    case "$dernier" in */run.sh) defaut='TESTS OK : 1 vérifications\n' ;; *) defaut='VERIFY OK\n' ;; esac
+    case "$dernier" in */run.sh) defaut='TESTS OK : 1 vérifications\n' ;; *) defaut="${FAUX_VERIFY_SORTIE:-VERIFY OK\\n}" ;; esac
     printf '%b' "${FAUX_RUN_SORTIE-$defaut}"; printf '%b' "${FAUX_RUN_ERREUR:-}" >&2
     if [ -n "${FAUX_RUN_ATTENTE:-}" ]; then
       echo "$$" > "$FAUX_RUN_ATTENTE.pid"; : > "$FAUX_RUN_ATTENTE.pret"; i=0
@@ -77,8 +78,14 @@ case "$1" in
         i=$((i + 1)); [ "$i" -lt 600 ] || exit 99; sleep 0.05
       done
     fi
+    if [ -n "${FAUX_LECTURE:-}" ]; then
+      for a in "$@"; do case "$a" in */*:/source:ro) src="${a%:/source:ro}"; { git --git-dir="$src/.git" rev-parse HEAD; cat "$src/suivi.txt"; } >> "$FAUX_LECTURE" ;; esac; done
+    fi
     exit "${FAUX_RUN_CODE:-0}" ;;
-  ps) printf '%b' "${FAUX_PS:-}"; exit 0 ;;
+  ps)
+    [ -z "${FAUX_PS_CODE:-}" ] || exit "$FAUX_PS_CODE"
+    if [ -n "${FAUX_PS_FICHIER:-}" ]; then cat "$FAUX_PS_FICHIER" 2>/dev/null; else printf '%b' "${FAUX_PS:-}"; fi
+    exit 0 ;;
 esac
 echo "bavardage de $nom"; echo "bavardage de $nom" >&2
 case "$1" in

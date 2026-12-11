@@ -27,3 +27,4 @@ Un test par critère, jamais ignoré ; scripts/criteres-sans-test.sh 027-03 à O
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - Cas hors-ASCII (feat/ſy contre feat/sy) : limite notée, hors périmètre (Q-04).
+- 2026-12-10, décisions de l'utilisateur après la revue 1 (à consigner au backlog après la fusion de 035-06) : constat 1 (étiquette du nom de la base) corrigé dans cette issue ; distant injoignable : le refus est gardé et documenté ; base au nom hors ASCII (constat 5) : ne refuser que les imitations de main, master, develop ; `creer` qui lit une base peut-être écrasée : besoin séparé à ajouter au backlog.

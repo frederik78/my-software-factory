@@ -5,7 +5,7 @@ besoin: F-16
 ## En clair
 *Lecture sans contexte : ce bloc résume le document ; les règles et critères qui suivent sont destinés aux tests.*
 
-**Le problème.** Le lien entre un besoin et son PRD n'existe aujourd'hui que dans un sens : la colonne « PRD » de `backlog.md` (besoin vers PRD). Un PRD ne dit pas, dans sa tête, quel besoin il spécifie : il faut chercher son numéro dans le backlog, et rien ne détecte un besoin cité qui n'existe pas, ou une colonne « PRD » qui désigne un fichier consacré à un autre besoin. Les numéros de PRD et de besoin sont indépendants (le PRD 007 spécifie F-06) et ne sont pas renumérotés. Les 34 PRD existants (001 à 034) n'ont tous aucune ligne `besoin:`.
+**Le problème.** Le lien entre un besoin et son PRD n'existe aujourd'hui que dans un sens : la colonne « PRD » de `backlog.md` (besoin vers PRD). Un PRD ne dit pas, dans sa tête, quel besoin il spécifie : il faut chercher son numéro dans le backlog, et rien ne détecte un besoin cité qui n'existe pas, ou une colonne « PRD » qui désigne un fichier consacré à un autre besoin. Les numéros de PRD et de besoin sont indépendants (le PRD 007 spécifie F-06) et ne sont pas renumérotés. Au 2026-12-11, 38 PRD (001 à 036, 038 et 039) n'ont aucune ligne `besoin:` ; seul le PRD 037 en porte une.
 
 **Ce que ce besoin change** (F-16)
 1. **Une ligne de tête dans chaque PRD** : `besoin: F-xx`, dans les 10 premières lignes du fichier. Un PRD qui spécifie plusieurs besoins porte une liste : `besoin: [F-24, F-26]` (même forme que le champ `besoin:` d'une issue, PRD 023). Aujourd'hui 7 PRD nomment plusieurs besoins (013, 016, 028, 029, 030, 031, 032).
@@ -13,7 +13,7 @@ besoin: F-16
    - **A20** : un PRD n'a pas de ligne `besoin:` exploitable (absente, vide, plus de 64 identifiants, fichier illisible) ;
    - **A21** : un PRD nomme un besoin qui n'existe pas au backlog ;
    - **A22** : un besoin dont la colonne « PRD » liste un PRD qui ne le nomme pas.
-3. **Rattrapage** des 34 PRD existants dans une issue à part qui ne change que des lignes de tête de PRD ; les PRD à venir (035, 036, 037) portent la ligne dès leur rédaction.
+3. **Rattrapage** de tous les PRD sans ligne de tête (38 au 2026-12-11) dans une issue à part qui ne change que des lignes de tête de PRD ; le PRD 037 porte déjà la ligne, et les PRD à venir la portent dès leur rédaction.
 4. **Sûr** : la ligne, comme le backlog, est une donnée non fiable (jamais évaluée, neutralisée dans les messages, échappée dans le dashboard) ; le contrôle reste en lecture seule, sans appel Git de plus, à coût borné.
 
 **Hors de ce besoin** : modifier `backlog.md` (propriété de l'utilisateur : le contrôle ne corrige rien, et la colonne « PRD » de F-16 est remplie par lui) ; renuméroter un PRD ou un besoin ; le sens inverse « un PRD nomme un besoin dont la colonne ne le liste pas » (écarté par l'utilisateur, Q-02, pas d'avis A23) ; le champ `prd:` des issues et l'avis A14 (inchangés) ; une carte de besoin ou de PRD au dashboard autre que la section « Contrôle des statuts » existante ; réécrire la prose « Besoin : F-xx (`backlog.md`, …) » que beaucoup de PRD portent plus bas (elle reste, la nouvelle ligne est distincte).
@@ -22,7 +22,7 @@ besoin: F-16
 - La clé est `besoin:` en minuscules, collée au début de la ligne, deux-points collés au mot : la prose existante `Besoin : F-01 (...)` (majuscule, espace avant les deux-points) n'est pas la ligne de tête et n'est pas lue.
 - Un PRD sans ligne donne A20 seul : A22 n'est émis que si la ligne existe et ne nomme pas le besoin (pas de double signalement).
 - Après le rattrapage, le dépôt courant ne doit produire aucun A20, A21 ni A22 (prouvé par un critère).
-- Entre la livraison du contrôle (037-02) et celle du rattrapage (037-03), `statuts.sh` signale 34 A20 : c'est attendu, ce sont des avis.
+- Entre la livraison du contrôle (037-02) et celle du rattrapage (037-03), `statuts.sh` signale un A20 par PRD sans ligne (38 au 2026-12-11) : c'est attendu, ce sont des avis.
 
 Besoin : F-16 (`backlog.md`, P3, demandé par l'utilisateur le 2026-11-19 ; dépend de F-15, PRD 011). Décisions : voir section 8 (numérotation D-xx à faire par la session). Le « produit » est la factory (scripts bash 3.2 et 5, Markdown, aucune dépendance) : les noms de script, la clé `besoin:`, les codes A20 à A22 et leurs textes sont ici des contrats ; aucune structure de code n'est décrite. Pas d'ADR : aucune décision structurante. Préalables livrés : PRD 004 (statuts, catalogue, tri, neutralisation, lecture seule), PRD 011 (dépendances entre besoins, lecture du backlog par nom de colonne, borne de 64 identifiants), PRD 023 (forme liste d'un champ `besoin:`), PRD 031 (lecteurs uniques : le contrôle lit le backlog et les PRD par les lecteurs communs de la factory, sans second lecteur).
 
@@ -37,7 +37,7 @@ Besoin : F-16 (`backlog.md`, P3, demandé par l'utilisateur le 2026-11-19 ; dép
 ### Existant observé (dépôt `develop`, 2026-12-09, version 1.39.0)
 - `scripts/statuts.sh` : erreurs E01 à E15, avis A01 à A19 (dernier code utilisé : A19, avis de limite de travail en cours, émis après tous les autres constats). Le catalogue est dans `factory/README.md`. Les trois codes de ce PRD sont donc A20, A21, A22 ; aucun code d'erreur n'est ajouté.
 - Le backlog est lu par nom de colonne (`ID`, `Statut`, `PRD`, `Dépend de`, `Décisions`). Les chemins de PRD de la cellule « PRD » sont déjà extraits : suites maximales de caractères `[A-Za-z0-9._/-]` de la forme `docs/prd/<nom>.md`, 64 au plus (PRD 004 RG-04, RG-08). E06 (besoin Spécifié, En cours, En revue ou Fait sans PRD valide) et A14 (PRD d'une issue non listé ou introuvable) existent.
-- `docs/prd/` : 34 fichiers numérotés `001-…` à `034-…` plus `README.md`. Comptés à la main : aucun ne commence une ligne par `besoin:` (recherche sensible à la casse sur tout le dossier : 0 fichier). 34 portent déjà plus bas, en prose, une ligne `Besoin : F-xx (…)` ou `Besoins : …` (forme libre, non contrôlée).
+- `docs/prd/` (relevé du 2026-12-11) : 39 fichiers numérotés `001-…` à `039-…` plus `README.md`. Recherche sensible à la casse d'une ligne commençant par `besoin:` : un seul fichier la porte (037) ; les 38 autres sont à rattraper et portent déjà plus bas, en prose, une ligne `Besoin : F-xx (…)` ou `Besoins : …` (forme libre, non contrôlée).
 - Lignes du backlog (54 besoins F-01 à F-54) : chaque cellule « PRD » nomme au plus un PRD (aucune ligne n'en nomme plusieurs). Besoins sans PRD : F-03, F-04, F-07, F-10, F-16, F-19, F-21, F-23, F-44. En sens inverse, des PRD sont nommés par plusieurs lignes : 013 (F-24, F-26, F-27, F-28, F-29, F-30, F-31, F-37), 016 (F-33, F-34), 028 (F-47, F-51), 029 (F-25, F-43), 030 (F-22, F-40), 031 (F-46, F-49).
 - Écarts actuels entre PRD et colonne (lus dans le backlog et les PRD) : le PRD 024 nomme F-50 alors que la colonne « PRD » de F-50 ne liste que 032 ; le PRD 032 nomme F-50 et F-52 alors que la colonne de F-52 ne liste que 026. Le sens inverse n'étant pas contrôlé (Q-02), ces deux cas ne donnent aucun avis.
 
@@ -56,10 +56,12 @@ Valeurs de la ligne `besoin:` à écrire, d'après la ligne `Besoin(s) :` du PRD
 | 008 | F-11 | 020 | F-41 | 032 | [F-50, F-52] |
 | 009 | F-14 | 021 | F-42 | 033 | F-54 |
 | 010 | F-13 | 022 | F-45 | 034 | F-53 |
-| 011 | F-15 | 023 | F-48 | | |
-| 012 | F-17 | 024 | F-50 | | |
+| 011 | F-15 | 023 | F-48 | 035 | F-55 |
+| 012 | F-17 | 024 | F-50 | 036 | F-44 |
+| | | | | 038 | F-56 |
+| | | | | 039 | F-58 |
 
-Le PRD 037 lui-même porte `besoin: F-16` (première ligne après le titre). Les PRD 035 et 036, s'ils existent au moment du rattrapage, portent la leur dès leur rédaction et ne sont pas touchés par l'issue de rattrapage.
+Le PRD 037 lui-même porte `besoin: F-16` (première ligne après le titre) et n'est pas touché par l'issue de rattrapage. Un PRD ajouté à `docs/prd/` après ce relevé et encore sans ligne de tête au moment du rattrapage la reçoit aussi, avec la valeur lue dans la colonne « PRD » du backlog (RG-15).
 
 ## 2. Exigences fonctionnelles et règles de gestion
 
@@ -91,7 +93,7 @@ Vocabulaire : **ligne de tête** = la première ligne, parmi les 10 premières d
 - **RG-14 (rétrocompatibilité)** Sur un dépôt dont le dossier `docs/prd/` est absent ou ne contient aucun PRD examiné, et dont aucune cellule « PRD » ne désigne un PRD examiné, toutes les sorties (`statuts.sh` : stdout, stderr, code ; `dashboard.sh` hors horodatage) sont identiques octet pour octet à celles d'avant. `etat-issues.sh`, `fin-issue.sh`, `couverture-prd.sh` et `criteres-sans-test.sh` ne changent pas (la ligne de tête n'est pas un critère : `couverture-prd.sh` ne la lit pas comme tel).
 
 ### 2.6 Rattrapage, documentation, version
-- **RG-15 (rattrapage)** Une issue à part ajoute la ligne de tête aux 34 PRD 001 à 034, avec les valeurs du tableau de la section 1, placée sur la troisième ligne du fichier (après le titre et une ligne vide), suivie d'une ligne vide. Seules des lignes sont ajoutées : aucun autre octet d'aucun PRD ne change, aucun autre fichier n'est touché (hors la fiche d'issue de la livraison). Après le rattrapage, `statuts.sh` ne signale aucun A20, A21 ni A22 sur le dépôt.
+- **RG-15 (rattrapage)** Une issue à part ajoute la ligne de tête à tous les PRD examinés de `docs/prd/` qui ne l'ont pas au moment de sa livraison (38 au 2026-12-11 : 001 à 036, 038 et 039), avec les valeurs du tableau de la section 1 (pour un PRD absent du tableau : les besoins dont la colonne « PRD » du backlog le liste), placée sur la troisième ligne du fichier (après le titre et une ligne vide), suivie d'une ligne vide. Seules des lignes sont ajoutées : aucun autre octet d'aucun PRD ne change, aucun autre fichier n'est touché (hors la fiche d'issue de la livraison). Après le rattrapage, `statuts.sh` ne signale aucun A20, A21 ni A22 sur le dépôt.
 - **RG-16 (nouveaux PRD)** Le prompt du `spec-writer` (`factory/prompts/spec-writer.md`) dit d'écrire la ligne `besoin:` dans la tête du PRD (titre, ligne vide, ligne `besoin:`) ; le modèle de PRD livré aux projets (`factory/templates/docs/prd/README.md`) et `docs/prd/README.md` décrivent la convention (forme scalaire et liste, place, avis A20 à A22). Le PRD 037 donne l'exemple.
 - **RG-17 (documentation)** `factory/README.md` : catalogue (A20, A21, A22 avec leur texte exact de la section 4) et section du contrôle ; l'en-tête de `scripts/statuts.sh` ; les plages de codes citées (`AGENTS.md`, `factory/templates/AGENTS.md`, README : « avis A01 à A19 » devient « A01 à A22 »). Le catalogue du PRD 004 (RG-23) est amendé comme l'ont fait les PRD 005, 007, 011, 016 (amendement répercuté par la session, signalé ici).
 - **RG-18 (version)** Version mineure : la suivante libre au moment de la livraison de l'issue 037-04, sans numéro écrit dans ce PRD (la dernière livrée est 1.39.0 ; une autre issue vise 1.40.0, les numéros se tiennent dans l'ordre de livraison) : `factory/VERSION`, `factory/CHANGELOG.md` (le contrôle, les trois avis, le rattrapage, la convention du prompt), `factory/UPGRADE.md` (remplacer `factory/` ; un projet existant voit un A20 par PRD jusqu'à ce qu'il ajoute la ligne de tête ; aucune migration automatique, aucun fichier du projet n'est modifié par la mise à jour). Q-04.
@@ -149,9 +151,9 @@ Pour tous les critères : dépôt Git jetable (copie des scripts, `git init`, `b
 - **CA-12** Given un besoin dont la ligne du backlog est illisible (E03), à identifiant en double (E04) ou à statut inconnu (E05) et dont la colonne « PRD » désigne un PRD qui ne le nomme pas When `statuts.sh` s'exécute Then seul le code propre à la ligne est émis, aucun A22 ; Given des besoins `À faire`, `En clarification`, `Spécifié`, `En cours`, `En revue`, `Fait` et `Abandonnée` avec un PRD qui ne les nomme pas Then un A22 par besoin (le statut n'a pas d'effet, Q-06).
 
 ### Rattrapage (issue 037-03)
-- **CA-13** Given le dépôt après l'issue de rattrapage When on lit la tête des 34 PRD 001 à 034 Then chacun porte, sur sa troisième ligne, `besoin:` suivi de la valeur du tableau de la section 1 (34 valeurs, dont 7 listes de plusieurs besoins), une ligne vide suit, et chaque valeur est égale à l'ensemble des besoins dont la colonne « PRD » du backlog liste ce PRD, complété pour 024 par F-50 et pour 032 par F-52 (les deux écarts de la section 1, nommés dans l'issue).
-- **CA-14** Given les 34 PRD avant et après When on compare chaque fichier Then la seule différence est l'ajout de la ligne de tête et d'une ligne vide (2 lignes ajoutées, aucune supprimée ni modifiée), tous les critères `- **CA-xx**` et `- **CS-xx**` sont inchangés (`scripts/couverture-prd.sh` rend les mêmes lignes de sortie pour chaque PRD qu'avant), et `git diff --stat` ne montre que `docs/prd/` et la fiche d'issue de la livraison.
-- **CA-15** Given le dépôt réel après le rattrapage (PRD 001 à 034, 037, backlog courant) When `scripts/statuts.sh` s'exécute Then il n'émet aucun A20, A21 ni A22 ; le nombre d'erreurs est celui d'avant le rattrapage ; la sortie est consignée dans l'issue (nombre de PRD examinés : au moins 35, soit 34 PRD plus 037, plus 035 et 036 s'ils existent ; 0 avis de ces codes).
+- **CA-13** Given le dépôt après l'issue de rattrapage When on lit la tête de tous les PRD rattrapés (38 au 2026-12-11 : 001 à 036, 038 et 039) Then chacun porte, sur sa troisième ligne, `besoin:` suivi de la valeur du tableau de la section 1 (38 valeurs, dont 7 listes de plusieurs besoins), une ligne vide suit, et chaque valeur est égale à l'ensemble des besoins dont la colonne « PRD » du backlog liste ce PRD, complété pour 024 par F-50 et pour 032 par F-52 (les deux écarts de la section 1, nommés dans l'issue) ; aucun PRD examiné de `docs/prd/` ne reste sans ligne de tête (RG-15).
+- **CA-14** Given les PRD rattrapés avant et après When on compare chaque fichier Then la seule différence est l'ajout de la ligne de tête et d'une ligne vide (2 lignes ajoutées, aucune supprimée ni modifiée), tous les critères `- **CA-xx**` et `- **CS-xx**` sont inchangés (`scripts/couverture-prd.sh` rend les mêmes lignes de sortie pour chaque PRD qu'avant), et `git diff --stat` ne montre que `docs/prd/` et la fiche d'issue de la livraison.
+- **CA-15** Given le dépôt réel après le rattrapage (tous les PRD de `docs/prd/`, backlog courant) When `scripts/statuts.sh` s'exécute Then il n'émet aucun A20, A21 ni A22 ; le nombre d'erreurs est celui d'avant le rattrapage ; la sortie est consignée dans l'issue (nombre de PRD examinés : au moins 39, soit les 38 rattrapés au 2026-12-11 plus 037 ; 0 avis de ces codes).
 
 ### Gravité, forme, non-régression, documentation, version (issue 037-04)
 - **CA-16** Given un dépôt qui n'a que des avis A20, A21 et A22 When `statuts.sh` s'exécute Then le code de sortie est 0 et le récapitulatif les compte dans les avis ; Given un dépôt qui a une erreur et ces avis Then le code est 1 ; Given une branche qui ajoute seulement des PRD sans ligne de tête ou un besoin nommé inconnu When `scripts/controle-fusion.sh` contrôle sa fusion dans `develop` Then la fusion n'est pas refusée.
@@ -220,7 +222,7 @@ Chaque critère CA/CS (CA-01 à CA-22, CS-01 à CS-05, soit 27 critères) figure
 |---|---|---|---|---|
 | 037-01 | Lecture de la ligne de tête (formes scalaire et liste, fenêtre de 10 lignes, bornes), fichiers examinés, avis A20, sûreté de la lecture | CA-01, CA-02, CA-03, CA-04, CA-05, CA-06, CA-07, CS-01 | 8 | aucune |
 | 037-02 | Avis A21 et A22, échec sûr (pas de double signalement, lignes douteuses), neutralisation, échappement HTML, volume borné | CA-08, CA-09, CA-10, CA-11, CA-12, CS-02, CS-03, CS-04 | 8 | 037-01 |
-| 037-03 | Rattrapage des 34 PRD existants (lignes de tête seulement) et preuve sur le dépôt réel | CA-13, CA-14, CA-15, CS-05 | 4 | 037-02 |
+| 037-03 | Rattrapage de tous les PRD sans ligne de tête (lignes de tête seulement) et preuve sur le dépôt réel | CA-13, CA-14, CA-15, CS-05 | 4 | 037-02 |
 | 037-04 | Gravité (avis seulement, fusion), forme et tri, sans backlog, non-régression, lecture seule, documentation (prompt spec-writer, README de PRD, catalogue, plages de codes), version, CHANGELOG, UPGRADE | CA-16, CA-17, CA-18, CA-19, CA-20, CA-21, CA-22 | 7 | 037-02, 037-03 |
 
 Total : 8 + 8 + 4 + 7 = 27, chaque critère une seule fois.

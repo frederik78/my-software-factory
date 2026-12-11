@@ -7,6 +7,12 @@
 # --sans-claude : projet sans Claude Code ; ni CLAUDE.md ni rien sous .claude/ n'est créé, et sync.sh est lancé avec --sans-claude.
 # Crée aussi .factory.conf (configuration de la factory : limite des revues, notification) depuis factory/templates/.
 # N'écrase JAMAIS un fichier existant : chaque fichier déjà présent est conservé et signalé. Relançable sans risque.
+# N'écrit JAMAIS à travers un lien symbolique, même pendant : une destination, ou un dossier de son chemin sous la racine du projet, en lien = ligne « refusé », rien n'est écrit.
+#   Une destination en lien qui résout vers un fichier existant reste « conservé ». Vaut aussi pour .gitignore, .factory-version et scripts/.
+#   Les autres fichiers sont traités ; le résumé finit par « , <n> refusé(s) » et le code de sortie est 1.
+#   .agents en lien : factory/sync.sh n'est pas lancé.
+#   Tout fichier .md en lien symbolique sous .claude/agents est refusé, même un agent que la factory n'écrit pas (D-167) ; comme .claude ou .claude/agents en lien, il empêche l'installation de la configuration Claude.
+#   Avec --sans-claude, ces liens sous .claude/agents ne sont ni refusés ni comptés.
 set -euo pipefail
 
 racine="$(cd "$(dirname "$0")/.." && pwd)"

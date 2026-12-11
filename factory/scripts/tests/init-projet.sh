@@ -167,4 +167,18 @@ for cible in hors parent racine circulaire pendant; do
 done
 fi
 
+# PRD 027, issue 027-03 : l'en-tête d'init-projet.sh décrit les refus (CA-10, RG-09 à RG-11, D-167).
+if section "init-projet.sh : en-tête des refus de liens symboliques (PRD 027, issue 027-03)" \
+  factory/init-projet.sh factory/sync.sh scripts/; then
+d27i_entete="$(lire_depot "$depot" factory/init-projet.sh | awk '/^set -/ { exit } NR > 1 { sub(/^# ? ? ?/, ""); print }')"
+d27i_dit() { grep -qF -e "$1" <<<"$d27i_entete" || { echo "absent : $1"; return 1; }; }
+verifier "ca10_en_tete_init_jamais_d_ecriture_a_travers_un_lien" 0 "" d27i_dit "N'écrit JAMAIS à travers un lien symbolique, même pendant : une destination, ou un dossier de son chemin sous la racine du projet, en lien = ligne « refusé », rien n'est écrit."
+verifier "ca10_en_tete_init_lien_resolu_conserve" 0 "" d27i_dit "Une destination en lien qui résout vers un fichier existant reste « conservé »."
+verifier "ca10_en_tete_init_gitignore_version_et_scripts" 0 "" d27i_dit "Vaut aussi pour .gitignore, .factory-version et scripts/."
+verifier "ca10_en_tete_init_resume_et_code_1" 0 "" d27i_dit "Les autres fichiers sont traités ; le résumé finit par « , <n> refusé(s) » et le code de sortie est 1."
+verifier "ca10_en_tete_init_agents_en_lien" 0 "" d27i_dit ".agents en lien : factory/sync.sh n'est pas lancé."
+verifier "ca10_en_tete_init_tout_md_en_lien_sous_claude_agents_est_refuse" 0 "" d27i_dit "Tout fichier .md en lien symbolique sous .claude/agents est refusé, même un agent que la factory n'écrit pas (D-167) ; comme .claude ou .claude/agents en lien, il empêche l'installation de la configuration Claude."
+verifier "ca10_en_tete_init_sans_claude" 0 "" d27i_dit "Avec --sans-claude, ces liens sous .claude/agents ne sont ni refusés ni comptés."
+fi
+
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

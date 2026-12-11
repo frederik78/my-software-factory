@@ -2,6 +2,31 @@
 if [ "${BASH_SOURCE[0]}" = "$0" ] && [ "${0##*/}" = communs.sh ]; then # exécuté comme script, et non chargé (PRD 022, RG-13) : rien d'autre
   echo "lib/communs.sh : bibliothèque de la suite, chargée par run.sh et les fichiers de tests" >&2; exit 64
 fi
+# Mesures des tests de coût (PRD 040, RG-08 et RG-09) : en millisecondes, jamais en secondes entières ; un rapport alterne ses deux mesures et garde la meilleure de chaque côté.
+horloge_ms() { perl -MTime::HiRes=time -e 'printf "%.0f", time * 1000'; }
+chrono() { # chrono <commande...> : durée en millisecondes dans $chrono_ms, code de la commande (lancée dans ce shell) dans $chrono_code
+  local debut; debut="$(horloge_ms)"; "$@"; chrono_code=$?; chrono_ms=$(($(horloge_ms) - debut))
+}
+chrono_alterne() { # chrono_alterne <A> <B> : A, B, A, B, A, B ; meilleure durée de chaque côté dans $chrono_a et $chrono_b, les codes à la suite dans $chrono_codes
+  local i; chrono_a=""; chrono_b=""; chrono_codes=""
+  for i in 1 2 3; do
+    chrono "$1"; chrono_codes="$chrono_codes$chrono_code"; [ -n "$chrono_a" ] && [ "$chrono_a" -le "$chrono_ms" ] || chrono_a=$chrono_ms
+    chrono "$2"; chrono_codes="$chrono_codes$chrono_code"; [ -n "$chrono_b" ] && [ "$chrono_b" -le "$chrono_ms" ] || chrono_b=$chrono_ms
+  done
+}
+cout_sous() { # cout_sous <durée ms> <code> <code attendu> <limite ms> : 0 si la commande mesurée a fini avec ce code sous la limite ; sinon 1 et la raison (code 142 : limite de sécurité)
+  [ "$2" -ne 142 ] || { echo "limite de sécurité dépassée : la fin de la commande mesurée était attendue (arrêtée après $1 ms)"; return 1; }
+  [ "$2" -eq "$3" ] || { echo "code $2 au lieu de $3 après $1 ms"; return 1; }
+  [ "$1" -le "$4" ] || { echo "$1 ms pour $4 ms permises"; return 1; }
+}
+borne_groupe() { # borne_groupe <secondes> <commande externe...> : limite de sécurité : au terme, la commande et ses fils (son groupe de processus) sont arrêtés, code 142
+  perl -e '
+    my $s = shift; my $p = fork; die "fork" unless defined $p;
+    if (!$p) { setpgrp(0, 0); exec @ARGV; exit 127 }
+    sub finir { my $c = shift; kill "TERM", -$p; select(undef, undef, undef, 0.5); kill "KILL", -$p; waitpid($p, 0); exit $c }
+    $SIG{ALRM} = sub { finir(142) }; $SIG{HUP} = $SIG{INT} = $SIG{TERM} = sub { finir(143) };
+    alarm $s; waitpid($p, 0); exit($? & 127 ? 128 + ($? & 127) : $? >> 8)' "$@"
+}
 # Dépôt git : lecture depuis HEAD, pour que la suite ne dépende pas de l'arbre de travail (un agent qui modifie un fichier ou change
 # de branche pendant la suite ne la fait plus échouer au hasard). Conséquence voulue : une modification NON COMMITÉE d'un fichier
 # n'est pas vue par ces vérifications ; commitez avant de lancer la suite. Hors dépôt git (copie de verify-clean.sh, sans .git) :

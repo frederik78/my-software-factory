@@ -27,3 +27,5 @@ Un test par critère, RED constaté puis GREEN ; `scripts/criteres-sans-test.sh 
 
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
+- 2026-12-10 : écarts au PRD 035 tranchés par l'utilisateur (D-168) : créneau gardé tant que le conteneur vit (à corriger ici) ; repli, journal et messages acceptés, à inscrire dans le PRD ; UPGRADE exige la relance d'init-projet.sh (035-07 ou 035-08).
+- 2026-12-10 : revue 1, constat 4 (MINEUR) non corrigé : avec une durée courte, la copie d'un repli sur la machine peut expirer pendant la suite (échec à tort, jamais succès).

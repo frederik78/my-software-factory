@@ -27,3 +27,5 @@ Test RED qui reproduit chaque cas (ou le marque réfuté, gardé en non-régress
 
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
+- 2026-12-15 : S-1 précisé (git 2.54) : avec une étiquette homonyme, `develop` n'est pas lue en silence, `git worktree add` échoue (« Nom d'objet ambigu », code 1) ; S-2 confirmé sous macOS.
+- 2026-12-15 : `base_par_defaut` (partagée, hors périmètre CS-03) n'est pas modifiée ; `creer` résout sa chaîne par nom complet dans `worktree-issue.sh`. Les expressions (`develop^`) restent lues par git, variante de casse comprise.

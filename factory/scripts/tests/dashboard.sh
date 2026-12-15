@@ -108,9 +108,12 @@ verifier "DASHBOARD_THEME invalide en configuration = 64" 64 "DASHBOARD_THEME in
 rm -f .factory.conf defaut.html clair.html sombre.html auto.html conf.html env.html opt.html
 verifier "config-factory.sh : DASHBOARD_THEME=light par défaut" 0 "^DASHBOARD_THEME=light$" scripts/config-factory.sh
 rm -f dashboard.html
-b8_lancer --boucle 1; b8_attendre 600 test -s dashboard.html || echo "limite de sécurité atteinte en attendant : la première page de la boucle" >&2
+# La page de la première génération est retirée : seule une deuxième génération la recrée (ou la boucle s'arrête d'elle-même, et le cas échoue).
+db_page_ou_fin() { test -s dashboard.html || ! kill -0 "$b8_pid"; }
+b8_lancer --boucle 1; b8_attendre 600 db_page_ou_fin; rm -f dashboard.html
+b8_attendre 600 db_page_ou_fin; db_vivante=non; ! kill -0 "$b8_pid" 2>/dev/null || db_vivante=oui
 b8_arreter; code=$b8_code
-[ -f dashboard.html ] && [ "$code" -ne 0 ] && ok "--boucle régénère en continu (arrêté par signal)" || ko "--boucle" "code $code"
+[ -s dashboard.html ] && [ "$db_vivante" = oui ] && [ "$code" -eq 143 ] && ok "--boucle régénère en continu (arrêté par signal)" || ko "--boucle" "deuxième génération attendue avant le signal : code $code, boucle vivante $db_vivante, page $([ -s dashboard.html ] && echo présente || echo absente)"
 rm -rf docs/issues backlog.md dashboard.html; mkdir -p docs/issues
 cat > backlog.md <<'EOF'
 ## Besoins fonctionnels
@@ -188,14 +191,14 @@ rm -f dashboard.html; (umask 027 && scripts/dashboard.sh >/dev/null)
 [ "$(droits dashboard.html)" = "-rw-r-----" ] && ok "droits de la page tirés de l'umask (027 : -rw-r-----)" || ko "page selon l'umask 027" "$(droits dashboard.html)"
 # Génération bloquée (une commande `date` lente, appelée pendant la génération) puis interrompue par un signal : le fichier temporaire ne doit pas rester.
 mkdir -p "$racine_tmp/shim-date"
-rm -f "$racine_tmp/shim-date/feu"
-printf '%s\n' '#!/bin/sh' "touch \"$p/generation-en-cours\"" "i=0; while [ ! -e \"$racine_tmp/shim-date/feu\" ] && [ \"\$i\" -lt 2400 ]; do sleep 0.05; i=\$((i + 1)); done" "exec \"$(command -v date)\" \"\$@\"" > "$racine_tmp/shim-date/date"; chmod +x "$racine_tmp/shim-date/date"
-# Le cas --boucle plus haut est tué par SIGALRM : il a laissé son temporaire 2 fois sur 250 (mesure), par un mécanisme non identifié. À retirer ici, sinon ce cas échoue au hasard.
+rm -f "$racine_tmp/shim-date/feu" "$racine_tmp/shim-date/abandon"
+printf '%s\n' '#!/bin/sh' "touch \"$p/generation-en-cours\"" "i=0; while [ ! -e \"$racine_tmp/shim-date/feu\" ]; do [ \"\$i\" -lt 2400 ] || { : > \"$racine_tmp/shim-date/abandon\"; break; }; sleep 0.05; i=\$((i + 1)); done" "exec \"$(command -v date)\" \"\$@\"" > "$racine_tmp/shim-date/date"; chmod +x "$racine_tmp/shim-date/date"
+# Une boucle arrêtée par un signal peut laisser un temporaire (mesuré 2 fois sur 250 sur le cas --boucle plus haut, alors arrêté par SIGALRM, mécanisme non identifié) : retiré ici, sinon ce cas échoue au hasard.
 rm -f generation-en-cours dashboard.html.*; PATH="$racine_tmp/shim-date:$PATH" scripts/dashboard.sh --boucle 1 >/dev/null 2>&1 & pid=$!
 attendre_securite "la génération (date lent appelé, préparation)" test -e generation-en-cours || echo "préparation : la génération n'a pas atteint la commande date lente"
-kill -TERM "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; : > "$racine_tmp/shim-date/feu"
+kill -TERM "$pid" 2>/dev/null; : > "$racine_tmp/shim-date/feu"; wait "$pid" 2>/dev/null # feu vert après le signal et avant wait : un bash n'applique son piège qu'à la fin de sa commande en cours
 restes="$(ls dashboard.html.* 2>/dev/null)"
-[ -e generation-en-cours ] && [ -z "$restes" ] && ok "interruption pendant la génération : aucun fichier temporaire résiduel" || ko "fichier temporaire résiduel après interruption" "$restes"
+[ -e generation-en-cours ] && [ ! -e "$racine_tmp/shim-date/abandon" ] && [ -z "$restes" ] && ok "interruption pendant la génération : aucun fichier temporaire résiduel" || ko "fichier temporaire résiduel après interruption" "$restes$([ ! -e "$racine_tmp/shim-date/abandon" ] || echo " ; le date doublé a abandonné faute de feu vert")"
 rm -f generation-en-cours dashboard.html*
 fi
 
@@ -1451,10 +1454,10 @@ verifier "ca08_bibliothèque lib-config.sh illisible à la première génératio
   b8_ca08 'chmod 000 factory/scripts/lib-config.sh' 'chmod 644 factory/scripts/lib-config.sh' 1
 
 # ca09 et cs04 : INT, TERM ou HUP pendant l'attente, pendant une génération (ralentie par le contrôle de statuts doublé) ou après une génération en échec.
-b8_lenteur() { # b8_lenteur : tant que B8_LENT existe, le contrôle de statuts doublé lance un sleep 30, note « <pid du sleep> <son pid> » dans B8_LENT.pids et l'attend
+b8_lenteur() { # b8_lenteur : tant que B8_LENT existe, le contrôle de statuts doublé lance un fils qui attend le feu vert « $B8_LENT.feu », note « <pid du fils> <son pid> » dans B8_LENT.pids et l'attend ; sans feu vert à la limite de sécurité (120 s) le fils laisse la trace « $B8_LENT.abandon »
   B8_LENT="$p/.b8-lent"; export B8_LENT
   { head -n 1 factory/scripts/statuts.sh
-    printf '%s\n' '[ ! -e "$B8_LENT" ] || { sleep 30 & echo "$! $$" >> "$B8_LENT.pids"; wait; }'
+    printf '%s\n' '[ ! -e "$B8_LENT" ] || { { i=0; while [ ! -e "$B8_LENT.feu" ]; do [ "$i" -lt 2400 ] || { : > "$B8_LENT.abandon"; break; }; sleep 0.05; i=$((i + 1)); done; } & echo "$! $$" >> "$B8_LENT.pids"; wait; }'
     tail -n +2 factory/scripts/statuts.sh; } > .b8-statuts && chmod +x .b8-statuts && mv .b8-statuts factory/scripts/statuts.sh
 }
 b8_descendants() { # b8_descendants <pid> : pids de tous les descendants du processus
@@ -1473,7 +1476,7 @@ b8_interrompre() { # b8_interrompre <signal> <attente|generation|echec> [umask] 
   umask "$umask_avant"
   b8_attendre 600 test -s "$b8_page" || { b8_arreter; echo "aucune page produite"; return 1; }
   case "$2" in
-    generation) : > "$B8_LENT"; b8_attendre 600 test -s "$B8_LENT.pids" || { rm -f "$B8_LENT"; b8_arreter; echo "aucune génération ralentie"; return 1; } ;;
+    generation) : > "$B8_LENT"; b8_attendre 600 test -s "$B8_LENT.pids" || { rm -f "$B8_LENT"; : > "$B8_LENT.feu"; b8_arreter; echo "aucune génération ralentie"; return 1; } ;;
     echec) b8_remplacer_script <<'XEOF'
 #!/bin/sh
 echo "ECHEC-CS04" >&2
@@ -1487,7 +1490,8 @@ XEOF
   b8_arreter "$1"
   b8_survivants=""; for q in $tous; do attendre_securite "la fin du processus $q" processus_fini "$q" || b8_survivants="$b8_survivants $q"; done
   [ -z "$b8_survivants" ] || kill -9 $b8_survivants 2>/dev/null
-  rm -f "$B8_LENT"
+  rm -f "$B8_LENT"; : > "$B8_LENT.feu" # feu vert seulement une fois les survivants relevés : aucun processus de la génération n'a pu finir de lui-même
+  [ ! -e "$B8_LENT.abandon" ] || { echo "le contrôle doublé a abandonné faute de feu vert : la génération n'a pas été arrêtée par le signal (code $b8_code)"; return 1; }
 }
 b8_ca09() { # b8_ca09 <signal> <code attendu> <attente|generation>
   b8_interrompre "$1" "$3" || return 1
@@ -1514,14 +1518,14 @@ b8_lire_jusqu() { # b8_lire_jusqu <ce qui est attendu> <commande...> : lit la pa
     i=$((i + 1)); sleep 0.05
   done
 }
-b8_generations_au_moins() { test "$(b8_generations)" -ge "$1"; }
+b8_ca10_fin() { b8_au_moins "$1" && [ "$b8_lectures" -ge 50 ]; } # b8_ca10_fin <n> : au moins n générations réussies ET 50 lectures (PRD 008, CA-10)
 b8_ca10() {
   b8_depot; b8_dossier ca10
   b8_lancer --sortie "$b8_page" --boucle 1
   b8_attendre 600 test -s "$b8_page" || { b8_arreter; echo "aucune page produite"; return 1; }
   b8_lectures=0; b8_mauvaises=0; b8_premiere=""
   local avant
-  b8_lire_jusqu "2 générations réussies" b8_generations_au_moins 2 || { b8_arreter; return 1; }
+  b8_lire_jusqu "2 générations réussies" b8_au_moins 2 || { b8_arreter; return 1; }
   b8_remplacer_script <<'XEOF'
 #!/bin/sh
 echo "ECHEC-CA10" >&2
@@ -1529,9 +1533,10 @@ exit 2
 XEOF
   b8_lire_jusqu "2 lignes d'erreur de la boucle" b8_erreurs_au_moins 2 || { b8_arreter; return 1; }
   b8_retablir_script; avant="$(b8_generations)"
-  b8_lire_jusqu "2 générations réussies après le rétablissement" b8_generations_au_moins $((avant + 2)) || { b8_arreter; return 1; }
+  b8_lire_jusqu "2 générations réussies après le rétablissement et 50 lectures" b8_ca10_fin $((avant + 2)) || { b8_arreter; return 1; }
   local generations erreurs; generations="$(b8_generations)"; erreurs="$(b8_erreurs)"
   b8_arreter
+  [ "$b8_lectures" -ge 50 ] || { echo "$b8_lectures lecture(s) au lieu de 50 au moins"; return 1; }
   [ "$b8_mauvaises" -eq 0 ] || { echo "$b8_mauvaises lecture(s) incomplète(s) sur $b8_lectures ; $b8_premiere"; return 1; }
   [ "$generations" -ge 3 ] && [ "$erreurs" -ge 1 ] || { echo "tours insuffisants : $generations génération(s) réussie(s), $erreurs en erreur"; return 1; }
 }
@@ -1752,13 +1757,13 @@ for b3_e in GIT_CONFIG_GLOBAL GIT_CONFIG_SYSTEM HOME; do
 done
 # PRD 008 CA-14, réécrit par le PRD 040 (CA-16) : aucun cas qui réussit n'attend 30 s. Un sondage ou une boucle de 30 s ou plus n'est accepté que comme limite de sécurité
 # (au moins 120 s, soit 600 sondages de 0,2 s) dont l'expiration fait échouer le cas ; ni pause fixe ni boucle comptée de 30 s ou plus.
-# Le seul « sleep 30 » est celui du contrôle de statuts doublé de ca09 (B8_LENT) : il est tué par le signal que le cas envoie, il n'est jamais attendu jusqu'au bout.
+# Aucune exception : le contrôle de statuts doublé de ca09 (B8_LENT) attend un feu vert du cas, avec une trace d'abandon.
 b3_attentes_bornees() { # b3_attentes_bornees <texte des cas> : faux, avec la ligne en cause, à la première attente refusée
   printf '%s\n' "$1" | LC_ALL=C awk '
     function refus(raison) { print raison " : " substr($0, 1, 160); exit 1 }
     /^[ \t]*#/ { next }
     /--boucle [0-9]+/ { l = $0; while (match(l, /--boucle [0-9]+/)) { if (substr(l, RSTART + 9, RLENGTH - 9) + 0 > 1) refus("boucle à plus de 1 s"); l = substr(l, RSTART + RLENGTH) } }
-    !/B8_LENT/ { l = $0; while (match(l, /sleep [0-9]+(\.[0-9]+)?/)) { if (substr(l, RSTART + 6, RLENGTH - 6) + 0 >= 30) refus("pause de 30 s ou plus"); l = substr(l, RSTART + RLENGTH) } }
+    { l = $0; while (match(l, /sleep [0-9]+(\.[0-9]+)?/)) { if (substr(l, RSTART + 6, RLENGTH - 6) + 0 >= 30) refus("pause de 30 s ou plus"); l = substr(l, RSTART + RLENGTH) } }
     /while \[ "\$[a-z]+" -lt [0-9]+ \]/ && /sleep [0-9]/ {
       match($0, /-lt [0-9]+/); n = substr($0, RSTART + 4, RLENGTH - 4); match($0, /sleep [0-9.]+/); if (n * substr($0, RSTART + 6, RLENGTH - 6) >= 30) refus("boucle comptée de 30 s ou plus") }
     match($0, /b8_attendre [0-9]+/) {

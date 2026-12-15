@@ -164,13 +164,13 @@ cs08_cout() {
 }
 verifier "cs08_cout_borne (ca10_c01) : 200 Ko de C2 80 ou de C2 puis 80 se neutralisent en 20 s au plus" 0 "" cs08_cout
 # PRD 040, CA-11 (issue 040-04) : une attente expirée fait échouer à cet endroit ; aucune vérification des fichiers du reste de l'inventaire ne dépend d'une alarme de moins de 120 s,
-# d'une pause fixe ni d'un sondage sous la limite de sécurité. Exceptions nommées : « sleep 30 » du contrôle de statuts doublé de ca09 (B8_LENT, tué par le signal du cas) et « sleep 600 » de ca09_fils (le fils à arrêter).
+# d'une pause fixe ni d'un sondage sous la limite de sécurité. Exception nommée : « sleep 600 » de ca09_fils (le fils à arrêter).
 ca11_fichiers="consigner.sh controle-fusion.sh dashboard.sh suite.sh verify-clean.sh statuts.sh"
 ca11_releve() { # ca11_releve <motif awk de recherche> : « fichier : ligne » de chaque ligne de code des fichiers qui correspond
   local f t; for f in $ca11_fichiers; do
     t="$(lire_depot "$depot" "factory/scripts/tests/$f")" || { echo "$f illisible"; return 1; }
     printf '%s\n' "$t" | LC_ALL=C awk -v f="$f" -v cas="$1" '
-      /^[ \t]*#/ || /ca11_/ || /B8_LENT/ || /ca09.fils/ || /sleep 600 &/ || /b3_a8/ || /b3_s/ { next }
+      /^[ \t]*#/ || /ca11_/ || /ca09.fils/ || /sleep 600 &/ || /b3_a8/ || /b3_s/ { next }
       cas == "alarme" { l = $0; while (match(l, /alarm [0-9]+/)) { if (substr(l, RSTART + 6, RLENGTH - 6) + 0 < 120) { print f " : " substr($0, 1, 120); next }; l = substr(l, RSTART + RLENGTH) } }
       cas == "pause" { l = $0; while (match(l, /sleep [0-9]+(\.[0-9]+)?/)) { if (substr(l, RSTART + 6, RLENGTH - 6) + 0 >= 1 && $0 !~ /refus\(/) { print f " : " substr($0, 1, 120); next }; l = substr(l, RSTART + RLENGTH) } }
       cas == "sondage" { if (match($0, /b8_attendre [0-9]+/) && substr($0, RSTART + 12, RLENGTH - 12) + 0 < 600) print f " : " substr($0, 1, 120) }

@@ -3,12 +3,12 @@ id: 040-02
 titre: Attentes de suite-conteneur.sh, du hook et de la boucle du dashboard sans durée serrée, réécriture du PRD 008 CA-14
 prd: docs/prd/040-tests-sans-faux-echec.md
 besoin: F-61
-statut: En revue
+statut: Fait
 depend_de: []
 criteres: [CA-06, CA-07, CA-08, CA-16, CS-02]
 branche: feat/040-02-attentes-conteneur-hook-dashboard
-commits: []
-revue:
+commits: [0c56967, 675ae4a, 5e8616b, 8ffbf43, 9a83d2b, cbcd3d2]
+revue: docs/reviews/040-02.md
 ---
 
 ## Objectif
@@ -29,3 +29,4 @@ Pour chaque test modifié : réussite sur le code juste (`--section`) ; T-04 à 
 
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
+- 2026-12-15 : FIN-ISSUE OK 040-02 cbcd3d2 : 7896 tests, 0 échec, 0 ignoré ; suite en conteneur

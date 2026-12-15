@@ -125,13 +125,45 @@ cs08_borne_exact() { # cs08_borne_exact <fonction> : 100 000 C2 puis 100 000 80 
 }
 verifier "cs08_borne_neutraliser_texte_rendu : 200 Ko de C2 puis 80 rendus en 4 000 octets C2 exactement" 0 "" cs08_borne_exact neutraliser
 verifier "cs08_borne_neutre_texte_rendu : même rendu par neutre" 0 "" cs08_borne_exact neutre
-cs08_cout() { # moins de 2 s (secondes entières : écart d'au plus 1) pour 200 Ko de C2 80 répétés et 200 Ko de C2 puis 80
-  local debut fin brut; debut="$(date +%s)"
-  brut="$(cs08_octets $'\302\200' 100000 x 0)"; neutre "$brut"; [ -z "$neutre_texte" ] || return 1
-  brut="$(cs08_octets $'\302' 100000 $'\200' 100000)"; [ -n "$(neutraliser "$brut")" ] || return 1
-  fin="$(date +%s)"; [ $((fin - debut)) -le 1 ]
+# Outils de mesure des tests de coût (PRD 040, RG-04, RG-08 et RG-09 ; lib/communs.sh) : horloge factice pour les vérifications de calcul, jamais une durée choisie
+ca09_horloge() { ( faux_ms=1000; horloge_ms() { echo "$faux_ms"; }; "$@" ); } # ca09_horloge <commande...> : la commande avec une horloge que seules les commandes mesurées avancent
+ca09_avance() { faux_ms=$((faux_ms + $1)); return "${2:-0}"; } # ca09_avance <ms> [code] : une commande mesurée qui dure <ms> et rend <code>
+ca09_chrono_ms() { chrono ca09_avance 1234 3; echo "$chrono_ms $chrono_code"; }
+verifier_exact "ca09_chrono : durée en millisecondes et code de la commande mesurée" 0 "1234 3" ca09_horloge ca09_chrono_ms
+ca09_ordre=""
+ca09_a() { ca09_ordre="${ca09_ordre}A"; ca09_n=$((ca09_n + 1)); case "$ca09_n" in 1) ca09_avance 900 ;; 2) ca09_avance 100 1 ;; *) ca09_avance 500 ;; esac; }
+ca09_b() { ca09_ordre="${ca09_ordre}B"; ca09_m=$((ca09_m + 1)); case "$ca09_m" in 2) ca09_avance 200 ;; *) ca09_avance 700 ;; esac; }
+ca09_alterne() { ca09_n=0; ca09_m=0; chrono_alterne ca09_a ca09_b; echo "$ca09_ordre $chrono_a $chrono_b $chrono_codes"; }
+verifier_exact "ca09_alternance : A, B, A, B, A, B, la meilleure durée de chaque côté, les codes à la suite" 0 "ABABAB 100 200 001000" ca09_horloge ca09_alterne
+verifier_exact "ca09_limite_atteinte : une durée égale à la limite est acceptée" 0 "" cout_sous 500 0 0 500
+verifier_exact "ca09_limite_depassee : une milliseconde de plus est refusée" 1 "501 ms pour 500 ms permises" cout_sous 501 0 0 500
+verifier_exact "ca09_limite_code : un autre code que l'attendu est refusé, même sous la limite" 1 "code 2 au lieu de 1 après 12 ms" cout_sous 12 2 1 500
+verifier_exact "ca09_limite_et_code : une durée dépassée est dite comme telle, même quand le code diffère aussi" 1 "98000 ms pour 20000 ms permises" cout_sous 98000 1 0 20000
+verifier_exact "ca09_limite_de_securite : l'arrêt à la limite de sécurité est dit comme tel" 1 "limite de sécurité dépassée : la fin de la commande mesurée était attendue (arrêtée après 900 ms)" cout_sous 900 142 1 500
+verifier "ca09_borne_groupe : le code de la commande est rendu tel quel" 3 "" borne_groupe 120 bash -c 'exit 3'
+ca09_fils() { # au terme (1 s, une expiration voulue), la commande et son fils sont arrêtés (code 142) ; le fils, lui, ne finirait pas de lui-même avant 600 s
+  local f="$racine_tmp/ca09.fils" c pid fin=$((SECONDS + 120)); rm -f "$f"
+  borne_groupe 1 bash -c 'sleep 600 & echo $! > "$1"; wait' _ "$f"; c=$?
+  pid="$(cat "$f")"; case "$pid" in ""|0*|1|*[!0-9]*) echo "préparation : numéro du fils illisible"; return 1 ;; esac
+  while kill -0 "$pid" 2>/dev/null && [ "$(ps -o stat= -p "$pid" 2>/dev/null | cut -c1)" != Z ]; do
+    [ "$SECONDS" -lt "$fin" ] || { echo "fin du fils attendue (120 s) : il vit encore"; kill "$pid" 2>/dev/null; return 1; }; sleep 0.05
+  done
+  echo "code $c"
 }
-verifier "cs08_cout_borne : 200 Ko de C2 80 ou de C2 puis 80 se neutralisent en moins de 2 s" 0 "" cs08_cout
+verifier_exact "ca09_borne_groupe : au terme, code 142 et aucun processus lancé par la commande ne reste" 0 "code 142" ca09_fils
+# Coût (C-01, PRD 040) : sans la borne préalable, ces deux textes se neutralisent en plusieurs minutes. Le travail mesuré tourne dans un bash à part, avec les fonctions de
+# neutralisation de cette suite, pour que la limite de sécurité puisse l'arrêter, lui et ses processus.
+cs08_travail() { # 200 Ko de C2 80 répétés (tout retiré) puis 200 Ko de C2 puis 80
+  local brut
+  brut="$(cs08_octets $'\302\200' 100000 x 0)"; neutre "$brut"; [ -z "$neutre_texte" ] || return 1
+  brut="$(cs08_octets $'\302' 100000 $'\200' 100000)"; [ -n "$(neutraliser "$brut")" ]
+}
+cs08_cout() {
+  chrono borne_groupe 180 bash -c "neutre_borne=$neutre_borne; $(declare -f cs08_octets neutraliser neutre cs08_travail); cs08_travail"
+  echo "$chrono_ms" > "$racine_tmp/c01.ms"; cout_sous "$chrono_ms" "$chrono_code" 0 20000
+}
+verifier "cs08_cout_borne (ca10_c01) : 200 Ko de C2 80 ou de C2 puis 80 se neutralisent en 20 s au plus" 0 "" cs08_cout
+echo "  mesure C-01 : neutralisation de 200 Ko : $(cat "$racine_tmp/c01.ms") ms (borne 20 s)"
 cs08_multioctet() { # 3 000 é (6 000 octets) : 2 000 é ; a puis 3 000 é : a puis 1 999 é (3 999 octets, aucun é coupé)
   local e2 e3; e2="$(cs08_octets é 2000 x 0)"
   [ "$(neutraliser "$(cs08_octets é 3000 x 0)")" = "$e2" ] || return 1

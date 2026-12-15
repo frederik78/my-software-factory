@@ -358,9 +358,10 @@ printf -- '---\nid: 004-91\nstatut: Fait%szz\n---\n' "$(st_repete '\302\205')" >
 printf -- '---\nid: 004-92\nstatut: Fait%szz\n---\n' "$(st_repete '\342\200\256')" > docs/issues/004-92-x.md
 printf -- '---\nid: 004-93\nstatut: Fait%szz\n---\n' "$(st_repete '\r')" > docs/issues/004-93-x.md
 st_bash=bash; [ -x /bin/bash ] && st_bash=/bin/bash
-st_debut=$SECONDS
-perl -e 'alarm 30; exec @ARGV' "$st_bash" scripts/statuts.sh > "$racine_tmp/st.out" 2> "$racine_tmp/st.err"; st_c=$?
-verifier "ca07_cout_neutralisation : 20 000 C1, 20 000 U+202E et 20 000 CR dans 3 cellules de backlog et 3 en-têtes d'issue : fini en moins de 30 s (durée $((SECONDS - st_debut)) s), 6 erreurs" 0 "" test "$st_c|$(grep -c '^ERREUR E05 besoin F-0[123] : statut inconnu « Fait' "$racine_tmp/st.out")|$(grep -c '^ERREUR E10 issue 004-9[123] : statut inconnu « Fait' "$racine_tmp/st.out")|$(tail -1 "$racine_tmp/st.out")" = "1|3|3|STATUTS : 6 erreur(s), 0 avis"
+chrono borne_groupe 180 "$st_bash" scripts/statuts.sh > "$racine_tmp/st.out" 2> "$racine_tmp/st.err"; st_c=$chrono_code; st_ms=$chrono_ms
+echo "  mesure C-06 : 20 000 caractères retirés dans 3 cellules et 3 en-têtes : statuts.sh $st_ms ms (borne 30 s)"
+verifier "ca07_cout_neutralisation (ca10_c06) : 20 000 C1, 20 000 U+202E et 20 000 CR dans 3 cellules de backlog et 3 en-têtes d'issue : 30 s au plus ($st_ms ms)" 0 "" cout_sous "$st_ms" "$st_c" 1 30000
+verifier "ca07_cout_neutralisation : 6 erreurs, une par cellule et par en-tête, et le récapitulatif" 0 "" test "$(grep -c '^ERREUR E05 besoin F-0[123] : statut inconnu « Fait' "$racine_tmp/st.out")|$(grep -c '^ERREUR E10 issue 004-9[123] : statut inconnu « Fait' "$racine_tmp/st.out")|$(tail -1 "$racine_tmp/st.out")" = "3|3|STATUTS : 6 erreur(s), 0 avis"
 verifier "ca07_cout_neutralisation : C1 et U+202E retirés (« Faitzz »), CR remplacés par des espaces puis tronqués à 120 caractères" 0 "" test "$(grep -c '« Faitzz »' "$racine_tmp/st.out")|$(grep -cE '« Fait {116}… »' "$racine_tmp/st.out")" = "4|2"
 fi
 
@@ -1057,7 +1058,7 @@ if section "statuts.sh : sûreté et coût (PRD 004, issue 004-04)" \
 # Bash 3.2 de macOS (PATH dont « bash » est /bin/bash) : certains cas tournent avec les deux interpréteurs ; le contrôle doit se comporter de même.
 ro_statuts() { # ro_statuts <défaut|b32> [arguments] : scripts/statuts.sh du projet courant, avec le bash du PATH (défaut) ou le bash 3.2 de macOS (b32)
   local v="$1"; shift
-  if [ "$v" = b32 ]; then PATH="$ro_b32:$PATH" perl -e 'alarm 120; exec @ARGV' scripts/statuts.sh "$@"; else perl -e 'alarm 120; exec @ARGV' scripts/statuts.sh "$@"; fi
+  if [ "$v" = b32 ]; then PATH="$ro_b32:$PATH" perl -e 'alarm 180; exec @ARGV' scripts/statuts.sh "$@"; else perl -e 'alarm 180; exec @ARGV' scripts/statuts.sh "$@"; fi
 }
 
 # ca28 : lecture seule. Dépôt riche : erreurs et avis, branches (fusionnée ou non), worktree, fichier modifié et fichier non suivi dans l'arbre de travail.
@@ -1336,7 +1337,7 @@ for ro_sh in $ro_shells; do
 done
 
 # cs04 : volumes : 5 000 besoins, 2 000 issues (1 900 Fait avec leur revue et leur commit, 50 En cours, 50 À faire), une cellule de statut de 1 Mio, une cellule de décisions
-# de 1 Mio et un fichier de revue de 5 Mio. Borne de temps : 2 s par centaine d'issues (de l'ordre de la seconde, avec une marge pour les machines chargées) ; la durée mesurée est consignée.
+# de 1 Mio et un fichier de revue de 5 Mio. Borne de temps : 120 s (PRD 040, RG-15), avec une limite de sécurité de 180 s pour qu'un dépassement soit dit comme tel ; la durée mesurée est consignée.
 ro_volume() { # ro_volume <issues> <besoins> : projet jetable ; issue n (Fait si n <= 95 % des issues, En cours jusqu'à 97,5 %, À faire ensuite) du besoin F-<n>, de même statut
   garde_ecriture ro_volume || return $?
   bs_depot
@@ -1363,18 +1364,16 @@ ro_volume() { # ro_volume <issues> <besoins> : projet jetable ; issue n (Fait si
   awk 'BEGIN { l = sprintf("%1023s", ""); gsub(/ /, "r", l); for (i = 0; i < 5120; i++) print l }' > docs/reviews/gros.md # 5 Mio
   ro_issue 004-9999 Fait F-00001 "[]" feat/b "[$bs_c]" docs/reviews/gros.md
 }
-ro_chrono() { # ro_chrono <shell> : durée en secondes de statuts.sh dans $ro_duree, code dans $ro_c
-  local debut=$SECONDS
-  ro_statuts "$1" > "$racine_tmp/st.out" 2> "$racine_tmp/st.err"; ro_c=$?
-  ro_duree=$((SECONDS - debut))
+ro_chrono() { # ro_chrono <shell> : durée en millisecondes de statuts.sh dans $ro_duree, code dans $ro_c (limite de sécurité de ro_statuts : 180 s ; 142 à son terme)
+  chrono ro_statuts "$1" > "$racine_tmp/st.out" 2> "$racine_tmp/st.err"; ro_c=$chrono_code; ro_duree=$chrono_ms
 }
 ro_volume 2000 5000
 ro_gros_attendu="ERREUR E05 besoin F-05000 : statut inconnu « 1 Mio »"
 for ro_sh in $ro_shells; do
   ro_chrono "$ro_sh"
-  echo "  mesure cs04 [$ro_sh] : 2 000 issues, 5 000 besoins, cellules de 1 Mio, revue de 5 Mio : $ro_duree s (borne 40 s)"
-  verifier "cs04_volumes [$ro_sh] : se termine sans échec de mémoire (code 1 = l'erreur E05 de la cellule de 1 Mio), rien sur la sortie d'erreur, récapitulatif exact ($ro_duree s)" 0 "" test "$ro_c|$(wc -c < "$racine_tmp/st.err" | tr -d ' ')|$(tail -1 "$racine_tmp/st.out")" = "1|0|STATUTS : 1 erreur(s), 1 avis"
-  verifier "cs04_volumes [$ro_sh] : temps borné : $ro_duree s au plus 40 s pour 2 000 issues (2 s par centaine)" 0 "" test "$ro_duree" -le 40
+  echo "  mesure C-07 (volumes) [$ro_sh] : 2 000 issues, 5 000 besoins, cellules de 1 Mio, revue de 5 Mio : $ro_duree ms (borne 120 s)"
+  verifier "cs04_volumes [$ro_sh] : se termine sans échec de mémoire (code 1 = l'erreur E05 de la cellule de 1 Mio), rien sur la sortie d'erreur, récapitulatif exact ($ro_duree ms)" 0 "" test "$ro_c|$(wc -c < "$racine_tmp/st.err" | tr -d ' ')|$(tail -1 "$racine_tmp/st.out")" = "1|0|STATUTS : 1 erreur(s), 1 avis"
+  verifier "cs04_volumes (ca10_c07) [$ro_sh] : temps borné : 120 s au plus pour 2 000 issues et 5 000 besoins ($ro_duree ms)" 0 "" cout_sous "$ro_duree" "$ro_c" 1 120000
   verifier "cs04_volumes [$ro_sh] : revue de 5 Mio refusée (A02) et cellule de statut de 1 Mio tronquée à 120 caractères suivis de « … »" 0 "" ro_contient "$racine_tmp/st.out" \
     "AVIS A02 issue 004-9999 : Fait : fichier de revue introuvable ou illisible (docs/reviews/gros.md)" \
     "ERREUR E05 besoin F-05000 : statut inconnu « $(printf 'z%.0s' $(seq 1 120))… » (attendus : À faire, En clarification, Spécifié, En cours, En revue, Fait, Abandonnée)"
@@ -1787,9 +1786,10 @@ f6_gros() { # f6_gros <fichier> <taille> <lignes de verdict>
 f6_gros docs/reviews/005-81.md 1048576 100000; f6_fait 005-81
 { head -c 1048577 /dev/zero | tr '\0' 'x'; } > docs/reviews/005-82.md; f6_fait 005-82
 { head -c 4194304 /dev/zero | tr '\0' 'x'; } > docs/reviews/005-83.md; f6_fait 005-83
-f6_debut=$SECONDS; f6_run; f6_duree=$((SECONDS - f6_debut))
-echo "  mesure cs03 : fichiers de 1 Mio (100 000 lignes de verdict), 1 Mio + 1 octet et 4 Mio : $f6_duree s (borne 10 s)"
-verifier "cs03_volumes : 1 Mio exactement = A16 « plus d'une ligne VERDICT: », 1 Mio + 1 octet et ligne de 4 Mio = A02, rien sur la sortie d'erreur, $f6_duree s au plus 10 s" 0 "" test "$(wc -c < docs/reviews/005-81.md | tr -d ' ')|$(f6_a16_de 005-81)|$(f6_nb)|$(grep -a -c '^AVIS A02 issue 005-8[23] ' "$racine_tmp/st.out")|$(f6_stderr_vide && echo vide)|$([ "$f6_duree" -le 10 ] && echo borne)" = "1048576|1|1|2|vide|borne"
+chrono borne_groupe 180 scripts/statuts.sh > "$racine_tmp/st.out" 2> "$racine_tmp/st.err"; f6_code=$chrono_code; f6_duree=$chrono_ms
+echo "  mesure C-05 : fichiers de revue de 1 Mio (100 000 lignes de verdict), 1 Mio + 1 octet et 4 Mio : statuts.sh $f6_duree ms (borne 10 s)"
+verifier "cs03_volumes (ca10_c05) : 10 s au plus ($f6_duree ms)" 0 "" cout_sous "$f6_duree" "$f6_code" 0 10000
+verifier "cs03_volumes : 1 Mio exactement = A16 « plus d'une ligne VERDICT: », 1 Mio + 1 octet et ligne de 4 Mio = A02, rien sur la sortie d'erreur" 0 "" test "$(wc -c < docs/reviews/005-81.md | tr -d ' ')|$(f6_a16_de 005-81)|$(f6_nb)|$(grep -a -c '^AVIS A02 issue 005-8[23] ' "$racine_tmp/st.out")|$(f6_stderr_vide && echo vide)" = "1048576|1|1|2|vide"
 
 # CS-04 : fins de ligne, espaces de bord, BOM, NUL, fichier vide
 pr_depot
@@ -1972,8 +1972,10 @@ a17_depot
 a17_k=0; while [ "$a17_k" -lt 2000 ]; do a17_k=$((a17_k + 1)); printf -- '---\nid: 007-%04d\nstatut: En cours\nbranche:\n---\n' "$a17_k" > "docs/issues/007-$(printf '%04d' "$a17_k")-x.md"; done
 head -c 1100000 /dev/zero | tr '\0' 'x' > docs/issues/008-01-gros.md
 printf -- '---\nid: 009-01\nstatut: En cours\nbranche:\n---\nSECRETLIEN\n' > "$racine_tmp/cible-a17.md"; ln -s "$racine_tmp/cible-a17.md" docs/issues/009-01-lien.md
-a17_t0=$SECONDS; a17_run; a17_duree=$((SECONDS - a17_t0))
-verifier "cs03_a17 : 2000 issues En cours au champ vide : 2000 A17, le fichier de plus de 1 Mio et le lien symbolique donnent E14 sans A17, contenu du lien absent, temps ${a17_duree} s (borne : 40 s)" 0 "" test "$(a17_total)|$(grep -a -c '^ERREUR E14 ' "$racine_tmp/st.out")|$(grep -a -c SECRETLIEN "$racine_tmp/st.out")|$([ "$a17_duree" -le 40 ] && echo borne)" = "2000|2|0|borne"
+chrono borne_groupe 180 scripts/statuts.sh > "$racine_tmp/st.out" 2> "$racine_tmp/st.err"; a17_code=$chrono_code; a17_duree=$chrono_ms
+echo "  mesure C-08 : 2 000 issues En cours au champ vide : statuts.sh $a17_duree ms (borne 40 s)"
+verifier "cs03_a17 (ca10_c08) : 40 s au plus pour 2 000 issues ($a17_duree ms ; code 1 : les deux E14)" 0 "" cout_sous "$a17_duree" "$a17_code" 1 40000
+verifier "cs03_a17 : 2000 issues En cours au champ vide : 2000 A17, le fichier de plus de 1 Mio et le lien symbolique donnent E14 sans A17, contenu du lien absent" 0 "" test "$(a17_total)|$(grep -a -c '^ERREUR E14 ' "$racine_tmp/st.out")|$(grep -a -c SECRETLIEN "$racine_tmp/st.out")" = "2000|2|0"
 
 # ca13 : sorties de référence inchangées hors lignes A17 ; champ renseigné = sorties d'avant l'avis (littéraux de l'état d'avant, reproduits des cas ca16, ca31 et ca38)
 a13_egal() { scripts/statuts.sh > "$racine_tmp/st.out" 2> "$racine_tmp/st.err"; [ "$(cat "$racine_tmp/st.out")" = "$1" ] && [ ! -s "$racine_tmp/st.err" ]; } # a13_egal <sortie attendue> : sortie exacte de statuts.sh
@@ -2150,7 +2152,7 @@ if section "statuts.sh : avis A18, besoin démarré avant ses dépendances (PRD 
   backlog.md docs/issues/011- docs/prd/p.md factory/assets/pico.classless.min.css factory/scripts/dashboard.sh factory/scripts/etat-issues.sh \
   factory/scripts/lib-besoins.sh factory/scripts/lib-config.sh factory/scripts/lib-constats.sh factory/scripts/lib-dependances.sh \
   factory/scripts/lib-fusion.sh factory/scripts/lib-issues.sh factory/scripts/lib-preuves.sh factory/scripts/lib-verdict.sh factory/scripts/statuts.sh \
-  factory/scripts/statuts.table scripts/dashboard.sh scripts/statuts.sh; then
+  factory/scripts/statuts.table scripts/dashboard.sh scripts/statuts.sh docs/prd/011-dependances-entre-besoins.md docs/prd/037-lien-prd-vers-besoin.md; then
 a18_avis() { printf 'AVIS A18 besoin %s : statut %s alors que la dépendance %s est %s\n' "$1" "$2" "$3" "$4"; } # une ligne attendue d'avis A18
 
 # ca08 : un besoin En cours ou En revue reçoit un A18 par dépendance non terminée, quel qu'en soit le statut (À faire à En revue, Abandonnée)
@@ -2284,17 +2286,31 @@ bs_issue 011-71 "En cours" F-01 feat/b
 printf "ERREUR E03 besoin F-02 : ligne illisible (nombre de colonnes différent de l'en-tête)\nSTATUTS : 1 erreur(s), 0 avis\n" | dp_attendu
 verifier "ca14_ligne_coupee : une ligne coupée avant la colonne « Dépend de » = E03, sans A18 pour le besoin En cours qui en dépend, rien sur la sortie d'erreur" 0 "" dp_cas 1
 
-# cs04 : volumes : chaîne de 5 000 besoins démarrés, cellule de 1 Mio de plus de 100 000 identifiants, cycle de 5 000 besoins, 2 000 fichiers d'issue ; borne de 40 s
-a18_volume() { # a18_volume <chaine|chaine_seule|cycle> <besoins> <issues> : projet jetable ; chaîne : chaque besoin En cours dépend du précédent, plus F-99999 à la cellule de 1 Mio (sans elle pour chaine_seule) ; cycle : besoins À faire en boucle
+# ca17 (PRD 040, RG-15) : la borne écrite dans les PRD 011 CS-04 (et sa reprise, D-73) et 037 CS-04 est celle du test, 120 s. Ces PRD sont ceux du dépôt de la factory.
+if est_depot_factory "$depot"; then
+  ca17_ligne() { lire_depot "$depot" "$1" | grep -a -F -e "$2"; } # ca17_ligne <PRD> <début de la ligne>
+  ca17_dit() { ca17_ligne "$1" "$2" | grep_entier -F -e "$3" || { echo "texte attendu absent de $1 : $3"; return 1; }; ! ca17_ligne "$1" "$2" | grep_entier -F -e "(40 s" || { echo "borne de 40 s encore écrite : $1"; return 1; }; }
+  verifier "ca17_prd_011_cs04 : la borne du test de volume est de 120 s" 0 "" ca17_dit docs/prd/011-dependances-entre-besoins.md '- **CS-04**' "dans la borne du test de volume existant (120 s, PRD 040 RG-15 ; mesuré et consigné par le test)"
+  verifier "ca17_prd_011_reprise : la décision D-73 dit la borne de 120 s" 0 "" ca17_dit docs/prd/011-dependances-entre-besoins.md '| D-73 (' "la borne de \`statuts.sh\` est de 120 s (PRD 040, RG-15)"
+  verifier "ca17_prd_037_cs04 : la borne du test de volume est de 120 s" 0 "" ca17_dit docs/prd/037-lien-prd-vers-besoin.md '- **CS-04**' "dans la borne du test de volume existant de \`statuts.sh\` (120 s)"
+else
+  echo "  ignoré : ce dépôt est un projet, pas le dépôt de la factory"
+fi
+
+# cs04 : volumes : chaîne de 5 000 besoins démarrés, cellule de 1 Mio de plus de 100 000 identifiants, cycle de 5 000 besoins, 2 000 fichiers d'issue ; borne de 120 s (PRD 040, RG-15)
+a18_volume() { # a18_volume <chaine|chaine_seule|cycle> <besoins> <issues> : projet jetable ; chaîne : chaque besoin En cours dépend du précédent, plus F-99999 à la cellule de 1 Mio ; chaine_seule : sans elle, et deux des <besoins> sont Fait (avec leur issue Fait), dont chaque besoin de la chaîne dépend aussi ; cycle : besoins À faire en boucle
   garde_ecriture a18_volume || return $?
   bs_depot
   awk -v mode="$1" -v n="$2" -v m="$3" 'BEGIN {
     f = "backlog.md"
     print "# Backlog\n\n## Besoins fonctionnels\n\n| ID | Besoin | Priorité | Statut | PRD | Dépend de | Décisions |\n|--|--|--|--|--|--|--|" > f
+    finis = ""
+    if (mode == "chaine_seule") { n -= 2; finis = ", F-90001, F-90002"; for (k = 1; k <= 2; k++) fin[k] = sprintf("| F-9%04d | B | P1 | Fait | `docs/prd/p.md` | - | |", k) }
     for (i = 1; i <= n; i++) {
-      if (mode ~ /^chaine/) printf "| F-%05d | B | P1 | En cours | `docs/prd/p.md` | %s | |\n", i, (i == 1 ? "-" : sprintf("F-%05d", i - 1)) > f
+      if (mode ~ /^chaine/) printf "| F-%05d | B | P1 | En cours | `docs/prd/p.md` | %s | |\n", i, (i == 1 ? "-" : sprintf("F-%05d", i - 1) finis) > f
       else printf "| F-%05d | B | P1 | À faire | `docs/prd/p.md` | F-%05d | |\n", i, (i == n ? 1 : i + 1) > f
     }
+    for (k = 1; k in fin; k++) print fin[k] > f
     if (mode == "chaine") {
       c = sprintf("%130s", ""); gsub(/ /, "y", c)
       for (k = 1; k <= 140000; k++) c = c ", z" k
@@ -2303,47 +2319,43 @@ a18_volume() { # a18_volume <chaine|chaine_seule|cycle> <besoins> <issues> : pro
     close(f)
     for (i = 1; i <= m; i++) { g = sprintf("docs/issues/011-%04d-x.md", i); printf "---\nid: 011-%04d\ntitre: T\nbesoin: F-00001\nprd: docs/prd/p.md\nstatut: À faire\ndepend_de: []\ncriteres: [CA-01]\nbranche:\ncommits: []\nrevue:\n---\n", i > g; close(g) }
   }'
+  [ "$1" != chaine_seule ] || { bs_issue 011-9001 Fait F-90001 feat/b; bs_issue 011-9002 Fait F-90002 feat/b; }
 }
-a18_chrono() { # a18_chrono <commande...> : durée en centièmes de seconde dans $a18_duree (code dans $a18_code)
-  local t0 t1
-  t0="$(perl -MTime::HiRes=time -e 'printf "%d", time * 100')"; perl -e 'alarm 120; exec @ARGV' "$@" > "$racine_tmp/st.out" 2> "$racine_tmp/st.err"; a18_code=$?
-  t1="$(perl -MTime::HiRes=time -e 'printf "%d", time * 100')"; a18_duree=$((t1 - t0))
+a18_chrono() { # a18_chrono : durée en millisecondes de statuts.sh dans $a18_duree (code dans $a18_code), sous une limite de sécurité de 180 s
+  chrono borne_groupe 180 scripts/statuts.sh > "$racine_tmp/st.out" 2> "$racine_tmp/st.err"; a18_code=$chrono_code; a18_duree=$chrono_ms
 }
 a18_volume chaine 5000 2000
 verifier "cs04_volume_chaine : la cellule de backlog.md dépasse 1 Mio" 0 "" test "$(grep '^| F-99999 ' backlog.md | wc -c | tr -d ' ')" -gt 1048576
-a18_chrono scripts/statuts.sh; a18_s1=$a18_duree
-echo "  mesure cs04 (011-02) : chaîne de 5 000 besoins démarrés, cellule de 1 Mio (140 001 identifiants), 2 000 issues : statuts.sh $((a18_s1 / 100)),$((a18_s1 % 100)) s (borne 40 s)"
+a18_chrono; a18_s1=$a18_duree
+echo "  mesure C-07 (chaîne) : chaîne de 5 000 besoins démarrés, cellule de 1 Mio (140 001 identifiants), 2 000 issues : statuts.sh $a18_s1 ms (borne 120 s)"
 verifier "cs04_volume_chaine : statuts.sh termine sans échec de mémoire, rien sur la sortie d'erreur, récapitulatif exact (64 E15 inconnus et 1 « plus de 64 » ; 5 001 A12, 4 999 A18)" 0 "" test "$a18_code|$(wc -c < "$racine_tmp/st.err" | tr -d ' ')|$(tail -1 "$racine_tmp/st.out")" = "1|0|STATUTS : 65 erreur(s), 10000 avis"
-verifier "cs04_volume_chaine : statuts.sh dans la borne de 40 s ($((a18_s1 / 100)) s)" 0 "" test "$a18_s1" -le 4000
+verifier "cs04_volume_chaine (ca10_c07) : statuts.sh dans la borne de 120 s ($a18_s1 ms)" 0 "" cout_sous "$a18_s1" "$a18_code" 1 120000
 verifier "cs04_volume_chaine : identifiant de 130 caractères tronqué à 120 suivi de « … », A18 de la chaîne présent" 0 "" ro_contient "$racine_tmp/st.out" \
   "ERREUR E15 besoin F-99999 : dépend de « $(printf 'y%.0s' $(seq 1 120))… », besoin inconnu du backlog" "ERREUR E15 besoin F-99999 : colonne « Dépend de » : plus de 64 identifiants" \
   "AVIS A18 besoin F-05000 : statut En cours alors que la dépendance F-04999 est En cours"
 a18_volume cycle 5000 2000
-a18_chrono scripts/statuts.sh
-echo "  mesure cs04 (011-02) : cycle de 5 000 besoins, 2 000 issues : statuts.sh $((a18_duree / 100)),$((a18_duree % 100)) s (borne 40 s)"
-verifier "cs04_volume_cycle : statuts.sh termine dans la borne de 40 s ($((a18_duree / 100)) s), un E15 par besoin du cycle, liste de 10 puis « … »" 0 "" test "$a18_code|$(wc -c < "$racine_tmp/st.err" | tr -d ' ')|$(tail -1 "$racine_tmp/st.out")|$([ "$a18_duree" -le 4000 ] && echo borne)|$(sed -n 1p "$racine_tmp/st.out")" = \
-  "1|0|STATUTS : 5000 erreur(s), 0 avis|borne|ERREUR E15 besoin F-00001 : dépendance en cycle (F-00001, F-00002, F-00003, F-00004, F-00005, F-00006, F-00007, F-00008, F-00009, F-00010, …)"
+a18_chrono
+echo "  mesure C-07 (cycle) : cycle de 5 000 besoins, 2 000 issues : statuts.sh $a18_duree ms (borne 120 s)"
+verifier "cs04_volume_cycle (ca10_c07) : statuts.sh dans la borne de 120 s ($a18_duree ms)" 0 "" cout_sous "$a18_duree" "$a18_code" 1 120000
+verifier "cs04_volume_cycle : statuts.sh, un E15 par besoin du cycle, liste de 10 puis « … »" 0 "" test "$a18_code|$(wc -c < "$racine_tmp/st.err" | tr -d ' ')|$(tail -1 "$racine_tmp/st.out")|$(sed -n 1p "$racine_tmp/st.out")" = \
+  "1|0|STATUTS : 5000 erreur(s), 0 avis|ERREUR E15 besoin F-00001 : dépendance en cycle (F-00001, F-00002, F-00003, F-00004, F-00005, F-00006, F-00007, F-00008, F-00009, F-00010, …)"
 # Dashboard : un cycle ne le fait ni boucler ni échouer (code 0, section de contrôle complète). Mesuré sur un cycle de 300 besoins : le dashboard coûte déjà, avant ce
 # besoin et sans lien avec les dépendances, plus de 400 s pour 5 000 besoins et 2 000 issues (échappement et rangement par besoin) ; ce coût est hors du périmètre de CS-04, qui ne mesure que statuts.sh, et relève d'un besoin à part (D-73).
 a18_volume cycle 300 0
 perl -e 'alarm 120; exec @ARGV' scripts/dashboard.sh --sortie "$racine_tmp/a18-vol.html" > "$racine_tmp/st.out" 2> "$racine_tmp/st.err"; a18_code=$?
 verifier "cs04_volume_cycle : le dashboard termine (code 0) sans boucler sur un cycle de 300 besoins, rien sur la sortie d'erreur, récapitulatif du contrôle dans la page" 0 "" test "$a18_code|$(wc -c < "$racine_tmp/st.err" | tr -d ' ')|$(grep -c 'STATUTS : 300 erreur(s), 0 avis' "$racine_tmp/a18-vol.html")" = "0|0|1"
-# cs04 : croissance linéaire : quadrupler les besoins de la chaîne (1 250 puis 5 000, sans issue ni cellule de 1 Mio, dont le coût fixe masquerait la part quadratique)
-# multiplie la durée de statuts.sh par au plus 4,75. Mesuré (meilleure de trois exécutions, trois passages) : code intact 1,58 puis 6,23 s (rapport 3,9), recherche linéaire de chaque
-# dépendance dans la boucle des avis 1,73 puis 9,91 s (rapport 5,7, et non 16 : la part linéaire domine encore à 5 000 besoins) ; le seuil de 4,75 laisse environ 20 % de
-# marge de chaque côté. La meilleure de trois exécutions écarte une charge passagère de la machine. Les exécutions doivent finir (code 0 : avis seuls), sinon l'alarme
-# de 120 s plafonnerait la durée.
-a18_meilleur() { # a18_meilleur : plus courte durée de trois exécutions de statuts.sh (centièmes) dans $a18_min, leurs codes à la suite dans $a18_codes
-  local i; a18_min=""; a18_codes=""
-  for i in 1 2 3; do
-    a18_chrono scripts/statuts.sh; a18_codes="$a18_codes$a18_code"
-    [ -n "$a18_min" ] && [ "$a18_min" -le "$a18_duree" ] || a18_min=$a18_duree
-  done
-}
-a18_volume chaine_seule 1250 0; a18_meilleur; a18_t1=$a18_min; a18_c1=$a18_codes
-a18_volume chaine_seule 5000 0; a18_meilleur; a18_t2=$a18_min; a18_c2=$a18_codes
-echo "  mesure cs04 (011-02) : chaîne de 1 250 puis 5 000 besoins (meilleure de trois) : $a18_t1 puis $a18_t2 centièmes de seconde, seuil $((19 * a18_t1 / 4))"
-verifier "cs04_lineaire : 5 000 besoins en au plus 4,75 fois le temps de 1 250 ($a18_t1 puis $a18_t2 centièmes, codes $a18_c1 $a18_c2)" 0 "" test "$a18_c1|$a18_c2|$([ $((4 * a18_t2)) -le $((19 * a18_t1)) ] && echo lineaire)" = "000|000|lineaire"
+# cs04 : croissance linéaire (C-04) : quadrupler les besoins de la chaîne (1 250 puis 5 000, sans cellule de 1 Mio, dont le coût fixe masquerait la part quadratique)
+# multiplie la durée de statuts.sh par au plus 5,5. Chaque besoin de la chaîne dépend aussi de deux besoins terminés, placés en fin de tableau : ces dépendances ne donnent aucun
+# constat, mais une recherche de chacune par un parcours de la liste des besoins les cherche jusqu'au bout. Sans elles, ce défaut ne donnait qu'un rapport de 4,5 à 4,6 sous gawk,
+# sous l'ancien seuil (4,75). Les deux tailles s'alternent (1 250, 5 000, trois fois) et la meilleure durée de chacune est retenue : une charge passagère de la machine touche
+# les deux (PRD 040, RG-09). Les exécutions doivent finir (code 0 : avis seuls), sinon la limite de sécurité plafonnerait la durée.
+a18_volume chaine_seule 1250 0; a18_petit="$PWD"
+a18_volume chaine_seule 5000 0; a18_grand="$PWD"
+a18_sur() { cd "$1" || return 1; a18_chrono; return "$a18_code"; } # a18_sur <projet> : statuts.sh dans ce projet (la durée gardée est celle de chrono_alterne)
+a18_sur_petit() { a18_sur "$a18_petit"; }; a18_sur_grand() { a18_sur "$a18_grand"; }
+chrono_alterne a18_sur_petit a18_sur_grand; a18_t1=$chrono_a; a18_t2=$chrono_b; a18_codes=$chrono_codes
+echo "  mesure C-04 : chaîne de 1 250 puis 5 000 besoins (alternées, meilleure de trois) : $a18_t1 puis $a18_t2 ms, rapport $((a18_t2 * 100 / a18_t1)) centièmes (seuil 550)"
+verifier "cs04_lineaire (ca10_c04) : 5 000 besoins en au plus 5,5 fois le temps de 1 250 ($a18_t1 puis $a18_t2 ms, codes $a18_codes)" 0 "" test "$a18_codes|$([ $((2 * a18_t2)) -le $((11 * a18_t1)) ] && echo lineaire)" = "000000|lineaire"
 fi
 if section "statuts.sh : limites de travail en cours, validation des clés et avis A19 (PRD 016, issue 016-01)" \
   backlog.md docs/issues/016- docs/issues/016-75-x.md docs/issues/016-76-x.md docs/issues/016-91-x.md docs/issues/016-92-x.md docs/issues/016-93-x.md docs/issues/016-94-x.md docs/issues/016-95-x.md docs/issues/016-96-x.md docs/prd/issue-cible.md docs/reviews/revue.md docs/prd/p.md factory/assets/pico.classless.min.css factory/scripts/dashboard.sh factory/scripts/etat-issues.sh \
@@ -2853,18 +2865,24 @@ ms_volume() {
     }
   }'
 }
-ms_mesure() { # ms_mesure <largeur> : durée (secondes) de statuts.sh dans $ms_duree, nombre d'appels Git dans $ms_git, récapitulatif dans $ms_recap
-  local debut
-  ms_volume "$1"
-  pr_shim_git
-  debut=$SECONDS
-  PATH="$racine_tmp/shim:$PATH" perl -e 'alarm 300; exec @ARGV' scripts/statuts.sh > "$racine_tmp/ms.out" 2> "$racine_tmp/ms.err"
-  ms_duree=$((SECONDS - debut)); ms_git="$(wc -l < "$racine_tmp/git.args" | tr -d ' ')"; ms_recap="$(tail -1 "$racine_tmp/ms.out")"
+# Les deux projets sont préparés une fois, puis mesurés en alternance (PRD 040, RG-09) : scalaire, liste, trois fois ; la meilleure durée de chacun.
+ms_volume 1; ms_dir1="$PWD"
+ms_volume 64; ms_dir64="$PWD"
+pr_shim_git
+ms_lancer() { # ms_lancer <projet> : statuts.sh avec le git de comptage, sous une limite de sécurité de 300 s ; appels Git dans $ms_git, récapitulatif dans $ms_recap
+  cd "$1" || return 1; : > "$racine_tmp/git.args"
+  PATH="$racine_tmp/shim:$PATH" borne_groupe 300 scripts/statuts.sh > "$racine_tmp/ms.out" 2> "$racine_tmp/ms.err"
+  local c=$?
+  ms_git="$(wc -l < "$racine_tmp/git.args" | tr -d ' ')"; ms_recap="$(tail -1 "$racine_tmp/ms.out")"
+  [ ! -s "$racine_tmp/ms.err" ] || ms_erreurs=oui
+  return "$c"
 }
-ms_mesure 1; ms_d1="$ms_duree"; ms_g1="$ms_git"; ms_r1="$ms_recap"
-ms_mesure 64; ms_d64="$ms_duree"; ms_g64="$ms_git"; ms_r64="$ms_recap"
-echo "  mesure cs04 : 300 issues, 200 besoins : scalaire $ms_d1 s ($ms_g1 appels Git), listes de 64 besoins $ms_d64 s ($ms_g64 appels Git)"
-verifier "cs04_liste : 300 issues de 64 besoins : durée $ms_d64 s au plus 3 fois celle des issues scalaires ($ms_d1 s, au moins 1 s), sans erreur de sortie, récapitulatif présent" 0 "" test "$ms_d64" -le $((3 * (ms_d1 > 1 ? ms_d1 : 1))) -a ! -s "$racine_tmp/ms.err" -a "${ms_r64#STATUTS : }" != "$ms_r64"
+ms_scalaire() { ms_lancer "$ms_dir1"; local c=$?; ms_g1=$ms_git; return "$c"; }
+ms_liste() { ms_lancer "$ms_dir64"; local c=$?; ms_g64=$ms_git; ms_r64=$ms_recap; return "$c"; }
+ms_erreurs=""
+chrono_alterne ms_scalaire ms_liste; ms_d1=$chrono_a; ms_d64=$chrono_b; ms_codes=$chrono_codes
+echo "  mesure C-03 : 300 issues, 200 besoins : scalaire $ms_d1 ms ($ms_g1 appels Git), listes de 64 besoins $ms_d64 ms ($ms_g64 appels Git), rapport $((ms_d64 * 100 / ms_d1)) centièmes (seuil 300)"
+verifier "cs04_liste (ca10_c03) : 300 issues de 64 besoins : $ms_d64 ms, au plus 3 fois les $ms_d1 ms des issues scalaires, sans erreur de sortie, récapitulatif présent (codes $ms_codes)" 0 "" test "$ms_d64" -le $((3 * ms_d1)) -a "$ms_codes" = 111111 -a -z "$ms_erreurs" -a "${ms_r64#STATUTS : }" != "$ms_r64"
 verifier "cs04_liste : aucun appel Git de plus pour les listes de 64 besoins ($ms_g64) que pour les issues scalaires ($ms_g1)" 0 "" test "$ms_g64" -le "$ms_g1" -a "$ms_g1" -gt 0
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

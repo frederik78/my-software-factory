@@ -74,7 +74,7 @@ en_tete() { # en_tete <valeur> : une seule ligne (CR, LF et tabulations remplac�
   printf '%s' "$1" | tr '\r\n\t' '   ' | tr -d '[:cntrl:]'
 }
 
-non_ascii() { LC_ALL=C grep -q '[^ -~]' <<< "$1"; } # non_ascii <texte> : vrai si un octet n'est pas ASCII imprimable
+non_ascii() { local LC_ALL=C; case "$1" in *[!\ -~]*) return 0 ;; *) return 1 ;; esac; } # non_ascii <texte> : vrai si un octet n'est pas ASCII imprimable
 
 # rfc2047 <texte> <préfixe> : texte ASCII inchangé ; sinon mots encodés =?UTF-8?B?…?= pliés (saut de ligne + espace), chaque ligne
 # faisant 76 caractères au plus (RFC 2047 §2) : la première compte les <préfixe> caractères qui la précèdent (« Subject: » = 9), les

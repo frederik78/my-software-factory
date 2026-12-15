@@ -471,6 +471,13 @@ verifier "ca28_ligne seulement dans l'arbre de travail : refus d'arbre sale, cod
 gd_ checkout -q -- docs/issues/001-01-x.md 2>/dev/null || git -c user.name=t -c user.email=t@t checkout -q -- docs/issues/001-01-x.md
 verifier "ca28_ligne absente du commit HEAD : l'échec de CA-27 demeure" 1 "bit exécutable changé : scripts/a.sh \(100755 => 100644\)" bx_derniere
 
+# CA-27 : un relevé impossible (git diff --raw en échec) n'est pas lu comme « aucun changement » ; double de git qui n'échoue que sur « diff --raw »
+bx_projet; bx_mode -x scripts/a.sh
+bx_bin="$(mktemp -d "$racine_tmp/bx-git.XXXXXX")"
+printf '#!/bin/sh\n[ "$1 $2" != "diff --raw" ] || exit 128\nexec "%s" "$@"\n' "$(command -v git)" > "$bx_bin/git"; chmod +x "$bx_bin/git"
+bx_derniere_sans_diff() { local s c; s="$(PATH="$bx_bin:$PATH" scripts/fin-issue.sh 001-01 2>&1)"; c=$?; printf '%s\n' "$s" | tail -n 1; return "$c"; }
+verifier_exact "ca27_git diff --raw en échec : le contrôle du bit exécutable échoue, code 1" 1 "FIN-ISSUE ECHEC : relevé du bit exécutable impossible" bx_derniere_sans_diff
+
 # CS-10 : noms de fichiers hostiles et lignes « Mode autorisé » hostiles
 bx_projet
 bx_noms=('a b.sh' 'x$(touch marque).sh' $'e\033s.sh' $'n\nFIN-ISSUE OK 001-01 x.sh')

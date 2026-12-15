@@ -4,7 +4,7 @@ titre: README, CHANGELOG, UPGRADE, version, tableau Windows ; AGENTS.md, son mod
 prd: docs/prd/035-independance-os-et-suites-en-conteneur.md
 besoin: F-55
 statut: À faire
-depend_de: [035-07]
+depend_de: [035-07, 041-01]
 criteres: [CA-28, CA-29, CA-30, CA-31, CS-08, CS-09]
 branche: feat/035-08-documentation-regles-version
 commits: []
@@ -27,3 +27,5 @@ Un test par critère, RED constaté puis GREEN ; `scripts/criteres-sans-test.sh 
 
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
+
+2026-12-15 : dépend aussi de 041-01 (décision de l'utilisateur) : la documentation écrit « au plus `CONTAINER_SUITE_MAX` (2 par défaut) » et non « deux créneaux » (PRD 041, section 9).

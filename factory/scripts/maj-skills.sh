@@ -23,8 +23,11 @@ while IFS= read -r f; do
   case "$d" in */in-progress/*|*/misc/*) continue ;; esac
   if [ -d "$skills/$nom" ]; then
     diff -rq "$d" "$skills/$nom" >/dev/null || { echo "ECART $nom"; ecarts=$((ecarts + 1)); }
-  elif ! printf '%s\n' "$retires" | grep -qx "$nom"; then
-    echo "ABSENT $nom"; absents=$((absents + 1))
+  else
+    case $'\n'"$retires"$'\n' in
+      *$'\n'"$nom"$'\n'*) ;;
+      *) echo "ABSENT $nom"; absents=$((absents + 1)) ;;
+    esac
   fi
 done < <(find "$source_dir/skills" -name SKILL.md | sort)
 echo "SKILLS : $absents absent(s), $ecarts écart(s)"

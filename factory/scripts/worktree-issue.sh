@@ -162,7 +162,9 @@ branche_protegee() { # branche_protegee <branche> : code 0 si c'est main, master
 # APFS confond aussi des lettres hors ASCII avec leur forme ASCII (« maſter », U+017F, ou la ligature « maﬆer » désignent le fichier de `master`) :
 # creer et nettoyer n'acceptent que des noms ASCII, comparés octet par octet (locale C), plutôt qu'une liste d'équivalences Unicode toujours incomplète.
 branche_ascii() { # branche_ascii <branche> : code 0 si le nom n'a que des caractères [A-Za-z0-9._/-]
-  ! printf '%s' "$1" | LC_ALL=C grep -q '[^A-Za-z0-9._/-]'
+  local LC_ALL=C # case, sans tube ni fichier temporaire : un échec de l'un ferait accepter le nom
+  case "$1" in *[!A-Za-z0-9._/-]*) return 1 ;; esac
+  return 0
 }
 
 dossier_sur_branche_protegee() { # dossier_sur_branche_protegee <dossier> : code 0 si un worktree de ce dossier (même inode) a une branche protégée, ou hors ASCII, active

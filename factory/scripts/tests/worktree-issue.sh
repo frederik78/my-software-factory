@@ -109,6 +109,20 @@ verifier "nettoyer --branche après fusion" 0 "supprimé" scripts/worktree-issue
 [ ! -d "$dossier1" ] && ! git show-ref --verify --quiet refs/heads/feat/001-01-x && ok "dossier et branche supprimés" || ko "dossier et branche supprimés"
 verifier "lister" 0 "$nomw-001-02" scripts/worktree-issue.sh lister
 verifier "commande inconnue = 64" 64 "" scripts/worktree-issue.sh danser
+# branche_ascii, extraite du script et lancée par /bin/bash (3.2 sous macOS). « sans_temporaire » : ulimit -f 0, aucun fichier temporaire ne s'écrit (les tubes, si) ;
+# une here-string n'y lance plus grep, et sa négation acceptait tout nom. La garde de texte tient aussi là où bash fait ses here-strings par un tube (bash 5.1+).
+wa_juge() { # wa_juge <normal|sans_temporaire> <nom>
+  /bin/bash -c 'eval "$(sed -n "/^branche_ascii()/,/^}/p" "$1")"
+    ( if [ "$2" = sans_temporaire ]; then trap "" XFSZ; ulimit -f 0; fi
+      if branche_ascii "$3"; then echo accepté; else echo refusé; fi ) 2>/dev/null | cat' _ "$w/scripts/worktree-issue.sh" "$1" "$2"
+}
+verifier_exact "branche_ascii sans temporaire inscriptible : « maſter » refusé" 0 "refusé" wa_juge sans_temporaire "maſter"
+verifier_exact "branche_ascii sans temporaire inscriptible : « feat/a.b_c-1 » accepté" 0 "accepté" wa_juge sans_temporaire "feat/a.b_c-1"
+verifier_exact "branche_ascii : saut de ligne au milieu refusé" 0 "refusé" wa_juge normal $'a\nb'
+verifier_exact "branche_ascii : saut de ligne final refusé" 0 "refusé" wa_juge normal $'a\n'
+verifier_exact "branche_ascii : valeur vide acceptée, comme avant" 0 "accepté" wa_juge normal ""
+verifier_exact "branche_ascii : « maſter » refusé" 0 "refusé" wa_juge normal "maſter"
+verifier_exact "branche_ascii : ni here-string ni tube vers grep" 0 "0" awk '/^branche_ascii\(\)/ { f = 1 } f && (/<<</ || /\|.*grep/) { n++ } f && /^}/ { exit } END { print n + 0 }' "$w/scripts/worktree-issue.sh"
 fi
 
 if section "modèle de branches (develop)" \

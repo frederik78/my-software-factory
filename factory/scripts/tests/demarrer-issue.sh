@@ -121,5 +121,22 @@ dm_avant="$(dm_etat | cksum)"
 verifier_exact "SIGPIPE : précondition, relevé des branches de plus de 300 Ko" 0 "oui" sh -c 'test "$(git for-each-ref --format="%(refname)" refs/heads | wc -c)" -gt 300000 && echo oui'
 verifier_exact "SIGPIPE : refus de creer avec un relevé plus grand que le tampon du tube, aucune ligne de retour incomplet" 1 "DEMARRAGE REFUSÉ 001-01 : Branche protégée dans l'en-tête de l'issue 001-01 (champ « branche ») : rien n'est créé ni déplacé." dm_cmd 001-01
 verifier_exact "SIGPIPE : aucune branche existante supprimée par le retour à l'état d'avant" 0 "$dm_avant" sh -c '{ git for-each-ref --format="%(refname) %(objectname)" refs/heads; git worktree list --porcelain | grep -v "^HEAD "; git rev-list --all --count; git status --porcelain; } | cksum'
+
+# retour_arriere, extraite du script et lancée par /bin/bash avec un git doublé (seule « feat/nouvelle » est apparue depuis le relevé), sans aucun temporaire inscriptible
+# (ulimit -f 0) : une here-string n'y lance plus grep et les branches existantes étaient supprimées. La garde de texte tient aussi là où bash fait ses here-strings par un tube.
+dm_retour() {
+  /bin/bash -c 'eval "$(sed -n "/^retour_arriere()/,/^}/p" "$1")"
+    dossier_de_branche() { :; }
+    neutraliser() { cat; }
+    git() { case "$1" in
+      for-each-ref) printf "%s\n" refs/heads/feat/autre refs/heads/feat/nouvelle refs/heads/main ;;
+      branch) echo "supprimée : $3" >&3 ;;
+    esac; }
+    branches_avant="refs/heads/feat/autre
+refs/heads/main"
+    ( trap "" XFSZ; ulimit -f 0; exec 3>&1; retour_arriere 2>/dev/null ) | cat' _ "$p/scripts/demarrer-issue.sh"
+}
+verifier_exact "retour_arriere sans temporaire inscriptible : seule la branche apparue est supprimée, main et feat/autre restent" 0 "supprimée : feat/nouvelle" dm_retour
+verifier_exact "retour_arriere : ni here-string ni tube vers grep" 0 "0" awk '/^retour_arriere\(\)/ { f = 1 } f && (/<<</ || /\|.*grep/) { n++ } f && /^}/ { exit } END { print n + 0 }' "$p/scripts/demarrer-issue.sh"
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

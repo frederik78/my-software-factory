@@ -138,8 +138,8 @@ if [ -n "$entree" ]; then
     case "$ligne" in
       "TETE "*) tete="${ligne#TETE }" ;;
       "N "*) n="${ligne#N }" ;;
-      "V "*) set -- $ligne; verdicts[$2]="$3" ;;
-      "C "*) set -- $ligne; relus[$2]="$3" ;;
+      "V "*) read -r _ indice valeur <<< "$ligne"; verdicts[$indice]="$valeur" ;;
+      "C "*) read -r _ indice valeur <<< "$ligne"; relus[$indice]="$valeur" ;;
       "RET conf "*) ret_conf="${ligne#RET conf }" ;;
       "RET qual "*) ret_qual="${ligne#RET qual }" ;;
       "RET sec "*) ret_sec="${ligne#RET sec }" ;;

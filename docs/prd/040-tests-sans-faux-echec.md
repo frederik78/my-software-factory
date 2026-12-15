@@ -37,7 +37,7 @@ Relevé par lecture du code ; rien n'a été relancé pour ce document. L'invent
 | C-01 | `suite.sh`, `cs08_cout_borne` | 1 s en secondes entières |
 | C-02 | `verify-clean.sh`, `cs03_cout_borne` | 1 s en secondes entières |
 | C-03 | `statuts.sh`, `cs04_liste` | 3 fois une référence en secondes entières, plancher 1 s (faux échec observé : 5 s pour 3) |
-| C-04 | `statuts.sh`, `cs04_lineaire` | rapport 4,75 (marge annoncée par le test : environ 20 %) |
+| C-04 | `statuts.sh`, `cs04_lineaire` | rapport 4,75 (marge annoncée par le test : environ 20 %) ; porté à 5,5 par 040-03, avec un montage où chaque besoin dépend aussi de deux besoins `Fait` (rapport mesuré : 3,81 seul, 7,55 avec le défaut ; PRD 011 CS-04 et D-75, révisés le 2026-12-15) |
 | C-05 | `statuts.sh`, `cs03_volumes` | 10 s |
 | C-06 | `statuts.sh`, `ca07_cout_neutralisation` | 30 s annoncées dans le titre |
 | C-07 | `statuts.sh`, `cs04_volumes`, `cs04_volume_chaine`, `cs04_volume_cycle` | 40 s, passe à 120 s (RG-15) |

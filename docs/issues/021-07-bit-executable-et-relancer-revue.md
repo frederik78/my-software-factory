@@ -3,7 +3,7 @@ id: 021-07
 titre: Procédures de deliver en scripts : bit exécutable dans fin-issue.sh et relancer-revue.sh
 prd: docs/prd/021-procedures-deliver-en-scripts.md
 besoin: F-42
-statut: En revue
+statut: En cours
 depend_de: [013-06]
 criteres: [CA-27, CA-28, CA-29, CA-30, CA-31, CA-32, CA-33, CA-34, CS-10, CS-11]
 criteres_justification: le contrôle du bit exécutable et relancer-revue.sh se testent sur les mêmes dépôts jetables et partagent leur documentation ; 10 critères, à la limite indicative

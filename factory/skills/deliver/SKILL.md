@@ -120,6 +120,7 @@ Pour chaque constat, décide :
      (notification non configurée) ou 4 (échec de la commande d'envoi), dis-le aussi, avec son message : l'utilisateur n'a pas reçu de courriel.
   Fichier temporaire du corps de la notification : créé par `mktemp` (permissions restreintes), jamais dans le dépôt ; tu le supprimes dans tous les cas : après `notifier.sh`, et aussi quand `notifier.sh` rend 3 ou 4, et quand tu remontes le blocage.
 
+Règles « Risque de sécurité reporté » et « Revue de branche finale » : lis `factory/skills/deliver/reprise-tours.md`.
 - Relancer un tour de revue : scripts/relancer-revue.sh <issue> [--base <commit>] donne le tour, la plage et les relecteurs (règles RG-32 et RG-33 du PRD 013) ; tu lances exactement ceux-là sur cette plage.
 
 ## 5. Terminer : définition de fini

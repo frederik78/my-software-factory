@@ -124,6 +124,8 @@ creneau_prendre() {
 # copie_preparer <dossier de la cible> <commit> <commit court> <durée maximale en minutes> : met dans $copie un dossier temporaire à soi, dont « depot » est un dépôt neuf du
 # commit, avec la configuration locale (ignorée par Git, elle n'entre pas dans le conteneur). Le nom et l'échéance (deux étapes au plus) sont ceux que le nettoyage
 # des orphelins de suite-conteneur.sh reconnaît : la copie d'une suite tuée par KILL est supprimée plus tard.
+# La base de l'issue, résolue dans le dossier de la cible, devient le « develop » de la copie : fin-issue.sh y contrôle le bit exécutable sur la même plage. Sans base
+# résolue, aucune référence n'est créée et fin-issue.sh refuse.
 copie_preparer() {
   local base nom
   base="$(suite_dossier_temporaire)" && nom="$(suite_nom_nouveau)" && mkdir -m 700 "$base/$nom" 2>/dev/null || return 1
@@ -131,6 +133,10 @@ copie_preparer() {
   echo $(($(date +%s) + 2 * ($4 * 60 + 60))) > "$copie/fin" || return 1
   suite_copier_commit "$1" "$copie/depot" "$2" 2>/dev/null || return 1
   git -C "$copie/depot" config core.abbrev "${#3}" || return 1 # le même commit court que dans le dossier de la cible
+  local base_issue
+  if base_issue="$(cd "$1" && . "$(dirname "$chemin_script")/lib-issues.sh" && ref="$(base_par_defaut)" && git merge-base "$2" "$ref" 2>/dev/null)"; then
+    git -C "$copie/depot" update-ref refs/heads/develop "$base_issue" || return 1
+  fi
   [ -f "$1/.factory.local.conf" ] || return 0
   (umask 077; cp "$1/.factory.local.conf" "$copie/depot/.factory.local.conf") && mkdir -p "$copie/depot/.git/info" && echo /.factory.local.conf >> "$copie/depot/.git/info/exclude"
 }

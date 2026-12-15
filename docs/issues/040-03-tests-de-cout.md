@@ -3,7 +3,7 @@ id: 040-03
 titre: Tests de coût à limite large ou en rapport, borne de 120 s, réécriture des PRD 011 et 037
 prd: docs/prd/040-tests-sans-faux-echec.md
 besoin: F-61
-statut: En revue
+statut: En cours
 depend_de: []
 criteres: [CA-09, CA-10, CA-17]
 branche: feat/040-03-tests-de-cout

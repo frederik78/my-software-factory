@@ -69,7 +69,7 @@ retour_arriere() {
   local ref nom dossier_r
   while IFS= read -r ref; do
     [ -n "$ref" ] || continue
-    printf '%s\n' "$branches_avant" | grep -qxF -- "$ref" && continue
+    grep -qxF -- "$ref" <<< "$branches_avant" && continue
     nom="${ref#refs/heads/}"
     dossier_r="$(dossier_de_branche "$nom")"
     if [ -n "$dossier_r" ]; then git worktree remove "$dossier_r" >/dev/null 2>&1 || echo "Retour à l'état d'avant incomplet : dossier non retiré ($(printf '%s' "$dossier_r" | neutraliser))."; fi

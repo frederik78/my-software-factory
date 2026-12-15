@@ -3,7 +3,7 @@ id: 042-01
 titre: Base locale exacte de worktree-issue.sh creer : étiquettes, variantes de casse, --base
 prd: docs/prd/042-base-exacte-worktree-creer.md
 besoin: F-60
-statut: En revue
+statut: En cours
 depend_de: []
 criteres: [CA-01, CA-02, CA-03, CA-04, CS-01]
 branche: feat/042-01-base-locale-exacte

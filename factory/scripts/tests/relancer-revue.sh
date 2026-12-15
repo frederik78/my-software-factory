@@ -163,7 +163,7 @@ done
 verifier_exact "cs11_arguments invalides : aucun fichier marque, état du dépôt identique" 0 "$rr_avant" rr_etat_sans_marque
 fi
 if section "relancer-revue.sh : documentation et lien (CA-34, README et en-têtes)" \
-  factory/README.md factory/scripts/fin-issue.sh factory/scripts/relancer-revue.sh scripts/relancer-revue.sh; then
+  factory/README.md factory/scripts/fin-issue.sh factory/scripts/relancer-revue.sh scripts/relancer-revue.sh factory/skills/deliver/SKILL.md AGENTS.md factory/templates/AGENTS.md; then
 # CA-34 (part livrée avec cette issue) : README, en-têtes des deux scripts, lien ; la ligne de la skill et la ligne de commande des documents d'agents (modèle compris) sont livrées avec 021-06 et 018-04 (zones partagées).
 rr_readme="$(lire_depot "$depot" factory/README.md)"
 rr_ligne_readme="$(printf '%s\n' "$rr_readme" | grep -F '| `scripts/relancer-revue.sh <issue> [--base <commit>]` |')"
@@ -184,5 +184,12 @@ verifier "ca34_AGENTS.md : une ligne de commande décrit relancer-revue.sh (tour
 verifier "ca34_factory/templates/AGENTS.md : la même ligne de commande que AGENTS.md" 0 "" test -n "$rr_la" -a "$rr_la" = "$rr_lm"
 rr_modele_sans="$(printf '%s\n' "$rr_modele" | grep -v -F -e "$rr_ligne_cmd")"
 verifier "ca34_mutation : ligne retirée du modèle, rejetée (le modèle diffère d'AGENTS.md)" 1 "" test -n "$rr_la" -a "$rr_la" = "$(printf '%s\n' "$rr_modele_sans" | grep -F -e "$rr_ligne_cmd")"
+# CA-34 : la ligne de RG-39, à l'identique et une seule fois, dans le noyau de la skill (D-85) ; deux mutations la font échouer.
+rr_ligne_skill='- Relancer un tour de revue : scripts/relancer-revue.sh <issue> [--base <commit>] donne le tour, la plage et les relecteurs (règles RG-32 et RG-33 du PRD 013) ; tu lances exactement ceux-là sur cette plage.'
+rr_noyau="$(lire_fichier_depot "$depot" factory/skills/deliver/SKILL.md)"
+rr_compte_skill() { printf '%s\n' "$1" | grep -cFx -e "$rr_ligne_skill" || :; }
+verifier_exact "ca34_noyau de la skill : la ligne de relancer-revue.sh figure à l'identique, une fois" 0 "1" rr_compte_skill "$rr_noyau"
+verifier_exact "ca34_mutation : « tu lances exactement ceux-là sur cette plage » retiré, la garde échoue" 0 "0" rr_compte_skill "${rr_noyau//tu lances exactement ceux-là sur cette plage/}"
+verifier_exact "ca34_mutation : ligne retirée du noyau, la garde échoue" 0 "0" rr_compte_skill "$(printf '%s\n' "$rr_noyau" | grep -vFx -e "$rr_ligne_skill")"
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

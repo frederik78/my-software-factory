@@ -222,6 +222,27 @@ lire_exacte() { # lire_exacte <référence complète existante> : positionne bas
   case "$nom" in refs/remotes/origin/*) base_amont="${nom#refs/remotes/origin/}" ;; esac
 }
 
+# Expression de révision (develop^, develop~1, develop@{0}) : laissée à git, sauf si son nom de tête n'existe qu'en une autre casse (code 1)
+# ou si git lirait ce nom dans le fichier d'une autre casse (elle part alors du commit de la liste ; @{…} lit un journal : code 1).
+resoudre_expression() { # resoudre_expression <valeur de --base> : positionne base_ref
+  local tete suffixe ref
+  tete="${1%%[~^:]*}"; tete="${tete%%@\{*}"; suffixe="${1#"$tete"}"
+  [ -n "$tete" ] && [ -n "$suffixe" ] || return 0
+  for ref in "refs/heads/$tete" "refs/remotes/$tete" "$tete" "refs/$tete"; do
+    case "$ref" in refs/heads/*|refs/remotes/*) ;; *) continue ;; esac
+    if ref_exacte "$ref"; then
+      lire_exacte "$ref" || return 1
+      if [ "$base_ref" = "$ref" ]; then base_ref="$1"; return 0; fi
+      case "$suffixe" in @*) return 1 ;; esac
+    else
+      ref_confondue "$ref" || continue
+      ref_exacte "refs/tags/$tete" && lire_exacte "refs/tags/$tete" || return 1
+    fi
+    base_ref="$base_ref$suffixe"; base_amont=""
+    return 0
+  done
+}
+
 # Base de creer, lue par nom complet : un nom court peut désigner une étiquette homonyme (PRD 042, RG-01).
 # Positionne base (nom affiché) et base_ref (ce qui est lu par git). Sans valeur : la chaîne de base_par_defaut ; code 1 si aucun maillon n'existe.
 # Avec une valeur : code 1 si git n'y lirait qu'une branche ou un suivi distant d'une autre casse.
@@ -244,7 +265,7 @@ resoudre_base() { # resoudre_base [valeur de --base]
       ref_exacte "refs/tags/$base" || return 1
       lire_exacte "refs/tags/$base"; return
     done
-    return 0
+    resoudre_expression "$base"; return
   fi
   for ref in refs/heads/develop refs/remotes/origin/develop; do
     if ref_exacte "$ref"; then base="${ref#refs/heads/}"; base="${base#refs/remotes/}"; lire_exacte "$ref"; return; fi

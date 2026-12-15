@@ -767,6 +767,22 @@ verifier "ca03_creer --base heads/develop, DEVELOP seule : ni branche ni dossier
 b42_depot tronc && git update-ref refs/remotes/origin/DEVELOP "$b42_1" || ko "ca03_préalable origin/DEVELOP seule, remotes/" "création impossible"
 verifier_exact "ca03_creer --base remotes/origin/develop, seul le suivi origin/DEVELOP existe : code 64" 0 "$(b42_inconnue remotes/origin/develop)" b42_creer --base remotes/origin/develop
 verifier "ca03_creer --base remotes/origin/develop, seul le suivi origin/DEVELOP existe : ni branche ni dossier" 0 "" b42_rien
+# CA-03, décision de l'utilisateur du 2026-12-15 : le nom en tête d'une expression de révision est soumis à la même règle.
+for b42e in 'develop^' 'develop~1' 'develop^{commit}' 'develop@{0}' 'heads/develop^' 'refs/heads/develop~1'; do
+  b42_depot DEVELOP || ko "ca03_préalable DEVELOP seule, expression" "création impossible"
+  verifier_exact "ca03_creer --base $b42e, DEVELOP seule : code 64" 0 "$(b42_inconnue "$b42e")" b42_creer --base "$b42e"
+  verifier "ca03_creer --base $b42e, DEVELOP seule : ni branche ni dossier" 0 "" b42_rien
+done
+for b42e in 'origin/develop^' 'remotes/origin/develop~1'; do
+  b42_depot tronc && git update-ref refs/remotes/origin/DEVELOP "$b42_1" || ko "ca03_préalable origin/DEVELOP seule, expression" "création impossible"
+  verifier_exact "ca03_creer --base $b42e, seul le suivi origin/DEVELOP existe : code 64" 0 "$(b42_inconnue "$b42e")" b42_creer --base "$b42e"
+  verifier "ca03_creer --base $b42e, seul le suivi origin/DEVELOP existe : ni branche ni dossier" 0 "" b42_rien
+done
+b42_depot tronc && git update-ref refs/heads/develop "$b42_1" && git pack-refs --all && b42_2="$(b42g commit-tree -m variante -p "$b42_1" "$b42_1^{tree}")" && git update-ref refs/heads/DEVELOP "$b42_2" || ko "ca03_préalable expression sur une base masquée" "création impossible"
+verifier_exact "ca03_creer --base develop^, develop compactée et DEVELOP en fichier : la base est le parent de develop" 0 "$(b42_cree "$b42_0" "develop^")" b42_creer --base "develop^"
+verifier "ca03_creer --base develop^, develop compactée et DEVELOP en fichier : la branche créée y pointe" 0 "" b42_part_de "$b42_0"
+b42_depot V1 && git tag v1 "$b42_1" || ko "ca02_préalable étiquette v1 et branche V1, expression" "création impossible"
+verifier_exact "ca02_creer --base v1^, étiquette v1 et branche V1 : lue depuis l'étiquette exacte" 0 "$(b42_cree "$b42_0" "v1^")" b42_creer --base "v1^"
 # CS-01 : la valeur de --base est un texte, ni commande, ni motif, ni option. Une branche develop existe (cible d'un motif), et une branche « -x » (cible d'une valeur en tiret).
 b42_depot develop && git update-ref refs/heads/-x "$b42_0" && git update-ref refs/remotes/-x "$b42_0" || ko "cs01_préalable" "création impossible"
 b42_avant="$(b42_refs)"

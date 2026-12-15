@@ -1,4 +1,5 @@
 # PRD 041 : nombre de suites en conteneur réglable
+besoin: F-59
 
 ## En clair
 *Lecture sans contexte : ce bloc résume le document ; les règles et critères qui suivent sont destinés aux tests.*

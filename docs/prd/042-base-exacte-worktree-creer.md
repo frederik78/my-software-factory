@@ -1,4 +1,5 @@
 # PRD 042 : `worktree-issue.sh creer` part toujours de la base exacte
+besoin: F-60
 
 ## En clair
 *Lecture sans contexte : ce bloc résume le document ; les règles et critères qui suivent sont destinés aux tests.*

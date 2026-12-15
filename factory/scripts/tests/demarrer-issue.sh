@@ -107,5 +107,19 @@ for dm_h in main Develop 'feat/a;touch marque' '--upload-pack=x'; do
   verifier "cs03_champ branche « $dm_h » : refus de worktree-issue.sh recopié, code 1" 1 "^DEMARRAGE REFUSÉ 001-01 : (Branche|Le dossier)" dm_cmd 001-01
   verifier_exact "cs03_champ branche « $dm_h » : rien créé, aucun fichier « marque »" 0 "$dm_avant" dm_sans_marque
 done
+
+# Régression SIGPIPE : le relevé des branches (~320 Ko) dépasse le tampon du tube et les branches cherchées sont en tête de liste : un `printf … | grep -q`
+# sous pipefail prend alors des branches existantes pour des branches apparues, et le retour à l'état d'avant les supprime. Le fichier non suivi empêche le retrait du dossier de develop.
+dm_base "En cours"; pr_issue 001-01 "À faire" "" "[]" "" "" "develop"; dm_pret
+printf 'x\n' > non-suivi
+dm_long="$(printf '%0240d' 0)"
+{ printf 'create refs/heads/aaa-existante %s\n' "$(git rev-parse develop)"
+  for n in $(seq 1000 1649); do printf 'create refs/heads/z/%s/%s/%s %s\n' "$dm_long" "$dm_long" "$n" "$(git rev-parse develop)"; done
+} | { garde_git update-ref && git update-ref --stdin; }
+garde_git pack-refs && git pack-refs --all
+dm_avant="$(dm_etat | cksum)"
+verifier_exact "SIGPIPE : précondition, relevé des branches de plus de 300 Ko" 0 "oui" sh -c 'test "$(git for-each-ref --format="%(refname)" refs/heads | wc -c)" -gt 300000 && echo oui'
+verifier_exact "SIGPIPE : refus de creer avec un relevé plus grand que le tampon du tube, aucune ligne de retour incomplet" 1 "DEMARRAGE REFUSÉ 001-01 : Branche protégée dans l'en-tête de l'issue 001-01 (champ « branche ») : rien n'est créé ni déplacé." dm_cmd 001-01
+verifier_exact "SIGPIPE : aucune branche existante supprimée par le retour à l'état d'avant" 0 "$dm_avant" sh -c '{ git for-each-ref --format="%(refname) %(objectname)" refs/heads; git worktree list --porcelain | grep -v "^HEAD "; git rev-list --all --count; git status --porcelain; } | cksum'
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

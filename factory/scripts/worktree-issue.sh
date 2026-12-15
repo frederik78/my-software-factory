@@ -207,7 +207,13 @@ ref_exacte() { # ref_exacte <référence complète> : code 0 si la référence e
 resoudre_base() { # resoudre_base [valeur de --base]
   local ref
   base="${1:-}"; base_ref="$base"
-  [ -z "$base" ] || return 0
+  if [ -n "$base" ]; then
+    # --base : une branche locale puis un suivi distant de ce nom exact l'emportent sur une étiquette ; toute autre valeur est laissée à git.
+    for ref in "refs/heads/$base" "refs/remotes/$base"; do
+      if ref_exacte "$ref"; then base_ref="$ref"; break; fi
+    done
+    return 0
+  fi
   for ref in refs/heads/develop refs/remotes/origin/develop; do
     if ref_exacte "$ref"; then base_ref="$ref"; base="${ref#refs/heads/}"; base="${base#refs/remotes/}"; return 0; fi
   done

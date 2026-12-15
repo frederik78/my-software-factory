@@ -668,6 +668,22 @@ verifier "ca01_creer, étiquette origin/develop ancienne : la branche créée po
 b42_depot tronc && git update-ref refs/remotes/origin/defaut "$b42_1" && git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/defaut && git tag origin/defaut "$b42_0" || ko "ca01_préalable origin/HEAD" "création impossible"
 verifier_exact "ca01_creer, étiquette homonyme de la branche visée par origin/HEAD : la base est le suivi distant" 0 "$(b42_cree "$b42_1" origin/defaut)" b42_creer
 verifier "ca01_creer, étiquette homonyme de la branche visée par origin/HEAD : la branche créée y pointe" 0 "" b42_part_de "$b42_1"
+# CA-02 : --base <nom> avec une branche et une étiquette de même nom : la branche ; sinon la valeur est lue comme avant.
+b42_depot tronc && git branch feat/001-00-x "$b42_1" && git tag feat/001-00-x "$b42_0" || ko "ca02_préalable branche et étiquette" "création impossible"
+verifier_exact "ca02_creer --base, branche locale et étiquette de même nom : la base est la branche" 0 "$(b42_cree "$b42_1" feat/001-00-x)" b42_creer --base feat/001-00-x
+verifier "ca02_creer --base, branche locale et étiquette de même nom : la branche créée pointe sur la branche" 0 "" b42_part_de "$b42_1"
+verifier "ca02_creer --base, branche locale et étiquette de même nom : étiquette inchangée" 0 "" test "$(git rev-parse refs/tags/feat/001-00-x)" = "$b42_0"
+b42_depot tronc && git update-ref refs/remotes/origin/suite "$b42_1" && git tag origin/suite "$b42_0" || ko "ca02_préalable suivi distant et étiquette" "création impossible"
+verifier_exact "ca02_creer --base, suivi distant et étiquette de même nom : la base est le suivi distant" 0 "$(b42_cree "$b42_1" origin/suite)" b42_creer --base origin/suite
+verifier "ca02_creer --base, suivi distant et étiquette de même nom : la branche créée y pointe" 0 "" b42_part_de "$b42_1"
+b42_depot tronc && git tag seule "$b42_0" || ko "ca02_préalable étiquette seule" "création impossible"
+verifier_exact "ca02_creer --base, étiquette sans branche homonyme : acceptée comme avant" 0 "$(b42_cree "$b42_0" seule)" b42_creer --base seule
+b42_depot tronc || ko "ca02_préalable somme de contrôle" "création impossible"
+verifier_exact "ca02_creer --base, somme de contrôle d'un commit : acceptée comme avant" 0 "$(b42_cree "$b42_0" "$b42_0")" b42_creer --base "$b42_0"
+b42_depot develop || ko "ca02_préalable develop^" "création impossible"
+verifier_exact "ca02_creer --base develop^ : acceptée comme avant" 0 "$(b42_cree "$b42_0" "develop^")" b42_creer --base "develop^"
+b42_depot tronc || ko "ca02_préalable HEAD~1" "création impossible"
+verifier_exact "ca02_creer --base HEAD~1 : acceptée comme avant" 0 "$(b42_cree "$b42_0" "HEAD~1")" b42_creer --base "HEAD~1"
 fi
 # PRD 027, issue 027-03 : en-tête, version, CHANGELOG, UPGRADE (CA-10) et fichiers touchés par le besoin (CS-04).
 if section "worktree-issue.sh : documentation, version et périmètre du PRD 027 (issue 027-03)" \

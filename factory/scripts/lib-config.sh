@@ -87,12 +87,13 @@ CONFIG_CLES="$CONFIG_CLES VERSION_FILE"
 VERSION_FILE_DEFAUT=
 
 # Suite en conteneur (PRD 035) : clés nées en anglais, sans ancien nom.
-CONFIG_CLES="$CONFIG_CLES CONTAINER_SUITE CONTAINER_SUITE_CPUS CONTAINER_SUITE_MEMORY CONTAINER_SUITE_TIMEOUT CONTAINER_SUITE_ENGINE"
+CONFIG_CLES="$CONFIG_CLES CONTAINER_SUITE CONTAINER_SUITE_CPUS CONTAINER_SUITE_MEMORY CONTAINER_SUITE_TIMEOUT CONTAINER_SUITE_ENGINE CONTAINER_SUITE_MAX" # CONTAINER_SUITE_MAX (PRD 041) : en dernier
 CONTAINER_SUITE_DEFAUT=no         # yes ou no : la suite complète dans un conteneur jetable
 CONTAINER_SUITE_CPUS_DEFAUT=4     # processeurs du conteneur, 1 à 64
 CONTAINER_SUITE_MEMORY_DEFAUT=3g  # mémoire du conteneur, de 512m à 256g
 CONTAINER_SUITE_TIMEOUT_DEFAUT=60 # durée maximale d'une suite en minutes, 1 à 720
 CONTAINER_SUITE_ENGINE_DEFAUT=auto # moteur : auto, docker ou podman
+CONTAINER_SUITE_MAX_DEFAUT=2      # suites en conteneur en même temps, 1 à 3 (PRD 041)
 
 # config_fichier_valeur <fichier> <clé> : affiche la valeur de la clé dans le fichier ; code 1 si le fichier ou la clé est absent.
 config_fichier_valeur() {
@@ -341,13 +342,27 @@ config_conteneur_memoire() {
   return 64
 }
 
-# config_conteneur_lire : lit et valide les cinq clés de la suite en conteneur (PRD 035, RG-06 à RG-08) ; met dans CONFIG_SUITE la valeur de CONTAINER_SUITE (yes ou no),
-# dans CONFIG_MOTEUR celle de CONTAINER_SUITE_ENGINE (auto, docker ou podman), dans CONFIG_CPUS, CONFIG_MEMOIRE et CONFIG_DUREE (minutes) les trois autres.
+# config_conteneur_max : valide CONTAINER_SUITE_MAX (PRD 041, RG-01, RG-02) : entier en chiffres, sans signe ni zéro initial, de 1 à 3 ; met la valeur dans CONFIG_MAX.
+# Sinon une ligne sans la valeur, code 64. Même discipline de lecture que les autres clés (texte, jamais évalué). La limite haute est CONTAINER_SUITE_MAX_LIMITE.
+CONTAINER_SUITE_MAX_LIMITE=3
+config_conteneur_max() {
+  local LC_ALL=C
+  CONFIG_MAX=""
+  config_valeur_exacte CONTAINER_SUITE_MAX "$CONTAINER_SUITE_MAX_DEFAUT" || return 64
+  case "$CONFIG_VALEUR" in
+    [1-9]) [ "$CONFIG_VALEUR" -le "$CONTAINER_SUITE_MAX_LIMITE" ] && { CONFIG_MAX="$CONFIG_VALEUR"; return 0; } ;;
+  esac
+  echo "CONTAINER_SUITE_MAX invalide : entier de 1 à $CONTAINER_SUITE_MAX_LIMITE attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_MAX)." >&2
+  return 64
+}
+
+# config_conteneur_lire : lit et valide les six clés de la suite en conteneur (PRD 035, RG-06 à RG-08) ; met dans CONFIG_SUITE la valeur de CONTAINER_SUITE (yes ou no),
+# dans CONFIG_MOTEUR celle de CONTAINER_SUITE_ENGINE (auto, docker ou podman), dans CONFIG_CPUS, CONFIG_MEMOIRE et CONFIG_DUREE (minutes) les trois autres, dans CONFIG_MAX celle de CONTAINER_SUITE_MAX (1 à 3).
 # Une seule valeur invalide suffit : une ligne sur la sortie d'erreur, qui ne la recopie pas, et code 64 (échec fermé : jamais lue comme le défaut, comme yes ni comme no).
 # Valeurs exactes, sans ancienne valeur à traduire (« oui » est refusé) ; données non fiables, comparées comme texte, jamais évaluées.
 # Dans le conteneur de suite (FACTORY_EN_CONTENEUR=1, RG-20), CONFIG_SUITE vaut « no », clés validées comme ailleurs : aucune suite n'y relance un conteneur.
 config_conteneur_lire() {
-  CONFIG_SUITE=""; CONFIG_MOTEUR=""; CONFIG_CPUS=""; CONFIG_MEMOIRE=""; CONFIG_DUREE=""
+  CONFIG_SUITE=""; CONFIG_MOTEUR=""; CONFIG_CPUS=""; CONFIG_MEMOIRE=""; CONFIG_DUREE=""; CONFIG_MAX=""
   config_valeur_exacte CONTAINER_SUITE "$CONTAINER_SUITE_DEFAUT" || return 64
   case "$CONFIG_VALEUR" in
     yes|no) CONFIG_SUITE="$CONFIG_VALEUR" ;;
@@ -361,6 +376,7 @@ config_conteneur_lire() {
     auto|docker|podman) CONFIG_MOTEUR="$CONFIG_VALEUR" ;;
     *) echo "CONTAINER_SUITE_ENGINE invalide : auto, docker ou podman attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_ENGINE)." >&2; return 64 ;;
   esac
+  config_conteneur_max || return 64
   ! config_en_conteneur || CONFIG_SUITE=no
 }
 config_en_conteneur() { [ "${FACTORY_EN_CONTENEUR:-}" = 1 ]; } # ce processus tourne-t-il dans le conteneur de suite ?

@@ -1573,34 +1573,70 @@ XEOF
 }
 verifier "cs03_message d'erreur hostile (ESC[31m, sauts de ligne, \$(touch marque), backticks) rapporté tel qu'émis, ligne de la boucle au texte fixe, rien d'évalué ni dans la page" 0 "" b8_cs03
 
-# cs05 : une génération qui échoue immédiatement en permanence donne au plus un lancement et un message par tour, sans accumulation de processus
+# cs05 : une génération qui échoue immédiatement en permanence donne au plus un lancement et un message par tour, sans accumulation de processus.
+# Compté en tours (PRD 040, RG-07, CA-08) : un tour est une attente que la boucle demande entre deux lancements, quelle que soit sa durée.
 b8_enfants() { ps -A -o ppid= -o pid= | awk -v p="$1" '$1 == p' | wc -l | tr -d ' '; } # b8_enfants <pid> : nombre de processus fils
-b8_cs05() {
-  b8_depot; b8_dossier cs05
-  b8_lancer --sortie "$b8_page" --boucle 1
-  b8_attendre 60 test -s "$b8_page" || { b8_arreter; echo "aucune page produite"; return 1; }
-  b8_remplacer_script <<'XEOF'
+b8_tours() { # b8_tours : « sleep » de la boucle doublé, en tête de PATH ($p/b8-bin). Après le premier lancement en échec, chaque attente est notée « A » dans le journal des
+  # lancements (« L »), avec le nombre de processus fils de la boucle ; la 5e dure jusqu'au feu vert du test : la boucle est alors immobile pendant les vérifications.
+  # Sans feu vert à la limite de sécurité (2400 sondages, 120 s au moins), elle laisse la trace d'abandon.
+  b8_journal="$B8_LOG.lancements"; local reel; reel="$(command -v sleep)"; mkdir -p "$p/b8-bin"; : > "$b8_journal.fils"
+  cat > "$p/b8-bin/sleep" <<XEOF
 #!/bin/sh
-echo lancement >> "$B8_LOG.lancements"
-echo "ECHEC-CS05 immédiat" >&2
-exit 1
+[ "\$1" = 1 ] || exec '$reel' "\$@"
+[ -s '$b8_journal' ] || exec '$reel' 0.05
+echo A >> '$b8_journal'
+ps -A -o ppid= | awk -v p="\$PPID" '\$1 == p { n++ } END { print n + 0 }' >> '$b8_journal.fils'
+[ "\$(grep -c A '$b8_journal')" -ge 5 ] || exec '$reel' 0.05
+: > '$b8_journal.immobile'; i=0
+while [ ! -e '$b8_journal.feu' ]; do [ "\$i" -lt 2400 ] || { : > '$b8_journal.abandon'; exit 0; }; '$reel' 0.05; i=\$((i + 1)); done
 XEOF
-  b8_attendre 60 test -s "$B8_LOG.lancements" || { b8_arreter; echo "aucun lancement du script en échec"; return 1; }
-  local i=0 n max=0 debut fin vivante
-  debut="$(wc -l < "$B8_LOG.lancements" | tr -d ' ')"
-  while [ "$i" -lt 25 ]; do n="$(b8_enfants "$b8_pid")"; [ "$n" -le "$max" ] || max="$n"; i=$((i + 1)); sleep 0.2; done
-  fin="$(wc -l < "$B8_LOG.lancements" | tr -d ' ')"
-  kill -0 "$b8_pid" 2>/dev/null; vivante=$?
-  b8_arreter
-  [ "$vivante" -eq 0 ] || { echo "la boucle s'est arrêtée"; return 1; }
-  [ $((fin - debut)) -ge 2 ] && [ $((fin - debut)) -le 6 ] || { echo "$((fin - debut)) lancements en 5 s (attendu : 2 à 6, un par tour)"; return 1; }
-  [ "$max" -le 1 ] || { echo "jusqu'à $max processus fils de la boucle en même temps"; return 1; }
-  n="$(wc -l < "$B8_LOG.lancements" | tr -d ' ')"
+  chmod +x "$p/b8-bin/sleep"
+}
+b8_cinq_tours() { [ -e "$b8_journal.immobile" ] || [ "$(grep -c L "$b8_journal")" -ge 7 ] || ! kill -0 "$b8_pid" 2>/dev/null; } # 5e tour atteint, ou déjà trop de lancements
+b8_cs05_verdict() { # b8_cs05_verdict : état de la boucle immobile à son 5e tour
+  local suite n=5
+  kill -0 "$b8_pid" 2>/dev/null || { echo "la boucle s'est arrêtée"; return 1; }
+  suite="$(tr -d '\n' < "$b8_journal" | head -c 40)"
+  [ "$suite" = LALALALALA ] || { echo "lancements (L) et attentes (A) : $suite (attendu : LALALALALA, un lancement par tour)"; return 1; }
+  [ ! -e "$b8_journal.abandon" ] || { echo "le 5e tour a abandonné à sa limite de sécurité"; return 1; }
+  [ "$(sort -u "$b8_journal.fils")" = 1 ] || { echo "processus fils de la boucle par tour : $(tr '\n' ' ' < "$b8_journal.fils")(attendu : le seul « sleep »)"; return 1; }
   [ "$(b8_erreurs)" = "$n" ] || { echo "$(b8_erreurs) ligne(s) d'erreur de la boucle pour $n lancements"; return 1; }
   [ "$(grep -c . "$racine_tmp/b8.err")" = $((2 * n)) ] || { echo "sortie d'erreur de $(grep -c . "$racine_tmp/b8.err") lignes pour $n lancements (attendu : 2 par lancement)"; return 1; }
   [ "$(ls -A "$b8_d")" = d.html ] || { echo "autre fichier dans le dossier de sortie : $(ls -A "$b8_d" | tr '\n' ' ')"; return 1; }
 }
-verifier "cs05_échec immédiat permanent : un lancement et une ligne d'erreur par tour (au plus 6 en 5 tours), aucun processus accumulé, aucun fichier ajouté" 0 "" b8_cs05
+b8_cs05() { # b8_cs05 [bloque] [sondages de l'attente des 5 tours] : « bloque » : la génération en échec ne finit pas d'elle-même (cas CS-02)
+  local r=0 q
+  b8_depot; b8_dossier cs05; b8_tours; rm -f "$b8_journal" "$b8_journal".{immobile,feu,abandon,generation}
+  PATH="$p/b8-bin:$PATH" b8_lancer --sortie "$b8_page" --boucle 1
+  b8_attendre 600 test -s "$b8_page" || { b8_arreter; echo "préparation : aucune page produite à la limite de sécurité"; return 1; }
+  b8_remplacer_script <<'XEOF'
+#!/bin/sh
+echo L >> "$B8_LOG.lancements"
+echo "ECHEC-CS05 immédiat" >&2
+if [ -n "${B8_BLOQUE:-}" ] && [ ! -e "$B8_LOG.lancements.feu" ]; then
+  echo $$ > "$B8_LOG.lancements.generation"; i=0
+  while [ ! -e "$B8_LOG.lancements.feu" ] && [ "$i" -lt 2400 ]; do sleep 0.05; i=$((i + 1)); done
+fi
+exit 1
+XEOF
+  b8_attendre 600 test -s "$b8_journal" || { b8_arreter; echo "préparation : aucun lancement du script en échec à la limite de sécurité"; return 1; }
+  if b8_attendre "${1:-600}" b8_cinq_tours; then b8_cs05_verdict || r=1
+  else echo "limite de sécurité atteinte en attendant 5 tours de la boucle : $(tr -d '\n' < "$b8_journal")"; r=1; fi
+  b8_restants="$(b8_descendants "$b8_pid") $(cat "$b8_journal.generation" 2>/dev/null)"
+  b8_arreter; : > "$b8_journal.feu"
+  for q in $b8_restants; do attendre_securite "la fin du processus $q de la boucle" processus_fini "$q" || r=1; done
+  return "$r"
+}
+verifier "cs05_ca08_échec immédiat permanent : sur 5 tours, un lancement et une ligne d'erreur par tour (au plus 6), aucun processus accumulé, aucun fichier ajouté" 0 "" b8_cs05
+# cs02 (PRD 040) : une génération qui ne finit pas (limite des 5 tours abrégée ici) : le cas échoue en le disant, et ni boucle ni génération ne reste.
+b8_cs02_boucle() {
+  local sortie
+  B8_BLOQUE=1; export B8_BLOQUE
+  sortie="$(b8_cs05 10 2>&1)" && { unset B8_BLOQUE; echo "le cas réussit malgré la génération bloquée"; return 1; }
+  unset B8_BLOQUE
+  [ "$sortie" = "limite de sécurité atteinte en attendant 5 tours de la boucle : L" ] || { echo "sortie : $sortie"; return 1; }
+}
+verifier "cs02_boucle interrompue par sa limite de sécurité : le cas échoue en le disant, sans processus restant ni écriture hors du dossier temporaire" 0 "" b8_cs02_boucle
 
 echo
 fi
@@ -1610,6 +1646,7 @@ fi
 # PRD 008 / issue 008-03 : coût de la boucle (Git), documentation, version, inventaire des cas et non-régression.
 # Projet jetable et `git` de comptage pour CA-11 ; les autres cas lisent le dépôt (lire_depot) ; les comparaisons avec l'historique sont faites seulement avec Git.
 if section "dashboard.sh --boucle : coût Git, documentation, version, tests regroupés et non-régression (PRD 008, issue 008-03)" \
+  docs/prd/008-boucle-dashboard-code-a-jour.md \
   AGENTS.md docs/issues/008-03-cout-documentation-version.md factory/CHANGELOG.md factory/README.md factory/UPGRADE.md factory/VERSION \
   factory/assets/pico.classless.min.css factory/scripts factory/scripts/dashboard.sh factory/scripts/etat-issues.sh factory/scripts/lib-besoins.sh \
   factory/scripts/lib-config.sh factory/scripts/lib-constats.sh factory/scripts/lib-dependances.sh factory/scripts/lib-fusion.sh \
@@ -1703,11 +1740,34 @@ b3_entete_suite="$(lire_suite_depot "$depot" | head -n 60)"
 for b3_e in GIT_CONFIG_GLOBAL GIT_CONFIG_SYSTEM HOME; do
   verifier "ca14_$b3_e isolé en tête de la suite (aucune configuration de l'utilisateur lue)" 0 "" b3_motif "$b3_entete_suite" "^export (.* )?$b3_e="
 done
+# PRD 008 CA-14, réécrit par le PRD 040 (CA-16) : aucun cas qui réussit n'attend 30 s. Un sondage ou une boucle de 30 s ou plus n'est accepté que comme limite de sécurité
+# (au moins 120 s, soit 600 sondages de 0,2 s) dont l'expiration fait échouer le cas ; ni pause fixe ni boucle comptée de 30 s ou plus.
 # Le seul « sleep 30 » est celui du contrôle de statuts doublé de ca09 (B8_LENT) : il est tué par le signal que le cas envoie, il n'est jamais attendu jusqu'au bout.
-verifier "ca14_durées bornées : toute boucle valide est lancée à 1 s, aucun sondage au-delà de 100 fois 0,2 s, aucune attente de 30 s" 0 "" bash -c '
-  ! grep -E -e "--boucle [0-9]+" <<<"$1" | grep -vE -e "--boucle (1|0|abc)( |$|\")" | grep -q . || { echo "boucle à plus de 1 s"; exit 1; }
-  ! grep -oE "b8_attendre [0-9]+" <<<"$1" | awk "\$2 > 100 { f = 1 } END { exit !f }" || { echo "sondage trop long"; exit 1; }
-  ! grep -v "B8_LENT" <<<"$1" | grep -qE "sleep [0-9]*[3-9][0-9]\b" || { echo "sleep de 30 s ou plus"; exit 1; }' _ "$b3_cas"
+b3_attentes_bornees() { # b3_attentes_bornees <texte des cas> : faux, avec la ligne en cause, à la première attente refusée
+  printf '%s\n' "$1" | LC_ALL=C awk '
+    function refus(raison) { print raison " : " substr($0, 1, 160); exit 1 }
+    /^[ \t]*#/ { next }
+    /--boucle [0-9]+/ { l = $0; while (match(l, /--boucle [0-9]+/)) { if (substr(l, RSTART + 9, RLENGTH - 9) + 0 > 1) refus("boucle à plus de 1 s"); l = substr(l, RSTART + RLENGTH) } }
+    !/B8_LENT/ { l = $0; while (match(l, /sleep [0-9]+(\.[0-9]+)?/)) { if (substr(l, RSTART + 6, RLENGTH - 6) + 0 >= 30) refus("pause de 30 s ou plus"); l = substr(l, RSTART + RLENGTH) } }
+    /while \[ "\$[a-z]+" -lt [0-9]+ \]/ && /sleep [0-9]/ {
+      match($0, /-lt [0-9]+/); n = substr($0, RSTART + 4, RLENGTH - 4); match($0, /sleep [0-9.]+/); if (n * substr($0, RSTART + 6, RLENGTH - 6) >= 30) refus("boucle comptée de 30 s ou plus") }
+    match($0, /b8_attendre [0-9]+/) {
+      n = substr($0, RSTART + 12, RLENGTH - 12) + 0
+      if (n >= 150 && n < 600) refus("sondage de 30 s ou plus sous la limite de sécurité de 120 s")
+      if ($0 !~ /\|\|[ \t]*(\{.*)?return 1/ && $0 !~ /; local r=\$\?/) refus("attente dont l\047expiration ne fait pas échouer le cas")
+    }'
+}
+verifier "ca14_ca16_durées bornées : toute boucle valide est lancée à 1 s, aucun cas qui réussit n'attend 30 s" 0 "" b3_attentes_bornees "$b3_cas"
+# ca16 : le contrôle lui-même, sur des lignes écrites pour lui (les mots sont dans des variables pour ne pas être pris pour des attentes de cette section)
+b3_a8=b8_attendre; b3_s=sleep; b3_w=while; b3_b=--boucle
+verifier "ca16_une limite de sécurité d'au moins 120 s dont l'expiration fait échouer le cas est acceptée" 0 "" b3_attentes_bornees "  $b3_a8 600 test -s x || { echo non; return 1; }"
+for b3_m in "  $b3_s 30" "  $b3_s 120" "  $b3_a8 150 test -s x || return 1" "  $b3_a8 599 test -s x || return 1" "  $b3_a8 600 false || true" "  $b3_a8 600 false; true" \
+  "  $b3_w [ \"\$i\" -lt 150 ]; do i=\$((i + 1)); $b3_s 0.2; done" "  scripts/dashboard.sh $b3_b 30"; do
+  verifier "ca16_un cas réussi qui peut attendre 30 s est refusé : $b3_m" 1 "" b3_attentes_bornees "$b3_m"
+done
+b3_prd="$(lire_depot "$depot" docs/prd/008-boucle-dashboard-code-a-jour.md | grep '^- \*\*CA-14\*\*')"
+verifier "ca16_PRD 008 CA-14 : le texte dit « aucun cas qui réussit n'attend 30 s »" 0 "" b3_a "$b3_prd" "aucun cas qui réussit n'attend 30 s"
+verifier "ca16_PRD 008 CA-14 : l'ancien « aucun cas n'attend 30 s » a disparu" 1 "" b3_a "$b3_prd" "aucun cas n'attend 30 s"
 
 # ca15 : la liste des cas de lecture de textes qui citaient l'ancienne phrase est justifiée dans l'issue, et plus aucun cas ne la cite.
 b3_issue="$(lire_depot "$depot" docs/issues/008-03-cout-documentation-version.md)"

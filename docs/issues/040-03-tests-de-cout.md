@@ -3,12 +3,12 @@ id: 040-03
 titre: Tests de coût à limite large ou en rapport, borne de 120 s, réécriture des PRD 011 et 037
 prd: docs/prd/040-tests-sans-faux-echec.md
 besoin: F-61
-statut: En revue
+statut: Fait
 depend_de: []
 criteres: [CA-09, CA-10, CA-17]
 branche: feat/040-03-tests-de-cout
-commits: []
-revue:
+commits: [2d80144, 0ec4472, 98565e0, 6208242, 52fa1a4, 4bd402f, b252aad, bc301ec, bdcd2c1, 0710a82, 11c1448, bed6a0f, 8c5ea5c, eb211d5, 7e26b9c]
+revue: docs/reviews/040-03.md
 ---
 
 ## Objectif
@@ -45,3 +45,4 @@ Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 | C-08 | 12985 | 13265 | 62444 à 63028 | 40 s |
 
 Limites : C-04 passe de 4,75 à 5,5 avec un montage modifié (le défaut de référence ne dépassait pas 4,75 sous gawk), écart avec le PRD 011 CS-04 à décider par l'utilisateur. Le test de 037 CS-04 n'existe pas encore (il naîtra avec 120 s).
+- 2026-12-15 : FIN-ISSUE OK 040-03 7e26b9c : 7951 tests, 0 échec, 0 ignoré ; suite en conteneur

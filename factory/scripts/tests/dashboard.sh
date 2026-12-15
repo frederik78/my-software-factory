@@ -1470,7 +1470,7 @@ b8_en_attente() { # b8_en_attente : la boucle n'a qu'un descendant, sa commande 
 b8_interrompre() { # b8_interrompre <signal> <attente|generation|echec> [umask] : boucle arrêtée par le signal dans la phase ; b8_code, b8_survivants (pids encore vivants)
   b8_depot; b8_dossier "$2"; b8_lenteur
   local intervalle=1 umask_avant tous q; umask_avant="$(umask)"
-  [ "$2" != attente ] || intervalle=30 # attente longue : le signal arrive pendant l'attente, jamais pendant la génération suivante
+  [ "$2" != attente ] || intervalle=600 # attente qui ne finit pas d'elle-même avant la limite de sécurité : le signal arrive pendant elle, et une attente non arrêtée reste un survivant
   [ -z "${3:-}" ] || umask "$3"
   b8_lancer --sortie "$b8_page" --boucle "$intervalle"
   umask "$umask_avant"

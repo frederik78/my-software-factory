@@ -632,6 +632,43 @@ f9_cas master MASTER && f9_distant "$f9_d" "master:$f9_w" "MASTER:$f9_b" && git 
 git -C "$f9_p" checkout -q -b autre "$f9_w" # HEAD contient la branche, pour que « git branch -d » la supprime ; la master locale ne la contient pas
 verifier "ca09_nettoyer : fusionnée dans la master du distant (variante à côté) : supprimée, code 0" 0 "" eval '[ "$(f9_nettoyer | head -n 1)" = "0 supprimé : $f9_p-001-01" ] && [ ! -e "$f9_p-001-01" ] && ! git -C "$f9_p" rev-parse -q --verify refs/heads/feat/f >/dev/null'
 fi
+# PRD 042, issue 042-01 : creer part de la branche exacte, jamais d'une étiquette homonyme ni d'une variante de casse locale.
+if section "worktree-issue.sh : base locale exacte de creer (PRD 042, issue 042-01)" \
+  docs/prd/1.md factory/scripts/lib-issues.sh factory/scripts/statuts.table factory/scripts/worktree-issue.sh scripts/worktree-issue.sh; then
+b42g() { garde_git b42g "$@" || return $?; git -c user.name=t -c user.email=t@t -c commit.gpgsign=false "$@"; }
+# b42_depot <branche> : dépôt jetable sans origin, deux commits sur <branche>. Positionne b42_p (dossier), b42_0 (commit ancien), b42_1 (commit de la branche).
+b42_depot() {
+  b42_p="$(nouveau_projet)"; cd "$b42_p" || exit 1
+  garde_git b42_depot || return $?
+  git init -q -b "$1" . && issue_id "$b42_p" 001-01 "À faire" docs/prd/1.md "[CA-1]" "[]" && git add -A && b42g commit -qm ancien || return 1
+  b42_0="$(git rev-parse HEAD)"
+  b42g commit -q --allow-empty -m courant || return 1
+  b42_1="$(git rev-parse HEAD)"
+  b42_p="$(pwd -P)"
+}
+b42_creer() { # b42_creer [--base <valeur>] : « code » puis la dernière ligne de la sortie de creer 001-01
+  local r c; r="$(scripts/worktree-issue.sh creer 001-01 "$@" 2>&1)"; c=$?
+  printf '%s %s' "$c" "${r##*$'\n'}"
+}
+b42_cree() { printf '0 base    : %s  (%s)' "$1" "$2"; } # b42_cree <commit> <base affichée>
+b42_part_de() { [ "$(git rev-parse -q --verify refs/heads/feat/001-01-x)" = "$1" ] && [ "$(git -C "$b42_p-001-01" rev-parse HEAD)" = "$1" ]; }
+b42_rien() { [ -z "$(git for-each-ref refs/heads/feat)" ] && [ ! -e "$b42_p-001-01" ]; }
+b42_inconnue() { printf '64 Base inconnue : %s' "$1"; }
+# CA-01 : étiquette du nom de la base sur un commit ancien, pour chaque maillon de la chaîne par défaut.
+for b42n in develop main master; do
+  b42_depot "$b42n" && git tag "$b42n" "$b42_0" || ko "ca01_préalable $b42n" "création impossible"
+  verifier_exact "ca01_creer, étiquette $b42n ancienne : la ligne base affiche le commit de la branche $b42n" 0 "$(b42_cree "$b42_1" "$b42n")" b42_creer
+  verifier "ca01_creer, étiquette $b42n ancienne : la branche créée pointe sur la branche $b42n" 0 "" b42_part_de "$b42_1"
+  verifier "ca01_creer, étiquette $b42n ancienne : étiquette inchangée" 0 "" test "$(git rev-parse "refs/tags/$b42n")" = "$b42_0"
+done
+# Maillons distants (suivi posé à la main, sans origin : aucun fetch).
+b42_depot tronc && git update-ref refs/remotes/origin/develop "$b42_1" && git tag origin/develop "$b42_0" || ko "ca01_préalable origin/develop" "création impossible"
+verifier_exact "ca01_creer, étiquette origin/develop ancienne : la base est le suivi distant" 0 "$(b42_cree "$b42_1" origin/develop)" b42_creer
+verifier "ca01_creer, étiquette origin/develop ancienne : la branche créée pointe sur le suivi distant" 0 "" b42_part_de "$b42_1"
+b42_depot tronc && git update-ref refs/remotes/origin/defaut "$b42_1" && git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/defaut && git tag origin/defaut "$b42_0" || ko "ca01_préalable origin/HEAD" "création impossible"
+verifier_exact "ca01_creer, étiquette homonyme de la branche visée par origin/HEAD : la base est le suivi distant" 0 "$(b42_cree "$b42_1" origin/defaut)" b42_creer
+verifier "ca01_creer, étiquette homonyme de la branche visée par origin/HEAD : la branche créée y pointe" 0 "" b42_part_de "$b42_1"
+fi
 # PRD 027, issue 027-03 : en-tête, version, CHANGELOG, UPGRADE (CA-10) et fichiers touchés par le besoin (CS-04).
 if section "worktree-issue.sh : documentation, version et périmètre du PRD 027 (issue 027-03)" \
   backlog.md docs/issues/ docs/x.md factory/CHANGELOG.md factory/UPGRADE.md factory/VERSION factory/init-projet.sh factory/prompts/developer.md factory/sync.sh factory/scripts/criteres-sans-test.sh factory/scripts/lib-issues.sh factory/scripts/tests/* factory/scripts/worktree-issue.sh scripts/criteres-sans-test.sh scripts/worktree-issue.sh; then

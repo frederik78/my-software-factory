@@ -194,6 +194,33 @@ etat_branche() { # etat_branche <branche> : code 0 = la branche exacte existe, 1
   return "$variante"
 }
 
+# Appartenance exacte à la liste des références (fichiers ou compactées), en texte littéral : ni motif, ni tube, ni here-string. Liste illisible : la référence est absente.
+ref_exacte() { # ref_exacte <référence complète> : code 0 si la référence existe sous ce nom exact
+  local liste
+  liste="$(git for-each-ref --format='%(refname)' refs/heads refs/remotes)" || return 1
+  case $'\n'"$liste"$'\n' in *$'\n'"$1"$'\n'*) return 0 ;; esac
+  return 1
+}
+
+# Base de creer, lue par nom complet : un nom court peut désigner une étiquette homonyme (PRD 042, RG-01).
+# Positionne base (nom affiché) et base_ref (ce qui est lu par git). Sans valeur : la chaîne de base_par_defaut ; code 1 si aucun maillon n'existe.
+resoudre_base() { # resoudre_base [valeur de --base]
+  local ref
+  base="${1:-}"; base_ref="$base"
+  [ -z "$base" ] || return 0
+  for ref in refs/heads/develop refs/remotes/origin/develop; do
+    if ref_exacte "$ref"; then base_ref="$ref"; base="${ref#refs/heads/}"; base="${base#refs/remotes/}"; return 0; fi
+  done
+  if ref="$(git symbolic-ref --quiet refs/remotes/origin/HEAD 2>/dev/null)"; then
+    base_ref="$ref"; base="${ref#refs/remotes/}"; return 0
+  fi
+  for base in main master; do
+    base_ref="refs/heads/$base"
+    ref_exacte "$base_ref" && return 0
+  done
+  return 1
+}
+
 # Dossier réel attendu d'un dossier cible : le dossier du conteneur, résolu, suivi du nom.
 chemin_attendu() { # chemin_attendu <dossier>
   printf '%s/%s' "$(cd "$(dirname "$1")" && pwd -P)" "$(basename "$1")"
@@ -237,8 +264,8 @@ case "$commande" in
       echo "Branche hors ASCII (lettres, chiffres, « . », « _ », « / », « - ») dans l'en-tête de l'issue $id (champ « branche ») : elle pourrait désigner main, master ou develop sur ce système de fichiers ; rien n'est créé ni déplacé." >&2; exit 1
     fi
     mise_a_jour
-    base="${base:-$(base_par_defaut)}" || { echo "Aucune base trouvée (develop, origin/develop, origin/HEAD, main, master) : passez --base." >&2; exit 64; }
-    git rev-parse --verify --quiet "$base^{commit}" >/dev/null || { echo "Base inconnue : $base" >&2; exit 64; }
+    resoudre_base "$base" || { echo "Aucune base trouvée (develop, origin/develop, origin/HEAD, main, master) : passez --base." >&2; exit 64; }
+    git rev-parse --verify --quiet "$base_ref^{commit}" >/dev/null || { echo "Base inconnue : $base" >&2; exit 64; }
     etat_branche "$branche"; etat=$?
     if [ "$(git rev-parse --abbrev-ref HEAD)" = "$branche" ] || [ "$etat" -eq 0 ]; then
       echo "La branche $branche existe déjà : reprenez-la (git worktree add <dossier> $branche) ou supprimez-la." >&2; exit 1
@@ -253,7 +280,7 @@ case "$commande" in
     fi
     [ ! -e "$dossier" ] || { echo "Le dossier existe déjà : $dossier" >&2; exit 1; }
     avertir_retard "$base"
-    git worktree add -q -b "$branche" "$dossier" "$base" || exit 1
+    git worktree add -q -b "$branche" "$dossier" "$base_ref" || exit 1
     if conteneur_bare >/dev/null; then
       if [ -x "$dossier/factory/sync.sh" ]; then
         "$dossier/factory/sync.sh" >/dev/null || { echo "factory/sync.sh a échoué dans $dossier." >&2; exit 1; }
@@ -265,7 +292,7 @@ case "$commande" in
     fi
     echo "dossier : $dossier"
     echo "branche : $branche"
-    echo "base    : $(git rev-parse "$base")  ($base)"
+    echo "base    : $(git rev-parse "$base_ref")  ($base)"
     ;;
   nettoyer)
     id="${1:-}"; [ -n "$id" ] || usage; shift

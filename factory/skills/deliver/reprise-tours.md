@@ -19,3 +19,7 @@ Annexe du skill `deliver` : reprise après revue, ordre des commits de la sessio
 - Itération 1 : `<base>..HEAD`.
 - Tour intermédiaire : `<commit relu>..HEAD` et les constats ouverts du tableau, le commit relu étant lu par toi dans la ligne `Commit relu :` du fichier de revue, jamais dans un rapport ; mutations limitées aux garde-fous de ce diff. Si ce commit n'est pas un ancêtre de `HEAD` descendant de `<base>` (réécriture), ou si la ligne est absente, le tour relit `<base>..HEAD`.
 - Tour final : quand un tour intermédiaire rend `APPROUVÉ` (verdict global), relis `<base>..HEAD`, en mode `unique` comme en mode `parallele`, compté comme D-55 (revue n° `MAX_ITERATIONS_REVUE` + 1 au plus) ; omis si le tour qui approuve relisait déjà toute la plage au même `HEAD`.
+
+**Risque de sécurité reporté** (ou dit « non exploitable aujourd'hui », « provisoire ») : décision de l'utilisateur, jamais du relecteur. La décision est consignée au backlog, et la dépendance dans `depend_de` de toute issue exposant ce risque, pour qu'elle ne parte pas avant sa correction.
+
+**Revue de branche finale** (`/code-review`) : le brief ne contient pas la liste des mineurs connus ; le relecteur ne garde que les décisions de l'utilisateur à respecter.

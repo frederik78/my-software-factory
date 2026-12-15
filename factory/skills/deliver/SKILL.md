@@ -120,9 +120,7 @@ Pour chaque constat, décide :
      (notification non configurée) ou 4 (échec de la commande d'envoi), dis-le aussi, avec son message : l'utilisateur n'a pas reçu de courriel.
   Fichier temporaire du corps de la notification : créé par `mktemp` (permissions restreintes), jamais dans le dépôt ; tu le supprimes dans tous les cas : après `notifier.sh`, et aussi quand `notifier.sh` rend 3 ou 4, et quand tu remontes le blocage.
 
-**Risque de sécurité reporté** (ou dit « non exploitable aujourd'hui », « provisoire ») : décision de l'utilisateur, jamais du relecteur. La décision est consignée au backlog, et la dépendance dans `depend_de` de toute issue exposant ce risque, pour qu'elle ne parte pas avant sa correction.
-
-**Revue de branche finale** (`/code-review`) : le brief ne contient pas la liste des mineurs connus ; le relecteur ne garde que les décisions de l'utilisateur à respecter.
+- Relancer un tour de revue : scripts/relancer-revue.sh <issue> [--base <commit>] donne le tour, la plage et les relecteurs (règles RG-32 et RG-33 du PRD 013) ; tu lances exactement ceux-là sur cette plage.
 
 ## 5. Terminer : définition de fini
 L'issue n'est close (transition de clôture de la table, `scripts/statuts.sh --table`) que si TOUT est vrai :

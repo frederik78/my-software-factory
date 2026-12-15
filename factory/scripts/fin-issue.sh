@@ -109,6 +109,10 @@ echo "Commit vérifié : $commit"
 base_ref="$(base_par_defaut)" && base_issue="$(git merge-base HEAD "$base_ref" 2>/dev/null)" || echec "base de l'issue introuvable (contrôle du bit exécutable)"
 notes_issue="$(git show "HEAD:./$fichier" 2>/dev/null | awk '/^## / { dans = ($0 == "## Notes"); next } dans')"
 modes_raisons=(); modes_autorises=0; modes_en_trop=0
+# Dans un fichier : le code de sortie d'une substitution de processus serait ignoré, et un diff en échec lu comme « aucun changement ».
+releve_modes="$(mktemp "${TMPDIR:-/tmp}/fin-issue-modes.XXXXXX")" || echec "relevé du bit exécutable impossible"
+trap 'rm -f "$releve_modes"' EXIT
+git diff --raw -z --no-renames --no-ext-diff "$base_issue" HEAD -- > "$releve_modes" 2>/dev/null || echec "relevé du bit exécutable impossible"
 while IFS= read -r -d '' meta && IFS= read -r -d '' chemin_mode; do
   # meta = « :<ancien mode> <nouveau mode> <ancien objet> <nouvel objet> <statut> » ; seul le statut M entre 100644 et 100755 compte.
   read -r ancien nouveau _ _ statut_mode <<< "$meta"; ancien="${ancien#:}"
@@ -119,7 +123,8 @@ while IFS= read -r -d '' meta && IFS= read -r -d '' chemin_mode; do
   if [ "${#modes_raisons[@]}" -lt 20 ]; then
     CONSTAT_VALEUR_MAX=200 constat_neutraliser "$chemin_mode"; modes_raisons+=("bit exécutable changé : $neutre ($ancien => $nouveau)")
   else modes_en_trop=$((modes_en_trop + 1)); fi
-done < <(git diff --raw -z --no-renames --no-ext-diff "$base_issue" HEAD -- 2>/dev/null)
+done < "$releve_modes"
+rm -f "$releve_modes"
 
 build=("$dossier_scripts/verify-clean.sh")
 [ "$CONFIG_SUITE" = no ] || build=("$dossier_scripts/suite-conteneur.sh" verifier)

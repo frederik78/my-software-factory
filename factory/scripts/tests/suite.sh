@@ -901,7 +901,7 @@ s13_projet() { # s13_projet <projet> : la suite factice A, B, C, une issue au cr
   s13_abc | s13_ecrire "$1" && issue_id "$1" 001-01 "En cours" docs/prd/001-m.md "[CA-10]" "[]" || return 1
   printf 'void ca10_x() {}\n' > "$1/src/test/A.java"
   printf '%s\n' 'env -u FACTORY_TESTS_EN_COURS bash factory/scripts/tests/run.sh --section B' > "$1/.factory-verify"
-  (cd "$1" && git init -q -b feat/001-01-x . && git add -A && git -c user.name=s -c user.email=s@s commit -qm projet) >/dev/null 2>&1
+  (cd "$1" && git init -q -b feat/001-01-x . && git add -A && git -c user.name=s -c user.email=s@s commit -qm projet && git branch develop) >/dev/null 2>&1 # develop : la base de l'issue pour le contrôle du bit exécutable de fin-issue.sh (PRD 021, RG-33)
 }
 s13_projet "$s13_p" || exit 1
 s13_dans_projet() { (cd "$s13_p" && "$@"); } # s13_dans_projet <commande...> : lancée depuis le projet
@@ -1261,6 +1261,7 @@ d22_fichiers="$d22_fichiers doc-revue-parallele.sh" # fichier de tests ajouté p
 d22_fichiers="$d22_fichiers lancer-suite.sh" # fichier de tests ajouté par 021-01
 d22_fichiers="$d22_fichiers doc-controle-fusion.sh" # fichier de tests ajouté par 018-04
 d22_fichiers="$d22_fichiers fusionner-issue.sh" # fichier de tests ajouté par 021-03
+d22_fichiers="$d22_fichiers relancer-revue.sh" # fichier de tests ajouté par 021-07
 d22_fichiers="$d22_fichiers doc-gitattributes.sh" # fichier de tests ajouté par 035-02
 d22_fichiers="$d22_fichiers suite-conteneur.sh" # fichier de tests ajouté par 035-04
 d22_fichiers="$d22_fichiers valider-rapport.sh" # fichier de tests ajouté par 034-01

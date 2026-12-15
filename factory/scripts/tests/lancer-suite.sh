@@ -688,6 +688,24 @@ lc_date='[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}'
 lc_lancee() { echo "SUITE LANCÉE : $1 $2 sur $lc_court ; journal : $(lc_journal "$1" "$2")"; }
 lc_vide() { [ -z "$(ls -A "$lc_bin/tmp")" ] || { ls -A "$lc_bin/tmp"; return 1; }; }
 
+# CA-27 (PRD 021) : la copie du commit porte la base de l'issue, donc le contrôle du bit exécutable y voit le même changement que dans le dossier de l'issue
+lc_pret
+chmod -x factory/scripts/tests/run.sh; gd_ add -A; gd_ commit -q -m "bit retiré"
+lc_court="$(git rev-parse --short HEAD)"
+(cd "$lc_c/develop" && echo deux > apres.txt && gd_ add -A && gd_ commit -q -m "develop avance après la création de la branche")
+lc_cas27() { # lancer fin-issue 001-01, puis les deux dernières lignes de son journal
+  local j; j="$(lc_journal fin-issue)"
+  lc scripts/lancer-suite.sh lancer fin-issue 001-01 > "$lc_bin/out" 2>&1 || { cat "$lc_bin/out"; return 1; }
+  lc_fini "$j" && lc_libre || { echo "pas fini"; return 1; }
+  tail -n 2 "$j"
+}
+verifier_exact "ca27_lancer fin-issue en conteneur, develop avancé depuis la branche : un bit exécutable retiré par la branche est refusé dans la copie" 0 "FIN-ISSUE ECHEC : bit exécutable changé : factory/scripts/tests/run.sh (100755 => 100644) ; à corriger, ou à lister dans les Notes de l'issue (« Mode autorisé : <chemin> <ancien> => <nouveau> »)
+SUITE FIN : ECHEC (code 1)" lc_cas27
+lc_pret
+for lc_ref in develop main master; do ! git show-ref -q --verify "refs/heads/$lc_ref" || gd_ branch -m "$lc_ref" "sans-base-$lc_ref"; done
+verifier_exact "ca27_lancer fin-issue en conteneur, base de l'issue non résolue : aucune référence créée dans la copie, fin-issue.sh refuse" 0 "FIN-ISSUE ECHEC : base de l'issue introuvable (contrôle du bit exécutable)
+SUITE FIN : ECHEC (code 1)" lc_cas27
+
 # CA-20 : chaque type passe par le conteneur, dans l'ordre de RG-17
 lc_pret
 lc_fin_issue="Commit vérifié : $lc_sha

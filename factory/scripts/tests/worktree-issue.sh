@@ -735,6 +735,31 @@ b42_depot tronc && b42_compacter "tronc:$b42_1" "develop:$b42_0" "DEVELOP:$b42_1
 verifier_exact "ca03_creer --base develop, develop et DEVELOP à des commits différents : la base est develop" 0 "$(b42_cree "$b42_0" develop)" b42_creer --base develop
 b42_depot V1 && git tag v1 "$b42_0" || ko "ca02_préalable étiquette v1 et branche V1" "création impossible"
 verifier_exact "ca02_creer --base v1, étiquette v1 et branche V1 : l'étiquette exacte est acceptée" 0 "$(b42_cree "$b42_0" v1)" b42_creer --base v1
+# CA-03, revue 1 : la base compactée et sa variante en fichier. Une référence en fichier l'emporte sur packed-refs : sous un système insensible, git lit la
+# variante sous le nom exact ; la base reste le commit que la liste donne au nom exact.
+b42_melange() { # b42_melange <référence exacte> <variante> : <référence exacte> compactée sur b42_0, <variante> en fichier sur b42_1
+  b42_depot tronc && git update-ref "$1" "$b42_0" && git pack-refs --all && git update-ref "$2" "$b42_1"
+}
+for b42cas in "develop DEVELOP" "develop DEVELOP --base develop" "develop DEVELOP --base refs/heads/develop" "main MAIN" "master MASTER"; do
+  read -r b42n b42v b42o b42a <<< "$b42cas"
+  b42_melange "refs/heads/$b42n" "refs/heads/$b42v" || ko "ca03_préalable $b42n compactée et $b42v en fichier" "création impossible"
+  b42_avant="$(b42_refs | grep -v refs/heads/feat/)"
+  verifier_exact "ca03_creer $b42o $b42a, $b42n compactée et $b42v en fichier : la base affichée est le commit de $b42n" 0 "$(b42_cree "$b42_0" "${b42a:-$b42n}")" b42_creer $b42o $b42a
+  verifier "ca03_creer $b42o $b42a, $b42n compactée et $b42v en fichier : la branche créée pointe sur $b42n" 0 "" b42_part_de "$b42_0"
+  verifier "ca03_creer $b42o $b42a, $b42n compactée et $b42v en fichier : aucune référence existante changée" 0 "" test "$(b42_refs | grep -v refs/heads/feat/)" = "$b42_avant"
+done
+# Même chose pour un suivi distant, dont le suivi amont de la branche créée est gardé (origin configuré, injoignable : aucun fetch n'aboutit).
+for b42cas in "" "--base origin/develop" "origin/HEAD"; do
+  b42_melange refs/remotes/origin/develop refs/remotes/origin/DEVELOP && git remote add origin "$racine_tmp/b42-absent.git" || ko "ca03_préalable origin/develop compactée et origin/DEVELOP en fichier" "création impossible"
+  b42_nom="${b42cas#--base }"; b42_args="$b42cas"
+  case "$b42cas" in
+    "") b42_nom=origin/develop ;;
+    origin/HEAD) b42_nom=origin/develop; b42_args=""; git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/develop ;;
+  esac
+  verifier_exact "ca03_creer ${b42cas:-sans --base}, origin/develop compactée et origin/DEVELOP en fichier : la base affichée est le commit de origin/develop" 0 "$(b42_cree "$b42_0" "$b42_nom")" b42_creer $b42_args
+  verifier "ca03_creer ${b42cas:-sans --base}, origin/develop compactée et origin/DEVELOP en fichier : la branche créée y pointe" 0 "" b42_part_de "$b42_0"
+  verifier "ca03_creer ${b42cas:-sans --base}, origin/develop compactée et origin/DEVELOP en fichier : suivi amont sur develop d'origin" 0 "" test "$(git config branch.feat/001-01-x.remote) $(git config branch.feat/001-01-x.merge)" = "origin refs/heads/develop"
+done
 # CS-01 : la valeur de --base est un texte, ni commande, ni motif, ni option. Une branche develop existe (cible d'un motif), et une branche « -x » (cible d'une valeur en tiret).
 b42_depot develop && git update-ref refs/heads/-x "$b42_0" && git update-ref refs/remotes/-x "$b42_0" || ko "cs01_préalable" "création impossible"
 b42_avant="$(b42_refs)"

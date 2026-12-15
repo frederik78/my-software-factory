@@ -377,102 +377,159 @@ verifier "ca16_projet sans aucune commande de suite complète, historique : code
 Aucune commande de suite complète : créez .factory-verify (une ligne) ou définissez COMMANDE_VERIFY." docker -- historique
 
 # CA-14 : durée maximale. Un faux « sleep » abrège la seule attente de cette durée (en secondes), et note qu'elle a été demandée : une minute simulée.
+# PRD 040 (CA-06) : aucune durée n'est jugée. Les attentes que le code juste arrête (FAUX_DUREE_LONGUE : la durée maximale, qui donne aussi le feu vert au faux conteneur ;
+# FAUX_SANS_FIN : durées en secondes) ne finissent pas seules ; à la limite de sécurité, 120 s au moins, un double laisse une trace d'abandon que chaque cas refuse
+# (.abandon : le faux conteneur ; .abandon-attente : une attente). « .fin » libère les doubles après un cas interrompu (CS-02).
 sct_projet
 mkdir "$sct_d/temps"; sct_dormir="$(command -v sleep)"
-printf '%s\n' '#!/bin/sh' 'if [ "$1" = "${FAUX_DUREE:-}" ]; then' \
-  '  i=0; while [ ! -e "${FAUX_TERME:-$FAUX_RUN_ATTENTE.pret}" ] && [ "$i" -lt 400 ]; do '"$sct_dormir"' 0.05; i=$((i + 1)); done; exit 0' 'fi' \
-  'if [ "$1" = "${FAUX_DUREE_LONGUE:-}" ]; then echo "$$" > "$FAUX_RUN_ATTENTE"; exec '"$sct_dormir"' 30; fi' \
-  'if [ "$1" = "${FAUX_BORNE:-}" ]; then' \
-  '  i=0; while [ ! -e "$FAUX_MUET_TRACE.pret" ] && [ "$i" -lt 600 ]; do '"$sct_dormir"' 0.05; i=$((i + 1)); done; rm -f "$FAUX_MUET_TRACE.pret"; exit 0' 'fi' \
-  "exec $sct_dormir \"\$@\"" > "$sct_d/temps/sleep"
+cat > "$sct_d/temps/sleep" <<XEOF
+#!/bin/sh
+jusqu_a() { # jusqu_a <fichier> : l'attend, jusqu'à la libération (.fin) ou à la limite de sécurité (trace d'abandon)
+  i=0
+  while [ ! -e "\$1" ]; do
+    [ ! -e "\$FAUX_RUN_ATTENTE.fin" ] || exit 1
+    [ "\$i" -lt 2400 ] || { : > "\$FAUX_RUN_ATTENTE.abandon-attente"; exit 1; }
+    '$sct_dormir' 0.05; i=\$((i + 1))
+  done
+}
+if [ "\$1" = "\${FAUX_DUREE:-}" ]; then
+  echo "\$PPID" > "\$FAUX_RUN_ATTENTE.minuteur"; jusqu_a "\${FAUX_TERME:-\$FAUX_RUN_ATTENTE.pret}"; exit 0
+fi
+sans_fin=""
+case " \${FAUX_SANS_FIN:-} " in *" \$1 "*) echo "\$\$" > "\$FAUX_RUN_ATTENTE.arme-\$1"; sans_fin=1 ;; esac
+if [ "\$1" = "\${FAUX_DUREE_LONGUE:-}" ]; then echo "\$\$" > "\$FAUX_RUN_ATTENTE"; sans_fin=1; fi
+if [ -n "\$sans_fin" ]; then [ ! -e "\$FAUX_RUN_ATTENTE.abandon-attente" ] || exit 1; jusqu_a "\$FAUX_RUN_ATTENTE.jamais"; exit 0; fi
+if [ "\$1" = "\${FAUX_BORNE:-}" ]; then
+  i=0; while [ ! -e "\$FAUX_MUET_TRACE.pret" ]; do [ "\$i" -lt 2400 ] || exit 1; '$sct_dormir' 0.05; i=\$((i + 1)); done; rm -f "\$FAUX_MUET_TRACE.pret"; exit 0
+fi
+exec '$sct_dormir' "\$@"
+XEOF
 chmod +x "$sct_d/temps/sleep"
 sct_att="$sct_d/attente"
-sct_neuf() { rm -f "$sct_att" "$sct_att.pret" "$sct_att.tue" "$sct_att.pid"; }
-sct_mort() { ! kill -0 "$(cat "$1")" 2>/dev/null; } # sct_mort <fichier du numéro de processus>
+sct_neuf() { rm -f "${sct_att:?}" "${sct_att:?}".*; }
+sct_mort() { processus_fini "$(cat "$1")"; } # sct_mort <fichier du numéro de processus>
+sct_numero_lu() { # sct_numero_lu <fichier> : le numéro d'un processus vivant, noté par un double ; sinon échec de préparation, aucun signal à envoyer
+  local n; n="$(cat "$1" 2>/dev/null)"
+  [[ "$n" =~ ^[1-9][0-9]*$ ]] && kill -0 "$n" 2>/dev/null || { echo "préparation : aucun processus vivant noté dans ${1##*/}" >&2; return 1; }
+  echo "$n"
+}
+sct_sans_abandon() {
+  [ ! -e "$sct_att.abandon" ] || { echo "le faux conteneur a abandonné à sa limite de sécurité : il a été attendu au lieu d'être arrêté"; return 1; }
+  [ ! -e "$sct_att.abandon-attente" ] || { echo "une attente a abandonné à sa limite de sécurité : elle a été attendue au lieu d'être arrêtée"; return 1; }
+}
 sct_duree() { # sct_duree <minutes> <secondes attendues> [VARIABLE=valeur...] : le faux conteneur ne finit pas ; verdict, suppression par le nom, rien ne reste, sans attendre le faux conteneur
-  local min="$1" s="$2" code debut=$SECONDS nom; shift 2; sct_neuf
+  local min="$1" s="$2" code nom; shift 2; sct_neuf
   sct "temps docker" "FAUX_DUREE=$s" "FAUX_RUN_ATTENTE=$sct_att" 'FAUX_RUN_SORTIE=partiel\n' ${min:+"FACTORY_CONTAINER_SUITE_TIMEOUT=$min"} "$@" -- verifier; code=$?
   nom="$(sct_noms)"
+  sct_sans_abandon || return 1
   [ "$code" -eq 1 ] && [ "$(cat "$sct_d/out")" = "SUITE EN CONTENEUR : $nom
 partiel
 SUITE ECHEC : durée maximale dépassée" ] && [ ! -s "$sct_d/err" ] && grep -qx "docker rm -f $nom" "$sct_d/appels" && [ -z "$(ls -A "$sct_d/tmp")" ] \
-    && sct_mort "$sct_att.pid" && [ $((SECONDS - debut)) -lt 20 ] && return 0
-  echo "code $code ; $((SECONDS - debut)) s ; out : $(head -c 300 "$sct_d/out") ; err : $(head -c 300 "$sct_d/err")"; return 1
+    && sct_mort "$sct_att.pid" && return 0
+  echo "code $code ; out : $(head -c 300 "$sct_d/out") ; err : $(head -c 300 "$sct_d/err")"; return 1
 }
-verifier "ca14_CONTAINER_SUITE_TIMEOUT=1 dépassé : rm -f, SUITE ECHEC : durée maximale dépassée, code 1" 0 "" sct_duree 1 60
-verifier "ca14_défaut : la durée maximale est de 60 minutes" 0 "" sct_duree "" 3600
-verifier "ca14_suppression sans effet : le client du moteur est tué, même verdict" 0 "" sct_duree 1 60 FAUX_RM_SANS_EFFET=1
-sct_sans_reste() { # une suite finie dans les temps : code 0, et l'attente de la durée maximale est arrêtée avec elle
-  sct_neuf; sct "temps docker" FAUX_DUREE_LONGUE=3600 "FAUX_RUN_ATTENTE=$sct_att" -- verifier && sct_mort "$sct_att"
+verifier "ca14_ca06_CONTAINER_SUITE_TIMEOUT=1 dépassé : rm -f, SUITE ECHEC : durée maximale dépassée, code 1" 0 "" sct_duree 1 60
+verifier "ca14_ca06_défaut : la durée maximale est de 60 minutes" 0 "" sct_duree "" 3600
+verifier "ca14_ca06_suppression sans effet : le client du moteur est tué, même verdict" 0 "" sct_duree 1 60 FAUX_RM_SANS_EFFET=1
+sct_sans_reste() { # sct_sans_reste [VARIABLE=valeur...] : une suite finie dans les temps : code 0, et l'attente de la durée maximale est arrêtée avec elle
+  sct_neuf; sct "temps docker" FAUX_DUREE_LONGUE=3600 "FAUX_RUN_ATTENTE=$sct_att" "$@" -- verifier && sct_sans_abandon && sct_mort "$sct_att"
 }
 verifier "ca14_suite finie à temps : aucune attente ne reste" 0 "" sct_sans_reste
-sct_term_perdu() { # TERM ignoré à l'entrée : aucun processus fils ne peut le recevoir, comme celui que bash 5 perd s'il arrive à la création du fils
-  local debut=$SECONDS
-  ( trap '' TERM; sct_sans_reste ) && [ ! -s "$sct_d/err" ] && [ $((SECONDS - debut)) -lt 15 ] && return 0
-  echo "$((SECONDS - debut)) s ; err : $(head -c 300 "$sct_d/err")"; return 1
+sct_term_perdu() { # TERM ignoré à l'entrée : aucun processus fils ne peut le recevoir, comme celui que bash 5 perd s'il arrive à la création du fils ; 20 : borne des appels au moteur
+  ( trap '' TERM; sct_sans_reste FAUX_SANS_FIN=20 ) && [ ! -s "$sct_d/err" ] && return 0
+  echo "err : $(head -c 300 "$sct_d/err")"; return 1
 }
-verifier "ca14_TERM perdu par un fils : ni la durée maximale ni la borne des appels au moteur ne sont attendues, aucune attente ne reste" 0 "" sct_term_perdu
+verifier "ca14_ca06_TERM perdu par un fils : ni la durée maximale ni la borne des appels au moteur ne sont attendues, aucune attente ne reste" 0 "" sct_term_perdu
+# Lanceur lancé en arrière-plan (sct_pid), signaux remis par défaut (un arrière-plan ignore INT). Les durées maximales (60 et 3600 s) ne finissent pas seules.
+sct_perl="$(command -v perl)"
+sct_demarrer() { # sct_demarrer <verifier|historique> [VARIABLE=valeur...]
+  local cmd="$1"; shift; sct_neuf; rm -f "${sct_d:?}/terme"; : > "$sct_d/appels"
+  env "PATH=$sct_d/temps:$sct_d/docker:$sct_d/base" "TMPDIR=$sct_d/tmp" "FAUX_JOURNAL=$sct_d/appels" "FAUX_RUN_ATTENTE=$sct_att" "$@" \
+    "$sct_perl" -e '$SIG{HUP} = $SIG{INT} = $SIG{TERM} = "DEFAULT"; exec @ARGV' scripts/suite-conteneur.sh "$cmd" > "$sct_d/out" 2> "$sct_d/err" &
+  sct_pid=$!
+}
+sct_arreter() { # sct_arreter : après un cas interrompu, rien ne reste (CS-02) : doubles libérés, lanceur (processus de ce test) terminé
+  local attente_securite=2400
+  : > "$sct_att.fin"; kill -CONT "$sct_pid" 2>/dev/null; kill -TERM "$sct_pid" 2>/dev/null
+  attendre_securite "la fin du lanceur après TERM" processus_fini "$sct_pid" || kill -KILL "$sct_pid" 2>/dev/null
+  : > "$sct_att"; wait "$sct_pid" 2>/dev/null
+}
+sct_attendre() { # sct_attendre <ce qui est attendu> <commande...> : attendre_securite ; à l'expiration, le lanceur et ses doubles sont arrêtés
+  attendre_securite "$@" && return 0
+  sct_arreter; return 1
+}
 # Lanceur tué par KILL (aucun nettoyage possible) : le minuteur lui survit ; le terme de la durée n'arrive qu'après sa mort
-sct_jusqu_a() { local i=0; until "$@"; do [ "$i" -lt 400 ] || return 1; sleep 0.05; i=$((i + 1)); done; } # sct_jusqu_a <commande> : 20 s au moins
 sct_tue() { # sct_tue [VARIABLE=valeur...] : KILL pendant que le faux conteneur attend, puis terme ; réussit quand le conteneur est supprimé par son nom
-  local pid; sct_neuf; rm -f "$sct_d/terme"; : > "$sct_d/appels"
-  env "PATH=$sct_d/temps:$sct_d/docker:$sct_d/base" "TMPDIR=$sct_d/tmp" "FAUX_JOURNAL=$sct_d/appels" "FAUX_RUN_ATTENTE=$sct_att" FACTORY_CONTAINER_SUITE_TIMEOUT=1 \
-    FAUX_DUREE=60 "FAUX_TERME=$sct_d/terme" "$@" scripts/suite-conteneur.sh verifier > "$sct_d/out" 2> "$sct_d/err" &
-  pid=$!
-  sct_jusqu_a test -e "$sct_att.pret" || return 1
-  kill -KILL "$pid"; wait "$pid" 2>/dev/null
-  ! grep -q '^docker rm ' "$sct_d/appels" || { echo "suppression avant le terme"; return 1; }
+  sct_demarrer verifier FACTORY_CONTAINER_SUITE_TIMEOUT=1 FAUX_DUREE=60 "FAUX_TERME=$sct_d/terme" "$@"
+  sct_attendre "préparation : le faux conteneur attend" test -e "$sct_att.pret" || return 1
+  kill -KILL "$sct_pid"; wait "$sct_pid" 2>/dev/null
+  ! grep -q '^docker rm ' "$sct_d/appels" || { sct_arreter; echo "suppression avant le terme"; return 1; }
   : > "$sct_d/terme"
-  sct_jusqu_a grep -qx "docker rm -f $(sct_noms)" "$sct_d/appels" || { echo "appels : $(tr '\n' '|' < "$sct_d/appels")"; return 1; }
+  sct_attendre "la suppression du conteneur par son nom" grep -qx "docker rm -f $(sct_noms)" "$sct_d/appels"
 }
-sct_survie() { sct_tue && sct_jusqu_a sct_mort "$sct_att.pid"; }
+sct_survie() { sct_tue && sct_attendre "la mort du client du moteur" sct_mort "$sct_att.pid" && sct_sans_abandon; }
 verifier "ca14_lanceur tué par KILL : au terme de la durée, le conteneur est quand même supprimé par son nom" 0 "" sct_survie
 sct_numero() { # le client vit encore après le terme : son numéro, que plus personne ne garde (il a pu être réattribué), n'est pas visé
-  local vivant=1
   sct_tue FAUX_RM_SANS_EFFET=1 || return 1
-  sleep 2; ! sct_mort "$sct_att.pid" || vivant=0
-  : > "$sct_att"; sct_jusqu_a sct_mort "$sct_att.pid"
-  [ "$vivant" -eq 1 ] || { echo "client tué par son numéro après la mort du lanceur"; return 1; }
+  sct_attendre "la fin du minuteur" processus_fini "$(cat "$sct_att.minuteur")" || return 1
+  : > "$sct_att"; sct_attendre "la fin du client du moteur" sct_mort "$sct_att.pid" || return 1
+  [ -e "$sct_att.libere" ] || { echo "client tué par son numéro après la mort du lanceur"; return 1; }
 }
 verifier "ca14_lanceur tué par KILL : le minuteur ne tue aucun processus par son numéro" 0 "" sct_numero
-rm -rf "$sct_d/tmp"; mkdir "$sct_d/tmp"
+rm -rf "${sct_d:?}/tmp"; mkdir "$sct_d/tmp"
 
 # CA-18 : HUP, INT ou TERM pendant que le conteneur attend : conteneur supprimé par son nom, client arrêté, copie supprimée, code du signal
-sct_perl="$(command -v perl)"
-sct_signal() { # sct_signal <signal> <code attendu> <verifier|historique> : lancé en arrière-plan, signaux remis par défaut (un arrière-plan ignore INT)
-  local pid code i=0 nom; sct_neuf; : > "$sct_d/appels"
-  env "PATH=$sct_d/docker:$sct_d/base" "TMPDIR=$sct_d/tmp" "FAUX_JOURNAL=$sct_d/appels" "FAUX_RUN_ATTENTE=$sct_att" \
-    "$sct_perl" -e '$SIG{HUP} = $SIG{INT} = $SIG{TERM} = "DEFAULT"; exec @ARGV' scripts/suite-conteneur.sh "$3" > "$sct_d/out" 2> "$sct_d/err" &
-  pid=$!
-  while [ ! -e "$sct_att.pret" ] && [ "$i" -lt 400 ]; do sleep 0.05; i=$((i + 1)); done
-  kill "-$1" "$pid"; wait "$pid"; code=$?
+sct_signal() { # sct_signal <signal> <code attendu> <verifier|historique>
+  local code nom
+  sct_demarrer "$3" FAUX_SANS_FIN=3600
+  sct_attendre "préparation : le faux conteneur attend" test -e "$sct_att.pret" || return 1
+  kill "-$1" "$sct_pid"; wait "$sct_pid"; code=$?
   nom="$(sct_noms)"
+  sct_sans_abandon || return 1
   [ "$code" -eq "$2" ] && grep -qx "docker rm -f $nom" "$sct_d/appels" && [ -z "$(ls -A "$sct_d/tmp")" ] && sct_mort "$sct_att.pid" \
     && ! grep -qE 'VERIFY|TESTS OK|MACHINE' <(sed -e 1,2d "$sct_d/out") && return 0
   echo "code $code ; appels : $(tr '\n' '|' < "$sct_d/appels") ; reste : $(ls -A "$sct_d/tmp") ; err : $(head -c 300 "$sct_d/err")"; return 1
 }
-verifier "ca18_TERM : rm -f, copie supprimée, code 143" 0 "" sct_signal TERM 143 verifier
-verifier "ca18_INT : rm -f, copie supprimée, code 130" 0 "" sct_signal INT 130 historique
-verifier "ca18_HUP : rm -f, copie supprimée, code 129" 0 "" sct_signal HUP 129 verifier
+verifier "ca18_ca06_TERM : rm -f, copie supprimée, code 143" 0 "" sct_signal TERM 143 verifier
+verifier "ca18_ca06_INT : rm -f, copie supprimée, code 130" 0 "" sct_signal INT 130 historique
+verifier "ca18_ca06_HUP : rm -f, copie supprimée, code 129" 0 "" sct_signal HUP 129 verifier
 # Signal envoyé à tout le groupe (lancer-suite.sh) : le client meurt en même temps que le signal arrive. Ordre rejoué à coup sûr : lanceur suspendu, client terminé, TERM, reprise.
-sct_groupe() {
-  local pid code i=0 debut nom; sct_neuf; : > "$sct_d/appels"
-  env "PATH=$sct_d/docker:$sct_d/base" "TMPDIR=$sct_d/tmp" "FAUX_JOURNAL=$sct_d/appels" "FAUX_RUN_ATTENTE=$sct_att" FACTORY_CONTAINER_SUITE_TIMEOUT=1 \
-    "$sct_perl" -e '$SIG{HUP} = $SIG{INT} = $SIG{TERM} = "DEFAULT"; exec @ARGV' scripts/suite-conteneur.sh verifier > "$sct_d/out" 2> "$sct_d/err" &
-  pid=$!
-  while [ ! -e "$sct_att.pret" ] && [ "$i" -lt 400 ]; do sleep 0.05; i=$((i + 1)); done
-  sleep 0.3; debut=$SECONDS
-  kill -STOP "$pid"; kill -TERM "$(cat "$sct_att.pid")"; sleep 0.3; kill -TERM "$pid"; kill -CONT "$pid"
-  wait "$pid"; code=$?
-  nom="$(sct_noms)"
-  [ "$code" -eq 143 ] && [ $((SECONDS - debut)) -lt 15 ] && grep -qx "docker rm -f $nom" "$sct_d/appels" && [ -z "$(ls -A "$sct_d/tmp")" ] && return 0
-  echo "code $code ; $((SECONDS - debut)) s ; appels : $(tr '\n' '|' < "$sct_d/appels") ; reste : $(ls -A "$sct_d/tmp")"; return 1
+sct_dort() { # sct_dort <pid> : le processus est bloqué (ici le lanceur, sur son client : sa seule attente après le minuteur) ; sans « ps -o » (Git Bash), non vérifiable
+  ps -o stat= -p "$$" >/dev/null 2>&1 || return 0
+  case "$(ps -o stat= -p "$1")" in S*|I*) return 0 ;; *) return 1 ;; esac
 }
-verifier "ca18_TERM à tout le groupe, client mort avant le piège : rm -f, copie supprimée, code 143, sans attendre la durée maximale" 0 "" sct_groupe
+sct_groupe() {
+  local code nom client
+  sct_demarrer verifier FACTORY_CONTAINER_SUITE_TIMEOUT=1 FAUX_SANS_FIN=60
+  sct_attendre "préparation : le faux conteneur attend et la durée maximale est armée" test -e "$sct_att.pret" -a -e "$sct_att.arme-60" || return 1
+  sct_attendre "préparation : le lanceur attend son client" sct_dort "$sct_pid" || return 1
+  client="$(sct_numero_lu "$sct_att.pid")" || { sct_arreter; return 1; }
+  kill -STOP "$sct_pid"; kill -TERM "$client"
+  sct_attendre "la mort du client du moteur, lanceur suspendu" processus_fini "$client" || return 1
+  kill -TERM "$sct_pid"; kill -CONT "$sct_pid"
+  wait "$sct_pid"; code=$?
+  nom="$(sct_noms)"
+  sct_sans_abandon || return 1
+  [ "$code" -eq 143 ] && grep -qx "docker rm -f $nom" "$sct_d/appels" && [ -z "$(ls -A "$sct_d/tmp")" ] && sct_mort "$sct_att.arme-60" && return 0
+  echo "code $code ; appels : $(tr '\n' '|' < "$sct_d/appels") ; reste : $(ls -A "$sct_d/tmp")"; return 1
+}
+verifier "ca18_ca06_TERM à tout le groupe, client mort avant le piège : rm -f, copie supprimée, code 143, sans attendre la durée maximale" 0 "" sct_groupe
+# CS-02 : une attente qui n'aboutit pas (limite abrégée ici) : le cas échoue en nommant ce qu'il attendait ; ni lanceur, ni client, ni durée maximale, ni copie ne reste.
+sct_interrompu() {
+  local q vus
+  sct_demarrer verifier FAUX_SANS_FIN=3600
+  sct_attendre "préparation : le faux conteneur attend et la durée maximale est armée" test -e "$sct_att.pret" -a -e "$sct_att.arme-3600" || return 1
+  vus="$sct_pid $(cat "$sct_att.pid") $(cat "$sct_att.arme-3600")"
+  attente_securite=10 sct_attendre "un fichier jamais écrit" test -e "$sct_d/jamais" > "$sct_d/expiree" && { echo "attente réussie"; return 1; }
+  [ "$(cat "$sct_d/expiree")" = "limite de sécurité atteinte en attendant : un fichier jamais écrit" ] || { echo "message : $(cat "$sct_d/expiree")"; return 1; }
+  for q in $vus; do attendre_securite "la fin du processus $q" processus_fini "$q" || return 1; done
+  [ -z "$(ls -A "$sct_d/tmp")" ] || { echo "reste : $(ls -A "$sct_d/tmp")"; return 1; }
+}
+verifier "cs02_attente expirée : message qui nomme l'attendu, puis ni lanceur, ni faux conteneur, ni durée maximale, ni copie ne reste" 0 "" sct_interrompu
 # Un fils de bash 5 tué dès sa création peut exécuter le piège hérité : non reproductible à la demande, la fonction est donc appelée depuis un fils (BASHPID, que bash 5
 # donne de lui-même, est posé à la main pour bash 3.2 qui ne l'a pas). Elle finit ce fils avec le code du signal sans toucher au client du lanceur.
 sct_fils() {
-  bash -c 'eval "$(awk "/^interrompre\(\) \{/,/^}/" "$1")"; sleep 30 & client=$! filtre=""
+  bash -c 'eval "$(awk "/^interrompre\(\) \{/,/^}/" "$1")"; sleep 120 & client=$! filtre=""
     ( BASHPID=0; interrompre 143 ) 2>/dev/null; code=$?; kill "$client" 2>/dev/null; wait "$client" 2>/dev/null; echo "$code $?"' sh scripts/suite-conteneur.sh
 }
 verifier_exact "ca18_signal reçu par un processus fils : il finit avec le code du signal, le client du moteur n'est pas tué (il finit par le TERM du test, 143, et non par un KILL, 137)" 0 "143 143" sct_fils

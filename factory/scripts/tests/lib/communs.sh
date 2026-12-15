@@ -2,6 +2,31 @@
 if [ "${BASH_SOURCE[0]}" = "$0" ] && [ "${0##*/}" = communs.sh ]; then # exécuté comme script, et non chargé (PRD 022, RG-13) : rien d'autre
   echo "lib/communs.sh : bibliothèque de la suite, chargée par run.sh et les fichiers de tests" >&2; exit 64
 fi
+# Mesures des tests de coût (PRD 040, RG-08 et RG-09) : en millisecondes, jamais en secondes entières ; un rapport alterne ses deux mesures et garde la meilleure de chaque côté.
+horloge_ms() { perl -MTime::HiRes=time -e 'printf "%.0f", time * 1000'; }
+chrono() { # chrono <commande...> : durée en millisecondes dans $chrono_ms, code de la commande (lancée dans ce shell) dans $chrono_code
+  local debut; debut="$(horloge_ms)"; "$@"; chrono_code=$?; chrono_ms=$(($(horloge_ms) - debut))
+}
+chrono_alterne() { # chrono_alterne <A> <B> : A, B, A, B, A, B ; meilleure durée de chaque côté dans $chrono_a et $chrono_b, les codes à la suite dans $chrono_codes
+  local i; chrono_a=""; chrono_b=""; chrono_codes=""
+  for i in 1 2 3; do
+    chrono "$1"; chrono_codes="$chrono_codes$chrono_code"; [ -n "$chrono_a" ] && [ "$chrono_a" -le "$chrono_ms" ] || chrono_a=$chrono_ms
+    chrono "$2"; chrono_codes="$chrono_codes$chrono_code"; [ -n "$chrono_b" ] && [ "$chrono_b" -le "$chrono_ms" ] || chrono_b=$chrono_ms
+  done
+}
+cout_sous() { # cout_sous <durée ms> <code> <code attendu> <limite ms> : 0 si la commande mesurée a fini avec ce code sous la limite ; sinon 1 et la raison (code 142 : limite de sécurité)
+  [ "$2" -ne 142 ] || { echo "limite de sécurité dépassée : la fin de la commande mesurée était attendue (arrêtée après $1 ms)"; return 1; }
+  [ "$1" -le "$4" ] || { echo "$1 ms pour $4 ms permises"; return 1; }
+  [ "$2" -eq "$3" ] || { echo "code $2 au lieu de $3 après $1 ms"; return 1; }
+}
+borne_groupe() { # borne_groupe <secondes> <commande externe...> : limite de sécurité : au terme, la commande et ses fils (son groupe de processus) sont arrêtés, code 142
+  perl -e '
+    my $s = shift; my $p = fork; die "fork" unless defined $p;
+    if (!$p) { setpgrp(0, 0); exec @ARGV; exit 127 }
+    sub finir { my $c = shift; kill "TERM", -$p; select(undef, undef, undef, 0.5); kill "KILL", -$p; waitpid($p, 0); exit $c }
+    $SIG{ALRM} = sub { finir(142) }; $SIG{HUP} = $SIG{INT} = $SIG{TERM} = sub { finir(143) };
+    alarm $s; waitpid($p, 0); exit($? & 127 ? 128 + ($? & 127) : $? >> 8)' "$@"
+}
 # Dépôt git : lecture depuis HEAD, pour que la suite ne dépende pas de l'arbre de travail (un agent qui modifie un fichier ou change
 # de branche pendant la suite ne la fait plus échouer au hasard). Conséquence voulue : une modification NON COMMITÉE d'un fichier
 # n'est pas vue par ces vérifications ; commitez avant de lancer la suite. Hors dépôt git (copie de verify-clean.sh, sans .git) :
@@ -43,8 +68,9 @@ chercher_depot() { # chercher_depot <racine> [-i] <motif grep -E> [chemins exclu
 faux_moteur() { # faux_moteur <chemin> : faux docker ou podman (PRD 035) : consigne « nom arguments » dans $FAUX_JOURNAL, bavarde, rend le code FAUX_<NOM>_INFO (0 par défaut)
   # « image » rend FAUX_IMAGE (bavarde) ; « build » rend FAUX_BUILD. « run » : avec FAUX_RUN_REFUS, rend ce code sans rien démarrer ; sinon il écrit le repère de démarrage du
   # programme reçu, puis FAUX_RUN_SORTIE (format printf %b ; par défaut la ligne de succès de la suite demandée), FAUX_RUN_ERREUR sur l'erreur, et rend FAUX_RUN_CODE.
-  # Avec FAUX_RUN_ATTENTE (chemin), « run » note son processus (.pid), se dit prêt (.pret) puis attend ce fichier (sans lui, après 120 s au moins, il abandonne : trace .abandon, code 99) ; « rm » l'arrête (code 137), sauf
-  # FAUX_RM_SANS_EFFET. « ps » écrit FAUX_PS seul, ou le contenu du fichier FAUX_PS_FICHIER ; FAUX_PS_CODE : il échoue avec ce code. FAUX_MUET (sous-commande) : celle-ci ne répond pas avant 10 s au moins ; elle le note dans FAUX_MUET_TRACE.vu et .pret,
+  # Avec FAUX_RUN_ATTENTE (chemin), « run » note son processus (.pid), se dit prêt (.pret) puis attend ce fichier, le feu vert, et le note (.libere) ; sans feu vert à la
+  # limite de sécurité (120 s au moins), il finit en 99 et laisse la trace d'abandon .abandon (PRD 040, RG-02, RG-04) ; « rm » l'arrête (code 137), sauf
+  # FAUX_RM_SANS_EFFET. « ps » écrit FAUX_PS seul, ou le contenu du fichier FAUX_PS_FICHIER ; FAUX_PS_CODE : il échoue avec ce code. FAUX_MUET (sous-commande) : celle-ci ne répond pas avant 120 s au moins ; elle le note dans FAUX_MUET_TRACE.vu et .pret,
   # puis dans .fini si personne ne l'a tuée avant. FAUX_VERIFY_SORTIE remplace la sortie par défaut d'une autre suite que run.sh. Avec FAUX_LECTURE (fichier), après
   # l'attente, « run » y écrit le commit du dossier monté et le contenu de son fichier « suivi.txt » : ce que le conteneur lit à ce moment-là.
   # Avec FAUX_CAPTURE (dossier) : args-<sous-commande> (un argument par ligne), env-<sous-commande>, et pour « run » la copie « montage » du dossier monté et les droits de son parent.
@@ -55,7 +81,7 @@ printf "%s %s\n" "$nom" "$*" >> "$FAUX_JOURNAL"
 [ -z "${FAUX_CAPTURE:-}" ] || { printf '%s\n' "$@" > "$FAUX_CAPTURE/args-$1"; env > "$FAUX_CAPTURE/env-$1"; }
 if [ "${FAUX_MUET:-}" = "$1" ]; then
   : > "$FAUX_MUET_TRACE.vu"; : > "$FAUX_MUET_TRACE.pret"; i=0
-  while [ "$i" -lt 200 ]; do sleep 0.05; i=$((i + 1)); done
+  while [ "$i" -lt 2400 ]; do sleep 0.05; i=$((i + 1)); done
   : > "$FAUX_MUET_TRACE.fini"
 fi
 case "$1" in
@@ -77,6 +103,7 @@ case "$1" in
         [ ! -e "$FAUX_RUN_ATTENTE.tue" ] || exit 137
         i=$((i + 1)); [ "$i" -lt 2400 ] || { : > "$FAUX_RUN_ATTENTE.abandon"; exit 99; }; sleep 0.05
       done
+      : > "$FAUX_RUN_ATTENTE.libere"
     fi
     if [ -n "${FAUX_LECTURE:-}" ]; then
       for a in "$@"; do case "$a" in */*:/source:ro) src="${a%:/source:ro}"; { git --git-dir="$src/.git" rev-parse HEAD; cat "$src/suivi.txt"; } >> "$FAUX_LECTURE" ;; esac; done
@@ -95,6 +122,17 @@ esac
 case "$nom" in docker) exit "${FAUX_DOCKER_INFO:-0}" ;; podman) exit "${FAUX_PODMAN_INFO:-0}" ;; esac
 FAUX
 }
+# Attentes de la suite (PRD 040, RG-04, RG-06) : on attend l'état lui-même ; la limite n'existe que contre le blocage.
+attendre_securite() { # attendre_securite <ce qui est attendu> <commande...> : vrai dès que la commande réussit ; à la limite de sécurité (attente_securite sondages de 0,05 s,
+  # 2400 par défaut, soit 120 s au moins), faux avec un message qui nomme ce qui était attendu. Seul un cas qui provoque exprès l'expiration réduit attente_securite.
+  local quoi="$1" i=0; shift
+  until "$@" >/dev/null 2>&1; do
+    [ "$i" -lt "${attente_securite:-2400}" ] || { printf 'limite de sécurité atteinte en attendant : %s\n' "$quoi"; return 1; }
+    sleep 0.05; i=$((i + 1))
+  done
+}
+# processus_fini <pid> : le processus n'existe plus, ou n'attend plus que d'être recueilli par son père (zombie)
+processus_fini() { ! kill -0 "$1" 2>/dev/null || case "$(ps -o stat= -p "$1" 2>/dev/null)" in Z*) true ;; *) false ;; esac; }
 nouveau_projet() {
   local d; d="$(mktemp -d "$racine_tmp/p.XXXXXX")"
   mkdir -p "$d/factory" "$d/scripts" "$d/docs/issues" "$d/src/test"

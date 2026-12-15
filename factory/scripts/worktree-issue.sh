@@ -214,6 +214,8 @@ resoudre_base() { # resoudre_base [valeur de --base]
   local ref
   base="${1:-}"; base_ref="$base"
   if [ -n "$base" ]; then
+    # Jamais une option de git, même si une référence de ce nom a été posée à la main.
+    case "$base" in -*) return 1 ;; esac
     # --base : une branche locale puis un suivi distant de ce nom exact l'emportent sur une étiquette ; toute autre valeur est laissée à git.
     for ref in "refs/heads/$base" "refs/remotes/$base"; do
       if ref_exacte "$ref"; then base_ref="$ref"; return 0; fi

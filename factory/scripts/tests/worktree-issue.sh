@@ -735,6 +735,13 @@ b42_depot tronc && b42_compacter "tronc:$b42_1" "develop:$b42_0" "DEVELOP:$b42_1
 verifier_exact "ca03_creer --base develop, develop et DEVELOP à des commits différents : la base est develop" 0 "$(b42_cree "$b42_0" develop)" b42_creer --base develop
 b42_depot V1 && git tag v1 "$b42_0" || ko "ca02_préalable étiquette v1 et branche V1" "création impossible"
 verifier_exact "ca02_creer --base v1, étiquette v1 et branche V1 : l'étiquette exacte est acceptée" 0 "$(b42_cree "$b42_0" v1)" b42_creer --base v1
+# CS-01 : la valeur de --base est un texte, ni commande, ni motif, ni option. Une branche develop existe (cible d'un motif), et une branche « -x » (cible d'une valeur en tiret).
+b42_depot develop && git update-ref refs/heads/-x "$b42_0" && git update-ref refs/remotes/-x "$b42_0" || ko "cs01_préalable" "création impossible"
+b42_avant="$(b42_refs)"
+for b42v in '-x' '$(touch pwned)' 'develop*' 'de{1}' 'develop;touch pwned'; do
+  verifier_exact "cs01_creer --base « $b42v » : code 64, Base inconnue" 0 "$(b42_inconnue "$b42v")" b42_creer --base "$b42v"
+  verifier "cs01_creer --base « $b42v » : ni branche, ni dossier, ni fichier pwned, aucune référence changée" 0 "" eval 'b42_rien && [ ! -e "$b42_p/pwned" ] && [ -z "$(find "$b42_p" -name pwned)" ] && [ "$(b42_refs)" = "$b42_avant" ]'
+done
 fi
 # PRD 027, issue 027-03 : en-tête, version, CHANGELOG, UPGRADE (CA-10) et fichiers touchés par le besoin (CS-04).
 if section "worktree-issue.sh : documentation, version et périmètre du PRD 027 (issue 027-03)" \

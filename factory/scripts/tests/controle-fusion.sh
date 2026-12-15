@@ -380,7 +380,7 @@ for cf_sig in TERM INT HUP; do
   verifier "cs06_signal : SIG$cf_sig, préparation : le contrôle de fusion est en cours avant le signal (limite de sécurité)" 0 "" attendre_securite "le contrôle de fusion en cours (préparation)" test -s "$cf_pid"
   cf_controle_pid="$(cat "$cf_pid" 2>/dev/null)"
   verifier "cs06_signal : SIG$cf_sig, le cas est réel, le contrôle est en cours dans le dossier temporaire au moment du signal" 0 "" test -n "$cf_controle_pid" -a -n "$(ls -A "$cf_tmp")"
-  kill -"$cf_sig" -- "-$cf_merge_pid" 2>/dev/null
+  if [ -s "$cf_pid" ]; then kill -"$cf_sig" -- "-$cf_merge_pid" 2>/dev/null; else : > "$cf_pid.feu"; fi # préparation manquée : aucun signal, la fusion finit d'elle-même
   wait "$cf_merge_pid"; cf_code=$?
   verifier "cs06_signal : SIG$cf_sig, la fin du contrôle est attendue (limite de sécurité), sans abandon du double faute de feu vert" 0 "" cf_fin_controle "$cf_controle_pid"
   : > "$cf_pid.feu"

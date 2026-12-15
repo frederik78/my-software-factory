@@ -30,3 +30,18 @@ Tableau dans « Notes », un cas C-01 à C-08 par ligne : durée ou rapport mesu
 
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
+
+2026-12-15 : tableau de mesures du developer (rapport du 2026-12-11, deux suites complètes de charge : 7925 vérifications OK chacune). Durées en ms, rapports sans unité. Colonnes : code juste seul / code juste avec 2 suites / défaut injecté (copie jetable, jamais commité) / limite du test. Commande : section du cas via `factory/scripts/tests/run.sh --section <texte>`.
+
+| Cas | Seul | 2 suites | Défaut | Limite |
+|---|---|---|---|---|
+| C-01 | 68 | 73 | 98205 | 20 s |
+| C-02 | 88 | 125 | 100127 | 20 s |
+| C-03 (rapport) | 2,12 | 2,27 | 7,73 | 3 |
+| C-04 (rapport) | 3,81 | 3,84 | 7,55 | 5,5 (était 4,75) |
+| C-05 | 98 | 130 | 22200 | 10 s |
+| C-06 | 3309 | 4036 | 38605 à 45623 | 30 s |
+| C-07 | 22348 / 19755 / 13978 | 35932 / 21879 / 14920 | > 180 s | 120 s |
+| C-08 | 12985 | 13265 | 62444 à 63028 | 40 s |
+
+Limites : C-04 passe de 4,75 à 5,5 avec un montage modifié (le défaut de référence ne dépassait pas 4,75 sous gawk), écart avec le PRD 011 CS-04 à décider par l'utilisateur. Le test de 037 CS-04 n'existe pas encore (il naîtra avec 120 s).

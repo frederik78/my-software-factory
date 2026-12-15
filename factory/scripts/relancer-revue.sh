@@ -62,9 +62,9 @@ while IFS= read -r f; do
 done < <(git ls-tree --name-only HEAD -- docs/issues/ 2>/dev/null)
 [ "$nombre" -eq 1 ] || refus "issue introuvable"
 
-# Configuration : le mode (single/parallel, anciens unique/parallele encore lus) et la limite ; la sortie d'erreur (avertissements, message de refus) n'est jamais recopiée.
+# Configuration : le mode (single/parallel ; config-factory.sh traduit les anciens unique/parallele) et la limite ; la sortie d'erreur (avertissements, message de refus) n'est jamais recopiée.
 mode_lu="$("$dossier_scripts/config-factory.sh" --mode-revue 2>/dev/null)" || refus "mode de revue invalide"
-case "$mode_lu" in single|unique) mode="unique" ;; parallel|parallele) mode="parallele" ;; *) refus "mode de revue invalide" ;; esac
+case "$mode_lu" in single) mode="unique" ;; parallel) mode="parallele" ;; *) refus "mode de revue invalide" ;; esac
 max="$("$dossier_scripts/config-factory.sh" --max-iterations 2>/dev/null)" || { echo "Limite d'itérations invalide (voir scripts/config-factory.sh --max-iterations)." >&2; exit 64; }
 case "$max" in ''|*[!0-9]*) echo "Limite d'itérations invalide (voir scripts/config-factory.sh --max-iterations)." >&2; exit 64 ;; esac
 

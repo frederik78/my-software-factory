@@ -62,6 +62,7 @@ rr_depot complet; rr_code 3
   rr_iter 2 CD "$rr_c2"; rr_rel "conformité et tests" CD; rr_rel qualité AP; rr_rel sécurité AP abaisse; } | rr_revue
 verifier_exact "ca30_itération 2 à CHANGEMENTS DEMANDÉS (conformité CD, qualité AP, sécurité AP abaissée) : conformité et sécurité, deux constats ouverts" 0 "$(rr_attendu 3 intermédiaire parallele "$rr_c2" "corrections depuis le commit relu" "code-reviewer-conformite, code-reviewer-securite" "3, 5")" rr_para 001-01
 verifier_exact "ca30_mode unique : code-reviewer, même plage" 0 "$(rr_attendu 3 intermédiaire unique "$rr_c2" "corrections depuis le commit relu" code-reviewer "3, 5")" rr_unique 001-01
+verifier_exact "ca30_ancienne valeur « unique » du mode : traduite par config-factory.sh, libellé « unique » inchangé" 0 "$(rr_attendu 3 intermédiaire unique "$rr_c2" "corrections depuis le commit relu" code-reviewer "3, 5")" env FACTORY_REVIEW_MODE=unique scripts/relancer-revue.sh 001-01 2>/dev/null
 { rr_tete "CHANGEMENTS DEMANDÉS"; rr_ligne 3 ouvert
   rr_iter 1 CD "$rr_c1"; rr_rel "conformité et tests" CD; rr_rel qualité CD; rr_rel sécurité AP
   rr_iter 2 CD "$rr_c2"; rr_rel "conformité et tests" CD; rr_rel sécurité AP abaisse; } | rr_revue

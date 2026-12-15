@@ -565,6 +565,20 @@ CONTAINER_SUITE_MEMORY|CONTAINER_SUITE_MEMORY invalide : 1 à 4 chiffres sans z�
 CONTAINER_SUITE_TIMEOUT|CONTAINER_SUITE_TIMEOUT invalide : entier entre 1 et 720 attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_TIMEOUT).
 CONTAINER_SUITE_ENGINE|CONTAINER_SUITE_ENGINE invalide : auto, docker ou podman attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_ENGINE).
 MESSAGES
+# PRD 041, CA-04 et CS-01 : CONTAINER_SUITE_MAX invalide, avec CONTAINER_SUITE=yes puis no, les quatre types : même refus (64), rien lancé ni écrit
+git --git-dir="$ls_c/.git" worktree add -q -b docs/x "$ls_c/docs-x" develop
+ls_message_max="CONTAINER_SUITE_MAX invalide : entier de 1 à 3 attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_MAX)."
+for ls_suite in yes no; do
+  for v in 0 4 02 2.5 -1 +2 '2 ' ' 2' deux '' $'2\n2' "$ls_long" '2;touch marque' '$(touch marque)' '`touch marque`' '*' --help '3 3'; do
+    ls_env=("FACTORY_CONTAINER_SUITE=$ls_suite" "FACTORY_CONTAINER_SUITE_MAX=$v")
+    ls_nom="$(printf '%s' "${v:0:20}" | tr '\n' '~')"
+    verifier "ca04_cs01_lancer fin-issue, CONTAINER_SUITE=$ls_suite, FACTORY_CONTAINER_SUITE_MAX=« $ls_nom » : 64, rien lancé ni écrit" 0 "" ls_cs03 "$ls_message_max" fin-issue 001-01
+    verifier "ca04_cs01_lancer avant-fusion, CONTAINER_SUITE=$ls_suite, FACTORY_CONTAINER_SUITE_MAX=« $ls_nom » : 64, rien lancé ni écrit" 0 "" ls_cs03 "$ls_message_max" avant-fusion 001-01
+    verifier "ca04_cs01_lancer docs, CONTAINER_SUITE=$ls_suite, FACTORY_CONTAINER_SUITE_MAX=« $ls_nom » : 64, rien lancé ni écrit" 0 "" ls_cs03 "$ls_message_max" docs docs/x
+    verifier "ca04_cs01_lancer develop, CONTAINER_SUITE=$ls_suite, FACTORY_CONTAINER_SUITE_MAX=« $ls_nom » : 64, rien lancé ni écrit" 0 "" ls_cs03 "$ls_message_max" develop
+  done
+done
+git --git-dir="$ls_c/.git" worktree remove --force "$ls_c/docs-x"; git --git-dir="$ls_c/.git" branch -q -D docs/x
 ls_env=(FACTORY_CONTAINER_SUITE=YES)
 ls_invalide="CONTAINER_SUITE invalide : yes ou no attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE)."
 verifier "cs03_lancer avant-fusion : même refus, rien lancé" 0 "" ls_cs03 "$ls_invalide" avant-fusion 001-01

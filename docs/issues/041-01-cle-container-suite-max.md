@@ -3,7 +3,7 @@ id: 041-01
 titre: Clé CONTAINER_SUITE_MAX : lecture, priorité, validation et refus avant toute suite
 prd: docs/prd/041-nombre-de-suites-en-conteneur.md
 besoin: F-59
-statut: En cours
+statut: En revue
 depend_de: []
 criteres: [CA-01, CA-02, CA-03, CA-04, CS-01]
 branche: feat/041-01-cle-container-suite-max

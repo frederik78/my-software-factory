@@ -474,6 +474,10 @@ ln -s "$x27c/cible-dir" "$x27c/feat-lk"; ln -s "$x27c/cible-dir" "$x27c/feat-lk2
 x27_sortie="$(x27_res "$x27c/develop" creer 002-40) $(x27_res "$x27c/develop" nettoyer 002-41 --force)"; /bin/rm -f "$x27c/feat-lk" "$x27c/feat-lk2"
 verifier "cs02_messages de refus sur lien symbolique : ni le chemin du lien, ni celui de sa cible, ni le champ branche:" 0 "" test -z "$(printf '%s' "$x27_sortie" | grep -F -e "$x27c" -e cible-dir -e 'feat/lk')"
 fi
+# Partagée par les sections des PRD 027 et 042, chacune lançable seule.
+f9_confondus() { # f9_confondus <nom> <variante> : vrai si le système de fichiers des tests tient les deux noms pour un seul fichier
+  local t; t="$(mktemp -d "$racine_tmp/f9fs.XXXXXX")"; : > "$t/$1"; [ -e "$t/$2" ]
+}
 if section "worktree-issue.sh : fetch d'une variante de casse d'une base (PRD 027, issue 027-03)" \
   docs/prd/1.md factory/scripts/lib-issues.sh factory/scripts/statuts.table factory/scripts/worktree-issue.sh scripts/worktree-issue.sh; then
 f9g() { garde_git f9g "$@" || return $?; git -c user.name=t -c user.email=t@t -c commit.gpgsign=false "$@"; }
@@ -496,9 +500,6 @@ f9_cas() {
   (cd "$f9_p" && scripts/worktree-issue.sh creer 001-01 >/dev/null 2>&1) && f9g -C "$f9_p-001-01" commit -q --allow-empty -m travail || return 1
   f9_w="$(git -C "$f9_p" rev-parse refs/heads/feat/f)"
   git -C "$f9_p" push -q origin feat/f && f9_distant "$f9_d" "$1:$f9_b" "$2:$f9_w"
-}
-f9_confondus() { # f9_confondus <nom> <variante> : vrai si le système de fichiers des tests tient les deux noms pour un seul fichier
-  local t; t="$(mktemp -d "$racine_tmp/f9fs.XXXXXX")"; : > "$t/$1"; [ -e "$t/$2" ]
 }
 f9_mesure() { # f9_mesure <base> <variante> : ce que fait un fetch ordinaire d'origin (sur une copie du clone) ; mesure complète ou cas équivalent selon le système de fichiers
   local c lu
@@ -684,6 +685,56 @@ b42_depot develop || ko "ca02_préalable develop^" "création impossible"
 verifier_exact "ca02_creer --base develop^ : acceptée comme avant" 0 "$(b42_cree "$b42_0" "develop^")" b42_creer --base "develop^"
 b42_depot tronc || ko "ca02_préalable HEAD~1" "création impossible"
 verifier_exact "ca02_creer --base HEAD~1 : acceptée comme avant" 0 "$(b42_cree "$b42_0" "HEAD~1")" b42_creer --base "HEAD~1"
+# CA-03, CA-04 : une branche locale qui ne diffère que par la casse n'est jamais la base. Aucun cas ignoré : sous un système insensible, la référence en fichier
+# se lit sous les deux noms (le défaut) ; sous un système sensible, elle ne se lit que sous le sien ; la base attendue est la même.
+b42_refs() { git for-each-ref --format='%(refname) %(objectname)'; }
+b42_compacter() { # b42_compacter <branche>:<commit>... : ces seules branches locales, compactées (les deux casses coexistent même sans système de fichiers sensible)
+  local r
+  garde_git b42_compacter || return $?
+  /bin/rm -rf "$b42_p/.git/refs/heads"; mkdir -p "$b42_p/.git/refs/heads"
+  { printf '# pack-refs with: peeled fully-peeled sorted \n'; for r in "$@"; do printf '%s refs/heads/%s\n' "${r#*:}" "${r%%:*}"; done | LC_ALL=C sort -k2; } > "$b42_p/.git/packed-refs"
+}
+b42_mesure() { # b42_mesure : ce que git lit sous « develop » quand seule DEVELOP existe, en fichier
+  local lu; lu="$(git rev-parse -q --verify refs/heads/develop)"
+  if f9_confondus develop DEVELOP; then [ "$lu" = "$b42_1" ] || { echo "refs/heads/develop lu « $lu », attendu le commit de DEVELOP ($b42_1)"; return 1; }
+  else [ -z "$lu" ] || { echo "refs/heads/develop lu « $lu », attendu rien"; return 1; }
+  fi
+}
+b42_depot DEVELOP && git branch main "$b42_0" || ko "ca04_préalable DEVELOP et main" "création impossible"
+verifier "ca04_mesure : git show-ref et rev-parse lisent DEVELOP sous le nom develop si et seulement si le système confond les noms" 0 "" b42_mesure
+verifier "ca04_la liste des branches locales ne contient pas refs/heads/develop" 0 "" eval 'case $'"'"'\n'"'"'"$(git for-each-ref --format="%(refname)" refs/heads)"$'"'"'\n'"'"' in *$'"'"'\nrefs/heads/develop\n'"'"'*) exit 1 ;; esac'
+verifier_exact "ca03_creer sans --base, DEVELOP seule et main : la base est le candidat suivant, main" 0 "$(b42_cree "$b42_0" main)" b42_creer
+verifier "ca04_creer sans --base, DEVELOP seule : la branche créée ne part pas du commit de DEVELOP" 0 "" b42_part_de "$b42_0"
+b42_depot DEVELOP || ko "ca03_préalable DEVELOP sans autre base" "création impossible"
+b42_avant="$(b42_refs)"
+verifier_exact "ca03_creer sans --base, DEVELOP seule et aucun autre candidat : code 64, aucune base" 0 "64 Aucune base trouvée (develop, origin/develop, origin/HEAD, main, master) : passez --base." b42_creer
+verifier "ca03_creer sans --base, DEVELOP seule et aucun autre candidat : ni branche ni dossier" 0 "" b42_rien
+verifier_exact "ca03_creer --base develop, DEVELOP seule : code 64" 0 "$(b42_inconnue develop)" b42_creer --base develop
+verifier "ca03_creer --base develop, DEVELOP seule : ni branche ni dossier, aucune référence changée" 0 "" eval 'b42_rien && [ "$(b42_refs)" = "$b42_avant" ]'
+verifier_exact "ca03_creer --base refs/heads/develop, DEVELOP seule : code 64" 0 "$(b42_inconnue refs/heads/develop)" b42_creer --base refs/heads/develop
+verifier "ca03_creer --base refs/heads/develop, DEVELOP seule : ni branche ni dossier" 0 "" b42_rien
+b42_depot MAIN || ko "ca03_préalable MAIN seule" "création impossible"
+verifier_exact "ca03_creer sans --base, MAIN seule : main n'est pas une base" 0 "64 Aucune base trouvée (develop, origin/develop, origin/HEAD, main, master) : passez --base." b42_creer
+b42_depot MASTER || ko "ca03_préalable MASTER seule" "création impossible"
+verifier_exact "ca03_creer sans --base, MASTER seule : master n'est pas une base" 0 "64 Aucune base trouvée (develop, origin/develop, origin/HEAD, main, master) : passez --base." b42_creer
+verifier_exact "ca03_creer --base maſter, master absente mais MASTER présente : code 64" 0 "$(b42_inconnue maſter)" b42_creer --base maſter
+b42_depot tronc && git branch main "$b42_0" && git update-ref refs/remotes/origin/DEVELOP "$b42_1" || ko "ca03_préalable origin/DEVELOP seule" "création impossible"
+verifier_exact "ca03_creer --base origin/develop, seul le suivi origin/DEVELOP existe : code 64" 0 "$(b42_inconnue origin/develop)" b42_creer --base origin/develop
+verifier "ca03_creer --base origin/develop, seul le suivi origin/DEVELOP existe : ni branche ni dossier" 0 "" b42_rien
+verifier_exact "ca03_creer sans --base, seul le suivi origin/DEVELOP existe : la base est le candidat suivant, main" 0 "$(b42_cree "$b42_0" main)" b42_creer
+b42_depot tronc && git branch main "$b42_0" && git update-ref refs/remotes/origin/DEFAUT "$b42_1" && git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/defaut || ko "ca03_préalable origin/HEAD vers une variante" "création impossible"
+if f9_confondus defaut DEFAUT; then
+  verifier_exact "ca03_creer sans --base, origin/HEAD vise defaut et seul DEFAUT existe (fichier lu sous les deux noms) : la base est le candidat suivant, main" 0 "$(b42_cree "$b42_0" main)" b42_creer
+else
+  verifier_exact "ca03_creer sans --base, origin/HEAD vise defaut et seul DEFAUT existe (référence pendante) : base inconnue, comme avant" 0 "$(b42_inconnue origin/defaut)" b42_creer
+fi
+b42_depot tronc && b42_compacter "tronc:$b42_1" "develop:$b42_0" "DEVELOP:$b42_1" || ko "ca03_préalable develop et DEVELOP" "création impossible"
+verifier_exact "ca03_creer sans --base, develop et DEVELOP à des commits différents : la base est develop" 0 "$(b42_cree "$b42_0" develop)" b42_creer
+verifier "ca03_creer sans --base, develop et DEVELOP : la branche créée pointe sur develop" 0 "" b42_part_de "$b42_0"
+b42_depot tronc && b42_compacter "tronc:$b42_1" "develop:$b42_0" "DEVELOP:$b42_1" || ko "ca03_préalable develop et DEVELOP, --base" "création impossible"
+verifier_exact "ca03_creer --base develop, develop et DEVELOP à des commits différents : la base est develop" 0 "$(b42_cree "$b42_0" develop)" b42_creer --base develop
+b42_depot V1 && git tag v1 "$b42_0" || ko "ca02_préalable étiquette v1 et branche V1" "création impossible"
+verifier_exact "ca02_creer --base v1, étiquette v1 et branche V1 : l'étiquette exacte est acceptée" 0 "$(b42_cree "$b42_0" v1)" b42_creer --base v1
 fi
 # PRD 027, issue 027-03 : en-tête, version, CHANGELOG, UPGRADE (CA-10) et fichiers touchés par le besoin (CS-04).
 if section "worktree-issue.sh : documentation, version et périmètre du PRD 027 (issue 027-03)" \

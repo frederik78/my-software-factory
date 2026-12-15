@@ -3,7 +3,7 @@ id: 040-04
 titre: Reste des attentes et pauses fixes, non-régression, version et preuve réelle à deux suites
 prd: docs/prd/040-tests-sans-faux-echec.md
 besoin: F-61
-statut: En revue
+statut: En cours
 depend_de: [040-01, 040-02, 040-03]
 criteres: [CA-11, CA-12, CA-13, CA-14, CS-03]
 branche: feat/040-04-reste-non-regression-preuve-reelle

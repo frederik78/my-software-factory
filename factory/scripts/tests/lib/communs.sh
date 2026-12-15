@@ -68,8 +68,9 @@ chercher_depot() { # chercher_depot <racine> [-i] <motif grep -E> [chemins exclu
 faux_moteur() { # faux_moteur <chemin> : faux docker ou podman (PRD 035) : consigne « nom arguments » dans $FAUX_JOURNAL, bavarde, rend le code FAUX_<NOM>_INFO (0 par défaut)
   # « image » rend FAUX_IMAGE (bavarde) ; « build » rend FAUX_BUILD. « run » : avec FAUX_RUN_REFUS, rend ce code sans rien démarrer ; sinon il écrit le repère de démarrage du
   # programme reçu, puis FAUX_RUN_SORTIE (format printf %b ; par défaut la ligne de succès de la suite demandée), FAUX_RUN_ERREUR sur l'erreur, et rend FAUX_RUN_CODE.
-  # Avec FAUX_RUN_ATTENTE (chemin), « run » note son processus (.pid), se dit prêt (.pret) puis attend ce fichier, 30 s au plus ; « rm » l'arrête (code 137), sauf
-  # FAUX_RM_SANS_EFFET. « ps » écrit FAUX_PS seul, ou le contenu du fichier FAUX_PS_FICHIER ; FAUX_PS_CODE : il échoue avec ce code. FAUX_MUET (sous-commande) : celle-ci ne répond pas avant 10 s au moins ; elle le note dans FAUX_MUET_TRACE.vu et .pret,
+  # Avec FAUX_RUN_ATTENTE (chemin), « run » note son processus (.pid), se dit prêt (.pret) puis attend ce fichier, le feu vert, et le note (.libere) ; sans feu vert à la
+  # limite de sécurité (120 s au moins), il finit en 99 et laisse la trace d'abandon .abandon (PRD 040, RG-02, RG-04) ; « rm » l'arrête (code 137), sauf
+  # FAUX_RM_SANS_EFFET. « ps » écrit FAUX_PS seul, ou le contenu du fichier FAUX_PS_FICHIER ; FAUX_PS_CODE : il échoue avec ce code. FAUX_MUET (sous-commande) : celle-ci ne répond pas avant 120 s au moins ; elle le note dans FAUX_MUET_TRACE.vu et .pret,
   # puis dans .fini si personne ne l'a tuée avant. FAUX_VERIFY_SORTIE remplace la sortie par défaut d'une autre suite que run.sh. Avec FAUX_LECTURE (fichier), après
   # l'attente, « run » y écrit le commit du dossier monté et le contenu de son fichier « suivi.txt » : ce que le conteneur lit à ce moment-là.
   # Avec FAUX_CAPTURE (dossier) : args-<sous-commande> (un argument par ligne), env-<sous-commande>, et pour « run » la copie « montage » du dossier monté et les droits de son parent.
@@ -80,7 +81,7 @@ printf "%s %s\n" "$nom" "$*" >> "$FAUX_JOURNAL"
 [ -z "${FAUX_CAPTURE:-}" ] || { printf '%s\n' "$@" > "$FAUX_CAPTURE/args-$1"; env > "$FAUX_CAPTURE/env-$1"; }
 if [ "${FAUX_MUET:-}" = "$1" ]; then
   : > "$FAUX_MUET_TRACE.vu"; : > "$FAUX_MUET_TRACE.pret"; i=0
-  while [ "$i" -lt 200 ]; do sleep 0.05; i=$((i + 1)); done
+  while [ "$i" -lt 2400 ]; do sleep 0.05; i=$((i + 1)); done
   : > "$FAUX_MUET_TRACE.fini"
 fi
 case "$1" in
@@ -100,8 +101,9 @@ case "$1" in
       echo "$$" > "$FAUX_RUN_ATTENTE.pid"; : > "$FAUX_RUN_ATTENTE.pret"; i=0
       while [ ! -e "$FAUX_RUN_ATTENTE" ]; do
         [ ! -e "$FAUX_RUN_ATTENTE.tue" ] || exit 137
-        i=$((i + 1)); [ "$i" -lt 600 ] || exit 99; sleep 0.05
+        i=$((i + 1)); [ "$i" -lt 2400 ] || { : > "$FAUX_RUN_ATTENTE.abandon"; exit 99; }; sleep 0.05
       done
+      : > "$FAUX_RUN_ATTENTE.libere"
     fi
     if [ -n "${FAUX_LECTURE:-}" ]; then
       for a in "$@"; do case "$a" in */*:/source:ro) src="${a%:/source:ro}"; { git --git-dir="$src/.git" rev-parse HEAD; cat "$src/suivi.txt"; } >> "$FAUX_LECTURE" ;; esac; done
@@ -120,6 +122,17 @@ esac
 case "$nom" in docker) exit "${FAUX_DOCKER_INFO:-0}" ;; podman) exit "${FAUX_PODMAN_INFO:-0}" ;; esac
 FAUX
 }
+# Attentes de la suite (PRD 040, RG-04, RG-06) : on attend l'état lui-même ; la limite n'existe que contre le blocage.
+attendre_securite() { # attendre_securite <ce qui est attendu> <commande...> : vrai dès que la commande réussit ; à la limite de sécurité (attente_securite sondages de 0,05 s,
+  # 2400 par défaut, soit 120 s au moins), faux avec un message qui nomme ce qui était attendu. Seul un cas qui provoque exprès l'expiration réduit attente_securite.
+  local quoi="$1" i=0; shift
+  until "$@" >/dev/null 2>&1; do
+    [ "$i" -lt "${attente_securite:-2400}" ] || { printf 'limite de sécurité atteinte en attendant : %s\n' "$quoi"; return 1; }
+    sleep 0.05; i=$((i + 1))
+  done
+}
+# processus_fini <pid> : le processus n'existe plus, ou n'attend plus que d'être recueilli par son père (zombie)
+processus_fini() { ! kill -0 "$1" 2>/dev/null || case "$(ps -o stat= -p "$1" 2>/dev/null)" in Z*) true ;; *) false ;; esac; }
 nouveau_projet() {
   local d; d="$(mktemp -d "$racine_tmp/p.XXXXXX")"
   mkdir -p "$d/factory" "$d/scripts" "$d/docs/issues" "$d/src/test"

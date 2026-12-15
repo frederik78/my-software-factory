@@ -17,10 +17,11 @@ hook_muet() { # hook_muet <description> <entrée> <arguments...> : code 0 et auc
   [ "$code" -eq 0 ] && [ -z "$sortie" ] && ok "$desc" || ko "$desc" "code $code ; sortie : $sortie"
 }
 lignes_h() { [ -f "$journal_h" ] && wc -l < "$journal_h" | tr -d ' ' || echo 0; }
-hook_muet "hook debut : code 0, aucune sortie" "$(json_debut a1 developer)" "$hook" debut
 avant=$(date +%s)
+hook_muet "hook debut : code 0, aucune sortie" "$(json_debut a1 developer)" "$hook" debut
+apres=$(date +%s)
 derniere="$(tail -n 1 "$journal_h" 2>/dev/null)"
-printf '%s\n' "$derniere" | awk -F'\t' -v t="$avant" -v c="$sous/agent-a1.jsonl" 'NF == 5 && $1 == "debut" && $2 ~ /^[0-9]+$/ && $2 <= t && $2 > t - 60 && $3 == "a1" && $4 == "developer" && $5 == c { ok = 1 } END { exit !ok }' && ok "hook debut : « debut, epoch, agent_id, rôle, journal de l'agent » séparés par des tabulations" || ko "format debut" "$derniere"
+printf '%s\n' "$derniere" | awk -F'\t' -v a="$avant" -v t="$apres" -v c="$sous/agent-a1.jsonl" 'NF == 5 && $1 == "debut" && $2 ~ /^[0-9]+$/ && $2 >= a && $2 <= t && $3 == "a1" && $4 == "developer" && $5 == c { ok = 1 } END { exit !ok }' && ok "hook debut : « debut, epoch, agent_id, rôle, journal de l'agent » séparés par des tabulations" || ko "format debut" "$derniere"
 hook_muet "hook fin : code 0, aucune sortie" '{"session_id":"s1","agent_id":"a1","agent_type":"developer","last_assistant_message":"faux \"agent_id\":\"zz\"","agent_transcript_path":"/x"}' "$hook" fin
 derniere="$(tail -n 1 "$journal_h" 2>/dev/null)"
 printf '%s\n' "$derniere" | awk -F'\t' 'NF == 3 && $1 == "fin" && $2 ~ /^[0-9]+$/ && $3 == "a1" { ok = 1 } END { exit !ok }' && ok "hook fin : « fin, epoch, agent_id » ; un agent_id cité dans un message n'est pas pris" || ko "format fin" "$derniere"
@@ -41,35 +42,74 @@ if [ "$(id -u)" -eq 0 ]; then ok "journal non inscriptible : sauté sous root (l
   hook_muet "hook : journal non inscriptible, code 0 et muet" "$(json_debut a1 developer)" "$h/ro/factory/hook-agents-claude.sh" debut
   chmod u+w "$h/ro/.git"
 fi
-# Description : meta.json apparaît APRÈS SubagentStart ; le hook l'attend en arrière-plan, détaché.
-attendre_ligne() { # attendre_ligne <motif awk> : vrai dès qu'une ligne du journal y répond (5 s au plus)
-  local n=0
-  while [ "$n" -lt 50 ]; do awk -F'\t' "$1 { t = 1 } END { exit !t }" "$journal_h" 2>/dev/null && return 0; sleep 0.1; n=$((n + 1)); done
-  return 1
+# Description : meta.json apparaît APRÈS SubagentStart ; le hook l'attend en arrière-plan, détaché (PRD 040, CA-07 : on juge l'ordre des événements, aucune durée).
+# Double du « sleep 1 » de ce sous-processus : il note son numéro (h_d/attentes), puis le tient jusqu'au feu vert du test (h_d/feu). Sans feu vert à la limite de sécurité
+# (H_SECURITE sondages, 120 s au moins), il laisse la trace d'abandon h_d/abandon et ne retient plus personne.
+h_d="$h/double"; h_dormir="$(command -v sleep)"; mkdir -p "$h_d/bin"
+cat > "$h_d/bin/sleep" <<XEOF
+#!/bin/sh
+[ "\$1" = 1 ] || exec '$h_dormir' "\$@"
+echo "\$PPID" >> '$h_d/attentes'
+i=0
+while [ ! -e '$h_d/feu' ] && [ ! -e '$h_d/abandon' ]; do
+  [ "\$i" -lt "\${H_SECURITE:-2400}" ] || { : > '$h_d/abandon'; exit 0; }
+  '$h_dormir' 0.05; i=\$((i + 1))
+done
+XEOF
+chmod +x "$h_d/bin/sleep"
+h_armer() { rm -f "$h_d/feu" "$h_d/abandon"; : > "$h_d/attentes"; }
+h_liberer() { : > "$h_d/feu"; }
+h_attentes() { sort -u "$h_d/attentes"; } # numéros des sous-processus qui ont attendu
+h_en_attente() { [ "$(h_attentes | wc -l)" -ge "$1" ]; } # h_en_attente <n>
+h_finis() { local q; for q in $(h_attentes); do processus_fini "$q" || return 1; done; }
+h_sans_abandon() { [ ! -e "$h_d/abandon" ] || { echo "le hook a attendu la description au premier plan, ou le feu vert n'est jamais venu : le double a abandonné à la limite de sécurité"; return 1; }; }
+h_appels() { # h_appels <hook> <agent...> : un appel « debut » par agent ; ils rendent la main sans rien écrire, avant tout feu vert, et chaque sous-processus attend
+  local hk="$1" a sortie; shift
+  h_armer
+  sortie="$(for a in "$@"; do printf '%s' "$(json_debut "$a" developer)" | PATH="$h_d/bin:$PATH" "$hk" debut; done 2>&1)"
+  h_sans_abandon || return 1
+  [ -z "$sortie" ] || { h_liberer; echo "sortie des appels : $sortie"; return 1; }
+  attendre_securite "préparation : $# sous-processus en attente de meta.json" h_en_attente $# || { h_liberer; return 1; }
 }
-debut_h=$(date +%s)
-# Sortie capturée : si le sous-processus gardait la sortie du hook ouverte, la capture attendrait sa fin (15 s).
-sortie_h="$(for a in a2 a3 a4 a5; do printf '%s' "$(json_debut "$a" developer)" | "$hook" debut; done 2>&1)"
-duree_h=$(( $(date +%s) - debut_h ))
-[ "$duree_h" -le 2 ] && [ -z "$sortie_h" ] && ok "hook debut rend la main sans attendre meta.json (${duree_h} s pour 4 appels)" || ko "hook debut bloquant" "${duree_h} s"
+h_rendre() { # h_rendre : feu vert, puis fin de tous les sous-processus (leurs lignes sont alors écrites)
+  h_liberer
+  attendre_securite "la fin des sous-processus du hook" h_finis && h_sans_abandon
+}
+h_description() { awk -F'\t' -v a="$1" '$1 == "description" && $3 == a { print $4 }' "$journal_h"; } # h_description <agent>
+verifier "ca07_hook debut : quatre appels rendent la main sans rien écrire, avant que meta.json existe ; chacun l'attend en arrière-plan" 0 "" h_appels "$hook" a2 a3 a4 a5
 printf '{"agentType":"developer","description":"Essai A \\"guillemets\\" \\\\ et\\ttab\\nligne"}' > "$sous/agent-a2.meta.json"
 e_long="$(printf 'é%.0s' $(seq 1 130))"
 printf '{"agentType":"developer","description":"a%s"}' "$e_long" > "$sous/agent-a3.meta.json"
 printf '{"agentType":"developer","autre":"rien"}' > "$sous/agent-a5.meta.json"
+verifier "ca07_hook : meta.json écrit après le retour des quatre appels, les sous-processus finissent sans abandon" 0 "" h_rendre
 attendu_a2='Essai A "guillemets" \ et tab ligne'
-attendre_ligne "\$1 == \"description\" && \$3 == \"a2\"" && D="$attendu_a2" awk -F'\t' '$1 == "description" && $3 == "a2" && NF == 4 && $2 ~ /^[0-9]+$/ && $4 == ENVIRON["D"] { t = 1 } END { exit !t }' "$journal_h" && ok "hook : description de meta.json inscrite (guillemets et barre oblique décodés, sans tabulation ni retour à la ligne)" || ko "description extraite" "$(grep 'a2' "$journal_h")"
+h_a2() { D="$attendu_a2" awk -F'\t' '$1 == "description" && $3 == "a2" && NF == 4 && $2 ~ /^[0-9]+$/ && $4 == ENVIRON["D"] { t = 1 } END { exit !t }' "$journal_h" || { grep a2 "$journal_h"; return 1; }; }
+verifier "ca07_hook : description de meta.json inscrite (guillemets et barre oblique décodés, sans tabulation ni retour à la ligne)" 0 "" h_a2
 attendu_a3="a$(printf 'é%.0s' $(seq 1 119))"
-attendre_ligne "\$1 == \"description\" && \$3 == \"a3\"" && [ "$(awk -F'\t' '$1 == "description" && $3 == "a3" { print $4 }' "$journal_h")" = "$attendu_a3" ] && ok "hook : description tronquée à 120 caractères, sans couper un caractère multioctet" || ko "troncature" "$(awk -F'\t' '$3 == "a3" { print $4 }' "$journal_h" | wc -c)"
-sleep 1
-! grep -q "^description	[0-9]*	a4	" "$journal_h" && ! grep -q "^description	[0-9]*	a5	" "$journal_h" && ok "hook : sans meta.json, ou sans description, aucune ligne description" || ko "description inventée" "$(grep -E 'a4|a5' "$journal_h")"
+verifier_exact "ca07_hook : description tronquée à 120 caractères, sans couper un caractère multioctet" 0 "$attendu_a3" h_description a3
+h_sans_description() { ! grep -q "^description	[0-9]*	a4	" "$journal_h" && ! grep -q "^description	[0-9]*	a5	" "$journal_h" || { grep -E 'a4|a5' "$journal_h"; return 1; }; }
+verifier "ca07_hook : sans meta.json, ou sans description, aucune ligne description" 0 "" h_sans_description
+# CS-02 : un hook qui attend au premier plan (défaut posé dans une copie jetable) bloque jusqu'à la limite de sécurité, abrégée ici : le cas échoue, aucun processus ne reste.
+sed 's|^) </dev/null >/dev/null 2>&1 &$|) </dev/null >/dev/null 2>\&1|' "$hook" > "$h/depot/factory/hook-bloquant.sh"; chmod +x "$h/depot/factory/hook-bloquant.sh"
+h_bloque() {
+  cmp -s "$hook" "$h/depot/factory/hook-bloquant.sh" && { echo "préparation : le défaut n'a pas été posé"; return 1; }
+  local sortie; sortie="$(H_SECURITE=20 h_appels "$h/depot/factory/hook-bloquant.sh" b2 2>&1)" && { echo "le cas réussit malgré le hook bloquant"; return 1; }
+  grep -q 'a abandonné à la limite de sécurité' <<<"$sortie" || { echo "message : $sortie"; return 1; }
+  h_en_attente 1 && h_finis || { echo "processus restant, ou aucun attendu : $(h_attentes)"; return 1; }
+}
+verifier "cs02_hook bloquant au premier plan : le cas échoue à la limite de sécurité, avec son message, sans laisser de processus" 0 "" h_bloque
+rm -f "$h/depot/factory/hook-bloquant.sh"
 # Entrée volumineuse : un gros champ AVANT agent_id ne fait pas perdre l'écriture (borne de lecture : 1 Mio).
 gros="$(head -c 70000 /dev/zero | tr '\0' 'x')"
 printf '{"session_id":"s1","last_assistant_message":"%s","agent_id":"big1","agent_type":"developer","transcript_path":"%s"}' "$gros" "$trans" | "$hook" debut
 grep -q "^debut	[0-9]*	big1	developer	" "$journal_h" && ok "hook : entrée de 70 Kio, gros champ avant agent_id : début inscrit" || ko "entrée volumineuse" "$(tail -n 2 "$journal_h" | cut -c1-80)"
 # Clé répétée : la première occurrence gagne (pas celle d'un objet imbriqué plus loin).
-printf '%s' "$(json_debut a6 developer)" | "$hook" debut
-printf '{"description":"vraie","tools":[{"description":"outil"}]}' > "$sous/agent-a6.meta.json"
-attendre_ligne "\$1 == \"description\" && \$3 == \"a6\"" && [ "$(awk -F'\t' '$1 == "description" && $3 == "a6" { print $4 }' "$journal_h")" = vraie ] && ok "hook : clé répétée dans meta.json, la première occurrence est prise" || ko "première occurrence" "$(grep 'a6' "$journal_h")"
+h_cle_repetee() {
+  h_appels "$hook" a6 || return 1
+  printf '{"description":"vraie","tools":[{"description":"outil"}]}' > "$sous/agent-a6.meta.json"
+  h_rendre && h_description a6
+}
+verifier_exact "hook : clé répétée dans meta.json, la première occurrence est prise" 0 "vraie" h_cle_repetee
 # Rotation : au-delà de 2000 lignes, seules les 1000 dernières restent.
 awk 'BEGIN { for (i = 1; i <= 2000; i++) print "fin\t1\tr" i }' > "$journal_h"
 printf '%s' "$(json_debut a8 developer)" | "$hook" debut

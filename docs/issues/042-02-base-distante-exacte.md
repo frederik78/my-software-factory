@@ -1,0 +1,29 @@
+---
+id: 042-02
+titre: Base distante exacte de worktree-issue.sh creer, avertissement de retard
+prd: docs/prd/042-base-exacte-worktree-creer.md
+besoin: F-60
+statut: À faire
+depend_de: [042-01]
+criteres: [CA-05, CA-06, CA-07, CA-08, CA-09, CS-02]
+branche: feat/042-02-base-distante-exacte
+commits: []
+revue:
+---
+
+## Objectif
+Une base `origin/<n>` n'est lue qu'après réception de la branche exacte `<n>`, et l'avertissement de retard lit la même base exacte.
+
+## Périmètre
+- Dans : réception ciblée et réécriture de `origin/<n>` comme `nettoyer` (PRD 027, RG-13), chaîne par défaut qui passe au candidat suivant, `--base` en 64 si la branche exacte manque, distant injoignable (base lue telle quelle avec l'avertissement existant, Q-02), avertissement de retard sur la bonne base.
+- Hors : la base locale (042-01) ; documentation, version et périmètre des fichiers (042-03).
+
+## Critères d'acceptation
+Les critères listés dans l'en-tête (`criteres`), tels que définis dans le PRD 042. Chaque critère doit être couvert par au moins un test
+dont le nom ou le `@DisplayName` contient son identifiant (ex. `ca10_…`, `cs07_…`).
+
+## Preuve attendue
+Test RED par critère (écrasement `origin/DEVELOP` sur macOS reproduit, mesuré en 027-03) puis GREEN ; `scripts/criteres-sans-test.sh 042-02` à OK.
+
+## Notes
+Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).

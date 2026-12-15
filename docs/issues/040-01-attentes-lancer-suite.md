@@ -3,12 +3,12 @@ id: 040-01
 titre: Attentes de lancer-suite.sh sans durée serrée, test du KILL fiabilisé, réécriture des PRD 021 et 033
 prd: docs/prd/040-tests-sans-faux-echec.md
 besoin: F-61
-statut: À faire
+statut: Fait
 depend_de: []
 criteres: [CA-01, CA-02, CA-03, CA-04, CA-05, CA-15, CS-01]
 branche: feat/040-01-attentes-lancer-suite
-commits: []
-revue:
+commits: [a42d9d4, 1270728, adb60be, adac0b5, 0eaa2e3, 220b99c, a4479f9]
+revue: docs/reviews/040-01.md
 ---
 
 ## Objectif
@@ -29,3 +29,4 @@ Pour chaque test modifié : réussite sur le code juste (`--section`) ; T-01 à 
 
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
+- 2026-12-15 : FIN-ISSUE OK 040-01 a4479f9 : 7920 tests, 0 échec, 0 ignoré ; suite en conteneur

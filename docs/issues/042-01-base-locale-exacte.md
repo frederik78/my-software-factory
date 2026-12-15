@@ -1,0 +1,29 @@
+---
+id: 042-01
+titre: Base locale exacte de worktree-issue.sh creer : étiquettes, variantes de casse, --base
+prd: docs/prd/042-base-exacte-worktree-creer.md
+besoin: F-60
+statut: À faire
+depend_de: []
+criteres: [CA-01, CA-02, CA-03, CA-04, CS-01]
+branche: feat/042-01-base-locale-exacte
+commits: []
+revue:
+---
+
+## Objectif
+`scripts/worktree-issue.sh creer` lit sa base par son nom complet et exact : jamais une étiquette ni une variante de casse locale à la place de la branche voulue.
+
+## Périmètre
+- Dans : base par défaut, `--base <nom>` (la branche l'emporte sur une étiquette de même nom, Q-01), variantes de casse locales, valeurs hostiles dont une valeur commençant par `-` (code 64) ; reproduction en RED du cas des étiquettes (supposé, S-1 à S-3).
+- Hors : la base distante `origin/<n>` et l'avertissement de retard (042-02) ; documentation et version (042-03).
+
+## Critères d'acceptation
+Les critères listés dans l'en-tête (`criteres`), tels que définis dans le PRD 042. Chaque critère doit être couvert par au moins un test
+dont le nom ou le `@DisplayName` contient son identifiant (ex. `ca10_…`, `cs07_…`).
+
+## Preuve attendue
+Test RED qui reproduit chaque cas (ou le marque réfuté, gardé en non-régression) puis réussit ; sous Linux le cas équivalent à la casse est vérifié, jamais ignoré ; `scripts/criteres-sans-test.sh 042-01` à OK.
+
+## Notes
+Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).

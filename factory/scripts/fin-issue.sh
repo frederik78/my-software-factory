@@ -21,6 +21,10 @@
 # et la ligne OK finit alors par « ; suite réutilisée (vérifiée le <date>) », après les autres notes. La date est lue sur la première ligne de verify-clean.sh, au format strict, jamais ailleurs.
 # Limite : TESTS_DIR doit rester dans le dépôt, mais seul le chemin est contrôlé, et « lien/ » avec une barre finale passe par un lien versionné vers l'extérieur (OK) alors que « lien » donne ECHEC.
 # Limite : un préfixe d'identifiant qui ne vise qu'une issue, ou un chemin absolu, est accepté ; l'id affiché reste celui de l'issue.
+# Bit exécutable (PRD 021, RG-33, RG-34) : sur la plage <base de l'issue>..HEAD (base par défaut de worktree-issue.sh : develop, origin/develop, origin/HEAD, main, master ; aucune : échec), un fichier suivi qui a perdu ou gagné
+# le bit (100644 <=> 100755, la plage entière : un aller-retour ne compte pas ; un fichier créé, supprimé, un lien, un sous-module ne comptent pas) fait échouer, sauf ligne exacte `- Mode autorisé : <chemin> <ancien> => <nouveau>`
+# dans la section « ## Notes » du fichier de l'issue lu dans HEAD (chemin comparé octet pour octet, jamais un motif ; la ligne OK finit alors par « ; mode autorisé : <n> fichier(s) »).
+# Le relevé lit `git diff --raw -z` (modes et chemins séparés par NUL, jamais de guillemets) : c'est la même information que les lignes « mode change » de `git diff --summary`, sans avoir à dé-échapper un nom.
 # Dernière ligne : « FIN-ISSUE OK <id> <commit> : … » ou « FIN-ISSUE ECHEC : <raisons> ».
 # Code de sortie : 0 succès, 1 échec, 64 erreur d'usage ou de configuration.
 set -uo pipefail
@@ -32,6 +36,8 @@ cd "$racine" || exit 1
 . "$dossier_scripts/lib-issues.sh"
 # shellcheck source=lib-config.sh
 . "$dossier_scripts/lib-config.sh"
+# shellcheck source=lib-constats.sh
+. "$dossier_scripts/lib-constats.sh" # constat_neutraliser : noms de fichiers recopiés dans la ligne de résultat
 
 usage() { echo "Usage : $0 <issue> [-- <arguments de build>]" >&2; exit 64; }
 echec() { echo "FIN-ISSUE ECHEC : $1"; exit 1; }
@@ -99,6 +105,27 @@ fi
 commit="$(git rev-parse HEAD)"; court="$(git rev-parse --short HEAD)"
 echo "Commit vérifié : $commit"
 
+# Bit exécutable (RG-33, RG-34) : relevé avant le build, raisons ajoutées plus bas avec les autres.
+base_ref="$(base_par_defaut)" && base_issue="$(git merge-base HEAD "$base_ref" 2>/dev/null)" || echec "base de l'issue introuvable (contrôle du bit exécutable)"
+notes_issue="$(git show "HEAD:./$fichier" 2>/dev/null | awk '/^## / { dans = ($0 == "## Notes"); next } dans')"
+modes_raisons=(); modes_autorises=0; modes_en_trop=0
+# Dans un fichier : le code de sortie d'une substitution de processus serait ignoré, et un diff en échec lu comme « aucun changement ».
+releve_modes="$(mktemp "${TMPDIR:-/tmp}/fin-issue-modes.XXXXXX")" || echec "relevé du bit exécutable impossible"
+trap 'rm -f "$releve_modes"' EXIT
+git diff --raw -z --no-renames --no-ext-diff "$base_issue" HEAD -- > "$releve_modes" 2>/dev/null || echec "relevé du bit exécutable impossible"
+while IFS= read -r -d '' meta && IFS= read -r -d '' chemin_mode; do
+  # meta = « :<ancien mode> <nouveau mode> <ancien objet> <nouvel objet> <statut> » ; seul le statut M entre 100644 et 100755 compte.
+  read -r ancien nouveau _ _ statut_mode <<< "$meta"; ancien="${ancien#:}"
+  [ "$statut_mode" = "M" ] || continue
+  case "$ancien => $nouveau" in "100644 => 100755"|"100755 => 100644") ;; *) continue ;; esac
+  case "$chemin_mode" in *$'\n'*) ligne_autorisee="" ;; *) ligne_autorisee="- Mode autorisé : $chemin_mode $ancien => $nouveau" ;; esac
+  if [ -n "$ligne_autorisee" ] && printf '%s\n' "$notes_issue" | grep -Fxq -e "$ligne_autorisee"; then modes_autorises=$((modes_autorises + 1)); continue; fi
+  if [ "${#modes_raisons[@]}" -lt 20 ]; then
+    CONSTAT_VALEUR_MAX=200 constat_neutraliser "$chemin_mode"; modes_raisons+=("bit exécutable changé : $neutre ($ancien => $nouveau)")
+  else modes_en_trop=$((modes_en_trop + 1)); fi
+done < "$releve_modes"
+rm -f "$releve_modes"
+
 build=("$dossier_scripts/verify-clean.sh")
 [ "$CONFIG_SUITE" = no ] || build=("$dossier_scripts/suite-conteneur.sh" verifier)
 sortie="$("${build[@]}" -- ${conf_args[@]+"${conf_args[@]}"} ${args[@]+"${args[@]}"} 2>&1)"; code=$?
@@ -116,6 +143,11 @@ raisons=""
 ajoute() { raisons="${raisons:+$raisons ; }$1"; }
 [ "$code" -eq 0 ] || ajoute "build en échec (code $code)"
 [ "$code_criteres" -eq 0 ] || ajoute "critère sans test"
+if [ "${#modes_raisons[@]}" -gt 0 ]; then
+  for i_mode in "${!modes_raisons[@]}"; do ajoute "${modes_raisons[$i_mode]}"; done
+  [ "$modes_en_trop" -eq 0 ] || ajoute "… et $modes_en_trop autre(s)"
+  ajoute "à corriger, ou à lister dans les Notes de l'issue (« Mode autorisé : <chemin> <ancien> => <nouveau> »)"
+fi
 
 # Résumé de verify-clean.sh -> total, echecs, ignores (vides si illisibles).
 resume="$(printf '%s\n' "$sortie" | sed -n 's/^Tests : //p' | tail -1)"
@@ -207,6 +239,7 @@ fi
 # Réutilisation : la première ligne de verify-clean.sh la dit ; la date n'est reprise que dans sa forme stricte (liste blanche de caractères).
 reutilise="$(printf '%s\n' "$sortie_build" | head -1 | sed -n -E 's/^Résultat réutilisé : commit [0-9a-f]+, vérifié le ([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z)$/\1/p')"
 [ -z "$reutilise" ] || note="$note ; suite réutilisée (vérifiée le $reutilise)"
+[ "$modes_autorises" -eq 0 ] || note="$note ; mode autorisé : $modes_autorises fichier(s)"
 [ -z "$conteneur" ] || note="$note ; suite en conteneur"
 
 if [ -z "$ignores" ]; then

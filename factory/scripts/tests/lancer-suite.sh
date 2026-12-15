@@ -565,6 +565,20 @@ CONTAINER_SUITE_MEMORY|CONTAINER_SUITE_MEMORY invalide : 1 à 4 chiffres sans z�
 CONTAINER_SUITE_TIMEOUT|CONTAINER_SUITE_TIMEOUT invalide : entier entre 1 et 720 attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_TIMEOUT).
 CONTAINER_SUITE_ENGINE|CONTAINER_SUITE_ENGINE invalide : auto, docker ou podman attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_ENGINE).
 MESSAGES
+# PRD 041, CA-04 et CS-01 : CONTAINER_SUITE_MAX invalide, avec CONTAINER_SUITE=yes puis no, les quatre types : même refus (64), rien lancé ni écrit
+git --git-dir="$ls_c/.git" worktree add -q -b docs/x "$ls_c/docs-x" develop
+ls_message_max="CONTAINER_SUITE_MAX invalide : entier de 1 à 3 attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_MAX)."
+for ls_suite in yes no; do
+  for v in 0 4 02 2.5 -1 +2 '2 ' ' 2' deux '' $'2\n2' "$ls_long" '2;touch marque' '$(touch marque)' '`touch marque`' '*' --help '3 3'; do
+    ls_env=("FACTORY_CONTAINER_SUITE=$ls_suite" "FACTORY_CONTAINER_SUITE_MAX=$v")
+    ls_nom="$(printf '%s' "${v:0:20}" | tr '\n' '~')"
+    verifier "ca04_cs01_lancer fin-issue, CONTAINER_SUITE=$ls_suite, FACTORY_CONTAINER_SUITE_MAX=« $ls_nom » : 64, rien lancé ni écrit" 0 "" ls_cs03 "$ls_message_max" fin-issue 001-01
+    verifier "ca04_cs01_lancer avant-fusion, CONTAINER_SUITE=$ls_suite, FACTORY_CONTAINER_SUITE_MAX=« $ls_nom » : 64, rien lancé ni écrit" 0 "" ls_cs03 "$ls_message_max" avant-fusion 001-01
+    verifier "ca04_cs01_lancer docs, CONTAINER_SUITE=$ls_suite, FACTORY_CONTAINER_SUITE_MAX=« $ls_nom » : 64, rien lancé ni écrit" 0 "" ls_cs03 "$ls_message_max" docs docs/x
+    verifier "ca04_cs01_lancer develop, CONTAINER_SUITE=$ls_suite, FACTORY_CONTAINER_SUITE_MAX=« $ls_nom » : 64, rien lancé ni écrit" 0 "" ls_cs03 "$ls_message_max" develop
+  done
+done
+git --git-dir="$ls_c/.git" worktree remove --force "$ls_c/docs-x"; git --git-dir="$ls_c/.git" branch -q -D docs/x
 ls_env=(FACTORY_CONTAINER_SUITE=YES)
 ls_invalide="CONTAINER_SUITE invalide : yes ou no attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE)."
 verifier "cs03_lancer avant-fusion : même refus, rien lancé" 0 "" ls_cs03 "$ls_invalide" avant-fusion 001-01
@@ -673,6 +687,24 @@ lc_runs() { sed -n 's/^docker run .* suite-conteneur //p' "$lc_bin/appels"; }
 lc_date='[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}'
 lc_lancee() { echo "SUITE LANCÉE : $1 $2 sur $lc_court ; journal : $(lc_journal "$1" "$2")"; }
 lc_vide() { [ -z "$(ls -A "$lc_bin/tmp")" ] || { ls -A "$lc_bin/tmp"; return 1; }; }
+
+# CA-27 (PRD 021) : la copie du commit porte la base de l'issue, donc le contrôle du bit exécutable y voit le même changement que dans le dossier de l'issue
+lc_pret
+chmod -x factory/scripts/tests/run.sh; gd_ add -A; gd_ commit -q -m "bit retiré"
+lc_court="$(git rev-parse --short HEAD)"
+(cd "$lc_c/develop" && echo deux > apres.txt && gd_ add -A && gd_ commit -q -m "develop avance après la création de la branche")
+lc_cas27() { # lancer fin-issue 001-01, puis les deux dernières lignes de son journal
+  local j; j="$(lc_journal fin-issue)"
+  lc scripts/lancer-suite.sh lancer fin-issue 001-01 > "$lc_bin/out" 2>&1 || { cat "$lc_bin/out"; return 1; }
+  lc_fini "$j" && lc_libre || { echo "pas fini"; return 1; }
+  tail -n 2 "$j"
+}
+verifier_exact "ca27_lancer fin-issue en conteneur, develop avancé depuis la branche : un bit exécutable retiré par la branche est refusé dans la copie" 0 "FIN-ISSUE ECHEC : bit exécutable changé : factory/scripts/tests/run.sh (100755 => 100644) ; à corriger, ou à lister dans les Notes de l'issue (« Mode autorisé : <chemin> <ancien> => <nouveau> »)
+SUITE FIN : ECHEC (code 1)" lc_cas27
+lc_pret
+for lc_ref in develop main master; do ! git show-ref -q --verify "refs/heads/$lc_ref" || gd_ branch -m "$lc_ref" "sans-base-$lc_ref"; done
+verifier_exact "ca27_lancer fin-issue en conteneur, base de l'issue non résolue : aucune référence créée dans la copie, fin-issue.sh refuse" 0 "FIN-ISSUE ECHEC : base de l'issue introuvable (contrôle du bit exécutable)
+SUITE FIN : ECHEC (code 1)" lc_cas27
 
 # CA-20 : chaque type passe par le conteneur, dans l'ordre de RG-17
 lc_pret

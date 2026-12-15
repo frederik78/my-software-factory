@@ -110,6 +110,13 @@ verifier "--corps-fichier introuvable = 64" 64 "introuvable" scripts/notifier.sh
 printf 'NOTIFICATION_COMMAND=%s ; touch pwned $(touch pwned2)\nNOTIFICATION_RECIPIENT=dest@example.com\n' "$p/outils/faux-envoi.sh" > .factory.local.conf
 scripts/notifier.sh --sujet s --corps-fichier corps.txt >/dev/null 2>&1
 [ ! -e pwned ] && [ ! -e pwned2 ] && [ "$(cat outils/args.txt)" = "$(printf ';\ntouch\npwned\n$(touch\npwned2)\ndest@example.com')" ] && ok "cs_notif commande ni évaluée ni passée à un shell : « ; » et « \$( ) » restent des arguments" || ko "commande évaluée par un shell" "$(ls pwned* 2>&1) $(tr '\n' '|' < outils/args.txt)"
+# non_ascii, extraite du script et lancée par /bin/bash sans aucun temporaire inscriptible (ulimit -f 0) : une here-string n'y lance plus grep et un sujet accentué partait sans encodage.
+nf_juge() { # nf_juge <texte>
+  /bin/bash -c 'eval "$(sed -n "/^non_ascii()/p" "$1")"
+    ( trap "" XFSZ; ulimit -f 0; if non_ascii "$2"; then echo "non ASCII"; else echo ASCII; fi ) 2>/dev/null | cat' _ "$p/scripts/notifier.sh" "$1"
+}
+verifier_exact "non_ascii sans temporaire inscriptible : « bloquée » est non ASCII" 0 "non ASCII" nf_juge "bloquée"
+verifier_exact "non_ascii sans temporaire inscriptible : « Essai 1 » est ASCII" 0 "ASCII" nf_juge "Essai 1"
 
 # PRD 020, issue 020-02 : CA-04 (nouveaux noms lus), CA-08 (valeur vide sous l'ancien nom, plus prioritaire : notification désactivée, avec l'avertissement de RG-05)
 rm -f .factory.conf .factory.local.conf outils/args.txt outils/message.txt

@@ -138,5 +138,27 @@ refs/heads/main"
 }
 verifier_exact "retour_arriere sans temporaire inscriptible : seule la branche apparue est supprimée, main et feat/autre restent" 0 "supprimée : feat/nouvelle" dm_retour
 verifier_exact "retour_arriere : ni here-string ni tube vers grep" 0 "0" awk '/^retour_arriere\(\)/ { f = 1 } f && (/<<</ || /\|.*grep/) { n++ } f && /^}/ { exit } END { print n + 0 }' "$p/scripts/demarrer-issue.sh"
+
+# Contrôle des dépendances : le script entier, lancé par /bin/bash sans aucun temporaire inscriptible (ulimit -f 0), avec etat-issues.sh et worktree-issue.sh doublés
+# (« creer appelé » = le contrôle a laissé passer). Une boucle lue par here-string n'y tourne pas et l'issue démarrait malgré une dépendance non Fait.
+dm_dependances() { # dm_dependances <contenu de depend_de> : sortie et code de demarrer-issue.sh 001-09 ; 001-01 est Fait, 001-02 En revue
+  local d; d="$(mktemp -d "$racine_tmp/dm.XXXXXX")" || return 1
+  mkdir -p "$d/scripts" "$d/docs/issues"
+  cp "$p"/scripts/demarrer-issue.sh "$p"/scripts/lib-*.sh "$d/scripts/"
+  printf '#!/bin/sh\nprintf "%%s\\n" "| 001-01 | T | Fait | |" "| 001-02 | T | En revue | |"\n' > "$d/scripts/etat-issues.sh"
+  printf '#!/bin/sh\necho "creer appelé"; exit 1\n' > "$d/scripts/worktree-issue.sh"
+  chmod +x "$d"/scripts/*.sh
+  printf -- '---\nid: 001-09\nstatut: À faire\ndepend_de: [%s]\n---\n' "$1" > "$d/docs/issues/001-09-x.md"
+  ( cd "$d" && garde_git dm_dependances && git init -q . ) || return 1
+  ( cd "$d" || exit 1
+    ( trap '' XFSZ; ulimit -f 0; exec /bin/bash scripts/demarrer-issue.sh 001-09 2>/dev/null ) | cat; exit "${PIPESTATUS[0]}" )
+}
+verifier_exact "dépendances sans temporaire inscriptible : dépendance En revue, démarrage refusé" 1 "DEMARRAGE REFUSÉ 001-09 : issue non démarrable (dépendance 001-02 : statut En revue, attendu : Fait et fusionnée dans develop)" dm_dependances "001-02"
+verifier_exact "dépendances sans temporaire inscriptible : seconde dépendance En revue, démarrage refusé" 1 "DEMARRAGE REFUSÉ 001-09 : issue non démarrable (dépendance 001-02 : statut En revue, attendu : Fait et fusionnée dans develop)" dm_dependances "001-01, 001-02"
+verifier_exact "dépendances sans temporaire inscriptible : dépendance introuvable, démarrage refusé" 1 "DEMARRAGE REFUSÉ 001-09 : issue non démarrable (dépendance 001-07 introuvable)" dm_dependances "001-07"
+verifier_exact "dépendances sans temporaire inscriptible : « * » lu tel quel, aucun nom de fichier développé" 1 "DEMARRAGE REFUSÉ 001-09 : issue non démarrable (dépendance * introuvable)" dm_dependances "*"
+verifier_exact "dépendances sans temporaire inscriptible : dépendance Fait, le contrôle laisse passer jusqu'à creer" 1 "DEMARRAGE REFUSÉ 001-09 : creer appelé" dm_dependances "001-01"
+verifier_exact "dépendances sans temporaire inscriptible : aucune dépendance, le contrôle laisse passer jusqu'à creer" 1 "DEMARRAGE REFUSÉ 001-09 : creer appelé" dm_dependances ""
+verifier_exact "contrôle des dépendances : ni here-string ni here-doc" 0 "0" awk '/^dependances=/ { f = 1; next } f && /<</ { n++ } f && /^# Retour/ { exit } END { print n + 0 }' "$p/scripts/demarrer-issue.sh"
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

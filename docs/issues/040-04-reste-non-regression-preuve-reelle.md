@@ -42,13 +42,13 @@ Reste traité ici (fichiers relus sur leurs limites, pauses, alarmes et boucles 
 | `controle-fusion.sh`, `cf_cs06_lent` | statuts.sh doublé : `sleep 3` | corrigée : feu vert, trace d'abandon à 120 s |
 | `controle-fusion.sh`, cs06, contrôle en cours | 100 x 0,1 s silencieux | corrigée : vérification « préparation », 120 s |
 | `controle-fusion.sh`, cs06, fin du contrôle | 100 x 0,1 s silencieux | corrigée : vérification propre (`cf_fin_controle`), 120 s, pid contrôlé, absence de trace d'abandon |
-| `dashboard.sh`, « --boucle régénère en continu » | `alarm 4` : la page était supposée écrite en 4 s | corrigée : attente de la page (120 s), puis arrêt |
-| `dashboard.sh`, temporaire après interruption | `date` doublé : `sleep 2` ; marque attendue 50 x 0,1 s | corrigée : feu vert ; marque attendue 120 s |
+| `dashboard.sh`, « --boucle régénère en continu » | `alarm 4` : la page était supposée écrite en 4 s | corrigée : page de la première génération retirée, attente de sa recréation par une deuxième (120 s), puis arrêt |
+| `dashboard.sh`, temporaire après interruption | `date` doublé : `sleep 2` ; marque attendue 50 x 0,1 s | corrigée : feu vert, trace d'abandon vérifiée absente ; marque attendue 120 s |
 | `dashboard.sh`, tous les `b8_attendre 60`, `75`, `100` | 12 à 20 s | corrigées : 600 sondages (120 s) |
 | `lib/communs.sh`, `b8_arreter` | KILL après 10 s (code 137 au lieu de 143 sur machine lente) | corrigée : 120 s |
 | `dashboard.sh`, `b8_pause` (git doublé, ca08) | reprenait en silence après 20 s | corrigée : 120 s, trace d'abandon, vérifiée par ca08 |
-| `dashboard.sh`, `b8_interrompre`, survivants | `kill -0` aussitôt après l'arrêt de la boucle | corrigée : fin de chaque processus attendue (120 s) avant de le dire survivant |
-| `dashboard.sh`, ca10 | 60 lectures en 6 s, script cassé à la 20e, rétabli à la 40e | corrigée : lectures jusqu'à 2 réussites, puis 2 erreurs, puis 2 réussites (120 s par phase) |
+| `dashboard.sh`, `b8_interrompre`, survivants | `kill -0` aussitôt après l'arrêt de la boucle | corrigée : fin de chaque processus attendue (120 s) avant de le dire survivant ; aucun ne peut finir de lui-même avant (contrôle doublé tenu par un feu vert avec trace d'abandon vérifiée absente, attente de la boucle à 600 s) |
+| `dashboard.sh`, ca10 | 60 lectures en 6 s, script cassé à la 20e, rétabli à la 40e | corrigée : lectures jusqu'à 2 réussites, puis 2 erreurs, puis 2 réussites et 50 lectures au moins (120 s par phase) |
 | `dashboard.sh`, `cl_boucle` (PRD 016 ca09) | `sleep 2.5` avant « boucle vivante, page intacte » | corrigée : attente d'un deuxième essai en erreur |
 | `dashboard.sh`, `alarm 10`, `20` (x4), `60` | 10 à 60 s | corrigées : 120 s (code 142 à l'expiration, le cas échoue) |
 | `suite.sh`, `gf_illisible` | `alarm 10` | corrigée : 120 s |
@@ -59,7 +59,7 @@ Reste traité ici (fichiers relus sur leurs limites, pauses, alarmes et boucles 
 | `statuts.sh`, veilleur de verrou d'index, `sleep 0.1` avant de l'arrêter (3 fois) | pause fixe | gardée : elle laisse un dernier sondage à un veilleur qui cherche une absence (aucun événement à attendre) ; un verrou vu fait échouer, une pause trop courte ne peut pas donner de faux échec |
 | `statuts.sh`, `alarm 180`, `borne_groupe 180` et `300` | déjà au moins 120 s | gardées : limites de sécurité |
 | `dashboard.sh`, `alarm 280` (Pilotage, volume) | déjà au moins 120 s | gardée : limite de sécurité |
-| `dashboard.sh`, `sleep 30` du contrôle doublé de ca09 (`B8_LENT`) | pause d'un double | gardée : c'est la génération « en cours », tuée par le signal que le cas envoie, jamais attendue (CA-16) |
+| `dashboard.sh`, `sleep 30` du contrôle doublé de ca09 (`B8_LENT`) | pause d'un double : la génération « en cours » finissait seule en 30 s | corrigée (revue 1) : le double attend le feu vert du cas, donné après le relevé des survivants ; trace d'abandon à 120 s, vérifiée absente |
 | `dashboard.sh`, `sleep` doublé qui envoie TERM au 2e appel (ca20, cs06) ; `sleep` de comptage (`b3_boucle`) | doubles de `sleep` | gardées : ils comptent des tours, aucune durée n'est supposée |
 | `suite.sh`, `ca09_fils` : `borne_groupe 1` et `sleep 600` | expiration à 1 s | gardée : l'expiration est le comportement testé ; la fin du fils est attendue 120 s |
 | `sleep 0.05` et `sleep 0.2` à l'intérieur des boucles de sondage | intervalle de sondage | gardées : la boucle conclut sur l'état, la durée n'est que le pas |
@@ -116,3 +116,5 @@ factory/scripts/tests/verify-clean.sh
 ```
 
 Le même flux filtré par `grep -v -E '^(factory/scripts/tests/|docs/|factory/VERSION$|factory/CHANGELOG.md$|factory/UPGRADE.md$|backlog.md$)'` ne rend aucune ligne : aucun script de la factory hors tests, aucune dépendance.
+
+Mutations de la revue 1 (copies jetables, section isolée) : arrêt de la boucle sans arrêt de l'étape, `TESTS PARTIELS EN ECHEC : 2 sur 11` (ca09 TERM pendant l'attente : survivant ; ca09 TERM pendant une génération : contrôle doublé abandonné faute de feu vert) ; `--boucle` qui sort après une génération, `TESTS PARTIELS EN ECHEC : 1 sur 71` (« deuxième génération attendue avant le signal : code 0, boucle vivante non, page absente »).

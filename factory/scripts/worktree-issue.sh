@@ -235,7 +235,8 @@ resoudre_base() { # resoudre_base [valeur de --base]
     for ref in "refs/heads/$base" "refs/remotes/$base"; do
       if ref_exacte "$ref"; then lire_exacte "$ref"; return; fi
     done
-    for ref in "refs/heads/$base" "refs/remotes/$base" "$base"; do
+    # « $base » et « refs/$base » : une référence complète, ou abrégée en heads/… ou remotes/….
+    for ref in "refs/heads/$base" "refs/remotes/$base" "$base" "refs/$base"; do
       case "$ref" in refs/heads/*|refs/remotes/*) ;; *) continue ;; esac
       if ref_exacte "$ref"; then lire_exacte "$ref"; return; fi
       ref_confondue "$ref" || continue

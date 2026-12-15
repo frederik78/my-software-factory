@@ -524,29 +524,34 @@ verifier_exact "cs15_dépôt avec un distant : le commit ne contient que backlog
 verifier_exact "cs15_dépôt avec un distant : aucune opération distante" 0 "absente" sh -c 'if [ -e "$0/marque-distant" ]; then echo présente; else echo absente; fi' "$racine_tmp"
 
 # Interruption pendant l'écriture (RG-18) : un signal reçu pendant statuts.sh remet backlog.md et le fichier d'issue à l'identique, sans commit
-cn_lent() { # cn_lent : dans le dépôt jetable, statuts.sh devient un script lent (marque, 2 s, puis le vrai) ; commité pour que l'arbre reste propre
+cn_lent() { # cn_lent : dans le dépôt jetable, statuts.sh devient un script qui attend le feu vert du test (marque, pid, puis le vrai) ; commité pour que l'arbre reste propre
+  # Il attend le fichier « $MARQUE_LENT.feu » (PRD 040, RG-03), jamais une durée ; sans feu vert à la limite de sécurité (120 s) il laisse la trace « $MARQUE_LENT.abandon » (RG-02).
   garde_git cn_lent || return $?
   rm -f scripts/statuts.sh
-  printf '#!/bin/sh\n: > "$MARQUE_LENT"\nsleep 2\nexec "$(dirname "$0")/../factory/scripts/statuts.sh" "$@"\n' > scripts/statuts.sh; chmod +x scripts/statuts.sh
+  printf '%s\n' '#!/bin/sh' ': > "$MARQUE_LENT"; echo $$ > "$MARQUE_LENT.pid"; i=0' \
+    'while [ ! -e "$MARQUE_LENT.feu" ]; do [ "$i" -lt 2400 ] || { : > "$MARQUE_LENT.abandon"; break; }; sleep 0.05; i=$((i + 1)); done' \
+    'exec "$(dirname "$0")/../factory/scripts/statuts.sh" "$@"' > scripts/statuts.sh; chmod +x scripts/statuts.sh
   gd_ add -A; gd_ commit -q -m "statuts lent"
 }
 cn_signal() { # cn_signal <signal> <arguments de consigner.sh> : lance l'étape, envoie le signal quand statuts.sh a commencé, attend la fin ; code de sortie de l'étape
+  # Préparation contrôlée (RG-05) : sans statuts.sh démarré (marque), aucun signal n'est envoyé et le cas échoue en le disant. Fin : feu vert donné au statuts.sh lent, dont on attend la fin (RG-06).
   garde_git cn_signal || return $?
-  local pid n=0
-  rm -f "$racine_tmp/marque-lent"
+  local pid lent
+  rm -f "$racine_tmp"/marque-lent*
   MARQUE_LENT="$racine_tmp/marque-lent" scripts/consigner.sh "${@:2}" >/dev/null 2>&1 & pid=$!
-  while [ ! -e "$racine_tmp/marque-lent" ] && [ "$n" -lt 100 ]; do sleep 0.1; n=$((n + 1)); done
-  kill "-$1" "$pid" 2>/dev/null
+  attendre_securite "le démarrage de statuts.sh (préparation)" test -s "$racine_tmp/marque-lent.pid" || { echo "préparation : statuts.sh n'a pas démarré ; aucun signal envoyé"; kill -KILL "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; return 1; }
+  lent="$(cat "$racine_tmp/marque-lent.pid")"
+  kill "-$1" "$pid" 2>/dev/null; : > "$racine_tmp/marque-lent.feu" # le signal est arrivé : l'étape l'applique quand statuts.sh finit, il faut donc le feu vert avant de l'attendre
   wait "$pid"; echo "code $?"
+  attendre_securite "la fin du statuts.sh lent $lent" processus_fini "$lent" || return 1
+  [ ! -e "$racine_tmp/marque-lent.abandon" ] || { echo "le statuts.sh lent a abandonné faute de feu vert"; return 1; }
 }
 for cn_sig in TERM HUP; do
   cn_bdepot < <(printf '%s\n' '| F-01 | B | P1 | À faire | | - |'); cn_lent; cn_avant="$(cn_betat)"
   verifier_exact "ca39_signal $cn_sig pendant statuts.sh (étape de besoin) : l'étape s'arrête en code 1" 0 "code 1" cn_signal "$cn_sig" besoin F-01 cadrage
-  sleep 2.5
   verifier_exact "ca39_signal $cn_sig (étape de besoin) : backlog.md, commits et arbre identiques octet pour octet" 0 "$cn_avant" cn_betat
   cn_depot; cn_lent; cn_avant="$(cn_etat; cat backlog.md | cksum)"
   verifier_exact "ca18_signal $cn_sig pendant statuts.sh (demarrer) : l'étape s'arrête en code 1" 0 "code 1" cn_signal "$cn_sig" demarrer 001-01 feat/001-01-x
-  sleep 2.5
   verifier_exact "ca18_signal $cn_sig (demarrer) : fichier d'issue, backlog.md, commits et arbre identiques" 0 "$cn_avant" sh -c 'cn_etat_() { { cat docs/issues/*.md; cat docs/reviews/*.md 2>/dev/null; git rev-list --count HEAD; git status --porcelain; } | cksum; }; printf "%s\n" "$(cn_etat_)" "$(cat backlog.md | cksum)"' 
 done
 

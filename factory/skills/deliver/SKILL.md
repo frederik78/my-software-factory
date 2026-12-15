@@ -16,7 +16,7 @@ Huit annexes dans le dossier de ce skill, sans en-tête de skill : lis chacune s
 - Recueil des constats récurrents : `factory/skills/deliver/recueil-constats.md` ; lis-la seulement à l'étape 5, avant de lancer `scripts/fin-issue.sh` ; sinon, ne la lis pas.
 - Worktrees et correctif urgent : `factory/skills/deliver/worktrees-hotfix.md` ; lis-la seulement pour créer le worktree d'une issue (point 3 de l'étape 0) ou pour un correctif urgent sur une release ; sinon, ne la lis pas.
 - Brief et rapport du developer : `factory/skills/deliver/brief-rapport.md` ; lis-la seulement aux étapes 1 et 2 ; sinon, ne la lis pas.
-- Reprise du developer, ordre des commits, plages des tours : `factory/skills/deliver/reprise-tours.md` ; lis-la seulement aux étapes 2 à 5 ; sinon, ne la lis pas.
+- Reprise du developer, ordre des commits, plages des tours, règles « Risque de sécurité reporté » et « Revue de branche finale » : `factory/skills/deliver/reprise-tours.md` ; lis-la seulement aux étapes 2 à 5 ; sinon, ne la lis pas.
 
 ## 0. Préparer
 1. Identifie l'issue : un numéro (« issue 2 » = `docs/issues/<prd>-02-*.md`, PRD le plus récent non terminé ; en cas de doute, demande), ou un chemin.
@@ -120,7 +120,6 @@ Pour chaque constat, décide :
      (notification non configurée) ou 4 (échec de la commande d'envoi), dis-le aussi, avec son message : l'utilisateur n'a pas reçu de courriel.
   Fichier temporaire du corps de la notification : créé par `mktemp` (permissions restreintes), jamais dans le dépôt ; tu le supprimes dans tous les cas : après `notifier.sh`, et aussi quand `notifier.sh` rend 3 ou 4, et quand tu remontes le blocage.
 
-Règles « Risque de sécurité reporté » et « Revue de branche finale » : lis `factory/skills/deliver/reprise-tours.md`.
 - Relancer un tour de revue : scripts/relancer-revue.sh <issue> [--base <commit>] donne le tour, la plage et les relecteurs (règles RG-32 et RG-33 du PRD 013) ; tu lances exactement ceux-là sur cette plage.
 
 ## 5. Terminer : définition de fini

@@ -197,14 +197,14 @@ rr_compte_skill() { printf '%s\n' "$1" | grep -cFx -e "$rr_ligne_skill" || :; }
 verifier_exact "ca34_noyau de la skill : la ligne de relancer-revue.sh figure à l'identique, une fois" 0 "1" rr_compte_skill "$rr_noyau"
 verifier_exact "ca34_mutation : « tu lances exactement ceux-là sur cette plage » retiré, la garde échoue" 0 "0" rr_compte_skill "${rr_noyau//tu lances exactement ceux-là sur cette plage/}"
 verifier_exact "ca34_mutation : ligne retirée du noyau, la garde échoue" 0 "0" rr_compte_skill "$(printf '%s\n' "$rr_noyau" | grep -vFx -e "$rr_ligne_skill")"
-# Les deux rappels déplacés dans l'annexe reprise-tours.md (plafond du noyau) : chacun une fois dans l'annexe, et un renvoi d'une phrase dans le noyau.
+# Les deux rappels déplacés dans l'annexe reprise-tours.md (plafond du noyau) : chacun une fois dans l'annexe, et leur nom dans la ligne d'annexe du noyau (aucune étape ne renvoie à une annexe : CA-17).
 rr_annexe="$(lire_fichier_depot "$depot" factory/skills/deliver/reprise-tours.md)"
 rr_compte_debut() { printf '%s\n' "$1" | grep -c -F -e "$2" || :; }
-rr_renvoi='Règles « Risque de sécurité reporté » et « Revue de branche finale » : lis `factory/skills/deliver/reprise-tours.md`.'
+rr_renvoi='- Reprise du developer, ordre des commits, plages des tours, règles « Risque de sécurité reporté » et « Revue de branche finale » : `factory/skills/deliver/reprise-tours.md`'
 for rr_rappel in '**Risque de sécurité reporté** (ou dit « non exploitable aujourd'"'"'hui », « provisoire ») : décision de l'"'"'utilisateur' '**Revue de branche finale** (`/code-review`) : le brief ne contient pas la liste des mineurs connus'; do
   verifier_exact "ca34_reprise-tours.md : le rappel « ${rr_rappel:0:30}… » figure une fois" 0 "1" rr_compte_debut "$rr_annexe" "$rr_rappel"
   verifier_exact "ca34_mutation : rappel « ${rr_rappel:0:30}… » retiré de l'annexe, la garde échoue" 0 "0" rr_compte_debut "$(printf '%s\n' "$rr_annexe" | grep -vF -e "$rr_rappel")" "$rr_rappel"
 done
-verifier_exact "ca34_noyau de la skill : un renvoi vers reprise-tours.md pour ces deux règles, une fois" 0 "1" rr_compte_debut "$rr_noyau" "$rr_renvoi"
+verifier_exact "ca34_noyau de la skill : la ligne d'annexe de reprise-tours.md nomme ces deux règles, une fois" 0 "1" rr_compte_debut "$rr_noyau" "$rr_renvoi"
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

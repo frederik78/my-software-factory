@@ -145,7 +145,7 @@ dm_dependances() { # dm_dependances <contenu de depend_de> : sortie et code de d
   local d; d="$(mktemp -d "$racine_tmp/dm.XXXXXX")" || return 1
   mkdir -p "$d/scripts" "$d/docs/issues"
   cp "$p"/scripts/demarrer-issue.sh "$p"/scripts/lib-*.sh "$d/scripts/"
-  printf '#!/bin/sh\nprintf "%%s\\n" "| 001-01 | T | Fait | |" "| 001-02 | T | En revue | |"\n' > "$d/scripts/etat-issues.sh"
+  printf '#!/bin/sh\nprintf "%%s\\n" "| 001-01 | T | Fait | - | - |" "| 001-02 | T | En revue | - | - |"\n' > "$d/scripts/etat-issues.sh"
   printf '#!/bin/sh\necho "creer appelé"; exit 1\n' > "$d/scripts/worktree-issue.sh"
   chmod +x "$d"/scripts/*.sh
   printf -- '---\nid: 001-09\nstatut: À faire\ndepend_de: [%s]\n---\n' "$1" > "$d/docs/issues/001-09-x.md"

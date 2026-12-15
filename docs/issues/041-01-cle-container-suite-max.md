@@ -3,12 +3,12 @@ id: 041-01
 titre: Clé CONTAINER_SUITE_MAX : lecture, priorité, validation et refus avant toute suite
 prd: docs/prd/041-nombre-de-suites-en-conteneur.md
 besoin: F-59
-statut: En revue
+statut: Fait
 depend_de: []
 criteres: [CA-01, CA-02, CA-03, CA-04, CS-01]
 branche: feat/041-01-cle-container-suite-max
-commits: []
-revue:
+commits: [00af558, 1c80804, 4e7e81c, 2caf06a, 99b0d50]
+revue: docs/reviews/041-01.md
 ---
 
 ## Objectif
@@ -27,3 +27,4 @@ Test qui échoue puis réussit par critère (RED avant le code) ; valeurs invali
 
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
+- 2026-12-15 : FIN-ISSUE OK 041-01 99b0d50 : 8194 tests, 0 échec, 0 ignoré ; suite en conteneur

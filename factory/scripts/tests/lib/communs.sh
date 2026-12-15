@@ -40,6 +40,61 @@ chercher_depot() { # chercher_depot <racine> [-i] <motif grep -E> [chemins exclu
 }
 
 # Dépôt jetable avec les scripts liés comme dans un vrai projet.
+faux_moteur() { # faux_moteur <chemin> : faux docker ou podman (PRD 035) : consigne « nom arguments » dans $FAUX_JOURNAL, bavarde, rend le code FAUX_<NOM>_INFO (0 par défaut)
+  # « image » rend FAUX_IMAGE (bavarde) ; « build » rend FAUX_BUILD. « run » : avec FAUX_RUN_REFUS, rend ce code sans rien démarrer ; sinon il écrit le repère de démarrage du
+  # programme reçu, puis FAUX_RUN_SORTIE (format printf %b ; par défaut la ligne de succès de la suite demandée), FAUX_RUN_ERREUR sur l'erreur, et rend FAUX_RUN_CODE.
+  # Avec FAUX_RUN_ATTENTE (chemin), « run » note son processus (.pid), se dit prêt (.pret) puis attend ce fichier (sans lui, après 120 s au moins, il abandonne : trace .abandon, code 99) ; « rm » l'arrête (code 137), sauf
+  # FAUX_RM_SANS_EFFET. « ps » écrit FAUX_PS seul, ou le contenu du fichier FAUX_PS_FICHIER ; FAUX_PS_CODE : il échoue avec ce code. FAUX_MUET (sous-commande) : celle-ci ne répond pas avant 10 s au moins ; elle le note dans FAUX_MUET_TRACE.vu et .pret,
+  # puis dans .fini si personne ne l'a tuée avant. FAUX_VERIFY_SORTIE remplace la sortie par défaut d'une autre suite que run.sh. Avec FAUX_LECTURE (fichier), après
+  # l'attente, « run » y écrit le commit du dossier monté et le contenu de son fichier « suivi.txt » : ce que le conteneur lit à ce moment-là.
+  # Avec FAUX_CAPTURE (dossier) : args-<sous-commande> (un argument par ligne), env-<sous-commande>, et pour « run » la copie « montage » du dossier monté et les droits de son parent.
+  cat > "$1" <<'FAUX' && chmod +x "$1"
+#!/bin/sh
+nom="${0##*/}"
+printf "%s %s\n" "$nom" "$*" >> "$FAUX_JOURNAL"
+[ -z "${FAUX_CAPTURE:-}" ] || { printf '%s\n' "$@" > "$FAUX_CAPTURE/args-$1"; env > "$FAUX_CAPTURE/env-$1"; }
+if [ "${FAUX_MUET:-}" = "$1" ]; then
+  : > "$FAUX_MUET_TRACE.vu"; : > "$FAUX_MUET_TRACE.pret"; i=0
+  while [ "$i" -lt 200 ]; do sleep 0.05; i=$((i + 1)); done
+  : > "$FAUX_MUET_TRACE.fini"
+fi
+case "$1" in
+  build) echo "construction factice"; exit "${FAUX_BUILD:-0}" ;;
+  run)
+    if [ -n "${FAUX_CAPTURE:-}" ]; then
+      for a in "$@"; do
+        case "$a" in */*:/source:ro) src="${a%:/source:ro}"; cp -R -P -p "$src" "$FAUX_CAPTURE/montage"; ls -ld "${src%/*}" | cut -c1-10 > "$FAUX_CAPTURE/droits-parent" ;; esac
+      done
+    fi
+    [ -z "${FAUX_RUN_REFUS:-}" ] || exit "$FAUX_RUN_REFUS"
+    echo FACTORY-SUITE-DEMARREE
+    for a in "$@"; do dernier="$a"; done
+    case "$dernier" in */run.sh) defaut='TESTS OK : 1 vérifications\n' ;; *) defaut="${FAUX_VERIFY_SORTIE:-VERIFY OK\\n}" ;; esac
+    printf '%b' "${FAUX_RUN_SORTIE-$defaut}"; printf '%b' "${FAUX_RUN_ERREUR:-}" >&2
+    if [ -n "${FAUX_RUN_ATTENTE:-}" ]; then
+      echo "$$" > "$FAUX_RUN_ATTENTE.pid"; : > "$FAUX_RUN_ATTENTE.pret"; i=0
+      while [ ! -e "$FAUX_RUN_ATTENTE" ]; do
+        [ ! -e "$FAUX_RUN_ATTENTE.tue" ] || exit 137
+        i=$((i + 1)); [ "$i" -lt 2400 ] || { : > "$FAUX_RUN_ATTENTE.abandon"; exit 99; }; sleep 0.05
+      done
+    fi
+    if [ -n "${FAUX_LECTURE:-}" ]; then
+      for a in "$@"; do case "$a" in */*:/source:ro) src="${a%:/source:ro}"; { git --git-dir="$src/.git" rev-parse HEAD; cat "$src/suivi.txt"; } >> "$FAUX_LECTURE" ;; esac; done
+    fi
+    exit "${FAUX_RUN_CODE:-0}" ;;
+  ps)
+    [ -z "${FAUX_PS_CODE:-}" ] || exit "$FAUX_PS_CODE"
+    if [ -n "${FAUX_PS_FICHIER:-}" ]; then cat "$FAUX_PS_FICHIER" 2>/dev/null; else printf '%b' "${FAUX_PS:-}"; fi
+    exit 0 ;;
+esac
+echo "bavardage de $nom"; echo "bavardage de $nom" >&2
+case "$1" in
+  image) exit "${FAUX_IMAGE:-0}" ;;
+  rm) [ -z "${FAUX_RUN_ATTENTE:-}" ] || [ -n "${FAUX_RM_SANS_EFFET:-}" ] || : > "$FAUX_RUN_ATTENTE.tue"; exit 0 ;;
+esac
+case "$nom" in docker) exit "${FAUX_DOCKER_INFO:-0}" ;; podman) exit "${FAUX_PODMAN_INFO:-0}" ;; esac
+FAUX
+}
 nouveau_projet() {
   local d; d="$(mktemp -d "$racine_tmp/p.XXXXXX")"
   mkdir -p "$d/factory" "$d/scripts" "$d/docs/issues" "$d/src/test"

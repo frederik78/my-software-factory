@@ -4,7 +4,7 @@
 
 if section "fin-issue.sh" \
   docs/prd/001-m.md factory/scripts/criteres-sans-test.sh factory/scripts/fin-issue.sh factory/scripts/lib-config.sh factory/scripts/lib-issues.sh \
-  factory/scripts/statuts.table factory/scripts/verify-clean.sh scripts/fin-issue.sh scripts/verify-clean.sh; then
+  factory/scripts/statuts.table factory/scripts/verify-clean.sh factory/scripts/tests/golden/ca07-fin-issue-resumes.txt scripts/fin-issue.sh scripts/verify-clean.sh; then
 FACTORY_REUSE_SUITE_RESULT=no; export FACTORY_REUSE_SUITE_RESULT # ces cas relancent fin-issue.sh sur le même commit : sans réutilisation (013-02)
 p="$(nouveau_projet)"; cd "$p" || exit 1
 git init -q .; printf 'args.txt\n' > .gitignore
@@ -275,6 +275,122 @@ for nom in TESTS_DIR DOSSIER_TESTS; do
   verifier "ca04_$nom avec .. dans .factory.conf : refusé (64)" 64 "^FIN-ISSUE ECHEC : TESTS_DIR doit être un chemin relatif" scripts/fin-issue.sh 001-01
   /bin/rm -f .factory.conf
 done
+# PRD 025, issue 025-02, CA-07 : les autres résumés ne changent pas d'un octet. Référence : la dernière ligne et le code de fin-issue.sh avant le PRD 025 (30a2c4e),
+# une ligne « <cas>|<code>|<dernière ligne> » par cas, le commit remplacé par <c>.
+v25_cas_reference() { # v25_cas_reference <fichier> : les cas, un par ligne « <cas>|<autorisation>|<commande de build> » ; rend « <cas>|<code>|<dernière ligne> »
+  local cas aut build derniere code
+  while IFS='|' read -r cas aut build; do
+    [ -n "$cas" ] || continue
+    fin_projet "$build"
+    derniere="$(env "FACTORY_END_ISSUE_ALLOWED_SKIPPED_TESTS=$aut" scripts/fin-issue.sh 001-01 2>&1 | tail -1 | sed -E 's/^(FIN-ISSUE OK 001-01 )[0-9a-f]+ /\1<c> /')"
+    env "FACTORY_END_ISSUE_ALLOWED_SKIPPED_TESTS=$aut" scripts/fin-issue.sh 001-01 >/dev/null 2>&1; code=$?
+    printf '%s|%s|%s\n' "$cas" "$code" "$derniere"
+  done < "$1"
+}
+cat > "$racine_tmp/v25-cas" <<'CAS'
+suite OK||echo 'TESTS OK : 120 vérifications'
+Maven sans ignoré||echo '[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0'
+Maven ignorés refusés||echo '[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 6'
+Maven ignorés autorisés|6|echo '[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 6'
+Maven en échec||echo '[INFO] Tests run: 7, Failures: 1, Errors: 1, Skipped: 0'; exit 1
+pytest sans ignoré||echo '= 5 passed in 0.1s ='
+pytest ignorés||echo '= 5 passed, 2 skipped in 0.1s ='
+jest sans ignoré||echo 'Tests:       5 passed, 5 total'
+jest ignorés||echo 'Tests:       1 skipped, 5 passed, 6 total'
+node:test sans ignoré||printf '# tests 5\n# pass 5\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n'
+node:test ignorés||printf 'ℹ tests 5\nℹ pass 4\nℹ fail 0\nℹ cancelled 0\nℹ skipped 1\nℹ todo 0\n'
+unittest sans ignoré||echo 'Ran 4 tests in 0.1s'; echo OK
+unittest ignorés||echo 'Ran 4 tests in 0.1s'; echo 'OK (skipped=1)'
+unittest en échec||echo 'Ran 4 tests in 0.1s'; echo 'FAILED (failures=1, errors=2)'
+résumé illisible d'un autre outil||echo bonjour
+résumé illisible, unknown|unknown|echo bonjour
+build rouge sans résumé||exit 3
+CAS
+v25_cas_reference "$racine_tmp/v25-cas" > "$racine_tmp/v25-actuel"
+verifier_exact "ca07_les_autres_resumes_donnent_la_meme_derniere_ligne_et_le_meme_code_qu_avant_le_prd_025" 0 "" diff "$ici/golden/ca07-fin-issue-resumes.txt" "$racine_tmp/v25-actuel"
+/bin/rm -f "$racine_tmp/v25-cas" "$racine_tmp/v25-actuel"
+# PRD 025, issue 025-01 : « TESTS EN ECHEC : x sur n » lu, jamais « illisible » ni accepté (CA-01 à CA-04, CS-01, CS-02)
+v25_derniere() { local s c; s="$("$@" 2>&1)"; c=$?; printf '%s\n' "$s" | tail -1; return $c; } # dernière ligne de la sortie, code de la commande
+v25_ech="FIN-ISSUE ECHEC : 3 test(s) en échec"
+v25_illisible="FIN-ISSUE ECHEC : résumé de la suite de la factory illisible : aucun succès annoncé"
+printf '.factory.local.conf\n' >> .gitignore; : > .factory.local.conf
+v20_fin_projet "echo 'TESTS EN ECHEC : 3 sur 40'; exit 1"
+verifier_exact "ca01_build en échec : la raison lit x sur n, sans « illisible »" 1 "FIN-ISSUE ECHEC : build en échec (code 1) ; 3 test(s) en échec" v25_derniere scripts/fin-issue.sh 001-01
+v20_fin_projet "echo 'TESTS EN ECHEC : 3 sur 40'"
+printf 'END_ISSUE_ALLOWED_SKIPPED_TESTS=unknown\n' > .factory.conf; git add -A; git -c user.name=t -c user.email=t@t commit -qm conf
+verifier_exact "ca02_build à 0 et unknown dans .factory.conf : refusé, x test(s) en échec" 1 "$v25_ech" v25_derniere scripts/fin-issue.sh 001-01
+v25_sans_ok() { scripts/fin-issue.sh 001-01 2>&1 | grep -c '^FIN-ISSUE OK'; true; }
+verifier_exact "ca02_aucune ligne FIN-ISSUE OK" 0 "0" v25_sans_ok
+for a in '' 0 5 unknown; do
+  printf 'END_ISSUE_ALLOWED_SKIPPED_TESTS=%s\n' "$a" > .factory.conf; git add -A; git -c user.name=t -c user.email=t@t commit -qm conf
+  verifier_exact "ca03_autorisation « $a » dans .factory.conf : même refus" 1 "$v25_ech" v25_derniere scripts/fin-issue.sh 001-01
+done
+git rm -qf .factory.conf; git -c user.name=t -c user.email=t@t commit -qm conf
+for a in '' 0 5 unknown; do
+  printf 'END_ISSUE_ALLOWED_SKIPPED_TESTS=%s\n' "$a" > .factory.local.conf
+  verifier_exact "ca03_autorisation « $a » dans .factory.local.conf : même refus" 1 "$v25_ech" v25_derniere scripts/fin-issue.sh 001-01
+  verifier_exact "ca03_autorisation « $a » dans FACTORY_END_ISSUE_ALLOWED_SKIPPED_TESTS : même refus" 1 "$v25_ech" v25_derniere env "FACTORY_END_ISSUE_ALLOWED_SKIPPED_TESTS=$a" scripts/fin-issue.sh 001-01
+done
+: > .factory.local.conf
+for cas in "1 sur 1|1" "12 sur 345|12" "007 sur 345|7"; do
+  v20_fin_projet "echo 'TESTS EN ECHEC : ${cas%%|*}'"
+  verifier_exact "ca03_« ${cas%%|*} » : la raison dit ${cas##*|} test(s) en échec" 1 "FIN-ISSUE ECHEC : ${cas##*|} test(s) en échec" v25_derniere scripts/fin-issue.sh 001-01
+done
+# CS-02 : aucun moyen d'autoriser ne lève le refus (build à 0)
+v20_fin_projet "echo 'TESTS EN ECHEC : 3 sur 40'"
+for a in unknown inconnu 5 0 ''; do
+  printf 'FIN_ISSUE_IGNORES_AUTORISES=%s\n' "$a" > .factory.conf; git add -A; git -c user.name=t -c user.email=t@t commit -qm conf
+  verifier "cs02_ancien nom « $a » dans .factory.conf : FIN-ISSUE ECHEC" 1 "^FIN-ISSUE ECHEC : 3 test\(s\) en échec" v25_derniere scripts/fin-issue.sh 001-01
+  verifier "cs02_ancien nom « $a » en variable FIN_ISSUE_IGNORES_AUTORISES : FIN-ISSUE ECHEC" 1 "^FIN-ISSUE ECHEC : 3 test\(s\) en échec" v25_derniere env "FIN_ISSUE_IGNORES_AUTORISES=$a" scripts/fin-issue.sh 001-01
+  verifier "cs02_ancien nom « $a » en FACTORY_FIN_ISSUE_IGNORES_AUTORISES : FIN-ISSUE ECHEC" 1 "^FIN-ISSUE ECHEC : 3 test\(s\) en échec" v25_derniere env "FACTORY_FIN_ISSUE_IGNORES_AUTORISES=$a" scripts/fin-issue.sh 001-01
+done
+git rm -qf .factory.conf; git -c user.name=t -c user.email=t@t commit -qm conf
+v20_fin_projet "echo 'TESTS EN ECHEC : 3 sur 40'; true" # les arguments après -- vont au dernier mot, pas au résumé
+verifier "cs02_arguments de build après -- : FIN-ISSUE ECHEC" 1 "^FIN-ISSUE ECHEC : 3 test\(s\) en échec" v25_derniere env FACTORY_END_ISSUE_ALLOWED_SKIPPED_TESTS=unknown scripts/fin-issue.sh 001-01 -- -Dx=1 -Dignores=unknown
+verifier "cs02_variable END_ISSUE_ALLOWED_SKIPPED_TESTS : FIN-ISSUE ECHEC" 1 "^FIN-ISSUE ECHEC : 3 test\(s\) en échec" v25_derniere env END_ISSUE_ALLOWED_SKIPPED_TESTS=unknown scripts/fin-issue.sh 001-01
+# Résumés que verify-clean.sh ne laisse pas passer (il ne rend que des formes strictes) : doublure qui rend la ligne « Tests : » voulue, build à 0 (ou au code v25_code)
+v25_double() { # v25_double <format printf de la ligne résumé> [arguments] : verify-clean.sh du projet rend « Tests : <ligne> » et le code 0
+  garde_git v25_double || return $?
+  printf '#!/usr/bin/env bash\ncat .v25-sortie\nexit %s\n' "${v25_code:-0}" > factory/scripts/verify-clean.sh
+  { printf 'Tests : '; printf "$@"; printf '\n'; } > .v25-sortie
+  git add -A >/dev/null; git -c user.name=t -c user.email=t@t commit -qm "double $RANDOM" --allow-empty
+}
+for r in 'TESTS EN ECHEC : 0 sur 40' 'TESTS EN ECHEC : 50 sur 40' 'TESTS EN ECHEC : 3' 'TESTS EN ECHEC : trois sur 40' 'TESTS EN ECHEC : -3 sur 40' 'TESTS EN ECHEC : 1234567890 sur 99' 'TESTS EN ECHEC : 3 sur 0' 'TESTS EN ECHEC :' 'TESTS EN ECHEC : 3 sur 1234567890'; do
+  v25_double '%s' "$r"
+  verifier_exact "ca04_« $r » avec unknown : illisible, refusé" 1 "$v25_illisible" v25_derniere env FACTORY_END_ISSUE_ALLOWED_SKIPPED_TESTS=unknown scripts/fin-issue.sh 001-01
+done
+# Entrées hostiles : rien n'est évalué, une seule ligne d'échec, sans contrôle ni texte du résumé
+v25_hostile() { # v25_hostile <nom> <format printf et arguments du résumé> : le résumé hostile vient de la doublure
+  local nom="$1"; shift
+  v25_double "$@"; /bin/rm -f pwned "$p/pwned"
+  local l; l="$(env FACTORY_END_ISSUE_ALLOWED_SKIPPED_TESTS=unknown scripts/fin-issue.sh 001-01 2>&1 | tail -1)"
+  case "$l" in "FIN-ISSUE ECHEC : "*) ;; *) ko "cs01_$nom : une ligne FIN-ISSUE ECHEC" "$l"; return;; esac
+  [ ! -e pwned ] && [ ! -e "$p/pwned" ] || { ko "cs01_$nom : fichier pwned créé" ""; return; }
+  case "$l" in *pwned*|*'`id`'*|*'rm -rf'*|*uid=*) ko "cs01_$nom : le résumé est recopié" "$l"; return;; esac
+  [ -z "$(printf '%s' "$l" | LC_ALL=C tr -cd '\000-\037\177')" ] && ok "cs01_$nom : une ligne, sans contrôle ni texte du résumé" || ko "cs01_$nom : caractère de contrôle" "$l"
+}
+v25_hostile substitution 'TESTS EN ECHEC : $(touch pwned) sur 40'
+v25_hostile backticks 'TESTS EN ECHEC : `id` sur 40'
+v25_hostile pointvirgule 'TESTS EN ECHEC : 3 sur 40; rm -rf x; touch pwned'
+v25_hostile echappements 'TESTS EN ECHEC : 3 sur 40\033[31m\r'
+v25_hostile echappements_avant 'TESTS EN ECHEC : \033[31m3 sur 40\r'
+v25_hostile longueur 'TESTS EN ECHEC : 3 sur 40 %s' "$(head -c 10000 /dev/zero | tr '\0' 'a')"
+v25_hostile trente_chiffres 'TESTS EN ECHEC : 3 sur 123456789012345678901234567890'
+# PRD 025, issue 025-02 : « TESTS PARTIELS … » toujours refusé, avec son propre message (CA-05, CA-06)
+v25_partielle="FIN-ISSUE ECHEC : suite de tests partielle : aucun succès annoncé"
+for r in 'TESTS PARTIELS 3 sections sur 40' 'TESTS PARTIELS' 'TESTS PARTIELS : x'; do
+  v25_double '%s' "$r"
+  for a in unknown '' 5; do
+    verifier_exact "ca05_« $r » avec autorisation « $a » : suite partielle, refusée" 1 "$v25_partielle" v25_derniere env "FACTORY_END_ISSUE_ALLOWED_SKIPPED_TESTS=$a" scripts/fin-issue.sh 001-01
+  done
+done
+v25_code=1; v25_double '%s' 'TESTS PARTIELS 3 sections sur 40'; v25_code=0
+verifier_exact "ca06_build en échec et suite partielle : les deux raisons, dans l'ordre" 1 "FIN-ISSUE ECHEC : build en échec (code 1) ; suite de tests partielle : aucun succès annoncé" v25_derniere scripts/fin-issue.sh 001-01
+# CA-08 : la dernière ligne « Tests : » est lue, même quand un résumé d'échec la précède
+v25_double '%s\nTests : %s' 'TESTS EN ECHEC : 3 sur 40' 'TESTS OK : 5 vérifications'
+verifier "ca08_résumé d'échec puis TESTS OK : le dernier est lu, succès" 0 "^FIN-ISSUE OK 001-01 .* : 5 tests, 0 échec, 0 ignoré$" v25_derniere scripts/fin-issue.sh 001-01
+v25_double '%s\nTests : %s' 'TESTS OK : 5 vérifications' 'TESTS PARTIELS 1 sections sur 40'
+verifier_exact "ca08_TESTS OK puis TESTS PARTIELS : le dernier est lu, refusé" 1 "$v25_partielle" v25_derniere scripts/fin-issue.sh 001-01
 if [ "$v20_reuse" = v20_absente ]; then unset FACTORY_REUSE_SUITE_RESULT; else FACTORY_REUSE_SUITE_RESULT="$v20_reuse"; fi
 fi
 if section "fin-issue.sh : bit exécutable (PRD 021, CA-27, CA-28, CS-10)" \
@@ -375,5 +491,168 @@ bx_notes "- Mode autorisé : a b.sh 100755 => 100644"
 bx_ligne_cs10="$(bx_derniere)"
 case "$bx_ligne_cs10" in *"changé : a b.sh "*) ko "cs10_a b.sh autorisé par une ligne qui le nomme exactement" "$bx_ligne_cs10" ;; *"changé : es.sh "*) ok "cs10_a b.sh n'est autorisé que par sa propre ligne, les autres échouent" ;; *) ko "cs10_les autres noms échouent encore" "$bx_ligne_cs10" ;; esac
 if [ "$bx_reuse" = bx_absente ]; then unset FACTORY_REUSE_SUITE_RESULT; else FACTORY_REUSE_SUITE_RESULT="$bx_reuse"; fi
+fi
+if section "fin-issue.sh : documentation, version et périmètre du PRD 025 (issue 025-02)" \
+  'factory/*' backlog.md docs/prd/025-fin-issue-resume-suite.md docs/issues/025- scripts/criteres-sans-test.sh scripts/fin-issue.sh; then
+fi25_etat() { if depot_git "$depot"; then git -C "$depot" status --porcelain --untracked-files=all --ignored; else (cd "$depot" && find . -type f -exec cksum {} + | sort); fi; }
+fi25_etat_avant="$(fi25_etat)" # état au début de la section, comparé à celui de sa fin (CA-10)
+fi25_entete() { sed -n '/^set -uo pipefail$/q;p' "$depot/factory/scripts/fin-issue.sh"; } # l'en-tête (aide) : les lignes avant « set -uo pipefail »
+fi25_dit() { local t; for t in "$@"; do fi25_entete | grep -qF -e "$t" || { echo "« $t » absent de l'en-tête de fin-issue.sh"; return 1; }; done; }
+verifier "ca09_l_en_tete_nomme_les_deux_familles_et_dit_qu_elles_sont_toujours_refusees" 0 "" fi25_dit 'TESTS EN ECHEC' 'TESTS PARTIELS' 'toujours refusé'
+verifier "ca09_l_en_tete_precise_la_portee_de_unknown" 0 "" fi25_dit "unknown : tolère un résumé sans nombre lisible d'un autre outil de test, jamais « TESTS EN ECHEC » ni « TESTS PARTIELS »"
+fi25_version() { lire_depot "$depot" factory/VERSION | head -n1; }
+verifier "ca09_version_au_moins_1_40_0" 0 "" plus_recente_ou_egale "$(fi25_version)" 1.40.0
+fi25_zone() { # fi25_zone <chemin> <ERE de début> <texte fixe>... : la section (jusqu'au « ## » suivant) contient chaque texte
+  local c="$1" a="$2" z t; shift 2
+  z="$(lire_depot "$depot" "$c" | awk -v a="$a" '$0 ~ a && !d { d = 1; print; next } d && /^## / { exit } d')"
+  [ -n "$z" ] || { echo "section « $a » absente de $c"; return 1; }
+  for t in "$@"; do grep -qF -e "$t" <<<"$z" || { echo "« $t » absent de la section « $a » de $c"; return 1; }; done
+}
+verifier "ca09_changelog_decrit_le_changement" 0 "" fi25_zone factory/CHANGELOG.md '^## 1\.40\.0$' 'F-18' 'PRD 025' 'TESTS EN ECHEC' 'TESTS PARTIELS' 'x test(s) en échec' 'suite de tests partielle : aucun succès annoncé' 'Changement de comportement'
+verifier "ca09_changelog_1_40_0_precede_1_39_0" 0 "" test "$(lire_depot "$depot" factory/CHANGELOG.md | grep -E '^## ' | grep -A1 -E '^## 1\.40\.0$' | tr '\n' ' ')" = "## 1.40.0 ## 1.39.0 "
+verifier "ca09_upgrade_decrit_le_changement" 0 "" fi25_zone factory/UPGRADE.md '^## .*[(]1[.]40[.]0[)]$' 'TESTS EN ECHEC' 'TESTS PARTIELS' 'Changement de comportement' 'unknown'
+verifier "ca09_upgrade_section_1_40_0_avant_1_39_0" 0 "" test "$(lire_depot "$depot" factory/UPGRADE.md | grep -E '^## .*\([0-9.]+\)$' | grep -o -E '\([0-9.]+\)$' | grep -A1 -x -F '(1.40.0)' | tr '\n' ' ')" = "(1.40.0) (1.39.0) " # une version plus récente peut précéder (027-03 : 1.41.0)
+# Périmètre (CS-03, CA-09 pour les prompts) : les fichiers modifiés par les commits du besoin, lus dans l'historique (sans historique : sans objet)
+fi25_historique() { depot_git "$depot" && git -C "$depot" rev-parse -q --verify develop >/dev/null; }
+fi25_plages() { # plages de commits du besoin, une par ligne : celle de chaque branche 025-0x fusionnée, puis celle de la branche 025-02 en cours
+  local m b mb
+  git -C "$depot" log --merges --format=%H --grep="^Merge branch '[a-z]*/025-0" | while read -r m; do echo "$m^1..$m^2"; done
+  b="$(git -C "$depot" rev-parse --abbrev-ref HEAD)"
+  case "$b" in */025-02-*) mb="$(git -C "$depot" merge-base develop HEAD)" && echo "$mb..HEAD" ;; esac
+}
+fi25_fichiers() { local r; for r in $(fi25_plages); do git -C "$depot" log --no-merges --format= --name-only "$r"; done | grep -v '^$' | LC_ALL=C sort -u; }
+fi25_hors_perimetre() { fi25_historique || return 0; local f; for f in $(fi25_fichiers); do
+    case "$f" in factory/scripts/fin-issue.sh|factory/scripts/tests/*|docs/*|factory/VERSION|factory/CHANGELOG.md|factory/UPGRADE.md|backlog.md) ;; *) echo "$f"; return 1 ;; esac; done; }
+verifier "cs03_les_commits_du_besoin_ne_modifient_que_les_fichiers_permis" 0 "" fi25_hors_perimetre
+fi25_prompts() { fi25_historique || return 0; ! fi25_fichiers | grep -E '^(factory/prompts/|factory/claude/|\.claude/)' ; }
+verifier "ca09_aucun_prompt_ni_regle_de_refus_modifie_par_les_commits_du_besoin" 0 "" fi25_prompts
+fi25_sans_test() { local i s r=0; for i in 025-01 025-02; do s="$(cd "$depot" && scripts/criteres-sans-test.sh $i)" || r=1; grep -q '^OK ' <<<"$s" || { echo "$s"; r=1; }; done; return $r; }
+verifier "ca10_criteres_sans_test_ne_rend_rien_pour_les_issues_025_01_et_025_02" 0 "" fi25_sans_test
+fi25_effets() { [ "$(fi25_etat)" = "$fi25_etat_avant" ] || { echo "dépôt de travail modifié depuis le début de la section"; return 1; }; }
+verifier "ca10_la_section_ne_modifie_aucun_fichier_du_depot_de_travail" 0 "" fi25_effets
+fi
+if section "PRD 035 / issue 035-03 : fin-issue.sh refuse une configuration de suite en conteneur invalide (CS-03)" \
+  docs/prd/001-m.md factory/scripts/fin-issue.sh factory/scripts/lib-config.sh scripts/fin-issue.sh; then
+p="$(nouveau_projet)"; cd "$p" || exit 1
+git init -q .; printf 'build-lance.txt\nappels\n' > .gitignore
+issue_id "$p" 001-01 "En cours" docs/prd/001-m.md "[CA-10]" "[]"
+fin_projet "touch '$p/build-lance.txt'; echo '[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0'"
+fc_bin="$(mktemp -d "$racine_tmp/moteurs.XXXXXX")"; faux_moteur "$fc_bin/docker"; faux_moteur "$fc_bin/podman"
+fc_cas() { # fc_cas <clé> <valeur> <message attendu> : 64, message exact seul, rien sur la sortie standard, build non lancé, moteur non appelé, aucun fichier « marque »
+  local code
+  /bin/rm -f build-lance.txt marque; : > "$fc_bin/appels"
+  env "PATH=$fc_bin:$PATH" "FAUX_JOURNAL=$fc_bin/appels" FACTORY_REUSE_SUITE_RESULT=no "FACTORY_$1=$2" scripts/fin-issue.sh 001-01 > "$fc_bin/out" 2> "$fc_bin/err"; code=$?
+  [ "$code" -eq 64 ] && [ ! -s "$fc_bin/out" ] && [ "$(cat "$fc_bin/err")" = "$3" ] && [ ! -e build-lance.txt ] && [ ! -e marque ] && [ ! -s "$fc_bin/appels" ] && return 0
+  echo "code $code ; $(head -c 300 "$fc_bin/out") ; $(head -c 300 "$fc_bin/err")"; return 1
+}
+fc_long="$(awk 'BEGIN { for (i = 0; i < 100000; i++) printf "a" }')"
+while IFS='|' read -r cle message; do
+  for v in 'yes;touch marque' '$(touch marque)' '`touch marque`' '*' '--help' 'YES' ' yes' $'yes\nno' '' "$fc_long"; do
+    verifier "cs03_fin-issue.sh, FACTORY_$cle=« $(printf '%s' "${v:0:20}" | tr '\n' '~') » : 64, aucune suite" 0 "" fc_cas "$cle" "$v" "$message"
+  done
+done <<'MESSAGES'
+CONTAINER_SUITE|CONTAINER_SUITE invalide : yes ou no attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE).
+CONTAINER_SUITE_CPUS|CONTAINER_SUITE_CPUS invalide : entier entre 1 et 64 attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_CPUS).
+CONTAINER_SUITE_MEMORY|CONTAINER_SUITE_MEMORY invalide : 1 à 4 chiffres sans zéro initial suivis de m ou g, de 512m à 256g, attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_MEMORY).
+CONTAINER_SUITE_TIMEOUT|CONTAINER_SUITE_TIMEOUT invalide : entier entre 1 et 720 attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_TIMEOUT).
+CONTAINER_SUITE_ENGINE|CONTAINER_SUITE_ENGINE invalide : auto, docker ou podman attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_ENGINE).
+MESSAGES
+fi
+if section "PRD 035 / issue 035-06 : fin-issue.sh lance son build dans le conteneur de suite (CA-19, CA-23, CA-24, CS-07)" \
+  docs/prd/001-m.md factory/scripts/fin-issue.sh factory/scripts/suite-conteneur.sh factory/scripts/verify-clean.sh factory/scripts/lib-config.sh factory/scripts/lib-suite.sh \
+  scripts/fin-issue.sh scripts/suite-conteneur.sh scripts/verify-clean.sh scripts/criteres-sans-test.sh scripts/config-factory.sh factory/scripts/config-factory.sh factory/scripts/tests/lib/entete.sh; then
+# fe_* : projet jetable « de la factory » (marqueur), faux docker et faux podman en tête du PATH : aucun vrai moteur n'est atteignable.
+fe_bin="$(mktemp -d "$racine_tmp/fe.XXXXXX")"; faux_moteur "$fe_bin/docker"; faux_moteur "$fe_bin/podman"; mkdir "$fe_bin/tmp"
+p="$(nouveau_projet)"; cd "$p" || exit 1
+git init -q .; : > .factory-depot; printf '.factory.local.conf\n' > .gitignore
+issue_id "$p" 001-01 "En cours" docs/prd/001-m.md "[CA-10]" "[]"
+fin_projet "echo 'TESTS OK : 3 vérifications'"
+fe_court="$(git rev-parse --short HEAD)"; fe_commit="$(git rev-parse HEAD)"
+fe_crit="$(scripts/criteres-sans-test.sh 001-01 2>&1)"
+fe() { # fe <script> [VARIABLE=valeur...] [-- <arguments>] : sortie et erreur mêlées dans fe_bin/out, appels du moteur dans fe_bin/appels ; rend le code
+  local script="$1" vars=(); shift
+  while [ $# -gt 0 ] && [ "$1" != -- ]; do vars+=("$1"); shift; done; [ $# -eq 0 ] || shift
+  : > "$fe_bin/appels"
+  env "PATH=$fe_bin:$PATH" "TMPDIR=$fe_bin/tmp" "FAUX_JOURNAL=$fe_bin/appels" 'FAUX_VERIFY_SORTIE=Tests : TESTS OK : 5 vérifications\nVERIFY OK\n' \
+    FACTORY_REUSE_SUITE_RESULT=no ${vars[@]+"${vars[@]}"} "$script" "$@" > "$fe_bin/out" 2>&1
+}
+fe_normal() { sed -E 's/factory-suite-[0-9a-f]{12}/factory-suite-X/g' "$fe_bin/out"; }
+fe_sortie() { local code=0; fe "$@" || code=$?; fe_normal; return "$code"; }
+fe_sans_moteur() { [ ! -s "$fe_bin/appels" ] || { echo "moteur appelé : $(head -c 300 "$fe_bin/appels")"; return 1; }; }
+fe_runs() { grep -c ' run ' "$fe_bin/appels"; return 0; }
+fe_ok="FIN-ISSUE OK 001-01 $fe_court : 5 tests, 0 échec, 0 ignoré ; suite en conteneur"
+fe_avant="Commit vérifié : $fe_commit
+Tests : TESTS OK : 3 vérifications
+VERIFY OK
+$fe_crit
+FIN-ISSUE OK 001-01 $fe_court : 3 tests, 0 échec, 0 ignoré"
+verifier_exact "ca19_yes : le build est la sortie du conteneur, la ligne OK finit par « suite en conteneur », code 0" 0 "Commit vérifié : $fe_commit
+SUITE EN CONTENEUR : factory-suite-X
+Tests : TESTS OK : 5 vérifications
+VERIFY OK
+$fe_crit
+$fe_ok" fe_sortie scripts/fin-issue.sh FACTORY_CONTAINER_SUITE=yes -- 001-01
+verifier_exact "ca19_yes : un seul appel run du moteur" 0 "1" fe_runs
+verifier "ca19_yes : ce run lance verify-clean.sh" 0 "" grep -qE '^docker run .* suite-conteneur scripts/verify-clean.sh --$' "$fe_bin/appels"
+verifier "ca19_yes avec des arguments de build : code 0" 0 "" fe scripts/fin-issue.sh FACTORY_CONTAINER_SUITE=yes FACTORY_END_ISSUE_BUILD_ARGUMENTS=-Px -- 001-01
+verifier "ca19_yes : les arguments de build arrivent à verify-clean.sh dans le conteneur" 0 "" grep -qE ' suite-conteneur scripts/verify-clean.sh -- -Px$' "$fe_bin/appels"
+for fe_v in no ""; do
+  verifier_exact "ca19_CONTAINER_SUITE ${fe_v:-absente} : sortie et code d'avant, octet pour octet" 0 "$fe_avant" fe_sortie scripts/fin-issue.sh ${fe_v:+FACTORY_CONTAINER_SUITE=$fe_v} -- 001-01
+  verifier "ca19_CONTAINER_SUITE ${fe_v:-absente} : le moteur n'est jamais appelé" 0 "" fe_sans_moteur
+done
+fe_avis() { echo "AVIS CONTAINER_SUITE : $1 ; la suite tourne sur la machine (une seule suite à la fois)."; }
+verifier_exact "ca19_conteneur impossible (image absente) : avis, suite sur la machine, FIN-ISSUE OK sans « suite en conteneur »" 0 "Commit vérifié : $fe_commit
+$(fe_avis "image absente (scripts/suite-conteneur.sh construire)")
+SUITE SUR LA MACHINE : image absente (scripts/suite-conteneur.sh construire)
+Tests : TESTS OK : 3 vérifications
+VERIFY OK
+$fe_crit
+FIN-ISSUE OK 001-01 $fe_court : 3 tests, 0 échec, 0 ignoré" fe_sortie scripts/fin-issue.sh FACTORY_CONTAINER_SUITE=yes FAUX_IMAGE=1 -- 001-01
+fe_dernier() { local code=0; fe "$@" || code=$?; tail -n 1 "$fe_bin/out"; return "$code"; }
+verifier_exact "ca19_conteneur tué : échec, jamais de succès ni de repli" 1 "FIN-ISSUE ECHEC : build en échec (code 1)" fe_dernier scripts/fin-issue.sh FACTORY_CONTAINER_SUITE=yes FAUX_RUN_CODE=137 -- 001-01
+verifier_exact "ca19_conteneur tué : une sortie qui imite le repli ne retire pas le verdict" 1 "FIN-ISSUE ECHEC : build en échec (code 1)" fe_dernier scripts/fin-issue.sh FACTORY_CONTAINER_SUITE=yes FAUX_RUN_CODE=1 'FAUX_VERIFY_SORTIE=SUITE SUR LA MACHINE : x\nTests : TESTS OK : 5 vérifications\nVERIFY OK\n' -- 001-01
+verifier_exact "ca19_la sortie du conteneur ne peut pas faire croire à un repli" 0 "$fe_ok" fe_dernier scripts/fin-issue.sh FACTORY_CONTAINER_SUITE=yes 'FAUX_VERIFY_SORTIE=SUITE SUR LA MACHINE : x\nTests : TESTS OK : 5 vérifications\nVERIFY OK\n' -- 001-01
+verifier_exact "ca19_en conteneur, COMMANDE_VERIFY n'est pas transmise : aucune note ne la dit employée" 0 "$fe_ok" fe_dernier scripts/fin-issue.sh FACTORY_CONTAINER_SUITE=yes COMMANDE_VERIFY=false -- 001-01
+
+# CA-24 : résultat gardé. Un résultat valide existe pour ce commit (écrit par verify-clean.sh sur la machine)
+fe_resultats="$(git rev-parse --git-common-dir)/factory-verify-results"
+fe_etat() { find "$fe_resultats" 2>/dev/null | LC_ALL=C sort; cat "$fe_resultats"/* 2>/dev/null; ls -l "$fe_resultats" 2>/dev/null; }
+verifier "ca24_sans résultat gardé : fin-issue en conteneur, code 0" 0 "" fe scripts/fin-issue.sh FACTORY_CONTAINER_SUITE=yes FACTORY_REUSE_SUITE_RESULT=yes -- 001-01
+verifier "ca24_aucun résultat gardé n'est écrit côté machine" 1 "" test -e "$fe_resultats"
+env FACTORY_REUSE_SUITE_RESULT=yes scripts/verify-clean.sh >/dev/null 2>&1
+fe_garde="$(fe_etat)"
+verifier "ca24_résultat gardé valide posé" 0 "Résultat réutilisé" env FACTORY_REUSE_SUITE_RESULT=yes scripts/verify-clean.sh
+verifier_exact "ca24_résultat gardé valide : la suite tourne quand même en conteneur, sans réutilisation" 0 "$fe_ok" fe_dernier scripts/fin-issue.sh FACTORY_CONTAINER_SUITE=yes FACTORY_REUSE_SUITE_RESULT=yes -- 001-01
+verifier_exact "ca24_le moteur a bien été appelé" 0 "1" fe_runs
+verifier_exact "ca24_le résultat gardé existant est intact" 0 "$fe_garde" fe_etat
+verifier "ca24_en repli, la machine fait comme avec no : le résultat gardé est réutilisé et dit sur la ligne OK" 0 "^FIN-ISSUE OK 001-01 $fe_court : 3 tests, 0 échec, 0 ignoré ; suite réutilisée \(vérifiée le [0-9TZ:-]+\)$" \
+  fe_dernier scripts/fin-issue.sh FACTORY_CONTAINER_SUITE=yes FACTORY_REUSE_SUITE_RESULT=yes FAUX_IMAGE=1 -- 001-01
+
+# CA-23 : dans le conteneur (FACTORY_EN_CONTENEUR=1), aucun appel au moteur
+verifier_exact "ca23_fin-issue.sh dans le conteneur : exécution directe, sortie comme avec no" 0 "$fe_avant" fe_sortie scripts/fin-issue.sh FACTORY_CONTAINER_SUITE=yes FACTORY_EN_CONTENEUR=1 -- 001-01
+verifier "ca23_fin-issue.sh dans le conteneur : le moteur n'est jamais appelé" 0 "" fe_sans_moteur
+verifier_exact "ca23_suite-conteneur.sh verifier dans le conteneur : la suite seule, sans avis" 0 "Tests : TESTS OK : 3 vérifications
+VERIFY OK" fe_sortie scripts/suite-conteneur.sh FACTORY_CONTAINER_SUITE=yes FACTORY_EN_CONTENEUR=1 -- verifier
+verifier "ca23_suite-conteneur.sh dans le conteneur : le moteur n'est jamais appelé" 0 "" fe_sans_moteur
+verifier "ca23_une autre valeur que 1 ne désactive pas le conteneur" 0 "SUITE EN CONTENEUR" fe_sortie scripts/suite-conteneur.sh FACTORY_EN_CONTENEUR=0 -- verifier
+verifier_exact "ca23_config-factory.sh dans le conteneur : CONTAINER_SUITE vaut no" 0 "no" env FACTORY_CONTAINER_SUITE=yes FACTORY_EN_CONTENEUR=1 scripts/config-factory.sh --suite-conteneur
+# La suite de la factory tourne elle-même dans le conteneur : elle oublie la variable, sinon ses cas « yes » n'y testeraient rien
+verifier_exact "ca23_l'en-tête de la suite retire FACTORY_EN_CONTENEUR" 0 "absente" env -u FACTORY_TESTS_EN_COURS FACTORY_EN_CONTENEUR=1 bash -c '. "$1"; echo "${FACTORY_EN_CONTENEUR-absente}"' "$ici/run.sh" "$ici/lib/entete.sh"
+
+# CS-07 : les refus de sécurité de fin-issue.sh sont les mêmes avec yes et no, avant tout appel au moteur
+fe_refus() { # fe_refus <code> <dernière ligne> <yes|no>
+  local code=0; fe scripts/fin-issue.sh "FACTORY_CONTAINER_SUITE=$3" ${fe_env[@]+"${fe_env[@]}"} -- 001-01 || code=$?
+  [ "$code" -eq "$1" ] && [ "$(tail -n 1 "$fe_bin/out")" = "$2" ] && fe_sans_moteur && return 0
+  echo "code $code ; $(tail -c 300 "$fe_bin/out")"; return 1
+}
+for fe_v in yes no; do
+  fe_env=(); : > non-suivi
+  verifier "cs07_$fe_v, arbre non propre : refus" 0 "" fe_refus 1 "FIN-ISSUE ECHEC : arbre Git non propre : commitez ou ignorez ces fichiers (verify-clean.sh testerait ce qui n'est pas dans le commit)" "$fe_v"
+  rm -f non-suivi; git update-index --skip-worktree src/test/A.java
+  verifier "cs07_$fe_v, fichier skip-worktree : refus" 0 "" fe_refus 1 "FIN-ISSUE ECHEC : fichiers marqués skip-worktree ou assume-unchanged : leur contenu copié peut différer du commit" "$fe_v"
+  git update-index --no-skip-worktree src/test/A.java; fe_env=(TESTS_DIR=../ailleurs)
+  verifier "cs07_$fe_v, TESTS_DIR hors du dépôt : refus 64" 0 "" fe_refus 64 "FIN-ISSUE ECHEC : TESTS_DIR doit être un chemin relatif à l'intérieur du dépôt" "$fe_v"
+done
+fe_env=()
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

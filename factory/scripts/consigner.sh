@@ -10,6 +10,8 @@
 #         scripts/consigner.sh besoin <id> cadrage | specifie <prd> | en-cours | en-revue | fait | abandonner <raison>
 #         scripts/consigner.sh decision <texte> <besoin>...
 #         scripts/consigner.sh passation <issue> contexte <note> | consigne <faits>
+#   Lignes de gravité de « ## Constats » : une ligne qui dit une absence (« BLOQUANT : aucun. », « MINEUR (aucune action requise) : ») n'est pas un constat (liste fermée aucun, aucune, néant ; PRD 026) ;
+#   chaque ligne ignorée écrit une note sur la sortie d'erreur (« consigner.sh : ligne de gravité sans constat ignorée : <GRAVITÉ> <extrait> », extrait neutralisé, 40 caractères au plus puis « ... »), jamais au tableau, au fichier de revue ni au commit ; la phrase « Aucun constat. » n'est pas une ligne de gravité.
 #   Options de revue : --suivi <num>=corrigé | --suivi <num>=refusé:<raison> (répétable) ; --fusion <num>+<num> (mode parallele, répétable).
 # Étapes : demarrer = transition de démarrage (statut d'arrivée de statuts.table, champ branche:) ; en-revue = mise en revue ; revue = fichier de revue docs/reviews/<issue>.md
 #   (ligne de tête VERDICT:, tableau « Suivi des constats », section « Itération <n> », « Commit relu : <sha> ») et, si le verdict est CHANGEMENTS DEMANDÉS, retour en corrections
@@ -358,12 +360,61 @@ table_ligne() {
   else printf '| %s | %s | %s | %s | %s | %s |\n' "${t_num[$1]}" "${t_grav[$1]}" "${t_txt[$1]}" "${t_rel[$1]}" "${t_stat[$1]}" "${t_iter[$1]}"; fi
 }
 
+# mot_absence_debut <texte> <aucun|néant> : vrai si le texte commence par « aucune » ou « aucun » (avec « néant » si le second argument est « neant »), casse ignorée (lettres ASCII et É/é seulement),
+# et que le mot est suivi d'une fin de texte ou d'un caractère qui n'est ni lettre ASCII ni lettre accentuée. Comparaison littérale (patrons de `case` fixes, jamais le texte lu comme motif ni évalué).
+mot_absence_debut() {
+  local t="$1" apres=""
+  case "$t" in
+    [Aa][Uu][Cc][Uu][Nn][Ee]*) apres="${t#[Aa][Uu][Cc][Uu][Nn][Ee]}" ;;
+    [Aa][Uu][Cc][Uu][Nn]*) apres="${t#[Aa][Uu][Cc][Uu][Nn]}" ;;
+    [Nn]é[Aa][Nn][Tt]*) [ "$2" = neant ] || return 1; apres="${t#[Nn]é[Aa][Nn][Tt]}" ;;
+    [Nn]É[Aa][Nn][Tt]*) [ "$2" = neant ] || return 1; apres="${t#[Nn]É[Aa][Nn][Tt]}" ;;
+    *) return 1 ;;
+  esac
+  case "$apres" in
+    ''|[!A-Za-z]*) ;;
+    *) return 1 ;;
+  esac
+  case "$apres" in
+    à*|â*|ä*|ç*|é*|è*|ê*|ë*|î*|ï*|ô*|ö*|ù*|û*|ü*|ÿ*|œ*|æ*|À*|Â*|Ä*|Ç*|É*|È*|Ê*|Ë*|Î*|Ï*|Ô*|Ö*|Ù*|Û*|Ü*|Ÿ*|Œ*|Æ*) return 1 ;;
+  esac
+  return 0
+}
+
+# ligne_absence <reste de la ligne après la gravité> : vrai si la ligne ne dit qu'une absence (PRD 026, RG-01 à RG-03) : la parenthèse de gravité (directement après la gravité) commence par aucun ou aucune,
+# ou le texte (après la parenthèse éventuelle, espaces, « : », « . » et « - » de tête retirés) commence par aucun, aucune ou néant (liste fermée). Tout le reste est un constat, y compris un texte vide (RG-04).
+ligne_absence() {
+  local r="${1#"${1%%[![:space:]]*}"}" dans
+  case "$r" in
+    "("*) dans="${r#(}"; mot_absence_debut "$dans" aucun && return 0; r="${dans#*)}"; [ "$r" != "$dans" ] || r="" ;;
+  esac
+  r="${r#"${r%%[![:space:]:.-]*}"}"
+  mot_absence_debut "$r" neant
+}
+
+# note_absence_ignoree <gravité> <reste de la ligne> : une note sur la sortie d'erreur, une seule ligne, pour une ligne de gravité ignorée (PRD 026, RG-12) : l'extrait (parenthèse et texte, espaces, « : », « . » et « - » de tête
+# retirés) est une donnée non fiable : neutralisé comme un résumé (contrôles, C1, bidirectionnels), séparateurs de ligne Unicode U+2028 et U+2029 remplacés par une espace, 40 caractères au plus puis « ... » si la ligne est coupée.
+# Rien n'est évalué ; la note n'est écrite ni au tableau, ni au fichier de revue, ni dans le commit ; elle ne change ni le code de sortie ni la sortie standard.
+note_absence_ignoree() {
+  local x="$2" court long
+  x="${x#"${x%%[![:space:]:.-]*}"}"
+  x="$(LC_ALL=C; x="${x//$'\xe2\x80\xa8'/ }"; printf '%s' "${x//$'\xe2\x80\xa9'/ }")"
+  CONSTAT_VALEUR_MAX=41; constat_neutraliser "$x"; long="$neutre"
+  CONSTAT_VALEUR_MAX=40; constat_neutraliser "$x"; court="$neutre"
+  [ "$court" = "$long" ] || court="${court%…}..."
+  printf 'consigner.sh : ligne de gravité sans constat ignorée : %s %s\n' "$1" "$court" >&2
+}
+
 # constats_ajouter <rapport assaini> <relecteur> <rang> : une ligne du tableau par constat (BLOQUANT, IMPORTANT ou MINEUR en tête de ligne dans « ## Constats »), résumé neutralisé, tronqué, « | » échappé.
+# Une ligne de gravité qui dit une absence (« BLOQUANT : aucun. », « MINEUR (aucune action requise) : », liste fermée aucun, aucune, néant : ligne_absence) n'est pas un constat : ni ligne de tableau, ni numéro,
+# ni compte dans CONSTATS_PAR_RAPPORT_MAX (PRD 026, RG-05) ; elle reste dans le texte du rapport recopié au fichier de revue, et une note sur la sortie d'erreur la signale (RG-12 : note_absence_ignoree). Un constat dont « aucun » vient plus loin reste un constat.
 constats_ajouter() {
   local ligne grav reste n=0
   while IFS= read -r ligne; do
+    grav="${ligne%%[!A-Z]*}"; reste="${ligne#"$grav"}"
+    if ligne_absence "$reste"; then note_absence_ignoree "$grav" "$reste"; continue; fi
     n=$((n + 1)); [ "$n" -le "$CONSTATS_PAR_RAPPORT_MAX" ] || echec "plus de $CONSTATS_PAR_RAPPORT_MAX constats dans un rapport"
-    grav="${ligne%%[!A-Z]*}"; reste="${ligne#"$grav"}"; reste="${reste#"${reste%%[![:space:]:.-]*}"}"
+    reste="${reste#"${reste%%[![:space:]:.-]*}"}"
     CONSTAT_VALEUR_MAX="$RESUME_MAX"; constat_neutraliser "$reste"
     table_ajouter "$grav" "${neutre//|/\\|}" "$2" "$3"
   done < <(awk '

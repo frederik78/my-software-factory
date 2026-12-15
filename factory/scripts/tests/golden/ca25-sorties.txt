@@ -45,26 +45,26 @@ code 1
 </div>
 <div class="colonne">
 <h3 class="statut-specifie">Spécifié (2)</h3>
-<div class="carte"><strong>F-01</strong> <span class="titre">Premier</span><span class="detail age">âge : 20 j</span><span class="marqueur marqueur-vieille">trop vieille (seuil 14 j)</span><span class="detail">P1</span><span class="detail">0/2 Fait · 1 À faire · 1 Abandonnée</span><span class="detail">PRD : `docs/prd/p.md`</span></div>
-<div class="carte"><strong>F-02</strong> <span class="titre">Second</span><span class="detail age">âge : 20 j</span><span class="marqueur marqueur-vieille">trop vieille (seuil 14 j)</span><span class="detail">P2</span><span class="detail">0/1 Fait · 1 En cours</span><span class="detail">à vérifier : des issues sont déjà démarrées</span><span class="detail">PRD : `docs/prd/p.md`</span></div>
+<div class="carte"><strong>F-01</strong> <span class="titre">Premier</span><span class="detail age">âge : N j</span><span class="marqueur marqueur-vieille">trop vieille (seuil 14 j)</span><span class="detail">P1</span><span class="detail">0/2 Fait · 1 À faire · 1 Abandonnée</span><span class="detail">PRD : `docs/prd/p.md`</span></div>
+<div class="carte"><strong>F-02</strong> <span class="titre">Second</span><span class="detail age">âge : N j</span><span class="marqueur marqueur-vieille">trop vieille (seuil 14 j)</span><span class="detail">P2</span><span class="detail">0/1 Fait · 1 En cours</span><span class="detail">à vérifier : des issues sont déjà démarrées</span><span class="detail">PRD : `docs/prd/p.md`</span></div>
 </div>
 <div class="colonne">
 <h3 class="statut-encours">En cours (2)</h3>
-<div class="carte"><strong>F-03</strong> <span class="titre">Troisième</span><span class="detail age">âge : 20 j</span><span class="detail">P2</span><span class="detail">0/2 Fait · 2 En cours</span><span class="detail">PRD : `docs/prd/p.md`</span></div>
-<div class="carte"><strong>F-08</strong> <span class="titre">Huitième</span><span class="detail age">âge : 20 j</span><span class="detail">P3</span></div>
+<div class="carte"><strong>F-03</strong> <span class="titre">Troisième</span><span class="detail age">âge : N j</span><span class="detail">P2</span><span class="detail">0/2 Fait · 2 En cours</span><span class="detail">PRD : `docs/prd/p.md`</span></div>
+<div class="carte"><strong>F-08</strong> <span class="titre">Huitième</span><span class="detail age">âge : N j</span><span class="detail">P3</span></div>
 </div>
 <div class="colonne">
 <h3 class="statut-enrevue">En revue (1)</h3>
-<div class="carte"><strong>F-04</strong> <span class="titre">Quatrième</span><span class="detail age">âge : 20 j</span><span class="detail">P3</span><span class="detail">0/1 Fait · 1 En revue</span><span class="detail">PRD : `docs/prd/p.md`</span></div>
+<div class="carte"><strong>F-04</strong> <span class="titre">Quatrième</span><span class="detail age">âge : N j</span><span class="detail">P3</span><span class="detail">0/1 Fait · 1 En revue</span><span class="detail">PRD : `docs/prd/p.md`</span></div>
 </div>
 <div class="colonne">
 <h3 class="statut-fait">Fait (2)</h3>
-<div class="carte"><strong>F-05</strong> <span class="titre">Cinquième</span><span class="detail age">âge : 20 j</span><span class="detail">P1</span><span class="detail">1/1 Fait</span><span class="detail">PRD : `docs/prd/p.md`</span></div>
-<div class="carte"><strong>F-06</strong> <span class="titre">Sixième</span><span class="detail age">âge : 20 j</span><span class="detail">P1</span><span class="detail">1/1 Fait</span><span class="detail">PRD : `docs/prd/q.md`</span></div>
+<div class="carte"><strong>F-05</strong> <span class="titre">Cinquième</span><span class="detail age">âge : N j</span><span class="detail">P1</span><span class="detail">1/1 Fait</span><span class="detail">PRD : `docs/prd/p.md`</span></div>
+<div class="carte"><strong>F-06</strong> <span class="titre">Sixième</span><span class="detail age">âge : N j</span><span class="detail">P1</span><span class="detail">1/1 Fait</span><span class="detail">PRD : `docs/prd/q.md`</span></div>
 </div>
 <div class="colonne">
 <h3 class="statut-inconnu">(autre) (1)</h3>
-<div class="carte"><strong>F-07</strong> <span class="titre">Septième</span><span class="detail age">âge : 20 j</span><span class="detail">P3</span><span class="detail">0/1 Fait · 1 En cours</span><span class="detail desc">Abandonné par l utilisateur</span></div>
+<div class="carte"><strong>F-07</strong> <span class="titre">Septième</span><span class="detail age">âge : N j</span><span class="detail">P3</span><span class="detail">0/1 Fait · 1 En cours</span><span class="detail desc">Abandonné par l utilisateur</span></div>
 </div>
 </div>
 </section>
@@ -74,31 +74,31 @@ code 1
 <div class="kanban">
 <div class="colonne">
 <h3 class="statut-afaire">À faire (5)</h3>
-<div class="carte prochaine"><strong>023-01</strong> <span class="titre">T023-01</span><span class="marqueur marqueur-prochaine">prochaine</span><span class="detail age">âge : 20 j</span><span class="detail desc">x</span><span class="detail">F-01</span></div>
-<div class="carte"><strong>023-08</strong> <span class="titre">T023-08</span><span class="detail age">âge : 20 j</span><span class="detail desc">x</span></div>
-<div class="carte"><strong>023-09</strong> <span class="titre">T023-09</span><span class="detail age">âge : 20 j</span><span class="detail desc">x</span><span class="detail">F-99</span></div>
-<div class="carte"><strong>023-10</strong> <span class="titre">T023-10</span><span class="detail age">âge : 20 j</span><span class="detail desc">x</span><span class="detail">F-01, F-03</span></div>
-<div class="carte"><strong>023-11</strong> <span class="titre">T023-11</span><span class="detail age">âge : 20 j</span><span class="detail desc">x</span><span class="detail">[a-z</span></div>
+<div class="carte prochaine"><strong>023-01</strong> <span class="titre">T023-01</span><span class="marqueur marqueur-prochaine">prochaine</span><span class="detail age">âge : N j</span><span class="detail desc">x</span><span class="detail">F-01</span></div>
+<div class="carte"><strong>023-08</strong> <span class="titre">T023-08</span><span class="detail age">âge : N j</span><span class="detail desc">x</span></div>
+<div class="carte"><strong>023-09</strong> <span class="titre">T023-09</span><span class="detail age">âge : N j</span><span class="detail desc">x</span><span class="detail">F-99</span></div>
+<div class="carte"><strong>023-10</strong> <span class="titre">T023-10</span><span class="detail age">âge : N j</span><span class="detail desc">x</span><span class="detail">F-01, F-03</span></div>
+<div class="carte"><strong>023-11</strong> <span class="titre">T023-11</span><span class="detail age">âge : N j</span><span class="detail desc">x</span><span class="detail">[a-z</span></div>
 </div>
 <div class="colonne">
 <h3 class="statut-encours">En cours (4)</h3>
-<div class="carte"><strong>023-02</strong> <span class="titre">T023-02</span><span class="detail age">âge : 20 j</span><span class="marqueur marqueur-vieille">trop vieille (seuil 2 j)</span><span class="detail desc">x</span><span class="detail">F-02</span><span class="detail">dernier commit : HASH du 2026-11-18</span></div>
-<div class="carte"><strong>023-03</strong> <span class="titre">T023-03</span><span class="detail age">âge : 20 j</span><span class="marqueur marqueur-vieille">trop vieille (seuil 2 j)</span><span class="detail desc">x</span><span class="detail">F-03</span><span class="detail">dernier commit : HASH du 2026-11-18</span></div>
-<div class="carte"><strong>023-07</strong> <span class="titre">T023-07</span><span class="detail age">âge : 20 j</span><span class="marqueur marqueur-vieille">trop vieille (seuil 2 j)</span><span class="detail desc">x</span><span class="detail">F-07</span><span class="detail">dernier commit : HASH du 2026-11-18</span></div>
-<div class="carte"><strong>023-12</strong> <span class="titre">T023-12</span><span class="detail age">âge : 20 j</span><span class="marqueur marqueur-vieille">trop vieille (seuil 2 j)</span><span class="detail desc">x</span><span class="detail">F-03</span><span class="detail">dernier commit : HASH du 2026-11-18</span></div>
+<div class="carte"><strong>023-02</strong> <span class="titre">T023-02</span><span class="detail age">âge : N j</span><span class="marqueur marqueur-vieille">trop vieille (seuil 2 j)</span><span class="detail desc">x</span><span class="detail">F-02</span><span class="detail">dernier commit : HASH du 2026-11-18</span></div>
+<div class="carte"><strong>023-03</strong> <span class="titre">T023-03</span><span class="detail age">âge : N j</span><span class="marqueur marqueur-vieille">trop vieille (seuil 2 j)</span><span class="detail desc">x</span><span class="detail">F-03</span><span class="detail">dernier commit : HASH du 2026-11-18</span></div>
+<div class="carte"><strong>023-07</strong> <span class="titre">T023-07</span><span class="detail age">âge : N j</span><span class="marqueur marqueur-vieille">trop vieille (seuil 2 j)</span><span class="detail desc">x</span><span class="detail">F-07</span><span class="detail">dernier commit : HASH du 2026-11-18</span></div>
+<div class="carte"><strong>023-12</strong> <span class="titre">T023-12</span><span class="detail age">âge : N j</span><span class="marqueur marqueur-vieille">trop vieille (seuil 2 j)</span><span class="detail desc">x</span><span class="detail">F-03</span><span class="detail">dernier commit : HASH du 2026-11-18</span></div>
 </div>
 <div class="colonne">
 <h3 class="statut-enrevue">En revue (1)</h3>
-<div class="carte"><strong>023-04</strong> <span class="titre">T023-04</span><span class="detail age">âge : 20 j</span><span class="marqueur marqueur-vieille">trop vieille (seuil 1 j)</span><span class="detail desc">x</span><span class="detail">F-04</span><span class="detail">dernier commit : HASH du 2026-11-18</span></div>
+<div class="carte"><strong>023-04</strong> <span class="titre">T023-04</span><span class="detail age">âge : N j</span><span class="marqueur marqueur-vieille">trop vieille (seuil 1 j)</span><span class="detail desc">x</span><span class="detail">F-04</span><span class="detail">dernier commit : HASH du 2026-11-18</span></div>
 </div>
 <div class="colonne">
 <h3 class="statut-fait">Fait (2)</h3>
-<div class="carte"><strong>023-05</strong> <span class="titre">T023-05</span><span class="detail age">âge : 20 j</span><span class="detail desc">x</span><span class="detail">F-05</span><span class="detail">dernier commit : HASH du 2026-11-18</span></div>
-<div class="carte"><strong>023-06</strong> <span class="titre">T023-06</span><span class="detail age">âge : 20 j</span><span class="detail desc">x</span><span class="detail">F-06</span><span class="detail">dernier commit : HASH du 2026-11-18</span></div>
+<div class="carte"><strong>023-05</strong> <span class="titre">T023-05</span><span class="detail age">âge : N j</span><span class="detail desc">x</span><span class="detail">F-05</span><span class="detail">dernier commit : HASH du 2026-11-18</span></div>
+<div class="carte"><strong>023-06</strong> <span class="titre">T023-06</span><span class="detail age">âge : N j</span><span class="detail desc">x</span><span class="detail">F-06</span><span class="detail">dernier commit : HASH du 2026-11-18</span></div>
 </div>
 <div class="colonne">
 <h3 class="statut-inconnu">(autre) (1)</h3>
-<div class="carte"><strong>023-13</strong> <span class="titre">T023-13</span><span class="detail age">âge : 20 j</span><span class="detail desc">x</span><span class="detail">F-01</span></div>
+<div class="carte"><strong>023-13</strong> <span class="titre">T023-13</span><span class="detail age">âge : N j</span><span class="detail desc">x</span><span class="detail">F-01</span></div>
 </div>
 </div>
 </section>
@@ -109,7 +109,7 @@ code 1
 <section id="pilotage">
 <h2>Pilotage</h2>
 <p>Temps de cycle (4 semaines) : aucune issue terminée</p>
-<p>Débit (issues passées à Fait par semaine, la plus ancienne d'abord) : 0 · 2 · 0 · 0 (total 2)</p>
+<p>Débit (issues passées à Fait par semaine, la plus ancienne d'abord) : DEBIT</p>
 </section>
 <section id="controle-statuts">
 <h2>Contrôle des statuts</h2>

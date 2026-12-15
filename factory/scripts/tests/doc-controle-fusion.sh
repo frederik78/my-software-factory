@@ -64,10 +64,10 @@ verifier "ca21_la_ligne_de_commande_est_identique_dans_agents_md_et_son_modele" 
 
 # CA-21 : skill deliver (le noyau et ses annexes), version, CHANGELOG et UPGRADE.
 verifier "ca21_skill_deliver_un_refus_du_hook_est_remonte_a_l_utilisateur_sans_contournement" 0 "" cf4_dans factory/skills/deliver/SKILL.md '^\*\*Contrôle de fusion' '^## |^\*\*Règle' 'pre-merge-commit' "$cf4_regle"
-verifier "ca21_version_$cf4_version" 0 "" test "$(lire_depot "$depot" factory/VERSION)" = "$cf4_version"
-verifier "ca21_changelog_entree_de_la_version_suit_celle_de_develop" 0 "" test "$(lire_depot "$depot" factory/CHANGELOG.md | grep -E '^## ' | head -2 | tr '\n' ' ')" = "## $cf4_version ## 1.36.0 "
+verifier "ca21_version_${cf4_version}_ou_plus_recente" 0 "" plus_recente_ou_egale "$(lire_depot "$depot" factory/VERSION)" "$cf4_version" # une version plus récente est permise (025-02 : 1.40.0)
+verifier "ca21_changelog_entree_de_la_version_suit_celle_de_develop" 0 "" test "$(lire_depot "$depot" factory/CHANGELOG.md | grep -E '^## ' | grep -A1 -F -x "## $cf4_version" | tr '\n' ' ')" = "## $cf4_version ## 1.36.0 "
 verifier "ca21_changelog_dit_le_controle_ses_limites_la_regle_et_la_migration" 0 "" cf4_dans factory/CHANGELOG.md "^## $cf4_version\$" '^## 1\.36\.0$' "F-38" "PRD 018" '`scripts/controle-fusion.sh`' '`pre-merge-commit`' '`pre-commit`' "avance rapide" "Changement de comportement" '`--no-verify`' "factory/UPGRADE.md"
-verifier "ca21_upgrade_section_de_la_version_en_tete" 0 "" test "$(lire_depot "$depot" factory/UPGRADE.md | grep -E '^## ' | head -1 | grep -c "($cf4_version)\$")" = 1
+verifier "ca21_upgrade_section_de_la_version" 0 "" test "$(lire_depot "$depot" factory/UPGRADE.md | grep -E '^## ' | grep -c "($cf4_version)\$")" = 1
 verifier "ca21_upgrade_commandes_hook_existant_et_regles_de_refus" 0 "" cf4_dans factory/UPGRADE.md "[(]${cf4_version//./[.]}[)]\$" '^## ' '`./factory/init-projet.sh`' '`./factory/sync.sh`' "hook existant" "à la main" '`.claude/settings.json`' 'Bash(git merge *--no-verify*)' 'Bash(git commit *--no-verify*)' 'Bash(git commit -n*)' 'Bash(git commit * -n*)'
 
 # CS-05 : la règle « --no-verify réservé à l'utilisateur » à l'identique dans AGENTS.md, son modèle et la skill deliver (D-85), et la garde qui rejette les mutations.

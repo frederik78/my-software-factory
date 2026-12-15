@@ -81,6 +81,11 @@ for rr_cas in "$rr_orphelin|commit relu non ancêtre de HEAD" "0123456789abcdef0
     rr_iter 2 CD "$rr_relu"; rr_rel "conformité et tests" CD; rr_rel sécurité CD; } | rr_revue
   verifier_exact "ca31_$rr_raison : repli sur toute la branche, mêmes relecteurs" 0 "$(rr_attendu 3 intermédiaire parallele "$rr_base" "toute la branche, repli : $rr_raison" "code-reviewer-conformite, code-reviewer-securite" "3")" rr_para 001-01
 done
+# A03 : un commit relu illisible reste « illisible » même si un fichier d'un seul caractère existe à la racine (la valeur « ? » n'est jamais développée en motif de fichier)
+{ rr_tete "CHANGEMENTS DEMANDÉS"; rr_ligne 3 ouvert; rr_iter 1 CD "zzzzzzzz"; rr_rel "conformité et tests" CD; rr_rel qualité AP; rr_rel sécurité CD; } | rr_revue
+printf 'x\n' > x
+verifier_exact "ca31_un fichier « x » à la racine ne change pas le repli « commit relu illisible »" 0 "$(rr_attendu 2 intermédiaire parallele "$rr_base" "toute la branche, repli : commit relu illisible" "code-reviewer-conformite, code-reviewer-securite" "3")" rr_para 001-01
+rm -f x
 rm -f docs/reviews/001-01.md; gd_ add -A; gd_ commit -q -m "sans revue"
 verifier_exact "ca31_--base <commit> : la plage part de ce commit (branche empilée)" 0 "$(rr_attendu 1 première unique "$rr_c1" "toute la branche" code-reviewer aucun)" rr_unique 001-01 --base "$rr_c1"
 

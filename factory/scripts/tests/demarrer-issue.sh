@@ -142,6 +142,7 @@ verifier_exact "retour_arriere : ni here-string ni tube vers grep" 0 "0" awk '/^
 # Contrôle des dépendances : le script entier, lancé par /bin/bash sans aucun temporaire inscriptible (ulimit -f 0), avec etat-issues.sh et worktree-issue.sh doublés
 # (« creer appelé » = le contrôle a laissé passer). Une boucle lue par here-string n'y tourne pas et l'issue démarrait malgré une dépendance non Fait.
 dm_dependances() { # dm_dependances <contenu de depend_de> : sortie et code de demarrer-issue.sh 001-09 ; 001-01 est Fait, 001-02 En revue
+  garde_git dm_dependances || return $?
   local d; d="$(mktemp -d "$racine_tmp/dm.XXXXXX")" || return 1
   mkdir -p "$d/scripts" "$d/docs/issues"
   cp "$p"/scripts/demarrer-issue.sh "$p"/scripts/lib-*.sh "$d/scripts/"

@@ -23,13 +23,14 @@ verifier "PRD sans critère défini = erreur" 1 "aucun critère défini" scripts
 verifier "sans argument = usage (64)" 64 "Usage" scripts/couverture-prd.sh
 # Régression SIGPIPE : la liste des critères définis (~300 Ko) dépasse le tampon du tube et CA-1, cherché, en est la première ligne :
 # un `printf … | grep -q` sous pipefail échoue alors à coup sûr et déclare CA-1 inconnu.
+p="$(nouveau_projet)"; cd "$p" || exit 1
+mkdir -p docs/prd
 long="$(printf '%03000d' 0)"; liste="CA-1"
 printf -- '- **CA-1** Given x\n' > docs/prd/001-m.md
 for n in $(seq 100 199); do
   printf -- '- **CA-2%s%s** Given x\n' "$long" "$n" >> docs/prd/001-m.md; liste="$liste, CA-2$long$n"
 done
 issue_id "$p" 001-01 "À faire" docs/prd/001-m.md "[$liste]" "[]"
-rm -f docs/issues/001-02-*.md
 verifier "SIGPIPE : liste plus grande que le tampon du tube, critère en tête reconnu" 0 "OK .*101 critère" scripts/couverture-prd.sh docs/prd/001-m.md
 fi
 

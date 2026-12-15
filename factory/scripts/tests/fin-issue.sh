@@ -564,6 +564,20 @@ CONTAINER_SUITE_MEMORY|CONTAINER_SUITE_MEMORY invalide : 1 à 4 chiffres sans z�
 CONTAINER_SUITE_TIMEOUT|CONTAINER_SUITE_TIMEOUT invalide : entier entre 1 et 720 attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_TIMEOUT).
 CONTAINER_SUITE_ENGINE|CONTAINER_SUITE_ENGINE invalide : auto, docker ou podman attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_ENGINE).
 MESSAGES
+# PRD 041, CA-04 et CS-01 : CONTAINER_SUITE_MAX invalide, avec CONTAINER_SUITE=yes puis no : même refus (64), aucune suite
+fm_message="CONTAINER_SUITE_MAX invalide : entier de 1 à 3 attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_MAX)."
+fm_cas() { # fm_cas <CONTAINER_SUITE> <valeur de CONTAINER_SUITE_MAX>
+  local code
+  /bin/rm -f build-lance.txt marque; : > "$fc_bin/appels"
+  env "PATH=$fc_bin:$PATH" "FAUX_JOURNAL=$fc_bin/appels" FACTORY_REUSE_SUITE_RESULT=no "FACTORY_CONTAINER_SUITE=$1" "FACTORY_CONTAINER_SUITE_MAX=$2" scripts/fin-issue.sh 001-01 > "$fc_bin/out" 2> "$fc_bin/err"; code=$?
+  [ "$code" -eq 64 ] && [ ! -s "$fc_bin/out" ] && [ "$(cat "$fc_bin/err")" = "$fm_message" ] && [ ! -e build-lance.txt ] && [ ! -e marque ] && [ ! -s "$fc_bin/appels" ] && return 0
+  echo "code $code ; $(head -c 300 "$fc_bin/out") ; $(head -c 300 "$fc_bin/err")"; return 1
+}
+for fm_suite in yes no; do
+  for v in 0 4 02 2.5 -1 +2 '2 ' ' 2' deux '' $'2\n2' "$fc_long" '2;touch marque' '$(touch marque)' '`touch marque`' '*' --help '3 3'; do
+    verifier "ca04_cs01_fin-issue.sh, CONTAINER_SUITE=$fm_suite, FACTORY_CONTAINER_SUITE_MAX=« $(printf '%s' "${v:0:20}" | tr '\n' '~') » : 64, aucune suite" 0 "" fm_cas "$fm_suite" "$v"
+  done
+done
 fi
 if section "PRD 035 / issue 035-06 : fin-issue.sh lance son build dans le conteneur de suite (CA-19, CA-23, CA-24, CS-07)" \
   docs/prd/001-m.md factory/scripts/fin-issue.sh factory/scripts/suite-conteneur.sh factory/scripts/verify-clean.sh factory/scripts/lib-config.sh factory/scripts/lib-suite.sh \

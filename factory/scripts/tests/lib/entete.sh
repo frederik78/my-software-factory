@@ -194,6 +194,8 @@ grep_entier() { local t; t="$(cat; printf x)"; t="${t%x}"; [ -n "$t" ] && grep -
 # Avant la première section et à partir de « # Fin de la suite : », la partie commune : aucune vérification. Sans option, toutes les sections tournent,
 # sortie inchangée. --section <texte> (répétable) : les sections dont le titre contient ce texte (comparé littéralement) ; --touchees <base> : les sections
 # touchées depuis <base> (fichiers modifiés et lignes de run.sh et des fichiers de tests, RG-04 ; PRD 022, RG-15) ; --lister-sections : une ligne « <n> | <titre> | <fichiers> » par section, rien lancé.
+# --partie <k>/<N> (PRD 043, N = 2 ou 3 ; option de la suite découpée, absente du message d'usage) : les sections de la partie k, chacune suivie à sa fin
+# d'une ligne « SECTION MENÉE : <titre> », le compte rendu que lit --controler-parties.
 # Une exécution partielle écrit d'abord « Sélection : … », et en dernière ligne « TESTS PARTIELS … », que verify-clean.sh et fin-issue.sh ne reconnaissent pas.
 # Index des sections (RG-35, D-104) : les chemins du dépôt cités dans le texte d'une section (mots qui commencent par docs/, factory/ ou scripts/, et
 # AGENTS.md, CLAUDE.md, backlog.md) sont couverts par ses déclarations ; un cas de la suite le contrôle. Une ligne qui ne cite un chemin que comme texte
@@ -323,7 +325,7 @@ suite_arret() { printf 'GARDE-FOU : fichier de tests %s (%s) : arrêt de la suit
 if [ -n "$suite_seul" ] && [ "$#" -gt 0 ]; then
   printf 'Usage : factory/scripts/tests/%s (sans argument ; sélection fine : factory/scripts/tests/run.sh --section <texte>)\n' "$(sel_neutraliser "$suite_seul")" >&2; exit 64
 fi
-sel_mode="" sel_textes=() sel_base="" sel_i=1 # les arguments restent en place : un extrait de cette suite lit ses propres arguments positionnels
+sel_mode="" sel_textes=() sel_base="" sel_partie="" sel_i=1 # les arguments restent en place : un extrait de cette suite lit ses propres arguments positionnels
 while [ "$sel_i" -le "$#" ]; do # options en tête ; le premier argument qui n'est pas une option arrête la lecture
   sel_a="${!sel_i}" sel_v="" sel_n=$((sel_i + 1))
   [ "$sel_i" -lt "$#" ] && sel_v="${!sel_n}"
@@ -336,6 +338,10 @@ while [ "$sel_i" -le "$#" ]; do # options en tête ; le premier argument qui n'e
       [ "$sel_i" -lt "$#" ] && [ -n "$sel_v" ] || sel_usage "--touchees sans base"
       [ -z "$sel_mode" ] || sel_usage "options incompatibles"
       sel_mode=touchees; sel_base="$sel_v"; sel_i=$((sel_i + 2)) ;;
+    --partie)
+      [ -z "$sel_mode" ] || sel_usage "options incompatibles"
+      case "$sel_v" in 1/2|2/2|1/3|2/3|3/3) ;; *) sel_usage "partie invalide" ;; esac
+      sel_mode=partie; sel_partie="$sel_v"; sel_i=$((sel_i + 2)) ;;
     --lister-sections)
       [ -z "$sel_mode" ] || sel_usage "options incompatibles"
       sel_mode=lister; sel_i=$((sel_i + 1)) ;;
@@ -397,6 +403,10 @@ if [ -n "$sel_mode" ]; then # index lu une fois (titres dans l'ordre du fichier)
       for sel_t in "${sel_textes[@]}"; do case "${sel_titres[sel_i - 1]}" in *"$sel_t"*) sel_liste="$sel_liste $sel_i"; break ;; esac; done
       sel_i=$((sel_i + 1))
     done
+  elif [ "$sel_mode" = partie ]; then # partie k sur N (PRD 043, RG-14) : la section i va à la partie ((i - 1) modulo N) + 1 ; aucune partie vide
+    [ "$sel_m" -ge "${sel_partie#*/}" ] || { echo "run.sh : découpage impossible : $sel_m section(s) pour ${sel_partie#*/} parties"; exit 1; }
+    sel_i="${sel_partie%/*}"
+    while [ "$sel_i" -le "$sel_m" ]; do sel_liste="$sel_liste $sel_i"; sel_i=$((sel_i + ${sel_partie#*/})); done
   else # fichiers modifiés : <base>..HEAD, index, arbre, non suivis non ignorés, sans détection de renommage (les deux chemins) ; lignes changées de run.sh
     # et des fichiers de tests (« L <fichier> <ligne> ») ; un fichier de la bibliothèque modifié : partie commune (« C », PRD 022, RG-15)
     sel_suite=(run.sh); for sel_f in $(suite_charges "$suite_orchestrateur"); do case "$sel_f" in lib/*) ;; *) sel_suite+=("$sel_f") ;; esac; done
@@ -438,6 +448,7 @@ duree_fermer() { # duree_fermer : écrit la ligne de durée de la section lancé
   local s; duree_horloge; s=$((duree_maintenant - duree_debut)); [ "$s" -ge 0 ] || s=0
   duree_titres+=("$duree_titre"); duree_secondes+=("$s"); duree_en_cours=""
   printf '  durée de la section : %s s\n' "$s"
+  [ -z "$sel_partie" ] || printf 'SECTION MENÉE : %s\n' "$duree_titre" # compte rendu d'une partie (PRD 043, RG-15) : la section est allée à sa fin
 }
 duree_liste() { # duree_liste : après la dernière section, les 10 sections lancées les plus lentes au plus, à durée égale dans l'ordre d'exécution (RG-02) ; rien sans section lancée
   local m=${#duree_secondes[@]} t=0 k=10 rang=0 i choix prises=" "

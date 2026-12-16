@@ -1881,4 +1881,59 @@ Sections les plus lentes (1 sur 1 lancée(s), N s au total) :
 TESTS OK : 0 vérifications" du_cs02 "$du_sh"
 done
 fi
+
+if section "run.sh : mener une partie et contrôler la couverture des sections (PRD 043, issue 043-02)"; then
+# Suites d'essai dans le dossier temporaire ; « @section » et « @fi » comme dans s22_filtre. Aucune durée n'est attendue.
+cd "$racine_tmp" || exit 1
+pa_ecrire() { # pa_ecrire : suite d'essai faite des sections de l'entrée standard, dans un nouveau dossier ; affiche ce dossier
+  garde_git pa_ecrire || return $?
+  local d; d="$(mktemp -d "$racine_tmp/pa.XXXXXX")" && s22_filtre | suite_factice_ecrire pa_ecrire "$d" && printf '%s' "$d"
+}
+pa_lancer() { # pa_lancer <bash> <dossier> [options...] : la suite d'essai de ce dossier, lancée depuis lui ; sortie (sans les durées) et code
+  local sh="$1" d="$2"; shift 2
+  (cd "$d" && perl -e 'alarm 120; exec @ARGV' env -u FACTORY_TESTS_EN_COURS "$sh" factory/scripts/tests/run.sh "$@") 2>&1 | sans_durees
+}
+
+# CA-05 : sept sections, la section Sk porte k vérifications (28 en tout) ; les sommes attendues sont écrites ici en littéral
+pa_sept="$(for pa_k in 1 2 3 4 5 6 7; do
+  printf '@section "S%s"\n' "$pa_k"
+  pa_i=0; while [ "$pa_i" -lt "$pa_k" ]; do pa_i=$((pa_i + 1)); printf 'verifier "s%s_%s" 0 "" true\n' "$pa_k" "$pa_i"; done
+  printf '@fi\n'
+done | pa_ecrire)"
+pa_vue() { # pa_vue <bash> <N> : une ligne par partie de la suite à sept sections découpée en N : « k/N|<sections menées>|<résumé>|<code> »
+  local k sortie code
+  k=0; while [ "$k" -lt "$2" ]; do k=$((k + 1))
+    sortie="$(pa_lancer "$1" "$pa_sept" --partie "$k/$2")"; code=$?
+    printf '%s/%s|%s|%s|%s\n' "$k" "$2" "$(printf '%s\n' "$sortie" | sed -n 's/^SECTION MENÉE : //p' | tr '\n' ' ')" "${sortie##*$'\n'}" "$code"
+  done
+}
+for pa_sh in bash /bin/bash; do
+  for pa_passe in 1 2; do
+    verifier_exact "ca05_deux_parties ($pa_sh, exécution $pa_passe) : chaque section dans une seule partie, aucune partie vide, 16 + 12 vérifications" 0 "1/2|S1 S3 S5 S7 |TESTS PARTIELS OK : 16 vérifications, 4 section(s) sur 7|0
+2/2|S2 S4 S6 |TESTS PARTIELS OK : 12 vérifications, 3 section(s) sur 7|0" pa_vue "$pa_sh" 2
+    verifier_exact "ca05_trois_parties ($pa_sh, exécution $pa_passe) : chaque section dans une seule partie, aucune partie vide, 12 + 7 + 9 vérifications" 0 "1/3|S1 S4 S7 |TESTS PARTIELS OK : 12 vérifications, 3 section(s) sur 7|0
+2/3|S2 S5 |TESTS PARTIELS OK : 7 vérifications, 2 section(s) sur 7|0
+3/3|S3 S6 |TESTS PARTIELS OK : 9 vérifications, 2 section(s) sur 7|0" pa_vue "$pa_sh" 3
+  done
+done
+pa_entiere() { pa_lancer bash "$pa_sept" | tail -n 1; }
+verifier_exact "ca05_suite_non_decoupee : la même suite sans découpage mène 28 vérifications (16 + 12, 12 + 7 + 9)" 0 "TESTS OK : 28 vérifications" pa_entiere
+pa_sans_marque() { pa_lancer bash "$pa_sept" "$@" | grep -c '^SECTION MENÉE'; return 0; }
+verifier_exact "ca05_sans_decoupage : aucune ligne SECTION MENÉE sans option" 0 "0" pa_sans_marque
+verifier_exact "ca05_sans_decoupage : aucune ligne SECTION MENÉE avec --section" 0 "0" pa_sans_marque --section S1
+pa_usage() { printf 'run.sh : %s\nusage : run.sh [--section <texte>]... | --touchees <base> | --lister-sections' "$1"; }
+for pa_v in 0/2 3/2 1/1 1/4 01/2 1/2x ' 1/2' 2 '$(touch marque)'; do
+  verifier_exact "ca05_partie_invalide : « $pa_v » : usage, code 64, rien lancé, valeur non recopiée" 64 "$(pa_usage "partie invalide")" pa_lancer bash "$pa_sept" --partie "$pa_v"
+done
+verifier_exact "ca05_partie_sans_valeur : usage, code 64" 64 "$(pa_usage "partie invalide")" pa_lancer bash "$pa_sept" --partie
+verifier_exact "ca05_partie_avec_section : options incompatibles, code 64" 64 "$(pa_usage "options incompatibles")" pa_lancer bash "$pa_sept" --partie 1/2 --section S1
+verifier_exact "ca05_section_avec_partie : options incompatibles, code 64" 64 "$(pa_usage "options incompatibles")" pa_lancer bash "$pa_sept" --section S1 --partie 1/2
+verifier_exact "ca05_deux_fois_partie : options incompatibles, code 64" 64 "$(pa_usage "options incompatibles")" pa_lancer bash "$pa_sept" --partie 1/2 --partie 2/2
+verifier_exact "ca05_touchees_avec_partie : options incompatibles, code 64" 64 "$(pa_usage "options incompatibles")" pa_lancer bash "$pa_sept" --partie 1/2 --touchees HEAD
+verifier_exact "ca05_lister_avec_partie : options incompatibles, code 64" 64 "$(pa_usage "options incompatibles")" pa_lancer bash "$pa_sept" --partie 1/2 --lister-sections
+pa_deux="$(printf '%s\n' '@section "A"' 'verifier "a1" 0 "" true' '@fi' '@section "B"' 'verifier "b1" 0 "" true' '@fi' | pa_ecrire)"
+verifier_exact "ca05_aucune_partie_vide : deux sections en trois parties : refus, code 1, rien lancé" 1 "run.sh : découpage impossible : 2 section(s) pour 3 parties" pa_lancer bash "$pa_deux" --partie 3/3
+pa_limite() { pa_lancer bash "$pa_deux" --partie 2/2 | tail -n 1; }
+verifier_exact "ca05_aucune_partie_vide : deux sections en deux parties : acceptées, à la limite" 0 "TESTS PARTIELS OK : 1 vérifications, 1 section(s) sur 2" pa_limite
+fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

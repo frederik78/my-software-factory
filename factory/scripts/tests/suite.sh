@@ -1625,6 +1625,25 @@ verifier_exact "ca07_duree : garde-fou dans la deuxième section : durée de la 
   durée de la section : 4 s
 B
 $(gf_refus essai)" du_ca07
+du_ca07_fin() { # garde-fou de fin de suite (lib/fin.sh) : une section de l'index jamais rencontrée ; sortie entière, sans le filtre sans_durees
+  local d; d="$(mktemp -d "$racine_tmp/du-ca07.XXXXXX")" || return 1
+  s22_filtre <<'EOF' | suite_factice_ecrire du_ca07_fin "$d" || return 1
+faux=0; duree_horloge() { duree_maintenant=$faux; }
+@section "A"
+faux=$((faux + 3))
+verifier "a1" 0 "" true
+cat > /dev/null <<'DUX'
+@section "Fantôme"
+DUX
+@fi
+EOF
+  (cd "$d" && perl -e 'alarm 120; exec @ARGV' env -u FACTORY_TESTS_EN_COURS bash factory/scripts/tests/run.sh --section A 2>&1)
+}
+verifier_exact "ca07_duree_garde_de_fin : section de l'index jamais rencontrée : durée de la section terminée, ni liste ni résumé, code 2" 2 "Sélection : 1 section(s) sur 2 (1)
+A
+  ok   a1
+  durée de la section : 3 s
+GARDE-FOU : 1 section(s) rencontrée(s) pour 2 dans l'index des sections : arrêt de la suite" du_ca07_fin
 du_ca08() { # horloge réelle : SECONDS recule d'une heure pendant A
   s22_filtre <<'EOF' | r12_suite 2>&1 | sed -n '/durée de la section/p'
 @section "A"

@@ -174,6 +174,11 @@ for suite_n in $(suite_charges "$ici/run.sh"); do case "$suite_n" in lib/*) ;; *
 # chargement de lib/communs.sh, liste de chargement remplacée, repère et chargement de la fin), la bibliothèque réelle (lib/communs.sh remplacé par une
 # fonction factice, s22_commune), a.sh (section A) et b.sh (sections B et C). Dans les lignes des fichiers factices, « @section <titre> [fichiers] » et
 # « @fi » deviennent « if section …; then » et « fi ».
+# sans_durees : filtre (entrée standard) qui retire les lignes de durée et la liste des sections les plus lentes (PRD 038, section 4) : le reste de la sortie
+# d'une suite d'essai se compare au texte de la version précédente.
+sans_durees() {
+  LC_ALL=C sed -E -e '/^  durée de la section : [0-9]+ s$/d' -e '/^Sections les plus lentes \([0-9]+ sur [0-9]+ lancée\(s\), [0-9]+ s au total\) :$/d' -e '/^  [0-9]+\. [0-9]+ s : /d'
+}
 s22_filtre() { sed -e 's/^@section \(.*\)$/if section \1; then/' -e 's/^@fi$/fi/'; } # s22_filtre : lignes des fichiers factices (filtre)
 s22_entete_ligne="$(grep -m 1 '# chargement : lib/entete.sh$' "$ici/run.sh")" # la ligne qui charge l'en-tête commun, la même dans run.sh et un fichier de tests
 s22_fin_ligne='suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)'

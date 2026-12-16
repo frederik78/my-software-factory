@@ -873,6 +873,23 @@ d42_bin="$(mktemp -d "$racine_tmp/d42bin.XXXXXX")"; d42_git="$(command -v git)"
 printf '#!/bin/sh\n"%s" "$@"; code=$?\ncase "$*" in *"update-ref --no-deref refs/remotes/origin/develop"*) : > "%s/lancee"; "%s" update-ref refs/remotes/origin/develop %s ;; esac\nexit $code\n' "$d42_git" "$d42_bin" "$d42_git" "$d42_0" > "$d42_bin/git"; chmod +x "$d42_bin/git"
 verifier_exact "ca05_creer, origin/develop réécrite par un autre juste après la réception : la base reste le commit reçu" 0 "$(d42_cree "$d42_1" origin/develop)" eval 'PATH="$d42_bin:$PATH" d42_creer'
 verifier "ca05_creer, origin/develop réécrite par un autre : la réécriture a bien eu lieu, la branche créée pointe sur le commit reçu" 0 "" eval '[ -e "$d42_bin/lancee" ] && d42_part_de "$d42_1"'
+# CA-07 : le distant répond et ne porte pas develop (DEVELOP seule, ou rien) ; le clone garde un origin/develop ancien.
+for d42v in DEVELOP rien; do
+  for d42cas in "origin/HEAD vise tronc" "sans origin/HEAD" "origin/HEAD vise develop" "--base origin/develop" "--base remotes/origin/develop" "--base origin/HEAD"; do
+    d42_cas && git config remote.origin.followRemoteHEAD never && git branch main "$d42_0" && d42_2="$(d42_suite "$d42_0" 2 variante)" || ko "ca07_préalable $d42v, $d42cas" "création impossible"
+    if [ "$d42v" = DEVELOP ]; then d42_distant "tronc:$d42_0" "DEVELOP:$d42_2"; else d42_distant "tronc:$d42_0"; fi
+    d42_args=()
+    case "$d42cas" in
+      "origin/HEAD vise tronc") d42_att="$(d42_cree "$d42_0" origin/tronc)" ;;
+      "sans origin/HEAD") git symbolic-ref --delete refs/remotes/origin/HEAD; d42_att="$(d42_cree "$d42_0" main)" ;;
+      "origin/HEAD vise develop") git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/develop; d42_att="$(d42_cree "$d42_0" main)" ;;
+      "--base origin/HEAD") git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/develop; d42_args=(--base origin/HEAD); d42_att="$(d42_inconnue origin/HEAD)" ;;
+      *) d42_args=(--base "${d42cas#--base }"); d42_att="$(d42_inconnue "${d42cas#--base }")" ;;
+    esac
+    verifier_exact "ca07_creer, distant sans develop ($d42v), $d42cas : origin/develop n'est pas la base" 0 "$d42_att" d42_creer ${d42_args[@]+"${d42_args[@]}"}
+    case "$d42cas" in --base*) verifier "ca07_creer, distant sans develop ($d42v), $d42cas : ni branche ni dossier" 0 "" d42_rien ;; esac
+  done
+done
 fi
 # PRD 027, issue 027-03 : en-tête, version, CHANGELOG, UPGRADE (CA-10) et fichiers touchés par le besoin (CS-04).
 if section "worktree-issue.sh : documentation, version et périmètre du PRD 027 (issue 027-03)" \

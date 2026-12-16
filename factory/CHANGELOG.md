@@ -9,11 +9,22 @@
 - Migration : remplacer `factory/`, puis relancer `./factory/init-projet.sh`, qui crée les liens `scripts/lib-suite.sh` et `scripts/suite-conteneur.sh`. Voir `factory/UPGRADE.md`.
 
 ## 1.42.0
-- Les tests de la factory ne donnent pas de faux échec quand plusieurs suites tournent en même temps (F-61, PRD 040, issues 040-01 à 040-04). Seuls les tests et leurs doubles changent : aucun script de la factory, aucun prompt, aucune clé, aucune dépendance.
+- Les tests de la factory ne donnent pas de faux échec quand plusieurs suites tournent en même temps (F-61, PRD 040, issues 040-01 à 040-04). Pour ce point, seuls les tests et leurs doubles changent.
 - Tests d'attente (`lancer-suite.sh`, `suite-conteneur.sh`, `hook-agents-claude.sh`, boucle du dashboard, `consigner.sh`, `controle-fusion.sh`) : ils concluent sur l'ordre des événements (un double attend le feu vert du test et laisse une trace s'il abandonne), jamais sur une durée de suite factice ni une pause fixe. Une limite de sécurité d'au moins 120 s n'existe que contre le blocage ; expirée, elle fait échouer le test à cet endroit.
 - Tests de coût : mesure en millisecondes, limite large ou rapport entre deux mesures alternées ; la borne de 40 s des PRD 011 CS-04 et 037 CS-04 passe à 120 s.
 - Effet pour l'utilisateur : un test qui bloque réellement met jusqu'à 120 s ou plus à échouer (auparavant 4 à 60 s pour certains cas).
-- Migration : remplacer `factory/`. Voir `factory/UPGRADE.md`.
+- Nouveau script `relancer-revue.sh <issue> [--base <commit>]` (PRD 021, issue 021-07) : donne le tour de revue qui vient, sa plage et les relecteurs à lancer, en lecture seule, sans lancer d'agent ; `/deliver` s'en sert pour relancer un tour.
+- `fin-issue.sh` (021-07) : échoue si un fichier suivi a perdu ou gagné le bit exécutable depuis la base de l'issue, sauf ligne `- Mode autorisé : <chemin> <ancien> => <nouveau>` dans les Notes de l'issue ; échoue aussi si aucune base n'est trouvée (`develop`, `origin/develop`, `origin/HEAD`, `main`, `master`).
+- Nouveau script `valider-rapport.sh relecteur <fichier>` (PRD 034, issue 034-01) : vérifie le bloc lisible par machine qui termine un rapport de relecteur ; lecture seule, codes 0, 1, 64.
+- Suites en conteneur (PRD 035, issues 035-05 à 035-07) : avec `CONTAINER_SUITE=yes` (défaut `no`), `fin-issue.sh` et `lancer-suite.sh` passent par `suite-conteneur.sh`, pour le seul dépôt de la factory (marqueur `.factory-depot`). Autre projet, moteur ou image absents, démon arrêté : avis, puis suite sur la machine.
+- `suite-conteneur.sh` : conteneur sans capacité Linux, borné par `CONTAINER_SUITE_CPUS`, `CONTAINER_SUITE_MEMORY` et `CONTAINER_SUITE_TIMEOUT` ; une fois démarré, un arrêt, un dépassement de durée ou un code 0 sans ligne de succès est un échec, sans repli sur la machine.
+- `lancer-suite.sh` : deux suites en conteneur au plus en même temps par dépôt, chacune sur une copie de son commit ; les suites sur la machine restent une à la fois. Nouvelle bibliothèque `lib-suite.sh`.
+- Nouvelle clé `CONTAINER_SUITE_MAX` (PRD 041, issue 041-01 ; entier de 1 à 3, défaut 2) : lue et validée (valeur invalide : code 64), mais sans effet pour l'instant sur le nombre de suites, qui reste 2.
+- `lancer-suite.sh` (PRD 033, issue 033-01) : la suite démarre sans HUP, INT ni QUIT ignorés et reçoit le `LC_ALL` de l'appelant (auparavant `C`).
+- Suite de la factory (PRD 038, issue 038-01) : `run.sh` écrit la durée de chaque section lancée et, avant le résumé, les 10 sections les plus lentes ; une information, sans seuil.
+- `worktree-issue.sh creer` (PRD 042, issue 042-01) : la base est lue sous son nom exact, une étiquette homonyme ne l'emporte plus sur la branche ; un `--base` que git ne lirait que comme une branche d'une autre casse, ou qui commence par `-`, est refusé (`Base inconnue`, code 64).
+- Correctifs de tubes sous `pipefail` (SIGPIPE) et de here-strings : `couverture-prd.sh`, `demarrer-issue.sh`, `maj-skills.sh`, `notifier.sh`, `verify-clean.sh` ne font plus dépendre ces contrôles d'un `grep` en bout de tube ou d'un fichier temporaire de here-string.
+- Migration : remplacer `factory/`, puis relancer `./factory/init-projet.sh` pour lier les trois nouveaux scripts. Voir `factory/UPGRADE.md`.
 
 ## 1.41.0
 - `worktree-issue.sh` et `init-projet.sh` ne touchent que ce que l'issue nomme exactement (F-20, PRD 027, issues 027-01 à 027-03).

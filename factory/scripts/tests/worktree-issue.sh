@@ -890,6 +890,40 @@ for d42v in DEVELOP rien; do
     case "$d42cas" in --base*) verifier "ca07_creer, distant sans develop ($d42v), $d42cas : ni branche ni dossier" 0 "" d42_rien ;; esac
   done
 done
+# CA-06 : l'avertissement de retard compte contre develop du distant, jamais contre DEVELOP.
+# d42_local <retard> <commit de DEVELOP : 0 = cinq commits avant develop, 1 = trois commits après> : develop locale en retard de <retard> sur develop du distant, puis le distant gagne DEVELOP.
+d42_local() {
+  garde_git d42_local || return $?
+  local v
+  d42_cas && d42_e="$(d42_suite "$d42_1" 5)" && d42_distant "tronc:$d42_0" "develop:$d42_e" && git fetch -q origin && git pack-refs --all || return 1
+  if [ "$1" -eq 0 ]; then d42_l="$d42_e"; else d42_l="$(git rev-parse "$d42_e~$1")" || return 1; fi
+  git branch --no-track develop "$d42_l" || return 1
+  if [ "$2" -eq 0 ]; then v="$d42_1"; else v="$(d42_suite "$d42_e" 3 variante)" || return 1; fi
+  d42_distant "tronc:$d42_0" "develop:$d42_e" "DEVELOP:$v"
+}
+for d42o in "" "--base develop"; do
+  d42_local 2 0 || ko "ca06_préalable retard de 2" "création impossible"
+  verifier_exact "ca06_creer ${d42o:-sans --base}, develop en retard de 2 et DEVELOP en retard de 5 sur le distant : l'avertissement annonce 2 commits" 0 "$(d42_retard 2 "$d42_l")" d42_creer $d42o
+  verifier "ca06_creer ${d42o:-sans --base}, develop en retard de 2 : la branche créée part de develop locale" 0 "" d42_part_de "$d42_l"
+  d42_local 0 1 || ko "ca06_préalable à jour" "création impossible"
+  verifier_exact "ca06_creer ${d42o:-sans --base}, develop à jour et DEVELOP en avance : aucun avertissement" 0 "$(d42_cree "$d42_e" develop)" d42_creer $d42o
+done
+# Le distant ne porte plus develop, ou ne répond pas : aucun décompte à partir du suivi gardé en local.
+d42_cas && d42_e="$(d42_suite "$d42_1" 2)" && d42_distant "tronc:$d42_0" "develop:$d42_e" && git fetch -q origin && git branch --no-track develop "$d42_1" && d42_distant "tronc:$d42_0" || ko "ca06_préalable distant sans develop" "création impossible"
+verifier_exact "ca06_creer, develop locale et suivi ancien en avance, distant sans develop : aucun avertissement" 0 "$(d42_cree "$d42_1" develop)" d42_creer
+d42_cas && d42_e="$(d42_suite "$d42_1" 2)" && d42_distant "tronc:$d42_0" "develop:$d42_e" && git fetch -q origin && git branch --no-track develop "$d42_1" && git remote set-url origin "$racine_tmp/d42-absent.git" || ko "ca06_préalable distant injoignable" "création impossible"
+verifier_exact "ca06_creer, develop locale et suivi ancien en avance, distant injoignable : l'avertissement de fetch seul" 0 "$(printf '0\nAvertissement : fetch impossible, références distantes peut-être anciennes.\nbase    : %s  (develop)' "$d42_1")" d42_creer
+# CA-08 : étiquette develop du distant sur un commit sans rapport ; elle arrive par le fetch d'ensemble, sans effet sur la base ni sur le décompte.
+d42_cas && d42_2="$(d42_suite "$d42_0" 1 etiquette)" && d42_e="$(d42_suite "$d42_1" 1)" && d42_distant "tronc:$d42_0" "develop:$d42_e" "autre:$d42_2" && printf '%s refs/tags/develop\n' "$d42_2" >> "$d42_d/packed-refs" &&
+  git fetch -q origin && git branch --no-track develop "$d42_1" || ko "ca08_préalable étiquette develop" "création impossible"
+verifier "ca08_préalable : le clone porte l'étiquette develop du distant" 0 "" test "$(git rev-parse -q --verify refs/tags/develop)" = "$d42_2"
+# Une étiquette apparaît sur le distant juste après le fetch d'ensemble : la réception ciblée ne la rapporte pas.
+d42_bin="$(mktemp -d "$racine_tmp/d42bin.XXXXXX")"
+printf '#!/bin/sh\n"%s" "$@"; code=$?\ncase "$*" in "fetch -q origin") printf "%%s refs/tags/tardive\\n" %s >> "%s/packed-refs" ;; esac\nexit $code\n' "$d42_git" "$d42_0" "$d42_d" > "$d42_bin/git"; chmod +x "$d42_bin/git"
+d42_tags="$(git for-each-ref refs/tags)"
+verifier_exact "ca08_creer, étiquette develop du distant et develop en retard de 1 : l'avertissement annonce 1 commit, la base est la branche" 0 "$(d42_retard 1 "$d42_1")" eval 'PATH="$d42_bin:$PATH" d42_creer'
+verifier "ca08_creer : la branche créée part de la branche develop" 0 "" d42_part_de "$d42_1"
+verifier "ca08_creer : aucune étiquette supprimée ni ajoutée par la réception ciblée" 0 "" eval 'grep " refs/tags/tardive$" "$d42_d/packed-refs" >/dev/null && [ "$(git for-each-ref refs/tags)" = "$d42_tags" ]'
 fi
 # PRD 027, issue 027-03 : en-tête, version, CHANGELOG, UPGRADE (CA-10) et fichiers touchés par le besoin (CS-04).
 if section "worktree-issue.sh : documentation, version et périmètre du PRD 027 (issue 027-03)" \

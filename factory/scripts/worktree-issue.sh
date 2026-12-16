@@ -166,13 +166,6 @@ recevoir_base() { # recevoir_base <nom> : positionne base_recue ; code 0 = branc
   return 2
 }
 
-avertir_retard() { # avertir_retard <branche locale>
-  local retard
-  git show-ref --verify --quiet "refs/heads/$1" && git show-ref --verify --quiet "refs/remotes/origin/$1" || return 0
-  retard="$(git rev-list --count "$1..origin/$1")"
-  [ "$retard" -eq 0 ] || echo "Avertissement : $1 a $retard commit(s) de retard sur origin/$1 ; mettez-la à jour (git pull dans son worktree)." >&2
-}
-
 # Fichiers ignorés hors artefacts régénérables : leurs noms seulement, jamais leur contenu.
 ignores_a_proteger() { # ignores_a_proteger <dossier>
   git -C "$1" ls-files -oi --exclude-standard --directory | grep -vE '(^|/)(target|build|node_modules|dist|\.claude|\.agents|\.factory|__pycache__|\.pytest_cache|\.mypy_cache|\.ruff_cache|\.gradle|\.venv|coverage|\.cache)(/|$)'
@@ -284,6 +277,21 @@ suivi_de_la_valeur() { # suivi_de_la_valeur <valeur de --base> : affiche le suiv
     case "$cible" in refs/remotes/origin/HEAD) return 1 ;; refs/remotes/origin/?*) printf '%s' "$cible"; return 0 ;; esac
   done
   return 1
+}
+
+# Retard de la branche locale exacte de la base sur la branche exacte du distant (RG-09). Sans origin, le suivi posé en local est lu comme une base.
+avertir_retard() { # avertir_retard <nom de la base> <ce que git lit de la base>
+  local suivi="refs/remotes/origin/$1" amont retard
+  ref_exacte "refs/heads/$1" && git show-ref --verify --quiet "$suivi" || return 0
+  if git remote get-url origin >/dev/null 2>&1; then
+    recevoir_base "$1" || return 0
+    amont="$base_recue"
+  else
+    ref_exacte "$suivi" || return 0
+    amont="$(lire_exacte "$suivi" && printf '%s' "$base_ref")"
+  fi
+  retard="$(git rev-list --count "$2..$amont")"
+  [ "$retard" -eq 0 ] || echo "Avertissement : $1 a $retard commit(s) de retard sur origin/$1 ; mettez-la à jour (git pull dans son worktree)." >&2
 }
 
 # Base de creer, lue par nom complet : un nom court peut désigner une étiquette homonyme (PRD 042, RG-01).
@@ -401,7 +409,7 @@ case "$commande" in
       echo "Le dossier cible de l'issue $id est un lien symbolique : rien n'est créé ni supprimé." >&2; exit 1
     fi
     [ ! -e "$dossier" ] || { echo "Le dossier existe déjà : $dossier" >&2; exit 1; }
-    avertir_retard "$base"
+    avertir_retard "$base" "$base_ref"
     # Base reçue du distant : git part du suivi (et pose lui-même le suivi amont) tant qu'il vaut le commit reçu, sinon du commit.
     depart="$base_ref"
     if [ -n "$base_suivi" ]; then

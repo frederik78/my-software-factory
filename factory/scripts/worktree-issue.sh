@@ -304,10 +304,7 @@ resoudre_base() { # resoudre_base [valeur de --base]
     # Jamais une option de git, même si une référence de ce nom a été posée à la main.
     case "$base" in -*) return 1 ;; esac
     # --base : une branche locale puis un suivi distant de ce nom exact l'emportent sur une étiquette ; toute autre valeur est laissée à git.
-    for ref in "refs/heads/$base" "refs/remotes/$base"; do
-      if [ "$ref" = "refs/remotes/$base" ]; then break; fi
-      if ref_exacte "$ref"; then lire_exacte "$ref"; return; fi
-    done
+    if ref_exacte "refs/heads/$base"; then lire_exacte "refs/heads/$base"; return; fi
     if ref="$(suivi_de_la_valeur "$base")"; then
       recevoir_suivi "$ref"; code=$?
       case "$code" in 0|1) return "$code" ;; esac

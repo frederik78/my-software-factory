@@ -94,7 +94,7 @@ creneau_de_la_cible() { # creneau_de_la_cible <type> <cible> : un créneau pris 
   return 1
 }
 
-# creneau_prendre <type> <cible> <texte> : met dans $tenu le créneau pris, ou refuse. « prise » sérialise les lanceurs le temps d'examiner et d'écrire les créneaux :
+# creneau_prendre <type> <cible> <texte> <maximum> : met dans $tenu le créneau pris, ou refuse. « prise » sérialise les lanceurs le temps d'examiner et d'écrire les créneaux :
 # sans elle, deux lancer de la même cible pourraient prendre chacun un créneau.
 creneau_prendre() {
   local n essai=0 masque
@@ -105,7 +105,7 @@ creneau_prendre() {
     sleep 0.05
   done
   tenu=""
-  for n in 1 2; do
+  for ((n = 1; n <= $4; n++)); do
     if { [ -e "$creneaux/$n" ] || [ -e "$creneaux/$n.conteneur" ]; } && ! creneau_pris "$creneaux/$n"; then
       if suite_lire "$creneaux/$n"; then echo "Créneau périmé repris : $v_type $v_cible sur $v_sha (processus terminé)"; else echo "Créneau périmé repris : créneau illisible"; fi
       rm -f "$creneaux/$n" "$creneaux/$n.conteneur"
@@ -115,7 +115,7 @@ creneau_prendre() {
   if creneau_de_la_cible "$1" "$2" || { suite_vivante "$verrou" && [ "$v_type" = "$1" ] && [ "$v_cible" = "$2" ]; }; then
     rm -f "$creneaux/prise"; refus "$(verrou_en_cours)"
   fi
-  [ -n "$tenu" ] || { rm -f "$creneaux/prise"; refus "2 suites en conteneur déjà en cours"; }
+  [ -n "$tenu" ] || { rm -f "$creneaux/prise"; refus "$4 suites en conteneur déjà en cours"; }
   printf '%s\n' "$3" > "$tenu"
   rm -f "$creneaux/prise"
   umask "$masque"
@@ -170,7 +170,7 @@ instance_lancer() { # instance_lancer <commande...> : lance l'instance avec la v
 }
 
 commande_lancer() {
-  local type="${1:-}" cible="${2:-}" dossier sha court journal attente conteneur texte
+  local type="${1:-}" cible="${2:-}" dossier sha court journal attente conteneur maximum texte
   case "$type" in
     develop) [ $# -eq 1 ] && cible=develop || usage ;;
     fin-issue|avant-fusion|docs) [ $# -eq 2 ] || usage ;;
@@ -187,19 +187,20 @@ commande_lancer() {
   [ -z "$(git -C "$dossier" status --porcelain --untracked-files=normal 2>/dev/null)" ] || refus "dossier de travail non propre ($cible)"
   unset LANCER_SUITE_COPIE LANCER_SUITE_CRENEAU LANCER_SUITE_PID LANCER_SUITE_ANCIENNE # posées ci-dessous seulement : une valeur héritée n'est jamais suivie
   creneaux_surs || refus "emplacement du créneau non sûr"
-  # La durée maximale n'est écrite que si le conteneur peut démarrer : la suite prend alors un créneau.
+  # La durée maximale et le nombre de créneaux (CONTAINER_SUITE_MAX, relu à chaque lancer : PRD 041, RG-07) ne sont écrits que si le conteneur peut démarrer : la suite prend alors un créneau.
   # Branche sans les scripts de cette version (RG-18) : son build tournerait sur la machine tout en tenant un créneau ; elle est lancée comme avec « no », sous le verrou.
   conteneur=""
   if (cd "$dossier" && config_conteneur_lire && [ "$CONFIG_SUITE" = yes ] && config_depot_factory) && ! suite_commit_porte "$dossier" "$sha"; then
     export LANCER_SUITE_ANCIENNE=1
   else
-    conteneur="$(cd "$dossier" && config_conteneur_lire && [ "$CONFIG_SUITE" = yes ] && config_conteneur_utilisable && printf '%s' "$CONFIG_DUREE")"
+    conteneur="$(cd "$dossier" && config_conteneur_lire && [ "$CONFIG_SUITE" = yes ] && config_conteneur_utilisable && printf '%s %s' "$CONFIG_DUREE" "$CONFIG_MAX")"
   fi
   texte="$(verrou_texte "$$" "$type" "$cible" "$court" "$(date_iso)" "$journal")"
   copie=""
   if [ -n "$conteneur" ]; then
     [ ! -L "$dossier/.factory.local.conf" ] || refus "configuration locale non sûre (.factory.local.conf est un lien symbolique)"
-    creneau_prendre "$type" "$cible" "$texte"
+    maximum="${conteneur#* }" conteneur="${conteneur% *}"
+    creneau_prendre "$type" "$cible" "$texte" "$maximum"
     trap lancement_abandonner EXIT
     trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
     copie_preparer "$dossier" "$sha" "$court" "$conteneur" || { lancement_abandonner; refus "copie temporaire impossible"; }

@@ -1115,5 +1115,32 @@ lc_pret
 printf 'pid %s\ntype develop\ncible develop\nsha abc1234\ndate 2026-01-02T03:04:05\njournal /nulle/part/x.log\n' "$(sh -c 'echo $$')" > "$lc_c/.git/factory-suite.lock"
 verifier "cs07_yes en repli, verrou périmé : repris avec le même avis qu'avant" 0 "^Verrou périmé repris : develop develop sur abc1234 \(processus terminé\)\$" lc FAUX_IMAGE=1 scripts/lancer-suite.sh lancer fin-issue 001-01
 lc_libre
+
+# PRD 041, issue 041-02 : le nombre de créneaux est CONTAINER_SUITE_MAX. Aucune durée : chaque suite attend le signal de son faux conteneur.
+lc_max() { # lc_max <maximum, « - » : clé absente> <signal> <dossier> <arguments de lancer...> : un lancer dont le conteneur attend signal.<signal>
+  local reglage=() signal="$2" dossier="$3"
+  [ "$1" = - ] || reglage=("FACTORY_CONTAINER_SUITE_MAX=$1"); shift 3
+  lc ${reglage[@]+"${reglage[@]}"} "FAUX_RUN_ATTENTE=$lc_bin/signal.$signal" "$lc_c/$dossier/scripts/lancer-suite.sh" lancer "$@"
+}
+lc_issue() { lc_max "$1" "$2" "feat-$2-x" fin-issue "$2"; } # lc_issue <maximum> <issue>
+lc_part() { # lc_part <maximum> <issue> : la suite est lancée et son conteneur attend
+  lc_preparer "$2" lc_issue "$1" "$2"
+}
+lc_termine() { # lc_termine <issue> : signal donné, la suite de cette issue a rendu son créneau
+  lc_signal "$1"; lc_fini "$(lc_journal fin-issue "$1")"
+  lc_jusqu_a lc_sans_cible "$1"
+}
+lc_sans_cible() { ! grep -qx "cible $1" "$lc_creneaux"/[0-9] 2>/dev/null; }
+lc_refus_nombre() { echo "SUITE REFUSÉE : $1 suites en conteneur déjà en cours"; }
+
+# CA-07 : maximum 1
+lc_pret; lc_signaux_neufs
+lc_part 1 001-01
+lc_avant="$(lc_etat_depot)"
+verifier_exact "ca07_maximum 1, une suite en cours, second lancer d'une autre cible : refus exact, code 1" 1 "$(lc_refus_nombre 1)" lc_issue 1 001-02
+verifier_exact "ca07_ce refus n'a rien lancé ni écrit" 0 "$lc_avant" lc_etat_depot
+lc_termine 001-01
+verifier_exact "ca07_après la fin de la première, un lancer est accepté" 0 "$(lc_lancee fin-issue 001-02)" lc_issue 1 001-02
+lc_termine 001-02; lc_libre
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

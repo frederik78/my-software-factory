@@ -11,7 +11,8 @@
 #         scripts/config-factory.sh --demarrage-auto           (AUTO_START, règle 5 : yes ou no, no par défaut)
 #         scripts/config-factory.sh --suite-conteneur          (CONTAINER_SUITE, PRD 035 : yes ou no, no par défaut)
 #         scripts/config-factory.sh --moteur-conteneur         (moteur de conteneur utilisable : docker, podman ou aucun ; CONTAINER_SUITE_ENGINE, docker puis podman si auto)
-#         Ces deux options valident les six clés CONTAINER_SUITE* : une seule valeur invalide donne le code 64, sans appel au moteur. La liste sans option les affiche telles qu'elles sont lues.
+#         Ces deux options valident les huit clés CONTAINER_SUITE* : une seule valeur invalide donne le code 64, sans appel au moteur. La liste sans option les affiche telles qu'elles sont lues,
+#         après validation de CONTAINER_SUITE_MAX, CONTAINER_SUITE_SPLIT et CONTAINER_SUITE_PARTS (code 64, rien d'affiché).
 #         Un ancien nom de clé (colonne de gauche de --correspondance) est encore lu, avec un avertissement d'une ligne sur la sortie d'erreur (lib-config.sh) ; de même une ancienne valeur
 #         exacte (oui, non, unique, parallele), traduite en yes, no, single, parallel avec l'avertissement « valeur … obsolète pour … : écrivez … ». La liste sans option affiche la valeur telle qu'elle est lue.
 #         La liste sans option comprend les huit clés du kanban de pilotage (PRD 016) : WIP_LIMIT_ISSUES_IN_PROGRESS, WIP_LIMIT_ISSUES_IN_REVIEW, WIP_LIMIT_NEEDS_IN_PROGRESS (défaut 3, 0 à 999, 0 = sans limite),
@@ -58,6 +59,8 @@ defaut() { # defaut <clé> : valeur par défaut d'une clé connue
     CONTAINER_SUITE_TIMEOUT) echo "$CONTAINER_SUITE_TIMEOUT_DEFAUT" ;;
     CONTAINER_SUITE_ENGINE) echo "$CONTAINER_SUITE_ENGINE_DEFAUT" ;;
     CONTAINER_SUITE_MAX) echo "$CONTAINER_SUITE_MAX_DEFAUT" ;;
+    CONTAINER_SUITE_SPLIT) echo "$CONTAINER_SUITE_SPLIT_DEFAUT" ;;
+    CONTAINER_SUITE_PARTS) echo "$CONTAINER_SUITE_PARTS_DEFAUT" ;;
     *) echo "" ;;
   esac
 }
@@ -74,7 +77,8 @@ limite() { # limite <clé> : valeur de la clé, entier >= 1, sinon code 64
 
 case "${1:-}" in
   "")
-    config_conteneur_max || exit 64 # PRD 041, CA-03 : une valeur invalide de CONTAINER_SUITE_MAX est refusée aussi sans option, avant tout affichage
+    # PRD 041, CA-03 et PRD 043, RG-03 : CONTAINER_SUITE_MAX et les deux clés du découpage sont validées aussi sans option, avant tout affichage
+    config_conteneur_max && config_conteneur_decoupage || exit 64
     for cle in $CONFIG_CLES; do
       if [ "$cle" = TESTS_DIR ]; then valeur="$(config_dossier_tests)"; else valeur="$(config_valeur "$cle" "$(defaut "$cle")")"; fi
       printf '%s=%s\n' "$cle" "$valeur"

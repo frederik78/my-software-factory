@@ -94,6 +94,10 @@ CONTAINER_SUITE_MEMORY_DEFAUT=3g  # mémoire du conteneur, de 512m à 256g
 CONTAINER_SUITE_TIMEOUT_DEFAUT=60 # durée maximale d'une suite en minutes, 1 à 720
 CONTAINER_SUITE_ENGINE_DEFAUT=auto # moteur : auto, docker ou podman
 CONTAINER_SUITE_MAX_DEFAUT=2      # suites en conteneur en même temps, 1 à 3 (PRD 041)
+# Découpage de la suite en parties (PRD 043) : deux clés de plus, affichées en dernier.
+CONFIG_CLES="$CONFIG_CLES CONTAINER_SUITE_SPLIT CONTAINER_SUITE_PARTS"
+CONTAINER_SUITE_SPLIT_DEFAUT=no   # yes ou no : la suite complète en plusieurs parties
+CONTAINER_SUITE_PARTS_DEFAUT=2    # nombre de parties, 2 ou 3, au plus CONTAINER_SUITE_MAX si le découpage est allumé
 
 # config_fichier_valeur <fichier> <clé> : affiche la valeur de la clé dans le fichier ; code 1 si le fichier ou la clé est absent.
 config_fichier_valeur() {
@@ -356,8 +360,26 @@ config_conteneur_max() {
   return 64
 }
 
-# config_conteneur_lire : lit et valide les six clés de la suite en conteneur (PRD 035, RG-06 à RG-08) ; met dans CONFIG_SUITE la valeur de CONTAINER_SUITE (yes ou no),
-# dans CONFIG_MOTEUR celle de CONTAINER_SUITE_ENGINE (auto, docker ou podman), dans CONFIG_CPUS, CONFIG_MEMOIRE et CONFIG_DUREE (minutes) les trois autres, dans CONFIG_MAX celle de CONTAINER_SUITE_MAX (1 à 3).
+# config_conteneur_decoupage : après config_conteneur_max (CONFIG_MAX), valide CONTAINER_SUITE_SPLIT (yes ou no) et CONTAINER_SUITE_PARTS (2 ou 3), découpage coupé compris
+# (PRD 043, RG-01 à RG-03), puis, découpage allumé seulement, que les parties tiennent dans le maximum (RG-11 : refusé, jamais ramené au maximum). Met les valeurs dans
+# CONFIG_DECOUPAGE et CONFIG_PARTIES. Sinon une ligne sans la valeur, code 64. Même discipline de lecture que les autres clés (texte, jamais évalué).
+config_conteneur_decoupage() {
+  CONFIG_DECOUPAGE=""; CONFIG_PARTIES=""
+  config_valeur_exacte CONTAINER_SUITE_SPLIT "$CONTAINER_SUITE_SPLIT_DEFAUT" || return 64
+  case "$CONFIG_VALEUR" in
+    yes|no) CONFIG_DECOUPAGE="$CONFIG_VALEUR" ;;
+    *) echo "CONTAINER_SUITE_SPLIT invalide : yes ou no attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_SPLIT)." >&2; return 64 ;;
+  esac
+  config_valeur_exacte CONTAINER_SUITE_PARTS "$CONTAINER_SUITE_PARTS_DEFAUT" || return 64
+  case "$CONFIG_VALEUR" in
+    2|3) CONFIG_PARTIES="$CONFIG_VALEUR" ;;
+    *) echo "CONTAINER_SUITE_PARTS invalide : 2 ou 3 attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_PARTS)." >&2; return 64 ;;
+  esac
+  [ "$CONFIG_DECOUPAGE" = no ] || [ "$CONFIG_PARTIES" -le "$CONFIG_MAX" ] || { echo "CONTAINER_SUITE_PARTS invalide : au plus CONTAINER_SUITE_MAX (voir .factory.conf, .factory.local.conf)." >&2; return 64; }
+}
+
+# config_conteneur_lire : lit et valide les huit clés de la suite en conteneur (PRD 035, RG-06 à RG-08) ; met dans CONFIG_SUITE la valeur de CONTAINER_SUITE (yes ou no),
+# dans CONFIG_MOTEUR celle de CONTAINER_SUITE_ENGINE (auto, docker ou podman), dans CONFIG_CPUS, CONFIG_MEMOIRE et CONFIG_DUREE (minutes) les trois autres, dans CONFIG_MAX celle de CONTAINER_SUITE_MAX (1 à 3), dans CONFIG_DECOUPAGE et CONFIG_PARTIES celles du découpage (config_conteneur_decoupage).
 # Une seule valeur invalide suffit : une ligne sur la sortie d'erreur, qui ne la recopie pas, et code 64 (échec fermé : jamais lue comme le défaut, comme yes ni comme no).
 # Valeurs exactes, sans ancienne valeur à traduire (« oui » est refusé) ; données non fiables, comparées comme texte, jamais évaluées.
 # Dans le conteneur de suite (FACTORY_EN_CONTENEUR=1, RG-20), CONFIG_SUITE vaut « no », clés validées comme ailleurs : aucune suite n'y relance un conteneur.
@@ -377,6 +399,7 @@ config_conteneur_lire() {
     *) echo "CONTAINER_SUITE_ENGINE invalide : auto, docker ou podman attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_ENGINE)." >&2; return 64 ;;
   esac
   config_conteneur_max || return 64
+  config_conteneur_decoupage || return 64
   ! config_en_conteneur || CONFIG_SUITE=no
 }
 config_en_conteneur() { [ "${FACTORY_EN_CONTENEUR:-}" = 1 ]; } # ce processus tourne-t-il dans le conteneur de suite ?

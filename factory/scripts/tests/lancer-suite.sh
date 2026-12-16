@@ -549,7 +549,7 @@ ls_cs03() { # ls_cs03 <message attendu> <type> [cible] ; l'environnement vient d
   : > "$ls_bin/appels"
   env ${ls_env[@]+"${ls_env[@]}"} "PATH=$ls_bin:$PATH" "FAUX_JOURNAL=$ls_bin/appels" scripts/lancer-suite.sh lancer "$@" > "$ls_bin/out" 2> "$ls_bin/err"; code=$?
   [ "$code" -eq 64 ] && [ ! -s "$ls_bin/out" ] && [ "$(cat "$ls_bin/err")" = "$message" ] && [ ! -s "$ls_bin/appels" ] &&
-    [ ! -e "$ls_c/feat-001-01-x/.factory" ] && [ ! -e "$ls_c/develop/.factory" ] && [ ! -e "$ls_c/.git/factory-suite.lock" ] && [ ! -e marque ] && return 0
+    [ ! -e "$ls_c/feat-001-01-x/.factory" ] && [ ! -e "$ls_c/develop/.factory" ] && [ ! -e "$ls_c/.git/factory-suite.lock" ] && [ ! -e "$ls_c/.git/factory-suite.creneaux" ] && [ ! -e marque ] && return 0
   echo "code $code ; $(head -c 300 "$ls_bin/out") ; $(head -c 300 "$ls_bin/err")"; return 1
 }
 ls_long="$(awk 'BEGIN { for (i = 0; i < 100000; i++) printf "a" }')"
@@ -578,6 +578,23 @@ for ls_suite in yes no; do
     verifier "ca04_cs01_lancer develop, CONTAINER_SUITE=$ls_suite, FACTORY_CONTAINER_SUITE_MAX=« $ls_nom » : 64, rien lancé ni écrit" 0 "" ls_cs03 "$ls_message_max" develop
   done
 done
+# PRD 043, CA-02 : une clé du découpage invalide, ou plus de parties que le maximum avec le découpage allumé : 64, message exact, ni moteur, ni journal, ni verrou, ni créneau
+ls43_split="CONTAINER_SUITE_SPLIT invalide : yes ou no attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_SPLIT)."
+ls43_parts="CONTAINER_SUITE_PARTS invalide : 2 ou 3 attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_PARTS)."
+for v in YES oui 1 ''; do
+  ls_env=(FACTORY_CONTAINER_SUITE=yes "FACTORY_CONTAINER_SUITE_SPLIT=$v")
+  verifier "ca02_lancer fin-issue, FACTORY_CONTAINER_SUITE_SPLIT=« $v » : 64, message exact, rien lancé ni écrit" 0 "" ls_cs03 "$ls43_split" fin-issue 001-01
+done
+for v in 1 4 02 2.5 -1 ' 2' ''; do
+  ls_env=(FACTORY_CONTAINER_SUITE=yes "FACTORY_CONTAINER_SUITE_PARTS=$v")
+  verifier "ca02_lancer fin-issue, FACTORY_CONTAINER_SUITE_PARTS=« $v » : 64, message exact, rien lancé ni écrit" 0 "" ls_cs03 "$ls43_parts" fin-issue 001-01
+done
+ls_env=(FACTORY_CONTAINER_SUITE=yes FACTORY_CONTAINER_SUITE_SPLIT=yes FACTORY_CONTAINER_SUITE_PARTS=3 FACTORY_CONTAINER_SUITE_MAX=2)
+ls43_trop="CONTAINER_SUITE_PARTS invalide : au plus CONTAINER_SUITE_MAX (voir .factory.conf, .factory.local.conf)."
+verifier "ca02_lancer fin-issue, découpage allumé, 3 parties, maximum 2 : 64, message exact, rien lancé ni écrit" 0 "" ls_cs03 "$ls43_trop" fin-issue 001-01
+verifier "ca02_lancer avant-fusion, découpage allumé, 3 parties, maximum 2 : 64, message exact, rien lancé ni écrit" 0 "" ls_cs03 "$ls43_trop" avant-fusion 001-01
+verifier "ca02_lancer docs, découpage allumé, 3 parties, maximum 2 : 64, message exact, rien lancé ni écrit" 0 "" ls_cs03 "$ls43_trop" docs docs/x
+verifier "ca02_lancer develop, découpage allumé, 3 parties, maximum 2 : 64, message exact, rien lancé ni écrit" 0 "" ls_cs03 "$ls43_trop" develop
 git --git-dir="$ls_c/.git" worktree remove --force "$ls_c/docs-x"; git --git-dir="$ls_c/.git" branch -q -D docs/x
 ls_env=(FACTORY_CONTAINER_SUITE=YES)
 ls_invalide="CONTAINER_SUITE invalide : yes ou no attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE)."

@@ -474,6 +474,10 @@ ln -s "$x27c/cible-dir" "$x27c/feat-lk"; ln -s "$x27c/cible-dir" "$x27c/feat-lk2
 x27_sortie="$(x27_res "$x27c/develop" creer 002-40) $(x27_res "$x27c/develop" nettoyer 002-41 --force)"; /bin/rm -f "$x27c/feat-lk" "$x27c/feat-lk2"
 verifier "cs02_messages de refus sur lien symbolique : ni le chemin du lien, ni celui de sa cible, ni le champ branche:" 0 "" test -z "$(printf '%s' "$x27_sortie" | grep -F -e "$x27c" -e cible-dir -e 'feat/lk')"
 fi
+# Partagée par les sections des PRD 027 et 042, chacune lançable seule.
+f9_confondus() { # f9_confondus <nom> <variante> : vrai si le système de fichiers des tests tient les deux noms pour un seul fichier
+  local t; t="$(mktemp -d "$racine_tmp/f9fs.XXXXXX")"; : > "$t/$1"; [ -e "$t/$2" ]
+}
 if section "worktree-issue.sh : fetch d'une variante de casse d'une base (PRD 027, issue 027-03)" \
   docs/prd/1.md factory/scripts/lib-issues.sh factory/scripts/statuts.table factory/scripts/worktree-issue.sh scripts/worktree-issue.sh; then
 f9g() { garde_git f9g "$@" || return $?; git -c user.name=t -c user.email=t@t -c commit.gpgsign=false "$@"; }
@@ -496,9 +500,6 @@ f9_cas() {
   (cd "$f9_p" && scripts/worktree-issue.sh creer 001-01 >/dev/null 2>&1) && f9g -C "$f9_p-001-01" commit -q --allow-empty -m travail || return 1
   f9_w="$(git -C "$f9_p" rev-parse refs/heads/feat/f)"
   git -C "$f9_p" push -q origin feat/f && f9_distant "$f9_d" "$1:$f9_b" "$2:$f9_w"
-}
-f9_confondus() { # f9_confondus <nom> <variante> : vrai si le système de fichiers des tests tient les deux noms pour un seul fichier
-  local t; t="$(mktemp -d "$racine_tmp/f9fs.XXXXXX")"; : > "$t/$1"; [ -e "$t/$2" ]
 }
 f9_mesure() { # f9_mesure <base> <variante> : ce que fait un fetch ordinaire d'origin (sur une copie du clone) ; mesure complète ou cas équivalent selon le système de fichiers
   local c lu
@@ -631,6 +632,166 @@ verifier "ca09_nettoyer n'écrit aucune étiquette par son fetch ciblé" 0 "" ev
 f9_cas master MASTER && f9_distant "$f9_d" "master:$f9_w" "MASTER:$f9_b" && git -C "$f9_p" remote set-head origin -d || ko "ca09_préalable : fusion dans la vraie master" "création impossible"
 git -C "$f9_p" checkout -q -b autre "$f9_w" # HEAD contient la branche, pour que « git branch -d » la supprime ; la master locale ne la contient pas
 verifier "ca09_nettoyer : fusionnée dans la master du distant (variante à côté) : supprimée, code 0" 0 "" eval '[ "$(f9_nettoyer | head -n 1)" = "0 supprimé : $f9_p-001-01" ] && [ ! -e "$f9_p-001-01" ] && ! git -C "$f9_p" rev-parse -q --verify refs/heads/feat/f >/dev/null'
+fi
+# PRD 042, issue 042-01 : creer part de la branche exacte, jamais d'une étiquette homonyme ni d'une variante de casse locale.
+if section "worktree-issue.sh : base locale exacte de creer (PRD 042, issue 042-01)" \
+  docs/prd/1.md factory/scripts/lib-issues.sh factory/scripts/statuts.table factory/scripts/worktree-issue.sh scripts/worktree-issue.sh; then
+b42g() { garde_git b42g "$@" || return $?; git -c user.name=t -c user.email=t@t -c commit.gpgsign=false "$@"; }
+# b42_depot <branche> : dépôt jetable sans origin, deux commits sur <branche>. Positionne b42_p (dossier), b42_0 (commit ancien), b42_1 (commit de la branche).
+b42_depot() {
+  garde_git b42_depot || return $?
+  b42_p="$(nouveau_projet)"; cd "$b42_p" || exit 1
+  git init -q -b "$1" . && issue_id "$b42_p" 001-01 "À faire" docs/prd/1.md "[CA-1]" "[]" && git add -A && b42g commit -qm ancien || return 1
+  b42_0="$(git rev-parse HEAD)"
+  b42g commit -q --allow-empty -m courant || return 1
+  b42_1="$(git rev-parse HEAD)"
+  b42_p="$(pwd -P)"
+}
+b42_creer() { # b42_creer [--base <valeur>] : « code » puis la dernière ligne de la sortie de creer 001-01
+  garde_git b42_creer || return $?
+  local r c; r="$(scripts/worktree-issue.sh creer 001-01 "$@" 2>&1)"; c=$?
+  printf '%s %s' "$c" "${r##*$'\n'}"
+}
+b42_cree() { printf '0 base    : %s  (%s)' "$1" "$2"; } # b42_cree <commit> <base affichée>
+b42_part_de() { [ "$(git rev-parse -q --verify refs/heads/feat/001-01-x)" = "$1" ] && [ "$(git -C "$b42_p-001-01" rev-parse HEAD)" = "$1" ]; }
+b42_rien() { [ -z "$(git for-each-ref refs/heads/feat)" ] && [ ! -e "$b42_p-001-01" ]; }
+b42_inconnue() { printf '64 Base inconnue : %s' "$1"; }
+# CA-01 : étiquette du nom de la base sur un commit ancien, pour chaque maillon de la chaîne par défaut.
+for b42n in develop main master; do
+  b42_depot "$b42n" && git tag "$b42n" "$b42_0" || ko "ca01_préalable $b42n" "création impossible"
+  verifier_exact "ca01_creer, étiquette $b42n ancienne : la ligne base affiche le commit de la branche $b42n" 0 "$(b42_cree "$b42_1" "$b42n")" b42_creer
+  verifier "ca01_creer, étiquette $b42n ancienne : la branche créée pointe sur la branche $b42n" 0 "" b42_part_de "$b42_1"
+  verifier "ca01_creer, étiquette $b42n ancienne : étiquette inchangée" 0 "" test "$(git rev-parse "refs/tags/$b42n")" = "$b42_0"
+done
+# Maillons distants (suivi posé à la main, sans origin : aucun fetch).
+b42_depot tronc && git update-ref refs/remotes/origin/develop "$b42_1" && git tag origin/develop "$b42_0" || ko "ca01_préalable origin/develop" "création impossible"
+verifier_exact "ca01_creer, étiquette origin/develop ancienne : la base est le suivi distant" 0 "$(b42_cree "$b42_1" origin/develop)" b42_creer
+verifier "ca01_creer, étiquette origin/develop ancienne : la branche créée pointe sur le suivi distant" 0 "" b42_part_de "$b42_1"
+b42_depot tronc && git update-ref refs/remotes/origin/defaut "$b42_1" && git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/defaut && git tag origin/defaut "$b42_0" || ko "ca01_préalable origin/HEAD" "création impossible"
+verifier_exact "ca01_creer, étiquette homonyme de la branche visée par origin/HEAD : la base est le suivi distant" 0 "$(b42_cree "$b42_1" origin/defaut)" b42_creer
+verifier "ca01_creer, étiquette homonyme de la branche visée par origin/HEAD : la branche créée y pointe" 0 "" b42_part_de "$b42_1"
+# CA-02 : --base <nom> avec une branche et une étiquette de même nom : la branche ; sinon la valeur est lue comme avant.
+b42_depot tronc && git branch feat/001-00-x "$b42_1" && git tag feat/001-00-x "$b42_0" || ko "ca02_préalable branche et étiquette" "création impossible"
+verifier_exact "ca02_creer --base, branche locale et étiquette de même nom : la base est la branche" 0 "$(b42_cree "$b42_1" feat/001-00-x)" b42_creer --base feat/001-00-x
+verifier "ca02_creer --base, branche locale et étiquette de même nom : la branche créée pointe sur la branche" 0 "" b42_part_de "$b42_1"
+verifier "ca02_creer --base, branche locale et étiquette de même nom : étiquette inchangée" 0 "" test "$(git rev-parse refs/tags/feat/001-00-x)" = "$b42_0"
+b42_depot tronc && git update-ref refs/remotes/origin/suite "$b42_1" && git tag origin/suite "$b42_0" || ko "ca02_préalable suivi distant et étiquette" "création impossible"
+verifier_exact "ca02_creer --base, suivi distant et étiquette de même nom : la base est le suivi distant" 0 "$(b42_cree "$b42_1" origin/suite)" b42_creer --base origin/suite
+verifier "ca02_creer --base, suivi distant et étiquette de même nom : la branche créée y pointe" 0 "" b42_part_de "$b42_1"
+b42_depot tronc && git tag seule "$b42_0" || ko "ca02_préalable étiquette seule" "création impossible"
+verifier_exact "ca02_creer --base, étiquette sans branche homonyme : acceptée comme avant" 0 "$(b42_cree "$b42_0" seule)" b42_creer --base seule
+b42_depot tronc || ko "ca02_préalable somme de contrôle" "création impossible"
+verifier_exact "ca02_creer --base, somme de contrôle d'un commit : acceptée comme avant" 0 "$(b42_cree "$b42_0" "$b42_0")" b42_creer --base "$b42_0"
+b42_depot develop || ko "ca02_préalable develop^" "création impossible"
+verifier_exact "ca02_creer --base develop^ : acceptée comme avant" 0 "$(b42_cree "$b42_0" "develop^")" b42_creer --base "develop^"
+b42_depot tronc || ko "ca02_préalable HEAD~1" "création impossible"
+verifier_exact "ca02_creer --base HEAD~1 : acceptée comme avant" 0 "$(b42_cree "$b42_0" "HEAD~1")" b42_creer --base "HEAD~1"
+# CA-03, CA-04 : une branche locale qui ne diffère que par la casse n'est jamais la base. Aucun cas ignoré : sous un système insensible, la référence en fichier
+# se lit sous les deux noms (le défaut) ; sous un système sensible, elle ne se lit que sous le sien ; la base attendue est la même.
+b42_refs() { git for-each-ref --format='%(refname) %(objectname)'; }
+b42_compacter() { # b42_compacter <branche>:<commit>... : ces seules branches locales, compactées (les deux casses coexistent même sans système de fichiers sensible)
+  local r
+  garde_git b42_compacter || return $?
+  /bin/rm -rf "$b42_p/.git/refs/heads"; mkdir -p "$b42_p/.git/refs/heads"
+  { printf '# pack-refs with: peeled fully-peeled sorted \n'; for r in "$@"; do printf '%s refs/heads/%s\n' "${r#*:}" "${r%%:*}"; done | LC_ALL=C sort -k2; } > "$b42_p/.git/packed-refs"
+}
+b42_mesure() { # b42_mesure : ce que git lit sous « develop » quand seule DEVELOP existe, en fichier
+  local lu; lu="$(git rev-parse -q --verify refs/heads/develop)"
+  if f9_confondus develop DEVELOP; then [ "$lu" = "$b42_1" ] || { echo "refs/heads/develop lu « $lu », attendu le commit de DEVELOP ($b42_1)"; return 1; }
+  else [ -z "$lu" ] || { echo "refs/heads/develop lu « $lu », attendu rien"; return 1; }
+  fi
+}
+b42_depot DEVELOP && git branch main "$b42_0" || ko "ca04_préalable DEVELOP et main" "création impossible"
+verifier "ca04_mesure : git show-ref et rev-parse lisent DEVELOP sous le nom develop si et seulement si le système confond les noms" 0 "" b42_mesure
+verifier "ca04_la liste des branches locales ne contient pas refs/heads/develop" 0 "" eval 'case $'"'"'\n'"'"'"$(git for-each-ref --format="%(refname)" refs/heads)"$'"'"'\n'"'"' in *$'"'"'\nrefs/heads/develop\n'"'"'*) exit 1 ;; esac'
+verifier_exact "ca03_creer sans --base, DEVELOP seule et main : la base est le candidat suivant, main" 0 "$(b42_cree "$b42_0" main)" b42_creer
+verifier "ca04_creer sans --base, DEVELOP seule : la branche créée ne part pas du commit de DEVELOP" 0 "" b42_part_de "$b42_0"
+b42_depot DEVELOP || ko "ca03_préalable DEVELOP sans autre base" "création impossible"
+b42_avant="$(b42_refs)"
+verifier_exact "ca03_creer sans --base, DEVELOP seule et aucun autre candidat : code 64, aucune base" 0 "64 Aucune base trouvée (develop, origin/develop, origin/HEAD, main, master) : passez --base." b42_creer
+verifier "ca03_creer sans --base, DEVELOP seule et aucun autre candidat : ni branche ni dossier" 0 "" b42_rien
+verifier_exact "ca03_creer --base develop, DEVELOP seule : code 64" 0 "$(b42_inconnue develop)" b42_creer --base develop
+verifier "ca03_creer --base develop, DEVELOP seule : ni branche ni dossier, aucune référence changée" 0 "" eval 'b42_rien && [ "$(b42_refs)" = "$b42_avant" ]'
+verifier_exact "ca03_creer --base refs/heads/develop, DEVELOP seule : code 64" 0 "$(b42_inconnue refs/heads/develop)" b42_creer --base refs/heads/develop
+verifier "ca03_creer --base refs/heads/develop, DEVELOP seule : ni branche ni dossier" 0 "" b42_rien
+b42_depot MAIN || ko "ca03_préalable MAIN seule" "création impossible"
+verifier_exact "ca03_creer sans --base, MAIN seule : main n'est pas une base" 0 "64 Aucune base trouvée (develop, origin/develop, origin/HEAD, main, master) : passez --base." b42_creer
+b42_depot MASTER || ko "ca03_préalable MASTER seule" "création impossible"
+verifier_exact "ca03_creer sans --base, MASTER seule : master n'est pas une base" 0 "64 Aucune base trouvée (develop, origin/develop, origin/HEAD, main, master) : passez --base." b42_creer
+verifier_exact "ca03_creer --base maſter, master absente mais MASTER présente : code 64" 0 "$(b42_inconnue maſter)" b42_creer --base maſter
+b42_depot tronc && git branch main "$b42_0" && git update-ref refs/remotes/origin/DEVELOP "$b42_1" || ko "ca03_préalable origin/DEVELOP seule" "création impossible"
+verifier_exact "ca03_creer --base origin/develop, seul le suivi origin/DEVELOP existe : code 64" 0 "$(b42_inconnue origin/develop)" b42_creer --base origin/develop
+verifier "ca03_creer --base origin/develop, seul le suivi origin/DEVELOP existe : ni branche ni dossier" 0 "" b42_rien
+verifier_exact "ca03_creer sans --base, seul le suivi origin/DEVELOP existe : la base est le candidat suivant, main" 0 "$(b42_cree "$b42_0" main)" b42_creer
+b42_depot tronc && git branch main "$b42_0" && git update-ref refs/remotes/origin/DEFAUT "$b42_1" && git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/defaut || ko "ca03_préalable origin/HEAD vers une variante" "création impossible"
+if f9_confondus defaut DEFAUT; then
+  verifier_exact "ca03_creer sans --base, origin/HEAD vise defaut et seul DEFAUT existe (fichier lu sous les deux noms) : la base est le candidat suivant, main" 0 "$(b42_cree "$b42_0" main)" b42_creer
+else
+  verifier_exact "ca03_creer sans --base, origin/HEAD vise defaut et seul DEFAUT existe (référence pendante) : base inconnue, comme avant" 0 "$(b42_inconnue origin/defaut)" b42_creer
+fi
+b42_depot tronc && b42_compacter "tronc:$b42_1" "develop:$b42_0" "DEVELOP:$b42_1" || ko "ca03_préalable develop et DEVELOP" "création impossible"
+verifier_exact "ca03_creer sans --base, develop et DEVELOP à des commits différents : la base est develop" 0 "$(b42_cree "$b42_0" develop)" b42_creer
+verifier "ca03_creer sans --base, develop et DEVELOP : la branche créée pointe sur develop" 0 "" b42_part_de "$b42_0"
+b42_depot tronc && b42_compacter "tronc:$b42_1" "develop:$b42_0" "DEVELOP:$b42_1" || ko "ca03_préalable develop et DEVELOP, --base" "création impossible"
+verifier_exact "ca03_creer --base develop, develop et DEVELOP à des commits différents : la base est develop" 0 "$(b42_cree "$b42_0" develop)" b42_creer --base develop
+b42_depot V1 && git tag v1 "$b42_0" || ko "ca02_préalable étiquette v1 et branche V1" "création impossible"
+verifier_exact "ca02_creer --base v1, étiquette v1 et branche V1 : l'étiquette exacte est acceptée" 0 "$(b42_cree "$b42_0" v1)" b42_creer --base v1
+# CA-03, revue 1 : la base compactée et sa variante en fichier. Une référence en fichier l'emporte sur packed-refs : sous un système insensible, git lit la
+# variante sous le nom exact ; la base reste le commit que la liste donne au nom exact.
+b42_melange() { # b42_melange <référence exacte> <variante> : <référence exacte> compactée sur b42_0, <variante> en fichier sur b42_1
+  garde_git b42_melange || return $?
+  b42_depot tronc && git update-ref "$1" "$b42_0" && git pack-refs --all && git update-ref "$2" "$b42_1"
+}
+for b42cas in "develop DEVELOP" "develop DEVELOP --base develop" "develop DEVELOP --base refs/heads/develop" "develop DEVELOP --base heads/develop" "main MAIN" "master MASTER"; do
+  read -r b42n b42v b42o b42a <<< "$b42cas"
+  b42_melange "refs/heads/$b42n" "refs/heads/$b42v" || ko "ca03_préalable $b42n compactée et $b42v en fichier" "création impossible"
+  b42_avant="$(b42_refs | grep -v refs/heads/feat/)"
+  verifier_exact "ca03_creer $b42o $b42a, $b42n compactée et $b42v en fichier : la base affichée est le commit de $b42n" 0 "$(b42_cree "$b42_0" "${b42a:-$b42n}")" b42_creer $b42o $b42a
+  verifier "ca03_creer $b42o $b42a, $b42n compactée et $b42v en fichier : la branche créée pointe sur $b42n" 0 "" b42_part_de "$b42_0"
+  verifier "ca03_creer $b42o $b42a, $b42n compactée et $b42v en fichier : aucune référence existante changée" 0 "" test "$(b42_refs | grep -v refs/heads/feat/)" = "$b42_avant"
+done
+# Même chose pour un suivi distant, dont le suivi amont de la branche créée est gardé (origin configuré, injoignable : aucun fetch n'aboutit).
+for b42cas in "" "--base origin/develop" "--base remotes/origin/develop" "origin/HEAD"; do
+  b42_melange refs/remotes/origin/develop refs/remotes/origin/DEVELOP && git remote add origin "$racine_tmp/b42-absent.git" || ko "ca03_préalable origin/develop compactée et origin/DEVELOP en fichier" "création impossible"
+  b42_nom="${b42cas#--base }"; b42_args="$b42cas"
+  case "$b42cas" in
+    "") b42_nom=origin/develop ;;
+    origin/HEAD) b42_nom=origin/develop; b42_args=""; git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/develop ;;
+  esac
+  verifier_exact "ca03_creer ${b42cas:-sans --base}, origin/develop compactée et origin/DEVELOP en fichier : la base affichée est le commit de origin/develop" 0 "$(b42_cree "$b42_0" "$b42_nom")" b42_creer $b42_args
+  verifier "ca03_creer ${b42cas:-sans --base}, origin/develop compactée et origin/DEVELOP en fichier : la branche créée y pointe" 0 "" b42_part_de "$b42_0"
+  verifier "ca03_creer ${b42cas:-sans --base}, origin/develop compactée et origin/DEVELOP en fichier : suivi amont sur develop d'origin" 0 "" test "$(git config branch.feat/001-01-x.remote) $(git config branch.feat/001-01-x.merge)" = "origin refs/heads/develop"
+done
+# CA-03, revue 1 : git complète aussi heads/<n> et remotes/<r>/<n> ; ce sont des noms de branche, pas des expressions.
+b42_depot DEVELOP || ko "ca03_préalable DEVELOP seule, heads/" "création impossible"
+verifier_exact "ca03_creer --base heads/develop, DEVELOP seule : code 64" 0 "$(b42_inconnue heads/develop)" b42_creer --base heads/develop
+verifier "ca03_creer --base heads/develop, DEVELOP seule : ni branche ni dossier" 0 "" b42_rien
+b42_depot tronc && git update-ref refs/remotes/origin/DEVELOP "$b42_1" || ko "ca03_préalable origin/DEVELOP seule, remotes/" "création impossible"
+verifier_exact "ca03_creer --base remotes/origin/develop, seul le suivi origin/DEVELOP existe : code 64" 0 "$(b42_inconnue remotes/origin/develop)" b42_creer --base remotes/origin/develop
+verifier "ca03_creer --base remotes/origin/develop, seul le suivi origin/DEVELOP existe : ni branche ni dossier" 0 "" b42_rien
+# CA-03, décision de l'utilisateur du 2026-12-15 : le nom en tête d'une expression de révision est soumis à la même règle.
+for b42e in 'develop^' 'develop~1' 'develop^{commit}' 'develop@{0}' 'heads/develop^' 'refs/heads/develop~1'; do
+  b42_depot DEVELOP || ko "ca03_préalable DEVELOP seule, expression" "création impossible"
+  verifier_exact "ca03_creer --base $b42e, DEVELOP seule : code 64" 0 "$(b42_inconnue "$b42e")" b42_creer --base "$b42e"
+  verifier "ca03_creer --base $b42e, DEVELOP seule : ni branche ni dossier" 0 "" b42_rien
+done
+for b42e in 'origin/develop^' 'remotes/origin/develop~1'; do
+  b42_depot tronc && git update-ref refs/remotes/origin/DEVELOP "$b42_1" || ko "ca03_préalable origin/DEVELOP seule, expression" "création impossible"
+  verifier_exact "ca03_creer --base $b42e, seul le suivi origin/DEVELOP existe : code 64" 0 "$(b42_inconnue "$b42e")" b42_creer --base "$b42e"
+  verifier "ca03_creer --base $b42e, seul le suivi origin/DEVELOP existe : ni branche ni dossier" 0 "" b42_rien
+done
+b42_depot tronc && git update-ref refs/heads/develop "$b42_1" && git pack-refs --all && b42_2="$(b42g commit-tree -m variante -p "$b42_1" "$b42_1^{tree}")" && git update-ref refs/heads/DEVELOP "$b42_2" || ko "ca03_préalable expression sur une base masquée" "création impossible"
+verifier_exact "ca03_creer --base develop^, develop compactée et DEVELOP en fichier : la base est le parent de develop" 0 "$(b42_cree "$b42_0" "develop^")" b42_creer --base "develop^"
+verifier "ca03_creer --base develop^, develop compactée et DEVELOP en fichier : la branche créée y pointe" 0 "" b42_part_de "$b42_0"
+b42_depot V1 && git tag v1 "$b42_1" || ko "ca02_préalable étiquette v1 et branche V1, expression" "création impossible"
+verifier_exact "ca02_creer --base v1^, étiquette v1 et branche V1 : lue depuis l'étiquette exacte" 0 "$(b42_cree "$b42_0" "v1^")" b42_creer --base "v1^"
+# CS-01 : la valeur de --base est un texte, ni commande, ni motif, ni option. Une branche develop existe (cible d'un motif), et une branche « -x » (cible d'une valeur en tiret).
+b42_depot develop && git update-ref refs/heads/-x "$b42_0" && git update-ref refs/remotes/-x "$b42_0" || ko "cs01_préalable" "création impossible"
+b42_avant="$(b42_refs)"
+for b42v in '-x' '$(touch pwned)' 'develop*' 'de{1}' 'develop;touch pwned'; do
+  verifier_exact "cs01_creer --base « $b42v » : code 64, Base inconnue" 0 "$(b42_inconnue "$b42v")" b42_creer --base "$b42v"
+  verifier "cs01_creer --base « $b42v » : ni branche, ni dossier, ni fichier pwned, aucune référence changée" 0 "" eval 'b42_rien && [ ! -e "$b42_p/pwned" ] && [ -z "$(find "$b42_p" -name pwned)" ] && [ "$(b42_refs)" = "$b42_avant" ]'
+done
 fi
 # PRD 027, issue 027-03 : en-tête, version, CHANGELOG, UPGRADE (CA-10) et fichiers touchés par le besoin (CS-04).
 if section "worktree-issue.sh : documentation, version et périmètre du PRD 027 (issue 027-03)" \

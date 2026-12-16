@@ -194,6 +194,96 @@ etat_branche() { # etat_branche <branche> : code 0 = la branche exacte existe, 1
   return "$variante"
 }
 
+# Appartenance exacte à la liste des références (fichiers ou compactées), en texte littéral : ni motif, ni tube, ni here-string. Liste illisible : la référence est absente.
+ref_exacte() { # ref_exacte <référence complète> : code 0 si la référence existe sous ce nom exact
+  local liste
+  liste="$(git for-each-ref --format='%(refname)' refs/heads refs/remotes refs/tags)" || return 1
+  case $'\n'"$liste"$'\n' in *$'\n'"$1"$'\n'*) return 0 ;; esac
+  return 1
+}
+
+# Sur un système de fichiers insensible à la casse, git lit refs/heads/develop dans le fichier de DEVELOP : la référence se lit sans exister sous ce nom.
+ref_confondue() { # ref_confondue <référence complète> : code 0 si git la lit alors qu'elle n'existe pas sous ce nom exact
+  git show-ref --verify --quiet "$1" && ! ref_exacte "$1"
+}
+
+# Une référence en fichier l'emporte sur packed-refs : sur un système de fichiers insensible à la casse, git lit refs/heads/develop dans le fichier de DEVELOP
+# même quand develop existe, compactée. La liste, elle, donne le commit de chaque nom exact : en cas d'écart, la base est ce commit.
+lire_exacte() { # lire_exacte <référence complète existante> : positionne base_ref et, pour un suivi d'origin lu par son commit, base_amont
+  local nom="$1" cible liste objet
+  if cible="$(git symbolic-ref -q "$nom")"; then nom="$cible"; fi
+  liste="$(git for-each-ref --format='%(refname) %(objectname)' refs/heads refs/remotes refs/tags)" || return 1
+  liste=$'\n'"$liste"
+  case "$liste" in *$'\n'"$nom "*) ;; *) return 1 ;; esac
+  objet="${liste#*$'\n'"$nom "}"; objet="${objet%%$'\n'*}"
+  base_ref="$1"
+  [ "$(git rev-parse -q --verify "$nom")" != "$objet" ] || return 0
+  base_ref="$objet"
+  case "$nom" in refs/remotes/origin/*) base_amont="${nom#refs/remotes/origin/}" ;; esac
+}
+
+# Expression de révision (develop^, develop~1, develop@{0}) : laissée à git, sauf si son nom de tête n'existe qu'en une autre casse (code 1)
+# ou si git lirait ce nom dans le fichier d'une autre casse (elle part alors du commit de la liste ; @{…} lit un journal : code 1).
+resoudre_expression() { # resoudre_expression <valeur de --base> : positionne base_ref
+  local tete suffixe ref
+  tete="${1%%[~^:]*}"; tete="${tete%%@\{*}"; suffixe="${1#"$tete"}"
+  [ -n "$tete" ] && [ -n "$suffixe" ] || return 0
+  for ref in "refs/heads/$tete" "refs/remotes/$tete" "$tete" "refs/$tete"; do
+    case "$ref" in refs/heads/*|refs/remotes/*) ;; *) continue ;; esac
+    if ref_exacte "$ref"; then
+      lire_exacte "$ref" || return 1
+      if [ "$base_ref" = "$ref" ]; then base_ref="$1"; return 0; fi
+      case "$suffixe" in @*) return 1 ;; esac
+    else
+      ref_confondue "$ref" || continue
+      ref_exacte "refs/tags/$tete" && lire_exacte "refs/tags/$tete" || return 1
+    fi
+    base_ref="$base_ref$suffixe"; base_amont=""
+    return 0
+  done
+}
+
+# Base de creer, lue par nom complet : un nom court peut désigner une étiquette homonyme (PRD 042, RG-01).
+# Positionne base (nom affiché) et base_ref (ce qui est lu par git). Sans valeur : la chaîne de base_par_defaut ; code 1 si aucun maillon n'existe.
+# Avec une valeur : code 1 si git n'y lirait qu'une branche ou un suivi distant d'une autre casse.
+resoudre_base() { # resoudre_base [valeur de --base]
+  local ref
+  base="${1:-}"; base_ref="$base"; base_amont=""
+  if [ -n "$base" ]; then
+    # Jamais une option de git, même si une référence de ce nom a été posée à la main.
+    case "$base" in -*) return 1 ;; esac
+    # --base : une branche locale puis un suivi distant de ce nom exact l'emportent sur une étiquette ; toute autre valeur est laissée à git.
+    for ref in "refs/heads/$base" "refs/remotes/$base"; do
+      if ref_exacte "$ref"; then lire_exacte "$ref"; return; fi
+    done
+    # « $base » et « refs/$base » : une référence complète, ou abrégée en heads/… ou remotes/….
+    for ref in "refs/heads/$base" "refs/remotes/$base" "$base" "refs/$base"; do
+      case "$ref" in refs/heads/*|refs/remotes/*) ;; *) continue ;; esac
+      if ref_exacte "$ref"; then lire_exacte "$ref"; return; fi
+      ref_confondue "$ref" || continue
+      # Une étiquette de ce nom exact reste une base, lue par son nom complet : le nom court serait ambigu.
+      ref_exacte "refs/tags/$base" || return 1
+      lire_exacte "refs/tags/$base"; return
+    done
+    resoudre_expression "$base"; return
+  fi
+  for ref in refs/heads/develop refs/remotes/origin/develop; do
+    if ref_exacte "$ref"; then base="${ref#refs/heads/}"; base="${base#refs/remotes/}"; lire_exacte "$ref"; return; fi
+  done
+  if ref="$(git symbolic-ref --quiet refs/remotes/origin/HEAD 2>/dev/null)"; then
+    if ! ref_confondue "$ref"; then
+      base="${ref#refs/remotes/}"; base_ref="$ref"
+      # Une cible absente reste la base : elle sera « Base inconnue ».
+      ! ref_exacte "$ref" || lire_exacte "$ref"
+      return
+    fi
+  fi
+  for ref in refs/heads/main refs/heads/master; do
+    if ref_exacte "$ref"; then base="${ref#refs/heads/}"; lire_exacte "$ref"; return; fi
+  done
+  return 1
+}
+
 # Dossier réel attendu d'un dossier cible : le dossier du conteneur, résolu, suivi du nom.
 chemin_attendu() { # chemin_attendu <dossier>
   printf '%s/%s' "$(cd "$(dirname "$1")" && pwd -P)" "$(basename "$1")"
@@ -237,8 +327,11 @@ case "$commande" in
       echo "Branche hors ASCII (lettres, chiffres, « . », « _ », « / », « - ») dans l'en-tête de l'issue $id (champ « branche ») : elle pourrait désigner main, master ou develop sur ce système de fichiers ; rien n'est créé ni déplacé." >&2; exit 1
     fi
     mise_a_jour
-    base="${base:-$(base_par_defaut)}" || { echo "Aucune base trouvée (develop, origin/develop, origin/HEAD, main, master) : passez --base." >&2; exit 64; }
-    git rev-parse --verify --quiet "$base^{commit}" >/dev/null || { echo "Base inconnue : $base" >&2; exit 64; }
+    if ! resoudre_base "$base"; then
+      if [ -n "$base" ]; then echo "Base inconnue : $base" >&2; else echo "Aucune base trouvée (develop, origin/develop, origin/HEAD, main, master) : passez --base." >&2; fi
+      exit 64
+    fi
+    git rev-parse --verify --quiet "$base_ref^{commit}" >/dev/null || { echo "Base inconnue : $base" >&2; exit 64; }
     etat_branche "$branche"; etat=$?
     if [ "$(git rev-parse --abbrev-ref HEAD)" = "$branche" ] || [ "$etat" -eq 0 ]; then
       echo "La branche $branche existe déjà : reprenez-la (git worktree add <dossier> $branche) ou supprimez-la." >&2; exit 1
@@ -253,7 +346,11 @@ case "$commande" in
     fi
     [ ! -e "$dossier" ] || { echo "Le dossier existe déjà : $dossier" >&2; exit 1; }
     avertir_retard "$base"
-    git worktree add -q -b "$branche" "$dossier" "$base" || exit 1
+    git worktree add -q -b "$branche" "$dossier" "$base_ref" || exit 1
+    # Parti du commit d'un suivi d'origin : git ne pose pas de lui-même le suivi amont qu'il aurait posé depuis la référence.
+    if [ -n "$base_amont" ] && [ "$(git config branch.autoSetupMerge)" != false ]; then
+      git config "branch.$branche.remote" origin && git config "branch.$branche.merge" "refs/heads/$base_amont"
+    fi
     if conteneur_bare >/dev/null; then
       if [ -x "$dossier/factory/sync.sh" ]; then
         "$dossier/factory/sync.sh" >/dev/null || { echo "factory/sync.sh a échoué dans $dossier." >&2; exit 1; }
@@ -265,7 +362,7 @@ case "$commande" in
     fi
     echo "dossier : $dossier"
     echo "branche : $branche"
-    echo "base    : $(git rev-parse "$base")  ($base)"
+    echo "base    : $(git rev-parse "$base_ref")  ($base)"
     ;;
   nettoyer)
     id="${1:-}"; [ -n "$id" ] || usage; shift

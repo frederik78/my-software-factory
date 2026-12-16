@@ -3,7 +3,7 @@ id: 039-01
 titre: sync-claude.sh , aucune écriture à travers un lien symbolique
 prd: docs/prd/039-synchronisation-sans-ecriture-a-travers-un-lien.md
 besoin: F-58
-statut: À faire
+statut: En cours
 depend_de: []
 criteres: [CA-01, CA-02, CA-03, CA-04, CA-05, CS-02]
 branche: feat/039-01-sync-claude-sans-ecriture-a-travers-un-lien

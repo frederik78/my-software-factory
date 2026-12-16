@@ -3,7 +3,7 @@ id: 043-02
 titre: Mener une partie de la suite et contrôler la couverture des sections
 prd: docs/prd/043-suite-decoupee-en-conteneurs.md
 besoin: F-57
-statut: À faire
+statut: En cours
 depend_de: []
 criteres: [CA-05, CA-06, CS-03]
 branche: feat/043-02-mener-une-partie

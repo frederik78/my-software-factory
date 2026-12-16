@@ -2,7 +2,7 @@
 # Tests de documentation : suites en conteneur et compatibilité des systèmes (PRD 035, issue 035-08). Lecture seule, aucun moteur.
 [ "${suite_initialisee:-}" = "$$" ] || { suite_entete="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/entete.sh"; [ ! -L "$suite_entete" ] || { echo "GARDE-FOU : fichier de tests lien symbolique (lib/entete.sh) : arrêt de la suite" >&2; exit 2; }; [ -f "$suite_entete" ] && [ -r "$suite_entete" ] || { echo "GARDE-FOU : fichier de tests absent ou illisible (lib/entete.sh) : arrêt de la suite" >&2; exit 2; }; . "$suite_entete"; } # chargement : lib/entete.sh
 if section "documentation de la suite en conteneur et de la compatibilité des systèmes (PRD 035, issue 035-08)" \
-  factory/README.md factory/CHANGELOG.md factory/UPGRADE.md factory/VERSION; then
+  factory/README.md factory/CHANGELOG.md factory/UPGRADE.md factory/VERSION scripts/config-factory.sh scripts/suite-conteneur.sh; then
 dc_readme="$(lire_depot "$depot" factory/README.md)"
 dc_sec() { awk -v t="### $1" '$0 == t { p = 1; next } /^##/ && !/^####/ { p = 0 } p' <<<"$dc_readme"; } # dc_sec <titre> : le corps d'une section « ### », sous-titres « #### » compris
 dc_suites="$(dc_sec 'Suites en conteneur')"; dc_compat="$(dc_sec 'Compatibilité des systèmes')"
@@ -73,7 +73,7 @@ dc_up "ca29_upgrade_root" '- **Changement de comportement** : la suite de la fac
 dc_up "ca29_upgrade_gitattributes" '- `.gitattributes` ajouté à la racine du dépôt de la factory (fins de ligne LF) ; il n'"'"'est pas dans `factory/` : un projet qui le veut le recopie.'
 fi
 if section "règles de la suite en conteneur : AGENTS.md, son modèle, skill deliver (PRD 035, issue 035-08)" \
-  AGENTS.md factory/templates/AGENTS.md factory/skills/deliver/reprise-tours.md; then
+  AGENTS.md factory/templates/AGENTS.md factory/skills/deliver/reprise-tours.md scripts/config-factory.sh scripts/suite-conteneur.sh; then
 dr_annexe=factory/skills/deliver/reprise-tours.md
 dr_ligne() { lire_fichier_depot "$depot" "$1" | grep_entier -xF -- "$2"; } # dr_ligne <chemin> <ligne entière attendue>
 dr_nb() { lire_fichier_depot "$depot" "$1" | grep -cF -- "$2"; } # nombre de lignes du fichier qui contiennent la phrase

@@ -1283,6 +1283,7 @@ d22_fichiers="$d22_fichiers doc-controle-fusion.sh" # fichier de tests ajouté p
 d22_fichiers="$d22_fichiers fusionner-issue.sh" # fichier de tests ajouté par 021-03
 d22_fichiers="$d22_fichiers relancer-revue.sh" # fichier de tests ajouté par 021-07
 d22_fichiers="$d22_fichiers doc-gitattributes.sh" # fichier de tests ajouté par 035-02
+d22_fichiers="$d22_fichiers doc-conteneur.sh" # fichier de tests ajouté par 035-08
 d22_fichiers="$d22_fichiers suite-conteneur.sh" # fichier de tests ajouté par 035-04
 d22_fichiers="$d22_fichiers valider-rapport.sh" # fichier de tests ajouté par 034-01
 d22_compte() { grep -c -E -- "$1" "$2"; return 0; } # d22_compte <motif> <fichier> : nombre de lignes qui correspondent (0 compris)

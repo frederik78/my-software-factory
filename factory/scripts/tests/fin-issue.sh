@@ -504,9 +504,11 @@ if section "fin-issue.sh : documentation, version et périmètre du PRD 025 (iss
 fi25_etat() { if depot_git "$depot"; then git -C "$depot" status --porcelain --untracked-files=all --ignored; else (cd "$depot" && find . -type f -exec cksum {} + | sort); fi; }
 fi25_etat_avant="$(fi25_etat)" # état au début de la section, comparé à celui de sa fin (CA-10)
 fi25_entete() { sed -n '/^set -uo pipefail$/q;p' "$depot/factory/scripts/fin-issue.sh"; } # l'en-tête (aide) : les lignes avant « set -uo pipefail »
-fi25_dit() { local t; for t in "$@"; do fi25_entete | grep -qF -e "$t" || { echo "« $t » absent de l'en-tête de fin-issue.sh"; return 1; }; done; }
+fi25_dit() { local t e; e="$(fi25_entete)"; for t in "$@"; do grep -qF -e "$t" <<<"$e" || { echo "« $t » absent de l'en-tête de fin-issue.sh"; return 1; }; done; }
 verifier "ca09_l_en_tete_nomme_les_deux_familles_et_dit_qu_elles_sont_toujours_refusees" 0 "" fi25_dit 'TESTS EN ECHEC' 'TESTS PARTIELS' 'toujours refusé'
 verifier "ca09_l_en_tete_precise_la_portee_de_unknown" 0 "" fi25_dit "unknown : tolère un résumé sans nombre lisible d'un autre outil de test, jamais « TESTS EN ECHEC » ni « TESTS PARTIELS »"
+fi25_dit_en_tete_lent() ( set -o pipefail; fi25_entete() { echo 'texte cherché'; sleep 1; echo 'suite'; }; fi25_dit 'texte cherché' ) # l'en-tête s'écrit encore après le premier match
+verifier "ca09_la_recherche_dans_l_en_tete_ne_depend_pas_de_la_fin_de_son_ecriture" 0 "" fi25_dit_en_tete_lent
 fi25_version() { lire_depot "$depot" factory/VERSION | head -n1; }
 verifier "ca09_version_au_moins_1_40_0" 0 "" plus_recente_ou_egale "$(fi25_version)" 1.40.0
 fi25_zone() { # fi25_zone <chemin> <ERE de début> <texte fixe>... : la section (jusqu'au « ## » suivant) contient chaque texte

@@ -3,7 +3,7 @@ id: 043-01
 titre: Clés du découpage de la suite : activation et nombre de parties
 prd: docs/prd/043-suite-decoupee-en-conteneurs.md
 besoin: F-57
-statut: En cours
+statut: En revue
 depend_de: [041-01]
 criteres: [CA-01, CA-02, CA-03]
 branche: feat/043-01-cles-de-decoupage

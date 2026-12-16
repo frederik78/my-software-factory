@@ -118,3 +118,10 @@ factory/scripts/tests/verify-clean.sh
 Le même flux filtré par `grep -v -E '^(factory/scripts/tests/|docs/|factory/VERSION$|factory/CHANGELOG.md$|factory/UPGRADE.md$|backlog.md$)'` ne rend aucune ligne : aucun script de la factory hors tests, aucune dépendance.
 
 Mutations de la revue 1 (copies jetables, section isolée) : arrêt de la boucle sans arrêt de l'étape, `TESTS PARTIELS EN ECHEC : 2 sur 11` (ca09 TERM pendant l'attente : survivant ; ca09 TERM pendant une génération : contrôle doublé abandonné faute de feu vert) ; `--boucle` qui sort après une génération, `TESTS PARTIELS EN ECHEC : 1 sur 71` (« deuxième génération attendue avant le signal : code 0, boucle vivante non, page absente »).
+
+### CA-13 et CA-14 : preuve réelle du 2026-12-15, commit 7085911 (branche finale, `develop` fusionné)
+- CA-13, deux suites en conteneur de cibles différentes, ensemble (18:32:41) : `lancer-suite.sh lancer fin-issue 040-04` : `FIN-ISSUE OK`, 8327 tests, 0 échec, 0 ignoré, 1154 s ; `lancer-suite.sh lancer docs docs/preuve-040-04` (suite avec l'historique) : `TESTS OK : 8356 vérifications`, 1230 s. Aucun conteneur ni copie restant.
+- CA-13, puis `scripts/fin-issue.sh 040-04` réel en conteneur (18:53:11) : `FIN-ISSUE OK 040-04 7085911 : 8327 tests, 0 échec, 0 ignoré ; suite en conteneur`, 4779 s (durée anormale par rapport aux 1154 s ci-dessus, cause non établie). Aucun conteneur ni copie restant.
+- CA-13 sans relance ni exclusion. Durées de référence de CA-25 (PRD 035) : voir 035-07.
+- CA-14, deux `factory/scripts/tests/run.sh` simultanés sur macOS, deux worktrees au même commit (21:01:35 à 21:54:48) : `TESTS OK : 8357 vérifications` en 3191 s et `TESTS OK : 8357 vérifications` en 3190 s. Aucune exclusion.
+- CA-14, essai précédent (20:12:50) invalide et arrêté par la session : le script de preuve lançait les suites avec `&` sans `set -m`, donc avec INT et QUIT ignorés ; 9 échecs identiques dans les deux suites, tous `INT=IGNORE QUIT=IGNORE`. Relancé avec `set -m`, même commit, aucun changement de code ni de test.

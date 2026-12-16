@@ -150,7 +150,14 @@ done
 
 # Jamais d'écriture à travers un lien symbolique (PRD 039) : une destination en lien, ou un de ses dossiers sous la racine du projet, n'est pas suivie, qu'elle
 # résolve ou non. La ligne « refusé » désigne le lien, jamais sa cible ; le reste est fait, puis total et code 1.
-refus=0
+refus=0; liens_refuses=(); recherche_incomplete=
+deja_refuse() { # deja_refuse <chemin> : le lien est déjà compté, casse ignorée (un système insensible à la casse rend Developer.md pour developer.md)
+  local vu code=1
+  shopt -s nocasematch
+  for vu in ${liens_refuses[@]+"${liens_refuses[@]}"}; do if [[ "$vu" == "$1" ]]; then code=0; break; fi; done
+  shopt -u nocasematch
+  return "$code"
+}
 refuser() { # refuser <chemin relatif du lien> : le nom vient du projet, ses caractères de contrôle sont neutralisés
   printf "refusé     %s : lien symbolique, rien n'est écrit\n" "${1//[[:cntrl:]]/?}"; refus=$((refus + 1))
 }
@@ -174,13 +181,20 @@ if [ -L .claude/agents ]; then
 else
   mkdir -p .claude/agents
   # Tout *.md en lien, extension en toute casse, même un agent que la factory n'écrit pas (D-167) ; find ne suit aucun lien.
-  while IFS= read -r -d '' lien; do refuser "$lien"; done < <(find .claude/agents -type l -name '*.[mM][dD]' -print0 | LC_ALL=C sort -z)
+  # Le code de find n'est pas rendu par la substitution de processus : un échec ajoute un nom vide, que find ne produit jamais.
+  while IFS= read -r -d '' lien; do
+    if [ -n "$lien" ]; then refuser "$lien"; liens_refuses+=("$lien"); else recherche_incomplete=oui; fi
+  done < <(find .claude/agents -type l -name '*.[mM][dD]' -print0 | LC_ALL=C sort -z || printf '\0')
+  [ -z "$recherche_incomplete" ] || echo "Erreur : .claude/agents ou un de ses sous-dossiers est illisible, les liens symboliques n'ont pas tous été recherchés ; rendez-le lisible, puis relancez." >&2
 fi
 generes=()
 a=0
 while [ "$a" -lt "$nb_agents" ]; do
   e="${agents_entree[a]}"; nom="${noms_roles[e]}"
-  if [ -L ".claude/agents/$nom.md" ]; then a=$((a + 1)); continue; fi # déjà refusé ci-dessus (sous son nom réel si le système ignore la casse)
+  if [ -L ".claude/agents/$nom.md" ]; then # refusée même si la recherche ci-dessus ne l'a pas vue
+    deja_refuse ".claude/agents/$nom.md" || refuser ".claude/agents/$nom.md"
+    a=$((a + 1)); continue
+  fi
   desc="${agents_desc[a]}"; skills="${agents_skills[a]}"; outils="${outils_roles[e]}"
   # Précédence d'un relecteur : sa clé de configuration, puis son entrée de roles.conf, puis AGENT_MODEL / AGENT_EFFORT (exception à « l'entrée l'emporte »).
   modele="${modeles_roles[e]}"; effort="${efforts_roles[e]}"; role="$(relecteur "$nom")"
@@ -277,3 +291,4 @@ fi
 
 echo "Alias créés : .claude/skills ; agents : ${generes[*]:-aucun} ; suivi de progression : $([ "$progression" -eq 1 ] && echo oui || echo non) ; agents actifs : $agents_actifs"
 finir_si_refus
+[ -z "$recherche_incomplete" ] || exit 1

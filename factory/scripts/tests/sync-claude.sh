@@ -102,7 +102,7 @@ fi
 if section "sync-claude.sh : aucune écriture à travers un lien symbolique (PRD 039)" \
   factory/claude/roles.conf factory/prompts/developer.md factory/scripts/lib-config.sh factory/sync-claude.sh; then
 p="$(mktemp -d "$racine_tmp/l.XXXXXX")" || { ko "mktemp des cas de liens"; exit 1; }
-ln_sync() { HOME="$p/home" ./factory/sync-claude.sh; } # HOME propre : un plugin posé par une autre section changerait « suivi de progression »
+ln_sync() { garde_git ln_sync || return $?; HOME="$p/home" ./factory/sync-claude.sh; } # HOME propre : un plugin posé par une autre section changerait « suivi de progression »
 ln_total() { printf "%s refusé(s) : remplacez les liens symboliques signalés par des fichiers ou des dossiers réels, puis relancez." "$1"; }
 ln_refus() { printf "refusé     %s : lien symbolique, rien n'est écrit" "$1"; }
 ln_etat() { # ln_etat <dossier> : noms, types et contenus de tout ce qu'il contient, sans suivre de lien
@@ -180,6 +180,23 @@ autres=oui
 for f in "$p"/agents-sans-lien/*.md; do cmp -s "$f" ".claude/agents/${f##*/}" || autres=non; done
 [ "$code" -eq 1 ] && [ "$sortie" = "$attendu" ] && [ -L .claude/agents/perso.md ] && [ -L .claude/agents/Autre.MD ] && [ "$(ln_etat "$t")" = "$avant" ] && [ "$autres" = oui ] \
   && ok "ca04_perso.md et Autre.MD en liens sans rôle : deux refus, toutes les enveloppes écrites, code 1" || ko "ca04_liens .md sans rôle" "code $code ; $sortie ; $(cat "$p/err")"
+# ca03, ca04 : recherche des liens impossible (dossier ou sous-dossier illisible), jamais un succès
+ln_illisible="Erreur : .claude/agents ou un de ses sous-dossiers est illisible, les liens symboliques n'ont pas tous été recherchés ; rendez-le lisible, puis relancez."
+d="$(depot_sync l03-illisible)"; cd "$d" || exit 1; mkdir -p .claude/agents
+t="$p/temoin-03-illisible"; mkdir "$t"; printf 'intact\n' > "$t/fichier"
+ln -s "$t/fichier" .claude/agents/developer.md; ln -s "$t/fichier" .claude/agents/perso.md
+avant="$(ln_etat "$t")"; chmod 300 .claude/agents
+sortie="$(ln_sync 2>"$p/err")"; code=$?
+chmod 755 .claude/agents
+attendu="$(ln_refus .claude/agents/developer.md)"$'\n'"Alias créés : .claude/skills ; agents : code-reviewer-conformite code-reviewer-qualite code-reviewer-securite code-reviewer spec-writer ; suivi de progression : non ; agents actifs : oui"$'\n'"$(ln_total 1)"
+[ "$code" -eq 1 ] && [ "$sortie" = "$attendu" ] && grep -qxF "$ln_illisible" "$p/err" && [ -L .claude/agents/developer.md ] && [ "$(ln_etat "$t")" = "$avant" ] \
+  && ok "ca03_.claude/agents illisible : message, fiche de rôle en lien refusée sans find, cible intacte, code 1" || ko "ca03_.claude/agents illisible" "code $code ; $sortie ; $(cat "$p/err")"
+d="$(depot_sync l04-illisible)"; cd "$d" || exit 1; mkdir -p .claude/agents/sub
+chmod 000 .claude/agents/sub
+sortie="$(ln_sync 2>"$p/err")"; code=$?
+chmod 755 .claude/agents/sub
+[ "$code" -eq 1 ] && [ "$sortie" = "Alias créés : .claude/skills ; agents : code-reviewer-conformite code-reviewer-qualite code-reviewer-securite code-reviewer developer spec-writer ; suivi de progression : non ; agents actifs : oui" ] && grep -qxF "$ln_illisible" "$p/err" \
+  && ok "ca04_sous-dossier illisible, aucun lien vu : message et code 1, enveloppes écrites" || ko "ca04_sous-dossier illisible" "code $code ; $sortie ; $(cat "$p/err")"
 # ca05
 for forme in avec-hooks sans-hooks pendant; do
   d="$(depot_sync "l05-$forme")"; cd "$d" || exit 1; mkdir .claude; printf '.claude/settings.local.json\n' > .gitignore

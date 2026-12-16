@@ -549,7 +549,7 @@ ls_cs03() { # ls_cs03 <message attendu> <type> [cible] ; l'environnement vient d
   : > "$ls_bin/appels"
   env ${ls_env[@]+"${ls_env[@]}"} "PATH=$ls_bin:$PATH" "FAUX_JOURNAL=$ls_bin/appels" scripts/lancer-suite.sh lancer "$@" > "$ls_bin/out" 2> "$ls_bin/err"; code=$?
   [ "$code" -eq 64 ] && [ ! -s "$ls_bin/out" ] && [ "$(cat "$ls_bin/err")" = "$message" ] && [ ! -s "$ls_bin/appels" ] &&
-    [ ! -e "$ls_c/feat-001-01-x/.factory" ] && [ ! -e "$ls_c/develop/.factory" ] && [ ! -e "$ls_c/.git/factory-suite.lock" ] && [ ! -e marque ] && return 0
+    [ ! -e "$ls_c/feat-001-01-x/.factory" ] && [ ! -e "$ls_c/develop/.factory" ] && [ ! -e "$ls_c/.git/factory-suite.lock" ] && [ ! -e "$ls_c/.git/factory-suite.creneaux" ] && [ ! -e marque ] && return 0
   echo "code $code ; $(head -c 300 "$ls_bin/out") ; $(head -c 300 "$ls_bin/err")"; return 1
 }
 ls_long="$(awk 'BEGIN { for (i = 0; i < 100000; i++) printf "a" }')"
@@ -578,6 +578,23 @@ for ls_suite in yes no; do
     verifier "ca04_cs01_lancer develop, CONTAINER_SUITE=$ls_suite, FACTORY_CONTAINER_SUITE_MAX=« $ls_nom » : 64, rien lancé ni écrit" 0 "" ls_cs03 "$ls_message_max" develop
   done
 done
+# PRD 043, CA-02 : une clé du découpage invalide, ou plus de parties que le maximum avec le découpage allumé : 64, message exact, ni moteur, ni journal, ni verrou, ni créneau
+ls43_split="CONTAINER_SUITE_SPLIT invalide : yes ou no attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_SPLIT)."
+ls43_parts="CONTAINER_SUITE_PARTS invalide : 2 ou 3 attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_PARTS)."
+for v in YES oui 1 ''; do
+  ls_env=(FACTORY_CONTAINER_SUITE=yes "FACTORY_CONTAINER_SUITE_SPLIT=$v")
+  verifier "ca02_lancer fin-issue, FACTORY_CONTAINER_SUITE_SPLIT=« $v » : 64, message exact, rien lancé ni écrit" 0 "" ls_cs03 "$ls43_split" fin-issue 001-01
+done
+for v in 1 4 02 2.5 -1 ' 2' ''; do
+  ls_env=(FACTORY_CONTAINER_SUITE=yes "FACTORY_CONTAINER_SUITE_PARTS=$v")
+  verifier "ca02_lancer fin-issue, FACTORY_CONTAINER_SUITE_PARTS=« $v » : 64, message exact, rien lancé ni écrit" 0 "" ls_cs03 "$ls43_parts" fin-issue 001-01
+done
+ls_env=(FACTORY_CONTAINER_SUITE=yes FACTORY_CONTAINER_SUITE_SPLIT=yes FACTORY_CONTAINER_SUITE_PARTS=3 FACTORY_CONTAINER_SUITE_MAX=2)
+ls43_trop="CONTAINER_SUITE_PARTS invalide : au plus CONTAINER_SUITE_MAX (voir .factory.conf, .factory.local.conf)."
+verifier "ca02_lancer fin-issue, découpage allumé, 3 parties, maximum 2 : 64, message exact, rien lancé ni écrit" 0 "" ls_cs03 "$ls43_trop" fin-issue 001-01
+verifier "ca02_lancer avant-fusion, découpage allumé, 3 parties, maximum 2 : 64, message exact, rien lancé ni écrit" 0 "" ls_cs03 "$ls43_trop" avant-fusion 001-01
+verifier "ca02_lancer docs, découpage allumé, 3 parties, maximum 2 : 64, message exact, rien lancé ni écrit" 0 "" ls_cs03 "$ls43_trop" docs docs/x
+verifier "ca02_lancer develop, découpage allumé, 3 parties, maximum 2 : 64, message exact, rien lancé ni écrit" 0 "" ls_cs03 "$ls43_trop" develop
 git --git-dir="$ls_c/.git" worktree remove --force "$ls_c/docs-x"; git --git-dir="$ls_c/.git" branch -q -D docs/x
 ls_env=(FACTORY_CONTAINER_SUITE=YES)
 ls_invalide="CONTAINER_SUITE invalide : yes ou no attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE)."
@@ -1115,5 +1132,39 @@ lc_pret
 printf 'pid %s\ntype develop\ncible develop\nsha abc1234\ndate 2026-01-02T03:04:05\njournal /nulle/part/x.log\n' "$(sh -c 'echo $$')" > "$lc_c/.git/factory-suite.lock"
 verifier "cs07_yes en repli, verrou périmé : repris avec le même avis qu'avant" 0 "^Verrou périmé repris : develop develop sur abc1234 \(processus terminé\)\$" lc FAUX_IMAGE=1 scripts/lancer-suite.sh lancer fin-issue 001-01
 lc_libre
+
+# CA-03 (PRD 043, RG-04) : découpage coupé. La référence golden/ca03-043-decoupage-coupe.txt a été produite par ces mêmes cas sur develop avant la livraison (e426ff0) :
+# pour les quatre types, verts puis en échec, appels au faux moteur, sortie de lancer, code, créneaux pris pendant le conteneur, journal (noms, commit et dossiers masqués).
+lc43_masquer() { sed -E -e "s|$lc_c|<dépôt>|g" -e "s|$lc_bin|<bin>|g" -e "s|$lc_sha|<commit>|g" -e "s|$lc_court|<court>|g" -e 's/factory-suite-[0-9a-f]{12}/factory-suite-X/g' -e 's/--user [0-9]+:[0-9]+/--user <uid>/g' -e 's/factory-suite\.fin=[0-9]+/factory-suite.fin=<échéance>/g' -e 's|-v [^ ]*/factory-suite-X/depot:|-v <copie>/depot:|g' "$@"; }
+lc43_cas() { # lc43_cas <type> <cible> <code du conteneur> [VARIABLE=valeur...] : la trace d'une suite, du lancement à sa fin
+  local type="$1" cible="$2" code_run="$3" journal args sortie code creneaux_pris vars=(); shift 3
+  [ "$code_run" -eq 0 ] || vars=(FAUX_RUN_CODE=1 'FAUX_RUN_SORTIE=rouge\n')
+  lc_signaux_neufs; : > "$lc_bin/appels"; journal="$(lc_journal "$type" "$cible")"; rm -f "$journal"
+  args=("$type"); [ "$type" = develop ] || args+=("$cible")
+  sortie="$(lc "$@" ${vars[@]+"${vars[@]}"} "FAUX_RUN_ATTENTE=$lc_bin/signal.43" scripts/lancer-suite.sh lancer "${args[@]}" 2>&1)"; code=$?
+  [ "$code" -eq 0 ] || { echo "lancer $type : code $code ; $sortie"; return 1; }
+  ls_jusqu_a "préparation : le conteneur de $type ou la fin de sa suite" lc_pret_ou_fini 43 "$journal"
+  creneaux_pris="$(ls "$lc_creneaux" 2>/dev/null | tr '\n' ' ')"
+  lc_signal 43
+  lc_fini "$journal" && lc_libre && lc_vide || { echo "$type : pas fini, ou copie restante"; return 1; }
+  { printf '== %s, conteneur %s\ncode de lancer : %s\n%s\ncréneaux pendant le conteneur : %s\n-- moteur\n' "$type" "$code_run" "$code" "$sortie" "$creneaux_pris"
+    cat "$lc_bin/appels"; echo "-- journal"; cat "$journal"; } | lc43_masquer
+}
+lc43_trace() { # lc43_trace [VARIABLE=valeur...] : les huit suites
+  local c
+  for c in 0 1; do
+    lc43_cas fin-issue 001-01 "$c" "$@" && lc43_cas avant-fusion 001-01 "$c" "$@" && lc43_cas docs docs/x "$c" "$@" && lc43_cas develop develop "$c" "$@" || return 1
+  done
+}
+lc43_identique() { # lc43_identique [VARIABLE=valeur...] : la trace est celle de la référence
+  local obtenu; obtenu="$(lc43_trace "$@")" || { printf '%s\n' "$obtenu"; return 1; }
+  if [ -n "${LC43_CAPTURE:-}" ]; then printf '%s\n' "$obtenu" > "$LC43_CAPTURE"; return 0; fi
+  diff "$ici/golden/ca03-043-decoupage-coupe.txt" <(printf '%s\n' "$obtenu")
+}
+lc_pret
+verifier "ca03_clés du découpage absentes, maximum 3 : les quatre types, verts et en échec, comme avant la livraison" 0 "" lc43_identique FACTORY_CONTAINER_SUITE_MAX=3
+verifier "ca03_clé d'activation absente, 3 parties, maximum 3 : comme avant la livraison" 0 "" lc43_identique FACTORY_CONTAINER_SUITE_PARTS=3 FACTORY_CONTAINER_SUITE_MAX=3
+verifier "ca03_CONTAINER_SUITE_SPLIT=no, 2 parties, maximum 3 : comme avant la livraison" 0 "" lc43_identique FACTORY_CONTAINER_SUITE_SPLIT=no FACTORY_CONTAINER_SUITE_PARTS=2 FACTORY_CONTAINER_SUITE_MAX=3
+verifier "ca03_CONTAINER_SUITE_SPLIT=no, 3 parties, maximum 3 : comme avant la livraison" 0 "" lc43_identique FACTORY_CONTAINER_SUITE_SPLIT=no FACTORY_CONTAINER_SUITE_PARTS=3 FACTORY_CONTAINER_SUITE_MAX=3
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

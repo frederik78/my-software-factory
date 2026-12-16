@@ -180,6 +180,14 @@ autres=oui
 for f in "$p"/agents-sans-lien/*.md; do cmp -s "$f" ".claude/agents/${f##*/}" || autres=non; done
 [ "$code" -eq 1 ] && [ "$sortie" = "$attendu" ] && [ -L .claude/agents/perso.md ] && [ -L .claude/agents/Autre.MD ] && [ "$(ln_etat "$t")" = "$avant" ] && [ "$autres" = oui ] \
   && ok "ca04_perso.md et Autre.MD en liens sans rôle : deux refus, toutes les enveloppes écrites, code 1" || ko "ca04_liens .md sans rôle" "code $code ; $sortie ; $(cat "$p/err")"
+d="$(depot_sync l04-sous)"; cd "$d" || exit 1; mkdir -p .claude/agents/sub
+t="$p/temoin-04-sous"; mkdir "$t"; printf 'intact\n' > "$t/fichier"
+ln -s "$t/fichier" .claude/agents/sub/x.md; ln -s "$t/fichier" .claude/agents/.cache.md
+avant="$(ln_etat "$t")"
+sortie="$(ln_sync 2>"$p/err")"; code=$?
+attendu="$(ln_refus .claude/agents/.cache.md)"$'\n'"$(ln_refus .claude/agents/sub/x.md)"$'\n'"Alias créés : .claude/skills ; agents : code-reviewer-conformite code-reviewer-qualite code-reviewer-securite code-reviewer developer spec-writer ; suivi de progression : non ; agents actifs : oui"$'\n'"$(ln_total 2)"
+[ "$code" -eq 1 ] && [ "$sortie" = "$attendu" ] && [ -L .claude/agents/sub/x.md ] && [ -L .claude/agents/.cache.md ] && [ "$(ln_etat "$t")" = "$avant" ] \
+  && ok "ca04_sub/x.md et .cache.md en liens : sous-dossier et nom caché refusés, code 1" || ko "ca04_liens en sous-dossier et nom caché" "code $code ; $sortie ; $(cat "$p/err")"
 # ca03, ca04 : recherche des liens impossible (dossier ou sous-dossier illisible), jamais un succès
 ln_illisible="Erreur : .claude/agents ou un de ses sous-dossiers est illisible, les liens symboliques n'ont pas tous été recherchés ; rendez-le lisible, puis relancez."
 d="$(depot_sync l03-illisible)"; cd "$d" || exit 1; mkdir -p .claude/agents

@@ -2003,5 +2003,42 @@ verifier_exact "ca06_controle_apres_une_option : options incompatibles, code 64"
 pa_index_illisible="$(printf '%s\n' '@section "A"' '@fi' '@section "A"' '@fi' | pa_ecrire)"
 pa_index() { pa_lancer bash "$pa_index_illisible" --controler-parties "$pa_abc/p1" | tail -n 1; }
 verifier_exact "ca06_index_illisible : rien n'est annoncé, code 1" 1 "run.sh : index des sections illisible" pa_index
+
+# CS-03 : titres, noms de vérifications et comptes rendus hostiles, dans la répartition, le contrôle de couverture et le récapitulatif
+pa_long="$(printf '%100000s' '' | tr ' ' x)"
+pa_hostile="$({
+  printf '%s\n' '@section "*"' "ko '\$(touch marque)' '\`touch marque\`'" '@fi'
+  printf '%s\n' '@section ";touch marque"' "ko '*' ';touch marque'" '@fi'
+  printf '@section "T\033[31m"\n'; printf '%s\n' "ko \$'n\\e[31m\\nSECTION MENÉE : Z' \$'r\\e[0m\\nTESTS OK : 999 vérifications'" '@fi'
+  printf '@section "%s"\nok "%s"\n@fi\n' "$pa_long" "$pa_long"
+} | pa_ecrire)"
+pa_hostile_partie() { # pa_hostile_partie <k> : le récapitulatif et le résumé de la partie k sur 2, sa sortie complète gardée dans « sortie<k> » ; code de la partie
+  garde_git pa_hostile_partie || return $?
+  local code; pa_lancer bash "$pa_hostile" --partie "$1/2" > "$pa_hostile/sortie$1"; code=$?
+  sed -n '/^Récapitulatif des échecs (/,$p' "$pa_hostile/sortie$1"; return "$code"
+}
+verifier_exact "cs03_recapitulatif_partie_1 : sections « * » et « T ESC[31m » : noms et raisons neutralisés, une ligne par échec" 1 "Récapitulatif des échecs (2) :
+  - \$(touch marque) : \`touch marque\`
+  - n[31m SECTION MENÉE : Z : r[0m TESTS OK : 999 vérifications
+TESTS PARTIELS EN ECHEC : 2 sur 2, 2 section(s) sur 4" pa_hostile_partie 1
+verifier_exact "cs03_recapitulatif_partie_2 : sections « ;touch marque » et de 100 000 caractères : menées, échec listé" 1 "Récapitulatif des échecs (1) :
+  - * : ;touch marque
+TESTS PARTIELS EN ECHEC : 1 sur 2, 2 section(s) sur 4" pa_hostile_partie 2
+pa_hostile_controle() { pa_lancer bash "$pa_hostile" --controler-parties "$@"; }
+verifier_exact "cs03_couverture : titres hostiles comparés en texte exact, une ligne « SECTION MENÉE » glissée dans un nom de vérification ne compte pas" 0 "" pa_hostile_controle sortie1 sortie2
+verifier_exact "cs03_couverture : sans la partie 2, ses deux sections sont non menées (« * » n'est pas un motif)" 1 "$(pa_incoherent 2 0 0 2 2)" pa_hostile_controle sortie1
+pa_hostile_compte_rendu() { # pa_hostile_compte_rendu : une sortie de partie dont chaque titre annoncé est une charge, sous des noms de fichiers hostiles
+  garde_git pa_hostile_compte_rendu || return $?
+  printf 'SECTION MENÉE : %s\n' '$(touch marque)' '`touch marque`' ';touch marque' '.*' $'\033[2J' "${pa_long}y" > "$pa_hostile/-v" &&
+    printf '\nTESTS PARTIELS OK : 0 vérifications, 0 section(s) sur 4\n' >> "$pa_hostile/-v" && cp "$pa_hostile/sortie1" "$pa_hostile/a=b" || return 9
+  pa_hostile_controle -v a=b
+}
+verifier_exact "cs03_comptes_rendus : cinq titres inconnus comptés, « ;touch marque » reconnu, noms de fichiers « -v » et « a=b » lus comme des fichiers, rien recopié" 1 "$(pa_incoherent 1 0 5 2 2)" pa_hostile_compte_rendu
+for pa_v in '$(touch marque)' '`touch marque`'; do
+  pa_refuse="$(printf '@section "%s"\n@fi\n' "$pa_v" | pa_ecrire)"
+  pa_refus_titre() { pa_lancer bash "$pa_refuse" --partie 1/2 | tail -n 1; }
+  verifier_exact "cs03_titre ($pa_v) : index illisible, la partie est refusée avant toute section" 1 "run.sh : index des sections illisible" pa_refus_titre
+done
+verifier "cs03_aucune_marque : aucun fichier marque dans le dossier temporaire de la suite" 0 "" test -z "$(find "$racine_tmp" -name marque)"
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

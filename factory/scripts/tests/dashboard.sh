@@ -108,8 +108,12 @@ verifier "DASHBOARD_THEME invalide en configuration = 64" 64 "DASHBOARD_THEME in
 rm -f .factory.conf defaut.html clair.html sombre.html auto.html conf.html env.html opt.html
 verifier "config-factory.sh : DASHBOARD_THEME=light par défaut" 0 "^DASHBOARD_THEME=light$" scripts/config-factory.sh
 rm -f dashboard.html
-{ perl -e 'alarm 4; exec @ARGV' scripts/dashboard.sh --boucle 1 >/dev/null 2>&1; } 2>/dev/null; code=$?
-[ -f dashboard.html ] && [ "$code" -ne 0 ] && ok "--boucle régénère en continu (arrêté par signal)" || ko "--boucle" "code $code"
+# La page de la première génération est retirée : seule une deuxième génération la recrée (ou la boucle s'arrête d'elle-même, et le cas échoue).
+db_page_ou_fin() { test -s dashboard.html || ! kill -0 "$b8_pid"; }
+b8_lancer --boucle 1; b8_attendre 600 db_page_ou_fin; rm -f dashboard.html
+b8_attendre 600 db_page_ou_fin; db_vivante=non; ! kill -0 "$b8_pid" 2>/dev/null || db_vivante=oui
+b8_arreter; code=$b8_code
+[ -s dashboard.html ] && [ "$db_vivante" = oui ] && [ "$code" -eq 143 ] && ok "--boucle régénère en continu (arrêté par signal)" || ko "--boucle" "deuxième génération attendue avant le signal : code $code, boucle vivante $db_vivante, page $([ -s dashboard.html ] && echo présente || echo absente)"
 rm -rf docs/issues backlog.md dashboard.html; mkdir -p docs/issues
 cat > backlog.md <<'EOF'
 ## Besoins fonctionnels
@@ -187,13 +191,14 @@ rm -f dashboard.html; (umask 027 && scripts/dashboard.sh >/dev/null)
 [ "$(droits dashboard.html)" = "-rw-r-----" ] && ok "droits de la page tirés de l'umask (027 : -rw-r-----)" || ko "page selon l'umask 027" "$(droits dashboard.html)"
 # Génération bloquée (une commande `date` lente, appelée pendant la génération) puis interrompue par un signal : le fichier temporaire ne doit pas rester.
 mkdir -p "$racine_tmp/shim-date"
-printf '#!/bin/sh\ntouch "%s/generation-en-cours"\nsleep 2\nexec "%s" "$@"\n' "$p" "$(command -v date)" > "$racine_tmp/shim-date/date"; chmod +x "$racine_tmp/shim-date/date"
-# Le cas --boucle plus haut est tué par SIGALRM : il a laissé son temporaire 2 fois sur 250 (mesure), par un mécanisme non identifié. À retirer ici, sinon ce cas échoue au hasard.
+rm -f "$racine_tmp/shim-date/feu" "$racine_tmp/shim-date/abandon"
+printf '%s\n' '#!/bin/sh' "touch \"$p/generation-en-cours\"" "i=0; while [ ! -e \"$racine_tmp/shim-date/feu\" ]; do [ \"\$i\" -lt 2400 ] || { : > \"$racine_tmp/shim-date/abandon\"; break; }; sleep 0.05; i=\$((i + 1)); done" "exec \"$(command -v date)\" \"\$@\"" > "$racine_tmp/shim-date/date"; chmod +x "$racine_tmp/shim-date/date"
+# Une boucle arrêtée par un signal peut laisser un temporaire (mesuré 2 fois sur 250 sur le cas --boucle plus haut, alors arrêté par SIGALRM, mécanisme non identifié) : retiré ici, sinon ce cas échoue au hasard.
 rm -f generation-en-cours dashboard.html.*; PATH="$racine_tmp/shim-date:$PATH" scripts/dashboard.sh --boucle 1 >/dev/null 2>&1 & pid=$!
-n=0; while [ ! -e generation-en-cours ] && [ "$n" -lt 50 ]; do sleep 0.1; n=$((n + 1)); done
-kill -TERM "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
+attendre_securite "la génération (date lent appelé, préparation)" test -e generation-en-cours || echo "préparation : la génération n'a pas atteint la commande date lente"
+kill -TERM "$pid" 2>/dev/null; : > "$racine_tmp/shim-date/feu"; wait "$pid" 2>/dev/null # feu vert après le signal et avant wait : un bash n'applique son piège qu'à la fin de sa commande en cours
 restes="$(ls dashboard.html.* 2>/dev/null)"
-[ -e generation-en-cours ] && [ -z "$restes" ] && ok "interruption pendant la génération : aucun fichier temporaire résiduel" || ko "fichier temporaire résiduel après interruption" "$restes"
+[ -e generation-en-cours ] && [ ! -e "$racine_tmp/shim-date/abandon" ] && [ -z "$restes" ] && ok "interruption pendant la génération : aucun fichier temporaire résiduel" || ko "fichier temporaire résiduel après interruption" "$restes$([ ! -e "$racine_tmp/shim-date/abandon" ] || echo " ; le date doublé a abandonné faute de feu vert")"
 rm -f generation-en-cours dashboard.html*
 fi
 
@@ -1225,10 +1230,10 @@ b8_interrompues() { awk '$2 == "FIN" { fin[$1] = 1; next } { vu[$1] = 1 } END { 
 b8_ca01() {
   b8_depot; local page="$racine_tmp/b8-ca01.html"
   b8_lancer --sortie "$page" --boucle 1
-  b8_attendre 60 test -s "$page" || { b8_arreter; echo "aucune page produite"; return 1; }
+  b8_attendre 600 test -s "$page" || { b8_arreter; echo "aucune page produite"; return 1; }
   ! grep -q MARQUE-CA01 "$page" || { b8_arreter; echo "marque déjà présente"; return 1; }
   b8_marquer_script CA01 || { b8_arreter; echo "modification du script impossible"; return 1; }
-  b8_attendre 60 grep -q MARQUE-CA01 "$page"; local r=$?
+  b8_attendre 600 grep -q MARQUE-CA01 "$page"; local r=$?
   b8_arreter; [ "$r" -eq 0 ] || echo "la page ne contient pas la marque du script modifié"; return "$r"
 }
 verifier "ca01_le script modifié pendant la boucle est exécuté sans relancer la boucle (marque dans la page)" 0 "" b8_ca01
@@ -1237,10 +1242,10 @@ verifier "ca01_le script modifié pendant la boucle est exécuté sans relancer 
 b8_ca02() {
   b8_depot; local page="$racine_tmp/b8-ca02.html"
   b8_lancer --sortie "$page" --boucle 1
-  b8_attendre 60 test -s "$page" || { b8_arreter; echo "aucune page produite"; return 1; }
+  b8_attendre 600 test -s "$page" || { b8_arreter; echo "aucune page produite"; return 1; }
   # la bibliothèque remplace la fonction date, seulement pour l'horodatage de l'en-tête de la page
   printf 'date() { case "$1" in +%%Y*) echo MARQUE-CA02 ;; *) command date "$@" ;; esac; }\n' >> factory/scripts/lib-issues.sh
-  b8_attendre 60 grep -q MARQUE-CA02 "$page"; local r=$?
+  b8_attendre 600 grep -q MARQUE-CA02 "$page"; local r=$?
   b8_arreter; [ "$r" -eq 0 ] || echo "la page ne reflète pas la bibliothèque modifiée"; return "$r"
 }
 verifier "ca02_une bibliothèque lib-* modifiée pendant la boucle est relue au tour suivant" 0 "" b8_ca02
@@ -1249,7 +1254,7 @@ verifier "ca02_une bibliothèque lib-* modifiée pendant la boucle est relue au 
 b8_ca03() {
   b8_depot
   b8_lancer --sortie "$racine_tmp/b8-ca03.html" --boucle 1
-  b8_attendre 75 b8_au_moins 3 || { b8_arreter; echo "moins de 3 générations : $(b8_generations)"; return 1; }
+  b8_attendre 600 b8_au_moins 3 || { b8_arreter; echo "moins de 3 générations : $(b8_generations)"; return 1; }
   b8_arreter
   local n sans_boucle
   n="$(b8_generations)"
@@ -1277,13 +1282,13 @@ b8_ca04() { # b8_ca04 <thème en option ou vide> <thème de la configuration au 
   [ -z "$1" ] || opt=(--theme "$1")
   printf 'DASHBOARD_THEME=%s\n' "$2" > .factory.conf
   b8_lancer --sortie "$page" --attente 7 --boucle 1 ${opt[@]+"${opt[@]}"}
-  b8_attendre 60 test -s "$page" || { b8_arreter; echo "aucune page produite"; return 1; }
+  b8_attendre 600 test -s "$page" || { b8_arreter; echo "aucune page produite"; return 1; }
   grep -q 'data-theme="dark"' "$page" || { b8_arreter; echo "thème de départ inattendu"; return 1; }
   # la configuration change pendant la boucle, et le code aussi : seul le code est rechargé
   printf 'DASHBOARD_THEME=light\n' > .factory.conf; printf 'DASHBOARD_THEME=light\n' > .factory.local.conf
   b8_marquer_script CA04 || { b8_arreter; return 1; }
   rm -f "$page"
-  b8_attendre 60 grep -q MARQUE-CA04 "$page"; local r=$?
+  b8_attendre 600 grep -q MARQUE-CA04 "$page"; local r=$?
   b8_arreter
   [ "$r" -eq 0 ] || { echo "le code n'a pas été rechargé"; return 1; }
   grep -q 'data-theme="dark"' "$page" && grep -q '<meta http-equiv="refresh" content="7">' "$page" && ! grep -q 'data-theme="light"' "$page" || { echo "options non conservées"; return 1; }
@@ -1293,10 +1298,10 @@ verifier "ca04_options fixées au lancement : --sortie, --attente 7, --theme dar
 verifier "ca04_thème issu de la configuration résolu au démarrage (D-50) : DASHBOARD_THEME passé à light en cours de boucle sans effet" 0 "" b8_ca04 "" dark
 
 # ca05 : options invalides, code 64 immédiat, aucune boucle, aucune page
-b8_ca05() { # b8_ca05 <arguments...> : code 64 en moins de quelques secondes, aucun fichier écrit, rien sur la sortie standard
+b8_ca05() { # b8_ca05 <arguments...> : code 64, aucun fichier écrit (limite de sécurité de 120 s), rien sur la sortie standard
   b8_depot; mkdir "$racine_tmp/b8-ca05"; rm -f "$racine_tmp/b8-ca05"/*
   local sortie code
-  sortie="$(perl -e 'alarm 10; exec @ARGV' scripts/dashboard.sh "$@" 2>"$racine_tmp/b8.err")"; code=$?
+  sortie="$(perl -e 'alarm 120; exec @ARGV' scripts/dashboard.sh "$@" 2>"$racine_tmp/b8.err")"; code=$?
   [ "$code" -eq 64 ] || { echo "code $code au lieu de 64"; return 1; }
   [ -z "$sortie" ] || { echo "sortie standard : $sortie"; return 1; }
   [ -s "$racine_tmp/b8.err" ] || { echo "aucun message"; return 1; }
@@ -1314,7 +1319,7 @@ b8_depot; verifier_exact "ca05_dossier de sortie inexistant : message inchangé"
 b8_ca06_boucle() {
   b8_depot; local page="$racine_tmp/b8-ca06.html"
   b8_lancer --sortie "$page" --boucle 1
-  b8_attendre 60 test -s "$page" || { b8_arreter; echo "aucune page produite"; return 1; }
+  b8_attendre 600 test -s "$page" || { b8_arreter; echo "aucune page produite"; return 1; }
   b8_arreter
   [ "$(cat "$racine_tmp/b8.out")" = "Régénération de $page toutes les 1 s (Ctrl-C pour arrêter)." ] || { echo "sortie : $(cat "$racine_tmp/b8.out")"; return 1; }
   [ "$b8_code" -eq 143 ] || { echo "code $b8_code au lieu de 143"; return 1; }
@@ -1336,7 +1341,7 @@ verifier "ca06_sans --boucle : sortie (nom du fichier), page et codes 0, 64 (usa
 b8_cs01() { # b8_cs01 <nom de fichier de sortie, relatif au dossier courant du lanceur>
   b8_depot; local d="$racine_tmp/b8-cs01.$RANDOM"; mkdir -p "$d" && cd "$d" || return 1
   "$p/scripts/dashboard.sh" --sortie "$1" --attente 9 --theme dark --boucle 1 > "$racine_tmp/b8.out" 2> "$racine_tmp/b8.err" & b8_pid=$!
-  b8_attendre 75 b8_au_moins 2 || { b8_arreter; echo "moins de 2 générations"; return 1; }
+  b8_attendre 600 b8_au_moins 2 || { b8_arreter; echo "moins de 2 générations"; return 1; }
   b8_arreter
   [ -f "$d/$1" ] || { echo "page absente sous le nom exact"; return 1; }
   [ "$(find "$d" -mindepth 1 -print0 | tr -cd '\0' | wc -c | tr -d ' ')" = 1 ] || { echo "plus d'un fichier dans le dossier de sortie"; return 1; }
@@ -1358,7 +1363,7 @@ b8_cs02() {
   printf '#!/bin/sh\ntouch marque\n' > "$d/dashboard.sh"; cp "$d/dashboard.sh" "$d/scripts/dashboard.sh"; chmod +x "$d/dashboard.sh" "$d/scripts/dashboard.sh"
   cd "$d" || return 1
   PATH="$d:$d/scripts:$PATH" "$p/scripts/dashboard.sh" --sortie "$page" --boucle 1 > "$racine_tmp/b8.out" 2> "$racine_tmp/b8.err" & b8_pid=$!
-  b8_attendre 75 b8_au_moins 3 || { b8_arreter; echo "moins de 3 générations"; return 1; }
+  b8_attendre 600 b8_au_moins 3 || { b8_arreter; echo "moins de 3 générations"; return 1; }
   b8_arreter
   [ -z "$(find "$p" "$d" -name marque 2>/dev/null)" ] || { echo "un script du répertoire courant ou du PATH a été exécuté"; return 1; }
   [ -s "$page" ] || { echo "aucune page"; return 1; }
@@ -1389,22 +1394,22 @@ b8_dossier() { b8_d="$racine_tmp/b8-$1.$RANDOM"; mkdir -p "$b8_d"; b8_page="$b8_
 b8_ca07() {
   b8_depot; b8_dossier ca07
   b8_lancer --sortie "$b8_page" --boucle 1
-  b8_attendre 60 test -s "$b8_page" || { b8_arreter; echo "aucune page produite"; return 1; }
+  b8_attendre 600 test -s "$b8_page" || { b8_arreter; echo "aucune page produite"; return 1; }
   b8_remplacer_script <<'XEOF'
 #!/bin/sh
 echo "ECHEC-CA07 message de la génération" >&2
 exit 3
 XEOF
-  b8_attendre 60 b8_erreurs_au_moins 1 || { b8_arreter; echo "aucune ligne d'erreur de la boucle ; sortie d'erreur : $(b8_err_court)"; return 1; }
+  b8_attendre 600 b8_erreurs_au_moins 1 || { b8_arreter; echo "aucune ligne d'erreur de la boucle ; sortie d'erreur : $(b8_err_court)"; return 1; }
   cp "$b8_page" "$racine_tmp/b8-ca07.avant"
-  b8_attendre 60 b8_erreurs_au_moins 3 || { b8_arreter; echo "la boucle ne réessaie pas : $(b8_erreurs) erreur(s)"; return 1; }
+  b8_attendre 600 b8_erreurs_au_moins 3 || { b8_arreter; echo "la boucle ne réessaie pas : $(b8_erreurs) erreur(s)"; return 1; }
   kill -0 "$b8_pid" 2>/dev/null || { b8_arreter; echo "la boucle s'est arrêtée sur l'erreur (code $b8_code)"; return 1; }
   cmp -s "$b8_page" "$racine_tmp/b8-ca07.avant" || { b8_arreter; echo "page modifiée pendant les erreurs"; return 1; }
   [ "$(ls -A "$b8_d")" = d.html ] || { b8_arreter; echo "autre fichier dans le dossier de sortie : $(ls -A "$b8_d" | tr '\n' ' ')"; return 1; }
   awk 'prec == "ECHEC-CA07 message de la génération" && $0 == "Génération en erreur (code 3) : nouvel essai dans 1 s." { n++ } { prec = $0 } END { exit !(n >= 3) }' "$racine_tmp/b8.err" \
     || { b8_arreter; echo "message de la génération puis ligne de la boucle attendus ; sortie d'erreur : $(b8_err_court)"; return 1; }
   b8_retablir_script && b8_marquer_script CA07 || { b8_arreter; echo "rétablissement du script impossible"; return 1; }
-  b8_attendre 60 grep -q MARQUE-CA07 "$b8_page"; local r=$?
+  b8_attendre 600 grep -q MARQUE-CA07 "$b8_page"; local r=$?
   b8_arreter
   [ "$r" -eq 0 ] || { echo "aucune nouvelle page après le rétablissement du script"; return 1; }
   [ "$b8_code" -eq 143 ] || { echo "code $b8_code au lieu de 143"; return 1; }
@@ -1414,26 +1419,27 @@ verifier "ca07_génération en erreur (code 3) : page gardée octet pour octet, 
 # ca08 : la première génération échoue (script ou bibliothèque absent ou illisible) : ni page ni temporaire, la boucle continue, la page vient au rétablissement.
 # Pour que la boucle démarre avec le script intact, un git doublé suspend son premier appel (après le chargement des bibliothèques par la boucle) tant que
 # le fichier B8_PAUSE existe : le test casse alors le script ou la bibliothèque, puis lève la pause ; la première génération rencontre le fichier cassé.
-b8_pause() { # b8_pause : git doublé en tête de PATH (dossier $p/b8-bin), suspendu tant que B8_PAUSE existe (100 sondages au plus)
+b8_pause() { # b8_pause : git doublé en tête de PATH (dossier $p/b8-bin), suspendu tant que B8_PAUSE existe (limite de sécurité de 120 s : sans feu vert il laisse la trace $B8_PAUSE.abandon, PRD 040, RG-02)
   B8_PAUSE="$p/.b8-pause"; export B8_PAUSE; : > "$B8_PAUSE"
   mkdir -p "$p/b8-bin"
-  printf '#!/bin/sh\nif [ -e "$B8_PAUSE" ]; then : > "$B8_PAUSE.vu"; n=0; while [ -e "$B8_PAUSE" ] && [ "$n" -lt 100 ]; do sleep 0.2; n=$((n + 1)); done; fi\nexec %s "$@"\n' "$(command -v git)" > "$p/b8-bin/git"
+  printf '#!/bin/sh\nif [ -e "$B8_PAUSE" ]; then : > "$B8_PAUSE.vu"; n=0; while [ -e "$B8_PAUSE" ]; do [ "$n" -lt 600 ] || { : > "$B8_PAUSE.abandon"; break; }; sleep 0.2; n=$((n + 1)); done; fi\nexec %s "$@"\n' "$(command -v git)" > "$p/b8-bin/git"
   chmod +x "$p/b8-bin/git"
 }
 b8_ca08() { # b8_ca08 <casse> <rétablit> <code> : commandes (évaluées dans le projet) qui cassent puis rétablissent le code ; code de sortie attendu de la génération
   b8_depot; b8_dossier ca08; b8_pause
   PATH="$p/b8-bin:$PATH" b8_lancer --sortie "$b8_page" --boucle 1
-  b8_attendre 60 test -e "$B8_PAUSE.vu" || { rm -f "$B8_PAUSE"; b8_arreter; echo "la boucle n'a pas atteint la pause"; return 1; }
+  b8_attendre 600 test -e "$B8_PAUSE.vu" || { rm -f "$B8_PAUSE"; b8_arreter; echo "la boucle n'a pas atteint la pause"; return 1; }
   eval "$1"; rm -f "$B8_PAUSE"
-  b8_attendre 60 b8_erreurs_au_moins 2 || { b8_arreter; echo "moins de 2 lignes d'erreur de la boucle ; sortie d'erreur : $(b8_err_court)"; return 1; }
+  b8_attendre 600 b8_erreurs_au_moins 2 || { b8_arreter; echo "moins de 2 lignes d'erreur de la boucle ; sortie d'erreur : $(b8_err_court)"; return 1; }
   [ -z "$(ls -A "$b8_d")" ] || { b8_arreter; echo "page ou temporaire pendant l'échec : $(ls -A "$b8_d" | tr '\n' ' ')"; return 1; }
   kill -0 "$b8_pid" 2>/dev/null || { b8_arreter; echo "la boucle s'est arrêtée (code $b8_code)"; return 1; }
   [ "$(grep -cxF "Génération en erreur (code $3) : nouvel essai dans 1 s." "$racine_tmp/b8.err")" = "$(b8_erreurs)" ] \
     || { b8_arreter; echo "code de la génération autre que $3 ; sortie d'erreur : $(b8_err_court)"; return 1; }
   eval "$2"
-  b8_attendre 60 test -s "$b8_page"; local r=$?
+  b8_attendre 600 test -s "$b8_page"; local r=$?
   b8_arreter
   [ "$r" -eq 0 ] || { echo "aucune page après le rétablissement"; return 1; }
+  [ ! -e "$B8_PAUSE.abandon" ] || { echo "le git doublé a abandonné sa pause faute de feu vert"; return 1; }
   tail -n 1 "$b8_page" | grep_entier '</html>' || { echo "page incomplète"; return 1; }
   [ "$(ls -A "$b8_d")" = d.html ] || { echo "autre fichier dans le dossier de sortie : $(ls -A "$b8_d" | tr '\n' ' ')"; return 1; }
 }
@@ -1448,10 +1454,10 @@ verifier "ca08_bibliothèque lib-config.sh illisible à la première génératio
   b8_ca08 'chmod 000 factory/scripts/lib-config.sh' 'chmod 644 factory/scripts/lib-config.sh' 1
 
 # ca09 et cs04 : INT, TERM ou HUP pendant l'attente, pendant une génération (ralentie par le contrôle de statuts doublé) ou après une génération en échec.
-b8_lenteur() { # b8_lenteur : tant que B8_LENT existe, le contrôle de statuts doublé lance un sleep 30, note « <pid du sleep> <son pid> » dans B8_LENT.pids et l'attend
+b8_lenteur() { # b8_lenteur : tant que B8_LENT existe, le contrôle de statuts doublé lance un fils qui attend le feu vert « $B8_LENT.feu », note « <pid du fils> <son pid> » dans B8_LENT.pids et l'attend ; sans feu vert à la limite de sécurité (120 s) le fils laisse la trace « $B8_LENT.abandon »
   B8_LENT="$p/.b8-lent"; export B8_LENT
   { head -n 1 factory/scripts/statuts.sh
-    printf '%s\n' '[ ! -e "$B8_LENT" ] || { sleep 30 & echo "$! $$" >> "$B8_LENT.pids"; wait; }'
+    printf '%s\n' '[ ! -e "$B8_LENT" ] || { { i=0; while [ ! -e "$B8_LENT.feu" ]; do [ "$i" -lt 2400 ] || { : > "$B8_LENT.abandon"; break; }; sleep 0.05; i=$((i + 1)); done; } & echo "$! $$" >> "$B8_LENT.pids"; wait; }'
     tail -n +2 factory/scripts/statuts.sh; } > .b8-statuts && chmod +x .b8-statuts && mv .b8-statuts factory/scripts/statuts.sh
 }
 b8_descendants() { # b8_descendants <pid> : pids de tous les descendants du processus
@@ -1464,27 +1470,28 @@ b8_en_attente() { # b8_en_attente : la boucle n'a qu'un descendant, sa commande 
 b8_interrompre() { # b8_interrompre <signal> <attente|generation|echec> [umask] : boucle arrêtée par le signal dans la phase ; b8_code, b8_survivants (pids encore vivants)
   b8_depot; b8_dossier "$2"; b8_lenteur
   local intervalle=1 umask_avant tous q; umask_avant="$(umask)"
-  [ "$2" != attente ] || intervalle=30 # attente longue : le signal arrive pendant l'attente, jamais pendant la génération suivante
+  [ "$2" != attente ] || intervalle=600 # attente qui ne finit pas d'elle-même avant la limite de sécurité : le signal arrive pendant elle, et une attente non arrêtée reste un survivant
   [ -z "${3:-}" ] || umask "$3"
   b8_lancer --sortie "$b8_page" --boucle "$intervalle"
   umask "$umask_avant"
-  b8_attendre 60 test -s "$b8_page" || { b8_arreter; echo "aucune page produite"; return 1; }
+  b8_attendre 600 test -s "$b8_page" || { b8_arreter; echo "aucune page produite"; return 1; }
   case "$2" in
-    generation) : > "$B8_LENT"; b8_attendre 60 test -s "$B8_LENT.pids" || { rm -f "$B8_LENT"; b8_arreter; echo "aucune génération ralentie"; return 1; } ;;
+    generation) : > "$B8_LENT"; b8_attendre 600 test -s "$B8_LENT.pids" || { rm -f "$B8_LENT"; : > "$B8_LENT.feu"; b8_arreter; echo "aucune génération ralentie"; return 1; } ;;
     echec) b8_remplacer_script <<'XEOF'
 #!/bin/sh
 echo "ECHEC-CS04" >&2
 exit 4
 XEOF
-      b8_attendre 60 b8_erreurs_au_moins 1 || { b8_arreter; echo "aucune génération en échec"; return 1; } ;;
+      b8_attendre 600 b8_erreurs_au_moins 1 || { b8_arreter; echo "aucune génération en échec"; return 1; } ;;
   esac
-  [ "$2" = generation ] || b8_attendre 60 b8_en_attente || { b8_arreter; echo "la boucle n'est pas en attente"; return 1; }
+  [ "$2" = generation ] || b8_attendre 600 b8_en_attente || { b8_arreter; echo "la boucle n'est pas en attente"; return 1; }
   cp "$b8_page" "$racine_tmp/b8-signal.avant"
   tous="$(b8_descendants "$b8_pid") $(cat "$B8_LENT.pids" 2>/dev/null)"
   b8_arreter "$1"
-  b8_survivants=""; for q in $tous; do ! kill -0 "$q" 2>/dev/null || b8_survivants="$b8_survivants $q"; done
+  b8_survivants=""; for q in $tous; do attendre_securite "la fin du processus $q" processus_fini "$q" || b8_survivants="$b8_survivants $q"; done
   [ -z "$b8_survivants" ] || kill -9 $b8_survivants 2>/dev/null
-  rm -f "$B8_LENT"
+  rm -f "$B8_LENT"; : > "$B8_LENT.feu" # feu vert seulement une fois les survivants relevés : aucun processus de la génération n'a pu finir de lui-même
+  [ ! -e "$B8_LENT.abandon" ] || { echo "le contrôle doublé a abandonné faute de feu vert : la génération n'a pas été arrêtée par le signal (code $b8_code)"; return 1; }
 }
 b8_ca09() { # b8_ca09 <signal> <code attendu> <attente|generation>
   b8_interrompre "$1" "$3" || return 1
@@ -1501,31 +1508,39 @@ verifier "ca09_TERM pendant une génération : code 143, la génération est arr
 verifier "ca09_HUP pendant une génération : code 129, la génération est arrêtée, aucun temporaire, page précédente complète" 0 "" b8_ca09 HUP 129 generation
 
 # ca10 : pendant plusieurs tours, dont certains en erreur, chaque lecture de la page (au moins 50) donne une page HTML complète
+b8_lire_jusqu() { # b8_lire_jusqu <ce qui est attendu> <commande...> : lit la page en boucle jusqu'à ce que la commande réussisse (état atteint) ; limite de sécurité de 120 s (2 400 lectures) : au-delà, faux avec le message
+  # Compte les lectures (b8_lectures), les lectures incomplètes (b8_mauvaises) et décrit la première (b8_premiere) ; la fin n'est jamais décidée par une durée (PRD 040, RG-06).
+  local quoi="$1" i=0 lu; shift
+  until "$@" >/dev/null 2>&1; do
+    [ "$i" -lt 2400 ] || { echo "limite de sécurité atteinte en attendant : $quoi"; return 1; }
+    lu="$(cat "$b8_page" 2>/dev/null)"; b8_lectures=$((b8_lectures + 1))
+    case "$lu" in *'</html>') ;; *) b8_mauvaises=$((b8_mauvaises + 1)); [ -n "$b8_premiere" ] || b8_premiere="lecture $b8_lectures : ${#lu} caractères, fin « ${lu: -20} »" ;; esac
+    i=$((i + 1)); sleep 0.05
+  done
+}
+b8_ca10_fin() { b8_au_moins "$1" && [ "$b8_lectures" -ge 50 ]; } # b8_ca10_fin <n> : au moins n générations réussies ET 50 lectures (PRD 008, CA-10)
 b8_ca10() {
   b8_depot; b8_dossier ca10
   b8_lancer --sortie "$b8_page" --boucle 1
-  b8_attendre 60 test -s "$b8_page" || { b8_arreter; echo "aucune page produite"; return 1; }
-  local i=0 lu mauvaises=0 premiere=""
-  while [ "$i" -lt 60 ]; do
-    case "$i" in
-      20) b8_remplacer_script <<'XEOF'
+  b8_attendre 600 test -s "$b8_page" || { b8_arreter; echo "aucune page produite"; return 1; }
+  b8_lectures=0; b8_mauvaises=0; b8_premiere=""
+  local avant
+  b8_lire_jusqu "2 générations réussies" b8_au_moins 2 || { b8_arreter; return 1; }
+  b8_remplacer_script <<'XEOF'
 #!/bin/sh
 echo "ECHEC-CA10" >&2
 exit 2
 XEOF
-      ;;
-      40) b8_retablir_script ;;
-    esac
-    lu="$(cat "$b8_page" 2>/dev/null)"
-    case "$lu" in *'</html>') ;; *) mauvaises=$((mauvaises + 1)); [ -n "$premiere" ] || premiere="lecture $i : ${#lu} caractères, fin « ${lu: -20} »" ;; esac
-    i=$((i + 1)); sleep 0.1
-  done
+  b8_lire_jusqu "2 lignes d'erreur de la boucle" b8_erreurs_au_moins 2 || { b8_arreter; return 1; }
+  b8_retablir_script; avant="$(b8_generations)"
+  b8_lire_jusqu "2 générations réussies après le rétablissement et 50 lectures" b8_ca10_fin $((avant + 2)) || { b8_arreter; return 1; }
   local generations erreurs; generations="$(b8_generations)"; erreurs="$(b8_erreurs)"
   b8_arreter
-  [ "$mauvaises" -eq 0 ] || { echo "$mauvaises lecture(s) incomplète(s) sur 60 ; $premiere"; return 1; }
+  [ "$b8_lectures" -ge 50 ] || { echo "$b8_lectures lecture(s) au lieu de 50 au moins"; return 1; }
+  [ "$b8_mauvaises" -eq 0 ] || { echo "$b8_mauvaises lecture(s) incomplète(s) sur $b8_lectures ; $b8_premiere"; return 1; }
   [ "$generations" -ge 3 ] && [ "$erreurs" -ge 1 ] || { echo "tours insuffisants : $generations génération(s) réussie(s), $erreurs en erreur"; return 1; }
 }
-verifier "ca10_60 lectures pendant des tours réussis et en erreur : chaque lecture est une page HTML complète (se termine par </html>), jamais vide ni tronquée" 0 "" b8_ca10
+verifier "ca10_lectures répétées pendant des tours réussis puis en erreur puis réussis : chaque lecture est une page HTML complète (se termine par </html>), jamais vide ni tronquée" 0 "" b8_ca10
 
 b8_cs04_signal() { # b8_cs04_signal <signal> <phase> <umask> <droits attendus (ls -l)>
   b8_interrompre "$1" "$2" "$3" || return 1
@@ -1541,7 +1556,7 @@ b8_cs04_lien() { # b8_cs04_lien <dossier|fichier> : un lien symbolique vers l'ex
   local dehors="$racine_tmp/b8-dehors.$RANDOM"; mkdir -p "$dehors"
   if [ "$1" = dossier ]; then ln -s "$dehors" "$b8_page"; else printf 'cible\n' > "$dehors/cible"; ln -s "$dehors/cible" "$b8_page"; fi
   b8_lancer --sortie "$b8_page" --boucle 1
-  b8_attendre 75 b8_au_moins 2 || { b8_arreter; echo "moins de 2 générations"; return 1; }
+  b8_attendre 600 b8_au_moins 2 || { b8_arreter; echo "moins de 2 générations"; return 1; }
   b8_arreter
   if [ "$1" = dossier ]; then [ -z "$(ls -A "$dehors")" ] || { echo "écrit hors du dossier de sortie : $(ls -A "$dehors" | tr '\n' ' ')"; return 1; }
   else [ "$(ls -A "$dehors")" = cible ] && [ "$(cat "$dehors/cible")" = cible ] || { echo "cible du lien modifiée"; return 1; }; fi
@@ -1555,14 +1570,14 @@ verifier "cs04_lien symbolique vers un fichier extérieur à la place de la page
 b8_cs03() {
   b8_depot; b8_dossier cs03
   b8_lancer --sortie "$b8_page" --boucle 1
-  b8_attendre 60 test -s "$b8_page" || { b8_arreter; echo "aucune page produite"; return 1; }
+  b8_attendre 600 test -s "$b8_page" || { b8_arreter; echo "aucune page produite"; return 1; }
   cp "$b8_page" "$racine_tmp/b8-cs03.avant"
   b8_remplacer_script <<'XEOF'
 #!/bin/sh
 printf 'debut \033[31mrouge\033[0m\n$(touch marque)\n`touch marque`\nfin\n' >&2
 exit 5
 XEOF
-  b8_attendre 60 b8_erreurs_au_moins 2 || { b8_arreter; echo "moins de 2 lignes d'erreur de la boucle ; sortie d'erreur : $(b8_err_court)"; return 1; }
+  b8_attendre 600 b8_erreurs_au_moins 2 || { b8_arreter; echo "moins de 2 lignes d'erreur de la boucle ; sortie d'erreur : $(b8_err_court)"; return 1; }
   b8_arreter
   local attendu
   attendu="$(printf 'debut \033[31mrouge\033[0m\n$(touch marque)\n`touch marque`\nfin\nGénération en erreur (code 5) : nouvel essai dans 1 s.')"
@@ -1573,34 +1588,70 @@ XEOF
 }
 verifier "cs03_message d'erreur hostile (ESC[31m, sauts de ligne, \$(touch marque), backticks) rapporté tel qu'émis, ligne de la boucle au texte fixe, rien d'évalué ni dans la page" 0 "" b8_cs03
 
-# cs05 : une génération qui échoue immédiatement en permanence donne au plus un lancement et un message par tour, sans accumulation de processus
+# cs05 : une génération qui échoue immédiatement en permanence donne au plus un lancement et un message par tour, sans accumulation de processus.
+# Compté en tours (PRD 040, RG-07, CA-08) : un tour est une attente que la boucle demande entre deux lancements, quelle que soit sa durée.
 b8_enfants() { ps -A -o ppid= -o pid= | awk -v p="$1" '$1 == p' | wc -l | tr -d ' '; } # b8_enfants <pid> : nombre de processus fils
-b8_cs05() {
-  b8_depot; b8_dossier cs05
-  b8_lancer --sortie "$b8_page" --boucle 1
-  b8_attendre 60 test -s "$b8_page" || { b8_arreter; echo "aucune page produite"; return 1; }
-  b8_remplacer_script <<'XEOF'
+b8_tours() { # b8_tours : « sleep » de la boucle doublé, en tête de PATH ($p/b8-bin). Après le premier lancement en échec, chaque attente est notée « A » dans le journal des
+  # lancements (« L »), avec le nombre de processus fils de la boucle ; la 5e dure jusqu'au feu vert du test : la boucle est alors immobile pendant les vérifications.
+  # Sans feu vert à la limite de sécurité (2400 sondages, 120 s au moins), elle laisse la trace d'abandon.
+  b8_journal="$B8_LOG.lancements"; local reel; reel="$(command -v sleep)"; mkdir -p "$p/b8-bin"; : > "$b8_journal.fils"
+  cat > "$p/b8-bin/sleep" <<XEOF
 #!/bin/sh
-echo lancement >> "$B8_LOG.lancements"
-echo "ECHEC-CS05 immédiat" >&2
-exit 1
+[ "\$1" = 1 ] || exec '$reel' "\$@"
+[ -s '$b8_journal' ] || exec '$reel' 0.05
+echo A >> '$b8_journal'
+ps -A -o ppid= | awk -v p="\$PPID" '\$1 == p { n++ } END { print n + 0 }' >> '$b8_journal.fils'
+[ "\$(grep -c A '$b8_journal')" -ge 5 ] || exec '$reel' 0.05
+: > '$b8_journal.immobile'; i=0
+while [ ! -e '$b8_journal.feu' ]; do [ "\$i" -lt 2400 ] || { : > '$b8_journal.abandon'; exit 0; }; '$reel' 0.05; i=\$((i + 1)); done
 XEOF
-  b8_attendre 60 test -s "$B8_LOG.lancements" || { b8_arreter; echo "aucun lancement du script en échec"; return 1; }
-  local i=0 n max=0 debut fin vivante
-  debut="$(wc -l < "$B8_LOG.lancements" | tr -d ' ')"
-  while [ "$i" -lt 25 ]; do n="$(b8_enfants "$b8_pid")"; [ "$n" -le "$max" ] || max="$n"; i=$((i + 1)); sleep 0.2; done
-  fin="$(wc -l < "$B8_LOG.lancements" | tr -d ' ')"
-  kill -0 "$b8_pid" 2>/dev/null; vivante=$?
-  b8_arreter
-  [ "$vivante" -eq 0 ] || { echo "la boucle s'est arrêtée"; return 1; }
-  [ $((fin - debut)) -ge 2 ] && [ $((fin - debut)) -le 6 ] || { echo "$((fin - debut)) lancements en 5 s (attendu : 2 à 6, un par tour)"; return 1; }
-  [ "$max" -le 1 ] || { echo "jusqu'à $max processus fils de la boucle en même temps"; return 1; }
-  n="$(wc -l < "$B8_LOG.lancements" | tr -d ' ')"
+  chmod +x "$p/b8-bin/sleep"
+}
+b8_cinq_tours() { [ -e "$b8_journal.immobile" ] || [ "$(grep -c L "$b8_journal")" -ge 7 ] || ! kill -0 "$b8_pid" 2>/dev/null; } # 5e tour atteint, ou déjà trop de lancements
+b8_cs05_verdict() { # b8_cs05_verdict : état de la boucle immobile à son 5e tour
+  local suite n=5
+  kill -0 "$b8_pid" 2>/dev/null || { echo "la boucle s'est arrêtée"; return 1; }
+  suite="$(tr -d '\n' < "$b8_journal" | head -c 40)"
+  [ "$suite" = LALALALALA ] || { echo "lancements (L) et attentes (A) : $suite (attendu : LALALALALA, un lancement par tour)"; return 1; }
+  [ ! -e "$b8_journal.abandon" ] || { echo "le 5e tour a abandonné à sa limite de sécurité"; return 1; }
+  [ "$(sort -u "$b8_journal.fils")" = 1 ] || { echo "processus fils de la boucle par tour : $(tr '\n' ' ' < "$b8_journal.fils")(attendu : le seul « sleep »)"; return 1; }
   [ "$(b8_erreurs)" = "$n" ] || { echo "$(b8_erreurs) ligne(s) d'erreur de la boucle pour $n lancements"; return 1; }
   [ "$(grep -c . "$racine_tmp/b8.err")" = $((2 * n)) ] || { echo "sortie d'erreur de $(grep -c . "$racine_tmp/b8.err") lignes pour $n lancements (attendu : 2 par lancement)"; return 1; }
   [ "$(ls -A "$b8_d")" = d.html ] || { echo "autre fichier dans le dossier de sortie : $(ls -A "$b8_d" | tr '\n' ' ')"; return 1; }
 }
-verifier "cs05_échec immédiat permanent : un lancement et une ligne d'erreur par tour (au plus 6 en 5 tours), aucun processus accumulé, aucun fichier ajouté" 0 "" b8_cs05
+b8_cs05() { # b8_cs05 [bloque] [sondages de l'attente des 5 tours] : « bloque » : la génération en échec ne finit pas d'elle-même (cas CS-02)
+  local r=0 q
+  b8_depot; b8_dossier cs05; b8_tours; rm -f "$b8_journal" "$b8_journal".{immobile,feu,abandon,generation}
+  PATH="$p/b8-bin:$PATH" b8_lancer --sortie "$b8_page" --boucle 1
+  b8_attendre 600 test -s "$b8_page" || { b8_arreter; echo "préparation : aucune page produite à la limite de sécurité"; return 1; }
+  b8_remplacer_script <<'XEOF'
+#!/bin/sh
+echo L >> "$B8_LOG.lancements"
+echo "ECHEC-CS05 immédiat" >&2
+if [ -n "${B8_BLOQUE:-}" ] && [ ! -e "$B8_LOG.lancements.feu" ]; then
+  echo $$ > "$B8_LOG.lancements.generation"; i=0
+  while [ ! -e "$B8_LOG.lancements.feu" ] && [ "$i" -lt 2400 ]; do sleep 0.05; i=$((i + 1)); done
+fi
+exit 1
+XEOF
+  b8_attendre 600 test -s "$b8_journal" || { b8_arreter; echo "préparation : aucun lancement du script en échec à la limite de sécurité"; return 1; }
+  if b8_attendre "${1:-600}" b8_cinq_tours; then b8_cs05_verdict || r=1
+  else echo "limite de sécurité atteinte en attendant 5 tours de la boucle : $(tr -d '\n' < "$b8_journal")"; r=1; fi
+  b8_restants="$(b8_descendants "$b8_pid") $(cat "$b8_journal.generation" 2>/dev/null)"
+  b8_arreter; : > "$b8_journal.feu"
+  for q in $b8_restants; do attendre_securite "la fin du processus $q de la boucle" processus_fini "$q" || r=1; done
+  return "$r"
+}
+verifier "cs05_ca08_échec immédiat permanent : sur 5 tours, un lancement et une ligne d'erreur par tour (au plus 6), aucun processus accumulé, aucun fichier ajouté" 0 "" b8_cs05
+# cs02 (PRD 040) : une génération qui ne finit pas (limite des 5 tours abrégée ici) : le cas échoue en le disant, et ni boucle ni génération ne reste.
+b8_cs02_boucle() {
+  local sortie
+  B8_BLOQUE=1; export B8_BLOQUE
+  sortie="$(b8_cs05 10 2>&1)" && { unset B8_BLOQUE; echo "le cas réussit malgré la génération bloquée"; return 1; }
+  unset B8_BLOQUE
+  [ "$sortie" = "limite de sécurité atteinte en attendant 5 tours de la boucle : L" ] || { echo "sortie : $sortie"; return 1; }
+}
+verifier "cs02_boucle interrompue par sa limite de sécurité : le cas échoue en le disant, sans processus restant ni écriture hors du dossier temporaire" 0 "" b8_cs02_boucle
 
 echo
 fi
@@ -1610,6 +1661,7 @@ fi
 # PRD 008 / issue 008-03 : coût de la boucle (Git), documentation, version, inventaire des cas et non-régression.
 # Projet jetable et `git` de comptage pour CA-11 ; les autres cas lisent le dépôt (lire_depot) ; les comparaisons avec l'historique sont faites seulement avec Git.
 if section "dashboard.sh --boucle : coût Git, documentation, version, tests regroupés et non-régression (PRD 008, issue 008-03)" \
+  docs/prd/008-boucle-dashboard-code-a-jour.md \
   AGENTS.md docs/issues/008-03-cout-documentation-version.md factory/CHANGELOG.md factory/README.md factory/UPGRADE.md factory/VERSION \
   factory/assets/pico.classless.min.css factory/scripts factory/scripts/dashboard.sh factory/scripts/etat-issues.sh factory/scripts/lib-besoins.sh \
   factory/scripts/lib-config.sh factory/scripts/lib-constats.sh factory/scripts/lib-dependances.sh factory/scripts/lib-fusion.sh \
@@ -1636,7 +1688,7 @@ b3_boucle() { # b3_boucle <N> : N générations en boucle (git et sleep de compt
   : > "$racine_tmp/b3-git.log"; : > "$racine_tmp/b3-sleep.log"; rm -rf "$racine_tmp/b3-sortie"; mkdir "$racine_tmp/b3-sortie"
   avant="$(b3_etat)"
   PATH="$shim:$PATH" b8_lancer --sortie "$racine_tmp/b3-sortie/boucle.html" --boucle 1
-  b8_attendre 100 b3_au_moins "$n" || { b8_arreter; echo "moins de $n générations"; return 1; }
+  b8_attendre 600 b3_au_moins "$n" || { b8_arreter; echo "moins de $n générations"; return 1; }
   b8_arreter
   [ "$(b3_attentes)" = "$n" ] || { echo "$(b3_attentes) attentes au lieu de $n : la boucle a commencé un tour de plus"; return 1; }
   b3_appels="$(wc -l < "$racine_tmp/b3-git.log" | tr -d ' ')"; apres="$(b3_etat)"
@@ -1703,11 +1755,34 @@ b3_entete_suite="$(lire_suite_depot "$depot" | head -n 60)"
 for b3_e in GIT_CONFIG_GLOBAL GIT_CONFIG_SYSTEM HOME; do
   verifier "ca14_$b3_e isolé en tête de la suite (aucune configuration de l'utilisateur lue)" 0 "" b3_motif "$b3_entete_suite" "^export (.* )?$b3_e="
 done
-# Le seul « sleep 30 » est celui du contrôle de statuts doublé de ca09 (B8_LENT) : il est tué par le signal que le cas envoie, il n'est jamais attendu jusqu'au bout.
-verifier "ca14_durées bornées : toute boucle valide est lancée à 1 s, aucun sondage au-delà de 100 fois 0,2 s, aucune attente de 30 s" 0 "" bash -c '
-  ! grep -E -e "--boucle [0-9]+" <<<"$1" | grep -vE -e "--boucle (1|0|abc)( |$|\")" | grep -q . || { echo "boucle à plus de 1 s"; exit 1; }
-  ! grep -oE "b8_attendre [0-9]+" <<<"$1" | awk "\$2 > 100 { f = 1 } END { exit !f }" || { echo "sondage trop long"; exit 1; }
-  ! grep -v "B8_LENT" <<<"$1" | grep -qE "sleep [0-9]*[3-9][0-9]\b" || { echo "sleep de 30 s ou plus"; exit 1; }' _ "$b3_cas"
+# PRD 008 CA-14, réécrit par le PRD 040 (CA-16) : aucun cas qui réussit n'attend 30 s. Un sondage ou une boucle de 30 s ou plus n'est accepté que comme limite de sécurité
+# (au moins 120 s, soit 600 sondages de 0,2 s) dont l'expiration fait échouer le cas ; ni pause fixe ni boucle comptée de 30 s ou plus.
+# Aucune exception : le contrôle de statuts doublé de ca09 (B8_LENT) attend un feu vert du cas, avec une trace d'abandon.
+b3_attentes_bornees() { # b3_attentes_bornees <texte des cas> : faux, avec la ligne en cause, à la première attente refusée
+  printf '%s\n' "$1" | LC_ALL=C awk '
+    function refus(raison) { print raison " : " substr($0, 1, 160); exit 1 }
+    /^[ \t]*#/ { next }
+    /--boucle [0-9]+/ { l = $0; while (match(l, /--boucle [0-9]+/)) { if (substr(l, RSTART + 9, RLENGTH - 9) + 0 > 1) refus("boucle à plus de 1 s"); l = substr(l, RSTART + RLENGTH) } }
+    { l = $0; while (match(l, /sleep [0-9]+(\.[0-9]+)?/)) { if (substr(l, RSTART + 6, RLENGTH - 6) + 0 >= 30) refus("pause de 30 s ou plus"); l = substr(l, RSTART + RLENGTH) } }
+    /while \[ "\$[a-z]+" -lt [0-9]+ \]/ && /sleep [0-9]/ {
+      match($0, /-lt [0-9]+/); n = substr($0, RSTART + 4, RLENGTH - 4); match($0, /sleep [0-9.]+/); if (n * substr($0, RSTART + 6, RLENGTH - 6) >= 30) refus("boucle comptée de 30 s ou plus") }
+    match($0, /b8_attendre [0-9]+/) {
+      n = substr($0, RSTART + 12, RLENGTH - 12) + 0
+      if (n >= 150 && n < 600) refus("sondage de 30 s ou plus sous la limite de sécurité de 120 s")
+      if ($0 !~ /\|\|[ \t]*(\{.*)?return 1/ && $0 !~ /; local r=\$\?/) refus("attente dont l\047expiration ne fait pas échouer le cas")
+    }'
+}
+verifier "ca14_ca16_durées bornées : toute boucle valide est lancée à 1 s, aucun cas qui réussit n'attend 30 s" 0 "" b3_attentes_bornees "$b3_cas"
+# ca16 : le contrôle lui-même, sur des lignes écrites pour lui (les mots sont dans des variables pour ne pas être pris pour des attentes de cette section)
+b3_a8=b8_attendre; b3_s=sleep; b3_w=while; b3_b=--boucle
+verifier "ca16_une limite de sécurité d'au moins 120 s dont l'expiration fait échouer le cas est acceptée" 0 "" b3_attentes_bornees "  $b3_a8 600 test -s x || { echo non; return 1; }"
+for b3_m in "  $b3_s 30" "  $b3_s 120" "  $b3_a8 150 test -s x || return 1" "  $b3_a8 599 test -s x || return 1" "  $b3_a8 600 false || true" "  $b3_a8 600 false; true" \
+  "  $b3_w [ \"\$i\" -lt 150 ]; do i=\$((i + 1)); $b3_s 0.2; done" "  scripts/dashboard.sh $b3_b 30"; do
+  verifier "ca16_un cas réussi qui peut attendre 30 s est refusé : $b3_m" 1 "" b3_attentes_bornees "$b3_m"
+done
+b3_prd="$(lire_depot "$depot" docs/prd/008-boucle-dashboard-code-a-jour.md | grep '^- \*\*CA-14\*\*')"
+verifier "ca16_PRD 008 CA-14 : le texte dit « aucun cas qui réussit n'attend 30 s »" 0 "" b3_a "$b3_prd" "aucun cas qui réussit n'attend 30 s"
+verifier "ca16_PRD 008 CA-14 : l'ancien « aucun cas n'attend 30 s » a disparu" 1 "" b3_a "$b3_prd" "aucun cas n'attend 30 s"
 
 # ca15 : la liste des cas de lecture de textes qui citaient l'ancienne phrase est justifiée dans l'issue, et plus aucun cas ne la cite.
 b3_issue="$(lire_depot "$depot" docs/issues/008-03-cout-documentation-version.md)"
@@ -1868,7 +1943,7 @@ bs_depot
 dd_65="$(seq -f 'X-%02g' 1 65 | paste -sd, - | sed 's/,/, /g')"
 { a18_ligne F-01 "En cours" 'F-02, F-99'; a18_ligne F-02 "À faire" '-'; a18_ligne F-03 "À faire" 'F-04'; a18_ligne F-04 "À faire" 'F-03'; a18_ligne F-05 "À faire" "$dd_65"; } | dp_backlog
 bs_issue 011-71 "En cours" F-01 feat/b
-perl -e 'alarm 60; exec @ARGV' scripts/dashboard.sh --sortie "$racine_tmp/dd.html" > "$racine_tmp/dd.out" 2> "$racine_tmp/dd.err"; dd_code=$?
+perl -e 'alarm 120; exec @ARGV' scripts/dashboard.sh --sortie "$racine_tmp/dd.html" > "$racine_tmp/dd.out" 2> "$racine_tmp/dd.err"; dd_code=$?
 d5_section "$racine_tmp/dd.html" > "$racine_tmp/dd.section"
 verifier "ca18_section_de_controle : chaque E15 (inconnu, cycle, plus de 64) et l'A18, code et texte exacts de RG-18, dans la section « Contrôle des statuts »" 0 "" ro_contient "$racine_tmp/dd.section" \
   "ERREUR E15 besoin F-01 : dépend de « F-99 », besoin inconnu du backlog" "ERREUR E15 besoin F-03 : dépendance en cycle (F-03, F-04)" "ERREUR E15 besoin F-04 : dépendance en cycle (F-03, F-04)" \
@@ -2092,7 +2167,7 @@ verifier "ca08_impression : la feuille d'impression redonne au titre en dépasse
 cl_refus() { # cl_refus <clé> <valeur> [--boucle 1]
   local cle="$1" valeur="$2"; shift 2
   cl_projet 1 0 0 || return 1
-  env "FACTORY_$cle=$valeur" perl -e 'alarm 20; exec @ARGV' scripts/dashboard.sh "$@" > "$racine_tmp/cl.out" 2> "$racine_tmp/cl.err"; local code=$?
+  env "FACTORY_$cle=$valeur" perl -e 'alarm 120; exec @ARGV' scripts/dashboard.sh "$@" > "$racine_tmp/cl.out" 2> "$racine_tmp/cl.err"; local code=$?
   [ "$code" -eq 64 ] || { echo "code $code au lieu de 64"; return 1; }
   [ ! -s "$racine_tmp/cl.out" ] || { echo "sortie standard : $(head -c 200 "$racine_tmp/cl.out")"; return 1; }
   [ "$(cat "$racine_tmp/cl.err")" = "$cle invalide : entier entre 0 et 999 attendu (voir .factory.conf, .factory.local.conf, FACTORY_$cle)." ] || { echo "message : $(head -c 300 "$racine_tmp/cl.err")"; return 1; }
@@ -2104,19 +2179,21 @@ for cle in $cl_cles; do
   done
   verifier "ca09_${cle}_« trois »_refusée_au_démarrage_de_--boucle_64_aucune_page" 0 "" cl_refus "$cle" trois --boucle 1
 done
+cl_erreurs_64_au_moins() { test "$(grep -c 'Génération en erreur (code 64)' "$racine_tmp/b8.err")" -ge "$1"; } # le nombre d'essais en erreur de la boucle, relu à chaque sondage (un nouvel essai a eu lieu)
 cl_page_inchangee() { [ "$(cksum < dashboard.html)" = "$cl_empreinte" ]; }
 cl_boucle() {
   cl_projet 1 0 0 || return 1
   b8_lancer --boucle 1
-  b8_attendre 60 test -s dashboard.html || { b8_arreter; echo "aucune page produite"; return 1; }
+  b8_attendre 600 test -s dashboard.html || { b8_arreter; echo "aucune page produite"; return 1; }
   printf 'WIP_LIMIT_ISSUES_IN_REVIEW=trois\n' > .factory.conf
-  b8_attendre 60 grep -q 'Génération en erreur (code 64)' "$racine_tmp/b8.err" || { b8_arreter; echo "aucune génération en erreur"; return 1; }
-  cl_empreinte="$(cksum < dashboard.html)"; sleep 2.5
+  b8_attendre 600 grep -q 'Génération en erreur (code 64)' "$racine_tmp/b8.err" || { b8_arreter; echo "aucune génération en erreur"; return 1; }
+  cl_empreinte="$(cksum < dashboard.html)"
+  b8_attendre 600 cl_erreurs_64_au_moins 2 || { b8_arreter; echo "la boucle ne réessaie pas après l'erreur"; return 1; }
   kill -0 "$b8_pid" 2>/dev/null || { b8_arreter; echo "la boucle s'est arrêtée"; return 1; }
   cl_page_inchangee || { b8_arreter; echo "la page précédente n'est pas intacte"; return 1; }
   grep -Fx 'WIP_LIMIT_ISSUES_IN_REVIEW invalide : entier entre 0 et 999 attendu (voir .factory.conf, .factory.local.conf, FACTORY_WIP_LIMIT_ISSUES_IN_REVIEW).' "$racine_tmp/b8.err" > /dev/null || { b8_arreter; echo "ligne de RG-02 absente"; return 1; }
   printf 'WIP_LIMIT_ISSUES_IN_REVIEW=3\n' > .factory.conf
-  b8_attendre 60 eval '! cl_page_inchangee' || { b8_arreter; echo "la boucle n'a pas réussi après correction"; return 1; }
+  b8_attendre 600 eval '! cl_page_inchangee' || { b8_arreter; echo "la boucle n'a pas réussi après correction"; return 1; }
   b8_arreter
 }
 verifier "ca09_boucle : clé rendue invalide = génération en erreur (64), page précédente intacte, boucle vivante, puis réussite dès que la clé est corrigée" 0 "" cl_boucle
@@ -2164,7 +2241,7 @@ ag_bornes() { case "$1" in HISTORY_DAYS) echo "1 et 3650" ;; HISTORY_COMMITS) ec
 ag_lancer() { # ag_lancer <clé> <valeur> [--boucle 1] : dashboard avec la clé en variable d'environnement ; ag_code, ag.out, ag.err
   local cle="$1" valeur="$2"; shift 2
   rm -f "$racine_tmp/ag.html" marque
-  env "FACTORY_$cle=$valeur" perl -e 'alarm 20; exec @ARGV' scripts/dashboard.sh --sortie "$racine_tmp/ag.html" "$@" > "$racine_tmp/ag.out" 2> "$racine_tmp/ag.err"; ag_code=$?
+  env "FACTORY_$cle=$valeur" perl -e 'alarm 120; exec @ARGV' scripts/dashboard.sh --sortie "$racine_tmp/ag.html" "$@" > "$racine_tmp/ag.out" 2> "$racine_tmp/ag.err"; ag_code=$?
 }
 ag_refuse() { # ag_refuse <clé> <valeur> [--boucle 1] : code 64, la ligne de RG-02 avec les bornes de la clé, rien sur la sortie standard, aucune page, aucun fichier « marque »
   local cle="$1" b
@@ -2460,8 +2537,8 @@ ag_cs05() { # ag_cs05 <clé> <conf|local|env> <valeur> [--boucle 1] : code 64, l
   b="$(ag_bornes "$cle")"
   rm -f .factory.conf .factory.local.conf marque "$racine_tmp/ag.html"; : > "$racine_tmp/ag-git.log"
   case "$source" in conf) printf '%s=%s\n' "$cle" "$valeur" > .factory.conf ;; local) printf '%s=%s\n' "$cle" "$valeur" > .factory.local.conf ;; esac
-  if [ "$source" = env ]; then env "FACTORY_$cle=$valeur" PATH="$racine_tmp/ag-git:$PATH" perl -e 'alarm 20; exec @ARGV' scripts/dashboard.sh --sortie "$racine_tmp/ag.html" "$@" > "$racine_tmp/ag.out" 2> "$racine_tmp/ag.err"
-  else PATH="$racine_tmp/ag-git:$PATH" perl -e 'alarm 20; exec @ARGV' scripts/dashboard.sh --sortie "$racine_tmp/ag.html" "$@" > "$racine_tmp/ag.out" 2> "$racine_tmp/ag.err"; fi
+  if [ "$source" = env ]; then env "FACTORY_$cle=$valeur" PATH="$racine_tmp/ag-git:$PATH" perl -e 'alarm 120; exec @ARGV' scripts/dashboard.sh --sortie "$racine_tmp/ag.html" "$@" > "$racine_tmp/ag.out" 2> "$racine_tmp/ag.err"
+  else PATH="$racine_tmp/ag-git:$PATH" perl -e 'alarm 120; exec @ARGV' scripts/dashboard.sh --sortie "$racine_tmp/ag.html" "$@" > "$racine_tmp/ag.out" 2> "$racine_tmp/ag.err"; fi
   ag_code=$?; rm -f .factory.conf .factory.local.conf
   [ "$ag_code" -eq 64 ] || { echo "code $ag_code au lieu de 64"; return 1; }
   [ ! -s "$racine_tmp/ag.out" ] || { echo "sortie standard : $(head -c 200 "$racine_tmp/ag.out")"; return 1; }

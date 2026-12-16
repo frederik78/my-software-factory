@@ -72,7 +72,8 @@ CONTAINER_SUITE=no
 CONTAINER_SUITE_CPUS=4
 CONTAINER_SUITE_MEMORY=3g
 CONTAINER_SUITE_TIMEOUT=60
-CONTAINER_SUITE_ENGINE=auto" scripts/config-factory.sh
+CONTAINER_SUITE_ENGINE=auto
+CONTAINER_SUITE_MAX=2" scripts/config-factory.sh
 verifier "option inconnue = 64 et usage" 64 "^Usage" scripts/config-factory.sh --bidon
 printf 'NOTIFICATION_RECIPIENT=commun@example.com\nNOTIFICATION_COMMAND=sendmail -oi\n' >> .factory.conf; printf 'NOTIFICATION_RECIPIENT=\n' > .factory.local.conf
 out="$(scripts/config-factory.sh)"; printf '%s\n' "$out" | grep_entier -x 'NOTIFICATION_RECIPIENT=' && ok "valeur vide dans .factory.local.conf : efface la valeur de .factory.conf (désactivation locale)" || ko "valeur vide locale prioritaire" "$(scripts/config-factory.sh | tr '\n' '|')"
@@ -331,7 +332,8 @@ CONTAINER_SUITE=no
 CONTAINER_SUITE_CPUS=4
 CONTAINER_SUITE_MEMORY=3g
 CONTAINER_SUITE_TIMEOUT=60
-CONTAINER_SUITE_ENGINE=auto" # REUSE_SUITE_RESULT : clé ajoutée par le PRD 013 (013-02), dernière de la liste
+CONTAINER_SUITE_ENGINE=auto
+CONTAINER_SUITE_MAX=2" # REUSE_SUITE_RESULT : clé ajoutée par le PRD 013 (013-02), dernière de la liste
 liste_sans_nouvelles() { scripts/config-factory.sh | grep -v -x -e 'CLEANUP_AFTER_MERGE=.*' -e 'AUTO_CLOSE_NEED=.*' -e 'AUTO_START=.*'; }
 verifier_exact "ca03_sans option, sans clé : les autres lignes sont celles d'avant, dans le même ordre" 0 "$ancienne_liste" liste_sans_nouvelles
 verifier_exact "ca03_sans option, sans clé : CLEANUP_AFTER_MERGE=no, AUTO_CLOSE_NEED=no, AUTO_START=no" 0 "AUTO_CLOSE_NEED=no
@@ -785,17 +787,19 @@ done
 
 # CA-11 : la liste sans option, et les deux options suivies d'un argument
 sc_liste() { scripts/config-factory.sh | grep '^CONTAINER_SUITE'; }
-verifier_exact "ca11_liste sans option, sans clé : les cinq clés à leurs défauts (no, 4, 3g, 60, auto)" 0 "CONTAINER_SUITE=no
+verifier_exact "ca11_liste sans option, sans clé : les six clés à leurs défauts (no, 4, 3g, 60, auto, 2)" 0 "CONTAINER_SUITE=no
 CONTAINER_SUITE_CPUS=4
 CONTAINER_SUITE_MEMORY=3g
 CONTAINER_SUITE_TIMEOUT=60
-CONTAINER_SUITE_ENGINE=auto" sc_liste
+CONTAINER_SUITE_ENGINE=auto
+CONTAINER_SUITE_MAX=2" sc_liste
 printf 'CONTAINER_SUITE=yes\nCONTAINER_SUITE_CPUS=2\nCONTAINER_SUITE_MEMORY=1g\n' > .factory.conf; printf 'CONTAINER_SUITE_TIMEOUT=30\n' > .factory.local.conf
 verifier_exact "ca11_liste sans option : les cinq clés avec leurs valeurs lues (fichiers et variable)" 0 "CONTAINER_SUITE=yes
 CONTAINER_SUITE_CPUS=2
 CONTAINER_SUITE_MEMORY=1g
 CONTAINER_SUITE_TIMEOUT=30
-CONTAINER_SUITE_ENGINE=podman" env FACTORY_CONTAINER_SUITE_ENGINE=podman sh -c 'scripts/config-factory.sh | grep "^CONTAINER_SUITE"'
+CONTAINER_SUITE_ENGINE=podman
+CONTAINER_SUITE_MAX=2" env FACTORY_CONTAINER_SUITE_ENGINE=podman sh -c 'scripts/config-factory.sh | grep "^CONTAINER_SUITE"'
 rm -f .factory.conf .factory.local.conf
 for option in --suite-conteneur --moteur-conteneur; do
   verifier "ca11_$option suivie d'un argument : usage, code 64" 64 "^Usage : .*--suite-conteneur" scripts/config-factory.sh "$option" x
@@ -902,6 +906,73 @@ sc_isolee() { # sc_isolee <clé> : les lignes « unset » de lib/entete.sh retir
 for cle in $(scripts/config-factory.sh | sed -n 's/^\(CONTAINER_SUITE[A-Z_]*\)=.*/\1/p'); do
   verifier "ca10_la suite retire FACTORY_$cle de l'environnement appelant" 0 "" sc_isolee "$cle"
 done
+fi
+
+if section "PRD 041 / issue 041-01 : CONTAINER_SUITE_MAX, lecture, priorité et validation (CA-01 à CA-04, CS-01)" \
+  factory/scripts/config-factory.sh factory/scripts/lib-config.sh scripts/config-factory.sh factory/scripts/tests/lib/entete.sh; then
+p="$(nouveau_projet)"; cd "$p" || exit 1
+cm_bin="$(mktemp -d "$racine_tmp/moteurs.XXXXXX")"; faux_moteur "$cm_bin/docker"; faux_moteur "$cm_bin/podman"; export FAUX_JOURNAL="$cm_bin/appels"
+cm_message="CONTAINER_SUITE_MAX invalide : entier de 1 à 3 attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_MAX)."
+cm_lire() { # cm_lire <option> [VARIABLE=valeur...] : code, sortie standard et sortie d'erreur dans cm-out et cm-err
+  local option="$1"; shift
+  env "PATH=$cm_bin:$PATH" ${1+"$@"} scripts/config-factory.sh ${option:+"$option"} > "$p/cm-out" 2> "$p/cm-err"; cm_code=$?
+}
+cm_valeur() { # cm_valeur <attendue> [VARIABLE=valeur...] : la ligne CONTAINER_SUITE_MAX de la liste
+  local attendue="$1"; shift; cm_lire "" ${1+"$@"}
+  [ "$cm_code" -eq 0 ] && [ "$(grep '^CONTAINER_SUITE_MAX=' "$p/cm-out")" = "CONTAINER_SUITE_MAX=$attendue" ] && return 0
+  echo "code $cm_code ; $(grep '^CONTAINER_SUITE_MAX' "$p/cm-out") ; $(head -c 200 "$p/cm-err")"; return 1
+}
+cm_refus() { # cm_refus [VARIABLE=valeur...] : 64, message exact seul, rien sur la sortie standard, moteur non appelé, pas de « marque »
+  local option
+  for option in "" --suite-conteneur --moteur-conteneur; do
+    : > "$FAUX_JOURNAL"; cm_lire "$option" ${1+"$@"}
+    [ "$cm_code" -eq 64 ] && [ ! -s "$p/cm-out" ] && [ "$(cat "$p/cm-err")" = "$cm_message" ] && [ ! -s "$FAUX_JOURNAL" ] && [ ! -e marque ] && continue
+    echo "option « $option » : code $cm_code ; $(head -c 200 "$p/cm-out") ; $(head -c 300 "$p/cm-err")"; return 1
+  done
+}
+cm_long="$(awk 'BEGIN { for (i = 0; i < 100000; i++) printf "a" }')"
+
+# CA-01
+verifier "ca01_sans la clé : CONTAINER_SUITE_MAX=2" 0 "" cm_valeur 2
+for v in 1 2 3; do
+  printf 'CONTAINER_SUITE_MAX=%s\n' "$v" > .factory.conf
+  verifier "ca01_CONTAINER_SUITE_MAX=$v dans .factory.conf : $v" 0 "" cm_valeur "$v"
+done
+verifier_exact "ca01_les cinq autres clés CONTAINER_SUITE* s'affichent comme avant, la nouvelle en dernier" 0 "CONTAINER_SUITE=no
+CONTAINER_SUITE_CPUS=4
+CONTAINER_SUITE_MEMORY=3g
+CONTAINER_SUITE_TIMEOUT=60
+CONTAINER_SUITE_ENGINE=auto
+CONTAINER_SUITE_MAX=3" sh -c 'scripts/config-factory.sh | grep "^CONTAINER_SUITE"'
+rm -f .factory.conf
+
+# CA-02
+printf 'CONTAINER_SUITE_MAX=3\n' > .factory.conf; printf 'CONTAINER_SUITE_MAX=1\n' > .factory.local.conf
+verifier "ca02_.factory.local.conf (1) l'emporte sur .factory.conf (3)" 0 "" cm_valeur 1
+verifier "ca02_FACTORY_CONTAINER_SUITE_MAX=2 l'emporte sur les deux fichiers" 0 "" cm_valeur 2 FACTORY_CONTAINER_SUITE_MAX=2
+verifier "ca02_FACTORY_CONTAINER_SUITE_MAX présente et vide : 64, message sans valeur" 0 "" cm_refus FACTORY_CONTAINER_SUITE_MAX=
+rm -f .factory.local.conf; printf 'CONTAINER_SUITE_MAX=1\nCONTAINER_SUITE_MAX=3\n' > .factory.conf
+verifier "ca02_deux lignes de la clé : la dernière l'emporte (1 puis 3)" 0 "" cm_valeur 3
+printf 'CONTAINER_SUITE_MAX=3\nCONTAINER_SUITE_MAX=1\n' > .factory.local.conf
+verifier "ca02_deux lignes de la clé : la dernière l'emporte (3 puis 1, .factory.local.conf)" 0 "" cm_valeur 1
+rm -f .factory.conf .factory.local.conf
+
+# CA-03 et CS-01 : valeurs invalides et hostiles, par la variable, puis dans chaque fichier
+for v in 0 4 02 2.5 -1 +2 '2 ' ' 2' deux '' $'2\n2' "$cm_long" '2;touch marque' '$(touch marque)' '`touch marque`' '*' --help '3 3'; do
+  nom="$(printf '%s' "${v:0:20}" | tr '\n' '~')"
+  verifier "ca03_cs01_FACTORY_CONTAINER_SUITE_MAX=« $nom » : 64, message sans la valeur, rien exécuté, moteur non appelé (les trois lectures)" 0 "" cm_refus "FACTORY_CONTAINER_SUITE_MAX=$v"
+done
+for v in 0 4 02 2.5 -1 +2 deux '' "$cm_long" '2;touch marque' '$(touch marque)' '`touch marque`' '*' --help '3 3'; do
+  for mode in .factory.conf .factory.local.conf; do
+    printf 'CONTAINER_SUITE_MAX=%s\n' "$v" > "$mode"
+    verifier "ca03_cs01_« $(printf '%s' "${v:0:20}") » dans $mode : 64, message sans la valeur, moteur non appelé" 0 "" cm_refus
+    rm -f "$mode"
+  done
+done
+for v in 1 2 3; do verifier "ca03_FACTORY_CONTAINER_SUITE_MAX=$v : les trois lectures réussissent" 0 "" sh -c 'for o in "" --suite-conteneur --moteur-conteneur; do env FACTORY_CONTAINER_SUITE_MAX="$1" scripts/config-factory.sh $o >/dev/null || exit 1; done' sh "$v"; done
+
+# Isolement de la suite : une variable FACTORY_CONTAINER_SUITE_MAX du poste ne doit pas fausser les cas
+verifier "ca01_la suite retire FACTORY_CONTAINER_SUITE_MAX de l'environnement appelant" 0 "" env FACTORY_CONTAINER_SUITE_MAX=x bash -c 'eval "$(grep "^unset FACTORY_" "$1")"; [ -z "${FACTORY_CONTAINER_SUITE_MAX+x}" ]' sh "$ici/lib/entete.sh"
 fi
 
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

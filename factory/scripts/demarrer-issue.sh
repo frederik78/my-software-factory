@@ -56,12 +56,16 @@ esac
 # Dépendances : statuts du tableau de etat-issues.sh (statut local : « Fait » ici = fusionné dans le dossier de develop). Colonnes lues depuis la droite : Dépend de, Statut.
 tableau="$("$dossier_scripts/etat-issues.sh" 2>/dev/null)" || refus "issue non démarrable (etat-issues.sh ne rend pas l'état des issues)"
 dependances="$(issue_liste "$fichier" depend_de)"
-while IFS= read -r dep; do
+# Découpage par expansion, dans ce shell : une here-string dont le fichier temporaire ne peut pas être créé sauterait la boucle, donc le contrôle.
+reste="$dependances"
+while [ -n "$reste" ]; do
+  dep="${reste%%$'\n'*}"
+  case "$reste" in *$'\n'*) reste="${reste#*$'\n'}" ;; *) reste="" ;; esac
   [ -n "$dep" ] || continue
   etat_dep="$(printf '%s\n' "$tableau" | awk -F'|' -v id="$dep" '{ g = $2; gsub(/^ +| +$/, "", g); if (g == id) { s = $(NF - 3); gsub(/^ +| +$/, "", s); print s; exit } }')"
   [ -n "$etat_dep" ] || refus "issue non démarrable (dépendance $dep introuvable)"
   [ "$etat_dep" = "Fait" ] || refus "issue non démarrable (dépendance $dep : statut $etat_dep, attendu : Fait et fusionnée dans develop)"
-done <<< "$dependances"
+done
 
 # Retour à l'état d'avant : retire les dossiers et les branches apparus depuis le relevé, sans --force.
 branches_avant="$(git for-each-ref --format='%(refname)' refs/heads)"
@@ -69,7 +73,7 @@ retour_arriere() {
   local ref nom dossier_r
   while IFS= read -r ref; do
     [ -n "$ref" ] || continue
-    printf '%s\n' "$branches_avant" | grep -qxF -- "$ref" && continue
+    case $'\n'"$branches_avant"$'\n' in *$'\n'"$ref"$'\n'*) continue ;; esac # ni tube ni fichier temporaire : un échec de l'un ferait supprimer une branche existante
     nom="${ref#refs/heads/}"
     dossier_r="$(dossier_de_branche "$nom")"
     if [ -n "$dossier_r" ]; then git worktree remove "$dossier_r" >/dev/null 2>&1 || echo "Retour à l'état d'avant incomplet : dossier non retiré ($(printf '%s' "$dossier_r" | neutraliser))."; fi

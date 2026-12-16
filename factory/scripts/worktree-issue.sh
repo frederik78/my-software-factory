@@ -22,6 +22,16 @@
 # Protection : nettoyer refuse toujours `main`, `master` et `develop`, même avec --force (champ `branche:` hostile, quelle que soit la casse ; tout nom hors ASCII `[A-Za-z0-9._/-]` aussi),
 #   refuse un dossier cible où l'une d'elles (ou un nom hors ASCII) est active, et refuse d'être lancé depuis le dossier de l'issue (code 1, rien supprimé) ;
 #   creer refuse de même `main`, `master` et `develop` quelle que soit la casse, et tout nom hors ASCII (code 1, rien créé ni déplacé : sous APFS, `MASTER` ou `maſter` désigne `master`).
+# Refus (code 1, rien n'est créé, déplacé ni supprimé, même avec --force) ; les messages ne recopient pas le champ `branche:` :
+#   - creer : une branche locale existante ne diffère de celle de l'issue que par la casse (la branche exacte existante garde « existe déjà ») ;
+#   - nettoyer : seule une branche qui n'en diffère que par la casse existe ;
+#   - creer et nettoyer : le dossier cible est un lien symbolique (même pendant) ;
+#   - nettoyer : un worktree détaché est enregistré sous un autre chemin que le dossier attendu.
+# Un champ `branche:` qui commence par `refs/` ou `heads/` (casse ignorée) est invalide (code 64).
+# Fusion vue sur origin : un système de fichiers peut confondre `origin/MASTER` ou `origin/maſter` avec `origin/master` ; nettoyer ne lit origin/<base> qu'après un fetch de cette seule branche, réécrite avec le commit reçu ;
+#   distant injoignable ou branche absente du distant : aucune conclusion à partir d'origin. Une base locale (develop, ou main et master sans origin/HEAD) reste lue ; quand la base est « origin/… » (origin/develop sans develop locale, ou la branche d'origin/HEAD), il faut le réseau ou --force.
+#   Une base « origin/… » qui imite main, master ou develop (casse, ſ, ﬅ, ﬆ), par exemple une branche par défaut `Master`, `Main` ou `Develop`, n'est jamais lue : seul --force passe.
+# Limite : une branche locale existante au nom hors ASCII que le système de fichiers confond avec un nom ASCII (`feat/ſy` et `feat/sy` sous APFS) n'est pas détectée.
 # Limite : `nettoyer --branche` lancé depuis un HEAD qui ne contient pas la branche supprime le dossier, puis échoue (code 1) et laisse la branche : lancez-le sur la branche où la fusion a eu lieu.
 # Code de sortie : 0 ; 1 si l'opération est refusée ; 64 en cas d'erreur d'usage.
 set -uo pipefail
@@ -32,7 +42,7 @@ cd "$racine" || exit 1
 # shellcheck source=lib-issues.sh
 . "$(dirname "$0")/lib-issues.sh"
 
-usage() { sed -n 2,26p "$0" | sed 's/^# \{0,1\}//' >&2; exit 64; }
+usage() { sed -n 2,36p "$0" | sed 's/^# \{0,1\}//' >&2; exit 64; }
 if [ "${1:-}" = "initialiser" ]; then
   [ $# -eq 3 ] || usage
   absolu() { case "$1" in /*) printf '%s' "$1" ;; *) printf '%s/%s' "$dossier_appel" "$1" ;; esac; }
@@ -68,19 +78,6 @@ git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "Pas un dépôt Gi
 
 commande="${1:-}"; [ -n "$commande" ] || usage
 shift
-
-base_par_defaut() {
-  local ref
-  # Modèle de branches : develop est la base des branches de travail (main ne reçoit que les releases).
-  if git show-ref --verify --quiet refs/heads/develop; then echo develop; return; fi
-  if git show-ref --verify --quiet refs/remotes/origin/develop; then echo origin/develop; return; fi
-  ref="$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || true)"
-  if [ -n "$ref" ]; then echo "$ref"; return; fi
-  for ref in main master; do
-    if git show-ref --verify --quiet "refs/heads/$ref"; then echo "$ref"; return; fi
-  done
-  return 1
-}
 
 branche_de() { # branche_de <id> : champ « branche » de l'issue, sinon feat/<nom du fichier d'issue> ; code 1 = introuvable, 2 = branche invalide
   local f b
@@ -121,6 +118,30 @@ mise_a_jour() { # fetch si possible, sans bloquer hors réseau
   GIT_TERMINAL_PROMPT=0 git fetch -q origin 2>/dev/null || echo "Avertissement : fetch impossible, références distantes peut-être anciennes." >&2
 }
 
+# Un nom qui n'est pas exactement main, master ou develop mais que le système de fichiers peut confondre avec l'un d'eux : casse, et les trois caractères
+# qu'APFS tient pour des lettres ASCII de ces noms (ſ, ﬅ, ﬆ ; mesuré sur tout Unicode). Les autres noms accentués n'imitent rien.
+imite_base_protegee() { # imite_base_protegee <nom>
+  case "$1" in main|master|develop) return 1 ;; esac
+  local n="${1//ſ/s}"
+  n="${n//ﬅ/st}"
+  branche_protegee "${n//ﬆ/st}"
+}
+
+# Sur un système de fichiers qui confond MASTER (ou maſter) avec master, le fetch écrit refs/remotes/origin/MASTER, qui se lit ensuite comme origin/master (PRD 027, RG-13, mesuré).
+# Le contrôle de fusion refait donc le fetch de la seule branche et réécrit origin/<nom> avec le commit reçu : git, qui croit la référence à jour, ne le ferait pas seul.
+# Le commit est reçu dans une référence propre à ce processus et la fusion se juge sur lui : FETCH_HEAD comme origin/<nom> peuvent être réécrits
+# par un fetch concurrent (IDE, autre session). Le corps est un sous-shell : la référence temporaire est supprimée même s'il est arrêté.
+base_distante_recue() ( # base_distante_recue <nom> : affiche le commit de la branche <nom> du distant et en réécrit origin/<nom> ; code 1 si elle n'est pas reçue
+  # Une imitation, par exemple visée par origin/HEAD, n'est jamais une base de fusion.
+  imite_base_protegee "$1" && exit 1
+  temporaire="refs/factory/nettoyer-$$"
+  trap 'git update-ref -d "$temporaire" 2>/dev/null' EXIT
+  GIT_TERMINAL_PROMPT=0 git fetch -q --no-tags origin "+refs/heads/$1:$temporaire" 2>/dev/null || exit 1
+  recu="$(git rev-parse -q --verify "$temporaire^{commit}")" || exit 1
+  git update-ref --no-deref "refs/remotes/origin/$1" "$recu" 2>/dev/null
+  printf '%s' "$recu"
+)
+
 avertir_retard() { # avertir_retard <branche locale>
   local retard
   git show-ref --verify --quiet "refs/heads/$1" && git show-ref --verify --quiet "refs/remotes/origin/$1" || return 0
@@ -141,7 +162,9 @@ branche_protegee() { # branche_protegee <branche> : code 0 si c'est main, master
 # APFS confond aussi des lettres hors ASCII avec leur forme ASCII (« maſter », U+017F, ou la ligature « maﬆer » désignent le fichier de `master`) :
 # creer et nettoyer n'acceptent que des noms ASCII, comparés octet par octet (locale C), plutôt qu'une liste d'équivalences Unicode toujours incomplète.
 branche_ascii() { # branche_ascii <branche> : code 0 si le nom n'a que des caractères [A-Za-z0-9._/-]
-  ! printf '%s' "$1" | LC_ALL=C grep -q '[^A-Za-z0-9._/-]'
+  local LC_ALL=C # case, sans tube ni fichier temporaire : un échec de l'un ferait accepter le nom
+  case "$1" in *[!A-Za-z0-9._/-]*) return 1 ;; esac
+  return 0
 }
 
 dossier_sur_branche_protegee() { # dossier_sur_branche_protegee <dossier> : code 0 si un worktree de ce dossier (même inode) a une branche protégée, ou hors ASCII, active
@@ -169,6 +192,96 @@ etat_branche() { # etat_branche <branche> : code 0 = la branche exacte existe, 1
     [ "$(printf '%s' "$nom" | LC_ALL=C tr 'A-Z' 'a-z')" = "$voulu" ] && variante=1
   done < <(git for-each-ref --format='%(refname)' refs/heads)
   return "$variante"
+}
+
+# Appartenance exacte à la liste des références (fichiers ou compactées), en texte littéral : ni motif, ni tube, ni here-string. Liste illisible : la référence est absente.
+ref_exacte() { # ref_exacte <référence complète> : code 0 si la référence existe sous ce nom exact
+  local liste
+  liste="$(git for-each-ref --format='%(refname)' refs/heads refs/remotes refs/tags)" || return 1
+  case $'\n'"$liste"$'\n' in *$'\n'"$1"$'\n'*) return 0 ;; esac
+  return 1
+}
+
+# Sur un système de fichiers insensible à la casse, git lit refs/heads/develop dans le fichier de DEVELOP : la référence se lit sans exister sous ce nom.
+ref_confondue() { # ref_confondue <référence complète> : code 0 si git la lit alors qu'elle n'existe pas sous ce nom exact
+  git show-ref --verify --quiet "$1" && ! ref_exacte "$1"
+}
+
+# Une référence en fichier l'emporte sur packed-refs : sur un système de fichiers insensible à la casse, git lit refs/heads/develop dans le fichier de DEVELOP
+# même quand develop existe, compactée. La liste, elle, donne le commit de chaque nom exact : en cas d'écart, la base est ce commit.
+lire_exacte() { # lire_exacte <référence complète existante> : positionne base_ref et, pour un suivi d'origin lu par son commit, base_amont
+  local nom="$1" cible liste objet
+  if cible="$(git symbolic-ref -q "$nom")"; then nom="$cible"; fi
+  liste="$(git for-each-ref --format='%(refname) %(objectname)' refs/heads refs/remotes refs/tags)" || return 1
+  liste=$'\n'"$liste"
+  case "$liste" in *$'\n'"$nom "*) ;; *) return 1 ;; esac
+  objet="${liste#*$'\n'"$nom "}"; objet="${objet%%$'\n'*}"
+  base_ref="$1"
+  [ "$(git rev-parse -q --verify "$nom")" != "$objet" ] || return 0
+  base_ref="$objet"
+  case "$nom" in refs/remotes/origin/*) base_amont="${nom#refs/remotes/origin/}" ;; esac
+}
+
+# Expression de révision (develop^, develop~1, develop@{0}) : laissée à git, sauf si son nom de tête n'existe qu'en une autre casse (code 1)
+# ou si git lirait ce nom dans le fichier d'une autre casse (elle part alors du commit de la liste ; @{…} lit un journal : code 1).
+resoudre_expression() { # resoudre_expression <valeur de --base> : positionne base_ref
+  local tete suffixe ref
+  tete="${1%%[~^:]*}"; tete="${tete%%@\{*}"; suffixe="${1#"$tete"}"
+  [ -n "$tete" ] && [ -n "$suffixe" ] || return 0
+  for ref in "refs/heads/$tete" "refs/remotes/$tete" "$tete" "refs/$tete"; do
+    case "$ref" in refs/heads/*|refs/remotes/*) ;; *) continue ;; esac
+    if ref_exacte "$ref"; then
+      lire_exacte "$ref" || return 1
+      if [ "$base_ref" = "$ref" ]; then base_ref="$1"; return 0; fi
+      case "$suffixe" in @*) return 1 ;; esac
+    else
+      ref_confondue "$ref" || continue
+      ref_exacte "refs/tags/$tete" && lire_exacte "refs/tags/$tete" || return 1
+    fi
+    base_ref="$base_ref$suffixe"; base_amont=""
+    return 0
+  done
+}
+
+# Base de creer, lue par nom complet : un nom court peut désigner une étiquette homonyme (PRD 042, RG-01).
+# Positionne base (nom affiché) et base_ref (ce qui est lu par git). Sans valeur : la chaîne de base_par_defaut ; code 1 si aucun maillon n'existe.
+# Avec une valeur : code 1 si git n'y lirait qu'une branche ou un suivi distant d'une autre casse.
+resoudre_base() { # resoudre_base [valeur de --base]
+  local ref
+  base="${1:-}"; base_ref="$base"; base_amont=""
+  if [ -n "$base" ]; then
+    # Jamais une option de git, même si une référence de ce nom a été posée à la main.
+    case "$base" in -*) return 1 ;; esac
+    # --base : une branche locale puis un suivi distant de ce nom exact l'emportent sur une étiquette ; toute autre valeur est laissée à git.
+    for ref in "refs/heads/$base" "refs/remotes/$base"; do
+      if ref_exacte "$ref"; then lire_exacte "$ref"; return; fi
+    done
+    # « $base » et « refs/$base » : une référence complète, ou abrégée en heads/… ou remotes/….
+    for ref in "refs/heads/$base" "refs/remotes/$base" "$base" "refs/$base"; do
+      case "$ref" in refs/heads/*|refs/remotes/*) ;; *) continue ;; esac
+      if ref_exacte "$ref"; then lire_exacte "$ref"; return; fi
+      ref_confondue "$ref" || continue
+      # Une étiquette de ce nom exact reste une base, lue par son nom complet : le nom court serait ambigu.
+      ref_exacte "refs/tags/$base" || return 1
+      lire_exacte "refs/tags/$base"; return
+    done
+    resoudre_expression "$base"; return
+  fi
+  for ref in refs/heads/develop refs/remotes/origin/develop; do
+    if ref_exacte "$ref"; then base="${ref#refs/heads/}"; base="${base#refs/remotes/}"; lire_exacte "$ref"; return; fi
+  done
+  if ref="$(git symbolic-ref --quiet refs/remotes/origin/HEAD 2>/dev/null)"; then
+    if ! ref_confondue "$ref"; then
+      base="${ref#refs/remotes/}"; base_ref="$ref"
+      # Une cible absente reste la base : elle sera « Base inconnue ».
+      ! ref_exacte "$ref" || lire_exacte "$ref"
+      return
+    fi
+  fi
+  for ref in refs/heads/main refs/heads/master; do
+    if ref_exacte "$ref"; then base="${ref#refs/heads/}"; lire_exacte "$ref"; return; fi
+  done
+  return 1
 }
 
 # Dossier réel attendu d'un dossier cible : le dossier du conteneur, résolu, suivi du nom.
@@ -214,8 +327,11 @@ case "$commande" in
       echo "Branche hors ASCII (lettres, chiffres, « . », « _ », « / », « - ») dans l'en-tête de l'issue $id (champ « branche ») : elle pourrait désigner main, master ou develop sur ce système de fichiers ; rien n'est créé ni déplacé." >&2; exit 1
     fi
     mise_a_jour
-    base="${base:-$(base_par_defaut)}" || { echo "Aucune base trouvée (develop, origin/develop, origin/HEAD, main, master) : passez --base." >&2; exit 64; }
-    git rev-parse --verify --quiet "$base^{commit}" >/dev/null || { echo "Base inconnue : $base" >&2; exit 64; }
+    if ! resoudre_base "$base"; then
+      if [ -n "$base" ]; then echo "Base inconnue : $base" >&2; else echo "Aucune base trouvée (develop, origin/develop, origin/HEAD, main, master) : passez --base." >&2; fi
+      exit 64
+    fi
+    git rev-parse --verify --quiet "$base_ref^{commit}" >/dev/null || { echo "Base inconnue : $base" >&2; exit 64; }
     etat_branche "$branche"; etat=$?
     if [ "$(git rev-parse --abbrev-ref HEAD)" = "$branche" ] || [ "$etat" -eq 0 ]; then
       echo "La branche $branche existe déjà : reprenez-la (git worktree add <dossier> $branche) ou supprimez-la." >&2; exit 1
@@ -230,7 +346,11 @@ case "$commande" in
     fi
     [ ! -e "$dossier" ] || { echo "Le dossier existe déjà : $dossier" >&2; exit 1; }
     avertir_retard "$base"
-    git worktree add -q -b "$branche" "$dossier" "$base" || exit 1
+    git worktree add -q -b "$branche" "$dossier" "$base_ref" || exit 1
+    # Parti du commit d'un suivi d'origin : git ne pose pas de lui-même le suivi amont qu'il aurait posé depuis la référence.
+    if [ -n "$base_amont" ] && [ "$(git config branch.autoSetupMerge)" != false ]; then
+      git config "branch.$branche.remote" origin && git config "branch.$branche.merge" "refs/heads/$base_amont"
+    fi
     if conteneur_bare >/dev/null; then
       if [ -x "$dossier/factory/sync.sh" ]; then
         "$dossier/factory/sync.sh" >/dev/null || { echo "factory/sync.sh a échoué dans $dossier." >&2; exit 1; }
@@ -242,7 +362,7 @@ case "$commande" in
     fi
     echo "dossier : $dossier"
     echo "branche : $branche"
-    echo "base    : $(git rev-parse "$base")  ($base)"
+    echo "base    : $(git rev-parse "$base_ref")  ($base)"
     ;;
   nettoyer)
     id="${1:-}"; [ -n "$id" ] || usage; shift
@@ -287,16 +407,22 @@ case "$commande" in
       esac
     fi
     base="$(base_par_defaut)" || { echo "Aucune base trouvée : impossible de vérifier la fusion." >&2; exit 64; }
+    # Nom court ambigu (une branche locale ou une étiquette « origin/… ») : git rend « remotes/origin/… », qui est toujours la référence distante.
+    base="${base#refs/}"; base="${base#remotes/}"
     mise_a_jour
     fusionnee=0
-    git merge-base --is-ancestor "$branche" "$base" 2>/dev/null && fusionnee=1
-    git merge-base --is-ancestor "$branche" "origin/${base#origin/}" 2>/dev/null && fusionnee=1
+    # Noms complets : un nom court désigne d'abord une étiquette. Une base « origin/… » n'est lue que par le chemin distant, ci-dessous.
+    case "$base" in
+      origin/*) ;;
+      *) git merge-base --is-ancestor "refs/heads/$branche" "refs/heads/$base" 2>/dev/null && fusionnee=1 ;;
+    esac
+    recu="$(base_distante_recue "${base#origin/}")" && git merge-base --is-ancestor "refs/heads/$branche" "$recu" 2>/dev/null && fusionnee=1
     if [ "$fusionnee" -ne 1 ] && [ "$force" -ne 1 ]; then
       echo "La branche $branche n'est pas fusionnée dans $base : rien n'est supprimé (--force pour passer outre)." >&2; exit 1
     fi
     if [ -d "$dossier" ]; then
       if [ "$force" -ne 1 ]; then
-        tete="$(git -C "$dossier" symbolic-ref -q --short HEAD || echo détaché)"
+        tete="$(git -C "$dossier" symbolic-ref -q HEAD || echo détaché)"; tete="${tete#refs/heads/}"
         if [ "$tete" != "$branche" ]; then
           echo "Le dossier $dossier n'est pas sur la branche $branche ($tete) : ses commits seraient perdus, rien n'est supprimé (--force pour passer outre)." >&2; exit 1
         fi

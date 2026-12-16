@@ -87,12 +87,13 @@ CONFIG_CLES="$CONFIG_CLES VERSION_FILE"
 VERSION_FILE_DEFAUT=
 
 # Suite en conteneur (PRD 035) : clés nées en anglais, sans ancien nom.
-CONFIG_CLES="$CONFIG_CLES CONTAINER_SUITE CONTAINER_SUITE_CPUS CONTAINER_SUITE_MEMORY CONTAINER_SUITE_TIMEOUT CONTAINER_SUITE_ENGINE"
+CONFIG_CLES="$CONFIG_CLES CONTAINER_SUITE CONTAINER_SUITE_CPUS CONTAINER_SUITE_MEMORY CONTAINER_SUITE_TIMEOUT CONTAINER_SUITE_ENGINE CONTAINER_SUITE_MAX" # CONTAINER_SUITE_MAX (PRD 041) : en dernier
 CONTAINER_SUITE_DEFAUT=no         # yes ou no : la suite complète dans un conteneur jetable
 CONTAINER_SUITE_CPUS_DEFAUT=4     # processeurs du conteneur, 1 à 64
 CONTAINER_SUITE_MEMORY_DEFAUT=3g  # mémoire du conteneur, de 512m à 256g
 CONTAINER_SUITE_TIMEOUT_DEFAUT=60 # durée maximale d'une suite en minutes, 1 à 720
 CONTAINER_SUITE_ENGINE_DEFAUT=auto # moteur : auto, docker ou podman
+CONTAINER_SUITE_MAX_DEFAUT=2      # suites en conteneur en même temps, 1 à 3 (PRD 041)
 
 # config_fichier_valeur <fichier> <clé> : affiche la valeur de la clé dans le fichier ; code 1 si le fichier ou la clé est absent.
 config_fichier_valeur() {
@@ -341,35 +342,109 @@ config_conteneur_memoire() {
   return 64
 }
 
-# config_conteneur_lire : lit et valide les cinq clés de la suite en conteneur (PRD 035, RG-06 à RG-08) ; met dans CONFIG_SUITE la valeur de CONTAINER_SUITE (yes ou no)
-# et dans CONFIG_MOTEUR celle de CONTAINER_SUITE_ENGINE (auto, docker ou podman).
+# config_conteneur_max : valide CONTAINER_SUITE_MAX (PRD 041, RG-01, RG-02) : entier en chiffres, sans signe ni zéro initial, de 1 à 3 ; met la valeur dans CONFIG_MAX.
+# Sinon une ligne sans la valeur, code 64. Même discipline de lecture que les autres clés (texte, jamais évalué). La limite haute est CONTAINER_SUITE_MAX_LIMITE.
+CONTAINER_SUITE_MAX_LIMITE=3
+config_conteneur_max() {
+  local LC_ALL=C
+  CONFIG_MAX=""
+  config_valeur_exacte CONTAINER_SUITE_MAX "$CONTAINER_SUITE_MAX_DEFAUT" || return 64
+  case "$CONFIG_VALEUR" in
+    [1-9]) [ "$CONFIG_VALEUR" -le "$CONTAINER_SUITE_MAX_LIMITE" ] && { CONFIG_MAX="$CONFIG_VALEUR"; return 0; } ;;
+  esac
+  echo "CONTAINER_SUITE_MAX invalide : entier de 1 à $CONTAINER_SUITE_MAX_LIMITE attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_MAX)." >&2
+  return 64
+}
+
+# config_conteneur_lire : lit et valide les six clés de la suite en conteneur (PRD 035, RG-06 à RG-08) ; met dans CONFIG_SUITE la valeur de CONTAINER_SUITE (yes ou no),
+# dans CONFIG_MOTEUR celle de CONTAINER_SUITE_ENGINE (auto, docker ou podman), dans CONFIG_CPUS, CONFIG_MEMOIRE et CONFIG_DUREE (minutes) les trois autres, dans CONFIG_MAX celle de CONTAINER_SUITE_MAX (1 à 3).
 # Une seule valeur invalide suffit : une ligne sur la sortie d'erreur, qui ne la recopie pas, et code 64 (échec fermé : jamais lue comme le défaut, comme yes ni comme no).
 # Valeurs exactes, sans ancienne valeur à traduire (« oui » est refusé) ; données non fiables, comparées comme texte, jamais évaluées.
+# Dans le conteneur de suite (FACTORY_EN_CONTENEUR=1, RG-20), CONFIG_SUITE vaut « no », clés validées comme ailleurs : aucune suite n'y relance un conteneur.
 config_conteneur_lire() {
-  CONFIG_SUITE=""; CONFIG_MOTEUR=""
+  CONFIG_SUITE=""; CONFIG_MOTEUR=""; CONFIG_CPUS=""; CONFIG_MEMOIRE=""; CONFIG_DUREE=""; CONFIG_MAX=""
   config_valeur_exacte CONTAINER_SUITE "$CONTAINER_SUITE_DEFAUT" || return 64
   case "$CONFIG_VALEUR" in
     yes|no) CONFIG_SUITE="$CONFIG_VALEUR" ;;
     *) echo "CONTAINER_SUITE invalide : yes ou no attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE)." >&2; return 64 ;;
   esac
-  config_entier CONTAINER_SUITE_CPUS 1 64 || return 64
-  config_conteneur_memoire || return 64
-  config_entier CONTAINER_SUITE_TIMEOUT 1 720 || return 64
+  config_entier CONTAINER_SUITE_CPUS 1 64 || return 64; CONFIG_CPUS="$CONFIG_ENTIER"
+  config_conteneur_memoire || return 64; CONFIG_MEMOIRE="$CONFIG_VALEUR"
+  config_entier CONTAINER_SUITE_TIMEOUT 1 720 || return 64; CONFIG_DUREE="$CONFIG_ENTIER"
   config_valeur_exacte CONTAINER_SUITE_ENGINE "$CONTAINER_SUITE_ENGINE_DEFAUT" || return 64
   case "$CONFIG_VALEUR" in
     auto|docker|podman) CONFIG_MOTEUR="$CONFIG_VALEUR" ;;
     *) echo "CONTAINER_SUITE_ENGINE invalide : auto, docker ou podman attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_ENGINE)." >&2; return 64 ;;
   esac
+  config_conteneur_max || return 64
+  ! config_en_conteneur || CONFIG_SUITE=no
 }
+config_en_conteneur() { [ "${FACTORY_EN_CONTENEUR:-}" = 1 ]; } # ce processus tourne-t-il dans le conteneur de suite ?
+
+# config_borner <secondes> <commande> [arguments] : lance le programme (cherché sur le PATH : ni fonction ni alias), entrée vide ; sans réponse après <secondes>, il est tué
+# (code non nul). Écrit en bash : « timeout » n'est pas livré partout.
+CONFIG_DELAI_MOTEUR=20 # secondes laissées au moteur pour répondre (info, image inspect, ps, rm)
+config_borner() {
+  local duree="$1" cible garde code taches=""
+  shift
+  ( exec "$@" ) </dev/null &
+  cible=$!
+  case "$-" in *m*) taches=1 ;; esac
+  set -m # la garde a son propre groupe de processus (config_arreter_groupe)
+  ( set +m; trap - EXIT HUP INT TERM; sleep "$duree" && kill -KILL "$cible" ) </dev/null >/dev/null 2>&1 &
+  garde=$!
+  [ -n "$taches" ] || set +m
+  wait "$cible" 2>/dev/null; code=$?
+  config_arreter_groupe "$garde"
+  return "$code"
+}
+
+# config_arreter_groupe <processus> : arrête un fils lancé sous « set -m » (chef de son groupe) et son attente, puis l'attend. KILL et non TERM : sous bash 5, un TERM reçu à la
+# création d'un fils peut se perdre, et l'attente de ce fils durait alors jusqu'au bout (mesuré sous Linux : une suite finie, bloquée pour toute sa durée maximale).
+config_arreter_groupe() { { kill -KILL -- "-$1" || kill -KILL "$1"; wait "$1" || true; } 2>/dev/null; }
 
 # config_moteur_conteneur <auto|docker|podman> : affiche le moteur utilisable (PRD 035, RG-25), « docker » ou « podman », sinon « aucun » ; l'argument est CONFIG_MOTEUR, déjà validé.
 # auto : le premier de docker puis podman présent sur le PATH et dont « info » réussit ; sinon seul le moteur nommé est essayé. Les noms lancés sont les littéraux d'ici,
-# jamais une valeur lue ; « type -P » et « command » écartent une fonction ou un alias de même nom. La sortie de « info » est jetée (elle décrit la machine).
+# jamais une valeur lue ; « type -P » et config_borner écartent une fonction ou un alias de même nom. La sortie de « info » est jetée (elle décrit la machine) ; un moteur qui
+# ne répond pas est écarté après CONFIG_DELAI_MOTEUR secondes.
 config_moteur_conteneur() {
   local candidats moteur
   case "$1" in auto) candidats="docker podman" ;; docker) candidats="docker" ;; podman) candidats="podman" ;; *) return 64 ;; esac
   for moteur in $candidats; do
-    if type -P "$moteur" >/dev/null && command "$moteur" info </dev/null >/dev/null 2>&1; then printf '%s\n' "$moteur"; return 0; fi
+    if type -P "$moteur" >/dev/null && config_borner "$CONFIG_DELAI_MOTEUR" "$moteur" info >/dev/null 2>&1; then printf '%s\n' "$moteur"; return 0; fi
   done
   echo aucun
+}
+
+CONFIG_IMAGE=factory-suite:local # image de la suite, construite sur la machine par « suite-conteneur.sh construire »
+
+# config_conteneur_utilisable : après config_conteneur_lire, dans le projet courant (suite-conteneur.sh, lancer-suite.sh). Code 0 : le conteneur de suite peut démarrer ;
+# code 1 : la raison du repli est dans CONFIG_REPLI. CONFIG_MOTEUR_CHOISI reçoit le moteur qui répond (docker ou podman), vide s'il n'a pas été cherché ou trouvé.
+config_conteneur_utilisable() {
+  local moteur candidat candidats="$CONFIG_MOTEUR"
+  CONFIG_REPLI="" CONFIG_MOTEUR_CHOISI=""
+  config_depot_factory || { CONFIG_REPLI="projet autre que la factory"; return 1; }
+  moteur="$(config_moteur_conteneur "$CONFIG_MOTEUR")"
+  if [ "$moteur" = aucun ]; then # un moteur essayé est présent sur le PATH : son démon ne répond pas ; sinon aucun n'est installé
+    CONFIG_REPLI="moteur absent (docker ou podman)"
+    [ "$candidats" != auto ] || candidats="docker podman"
+    for candidat in $candidats; do ! type -P "$candidat" >/dev/null || CONFIG_REPLI="démon arrêté"; done
+    return 1
+  fi
+  CONFIG_MOTEUR_CHOISI="$moteur"
+  config_borner "$CONFIG_DELAI_MOTEUR" "$moteur" image inspect "$CONFIG_IMAGE" >/dev/null 2>&1 || { CONFIG_REPLI="image absente (scripts/suite-conteneur.sh construire)"; return 1; }
+}
+
+# config_depot_factory : le projet courant est-il le dépôt de la factory (marqueur .factory-depot, jamais un lien) ?
+config_depot_factory() { [ -f .factory-depot ] && [ ! -L .factory-depot ]; }
+
+# config_commande_historique : écrit la commande de la suite complète avec l'historique du projet courant (lancer-suite.sh, repli de suite-conteneur.sh) : factory/scripts/tests/run.sh
+# dans le dépôt de la factory, sinon la commande de build de verify-clean.sh (même ordre de recherche) ; code 1 s'il n'y en a pas.
+config_commande_historique() {
+  if config_depot_factory && [ -f factory/scripts/tests/run.sh ] && [ ! -L factory/scripts/tests/run.sh ]; then printf '%s' 'factory/scripts/tests/run.sh'; return 0; fi
+  if [ -n "${COMMANDE_VERIFY:-}" ]; then printf '%s' "$COMMANDE_VERIFY"; return 0; fi
+  if [ -f .factory-verify ] && [ ! -L .factory-verify ]; then head -n 1 .factory-verify; return 0; fi
+  if [ -x mvnw ] && [ ! -L mvnw ]; then printf '%s' './mvnw -B clean verify'; return 0; fi
+  if [ -x gradlew ] && [ ! -L gradlew ]; then printf '%s' './gradlew --no-daemon clean build'; return 0; fi
+  return 1
 }

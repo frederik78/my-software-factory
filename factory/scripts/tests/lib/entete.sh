@@ -23,7 +23,8 @@ export FACTORY_TESTS_EN_COURS=1
 unset FACTORY_AGENT_MODELE FACTORY_AGENT_EFFORT FACTORY_MODE_REVUE FACTORY_AGENT_MODELE_CONFORMITE FACTORY_AGENT_EFFORT_CONFORMITE FACTORY_AGENT_MODELE_QUALITE FACTORY_AGENT_EFFORT_QUALITE FACTORY_AGENT_MODELE_SECURITE FACTORY_AGENT_EFFORT_SECURITE FACTORY_AGENTS_SILENCE_MINUTES FACTORY_AGENTS_RETRAIT_MINUTES FACTORY_DASHBOARD_THEME FACTORY_WIP_LIMIT_ISSUES_IN_PROGRESS FACTORY_WIP_LIMIT_ISSUES_IN_REVIEW FACTORY_WIP_LIMIT_NEEDS_IN_PROGRESS FACTORY_MAX_AGE_ISSUES_IN_PROGRESS FACTORY_MAX_AGE_ISSUES_IN_REVIEW FACTORY_MAX_AGE_NEEDS_SPECIFIED FACTORY_HISTORY_DAYS FACTORY_HISTORY_COMMITS FACTORY_MAX_ITERATIONS_REVUE FACTORY_MAX_CRITERES_ISSUE FACTORY_NETTOYAGE_APRES_FUSION FACTORY_BESOIN_FAIT_AUTO FACTORY_DEMARRAGE_AUTO FACTORY_NOTIFICATION_COMMANDE FACTORY_NOTIFICATION_DESTINATAIRE FACTORY_NOTIFICATION_EXPEDITEUR FACTORY_TESTS_BASH_FONCTIONS FACTORY_DOSSIER_TESTS DOSSIER_TESTS
 unset FACTORY_AGENT_MODEL FACTORY_AGENT_MODEL_COMPLIANCE FACTORY_AGENT_EFFORT_COMPLIANCE FACTORY_AGENT_MODEL_QUALITY FACTORY_AGENT_EFFORT_QUALITY FACTORY_AGENT_MODEL_SECURITY FACTORY_AGENT_EFFORT_SECURITY FACTORY_REVIEW_MODE FACTORY_MAX_REVIEW_ITERATIONS FACTORY_MAX_CRITERIA_PER_ISSUE FACTORY_CLEANUP_AFTER_MERGE FACTORY_AUTO_CLOSE_NEED FACTORY_AUTO_START FACTORY_NOTIFICATION_COMMAND FACTORY_NOTIFICATION_RECIPIENT FACTORY_NOTIFICATION_SENDER FACTORY_END_ISSUE_BUILD_ARGUMENTS FACTORY_END_ISSUE_ALLOWED_SKIPPED_TESTS FACTORY_AGENTS_REMOVAL_MINUTES FACTORY_BASH_TEST_FUNCTIONS FACTORY_TESTS_DIR TESTS_DIR # noms anglais (PRD 020)
 unset FACTORY_VERSION_FILE # clé VERSION_FILE (PRD 019) : une valeur personnelle ne doit pas fausser les cas
-unset FACTORY_CONTAINER_SUITE FACTORY_CONTAINER_SUITE_CPUS FACTORY_CONTAINER_SUITE_MEMORY FACTORY_CONTAINER_SUITE_TIMEOUT FACTORY_CONTAINER_SUITE_ENGINE # suite en conteneur (PRD 035) : idem
+unset FACTORY_CONTAINER_SUITE FACTORY_CONTAINER_SUITE_CPUS FACTORY_CONTAINER_SUITE_MEMORY FACTORY_CONTAINER_SUITE_TIMEOUT FACTORY_CONTAINER_SUITE_ENGINE FACTORY_CONTAINER_SUITE_MAX # suite en conteneur (PRD 035) : idem
+unset FACTORY_EN_CONTENEUR LANCER_SUITE_COPIE LANCER_SUITE_CRENEAU LANCER_SUITE_PID # posées par la suite en conteneur et par lancer-suite.sh qui lancent cette suite : ses cas les règlent eux-mêmes
 
 ici="$(cd "$(dirname "$0")" && pwd)"
 factory="$(cd "$ici/../.." && pwd)"
@@ -426,13 +427,43 @@ if [ -n "$sel_mode" ]; then # index lu une fois (titres dans l'ordre du fichier)
   sel_fin="$sel_m"; [ "$sel_mode" != fichier ] || { section_n="$sel_debut"; sel_fin=$((sel_debut + sel_k)); } # numéro de la dernière section attendue (lib/fin.sh)
   [ -z "$sel_partiel" ] || [ "$sel_choix" = SEL ] || echo "Sélection : $sel_k section(s) sur $sel_m ($(printf '%s' "${sel_liste# }" | sed 's/ /, /g'))"
 fi
+# Durée des sections (PRD 038, RG-01, RG-05) : une information, jamais un seuil. Une section lancée se ferme à l'ouverture de la suivante ou à la fin des
+# sections (lib/fin.sh) : une suite arrêtée n'a écrit que les durées des sections terminées. Horloge : SECONDS (bash), aucun programme lancé ; les tests de la
+# suite remplacent duree_horloge. Une horloge qui recule donne 0 s.
+duree_titres=() duree_secondes=() duree_en_cours="" duree_titre="" duree_debut=0 duree_maintenant=0
+duree_horloge() { duree_maintenant=$SECONDS; } # duree_horloge : dans duree_maintenant, l'instant courant en secondes entières
+duree_ouvrir() { duree_horloge; duree_debut=$duree_maintenant duree_titre="$1" duree_en_cours=1; } # duree_ouvrir <titre>
+duree_fermer() { # duree_fermer : écrit la ligne de durée de la section lancée en cours, s'il y en a une
+  [ -n "$duree_en_cours" ] || return 0
+  local s; duree_horloge; s=$((duree_maintenant - duree_debut)); [ "$s" -ge 0 ] || s=0
+  duree_titres+=("$duree_titre"); duree_secondes+=("$s"); duree_en_cours=""
+  printf '  durée de la section : %s s\n' "$s"
+}
+duree_liste() { # duree_liste : après la dernière section, les 10 sections lancées les plus lentes au plus, à durée égale dans l'ordre d'exécution (RG-02) ; rien sans section lancée
+  local m=${#duree_secondes[@]} t=0 k=10 rang=0 i choix prises=" "
+  [ "$m" -gt 0 ] || return 0
+  [ "$m" -ge "$k" ] || k=$m
+  for i in "${duree_secondes[@]}"; do t=$((t + i)); done
+  printf 'Sections les plus lentes (%s sur %s lancée(s), %s s au total) :\n' "$k" "$m" "$t"
+  while [ "$rang" -lt "$k" ]; do
+    choix=""; i=0
+    while [ "$i" -lt "$m" ]; do
+      case "$prises" in *" $i "*) ;; *) [ -n "$choix" ] && [ "${duree_secondes[i]}" -le "${duree_secondes[choix]}" ] || choix=$i ;; esac
+      i=$((i + 1))
+    done
+    prises="$prises$choix " rang=$((rang + 1)); neutre "${duree_titres[choix]}"
+    printf '  %s. %s s : %s\n' "$rang" "${duree_secondes[choix]}" "$neutre_texte"
+  done
+}
 section() { # section <titre> [fichiers couverts...] : ouvre une section (RG-01) ; vrai si elle tourne, après avoir écrit son titre
+  duree_fermer
   section_n=$((section_n + 1))
   cd "$racine_tmp" || exit 1 # chaque section part du dossier temporaire de la suite, seule ou dans la suite complète (RG-02)
   if [ -n "$sel_mode" ]; then # le titre lu à l'exécution est celui de l'index, sinon la sélection ne vaut rien : arrêt
     [ "$1" = "${sel_titres[section_n - 1]:-}" ] || { echo "GARDE-FOU : section $section_n absente de l'index des sections : arrêt de la suite" >&2; exit 2; }
     case "$sel_liste " in *" $section_n "*) ;; *) return 1 ;; esac
   fi
+  duree_ouvrir "$1"
   echo "$1"
 }
 # Lancé seul, un fichier de tests charge ici les autres fichiers de la bibliothèque que run.sh charge (fonctions communes), les mêmes, dans l'ordre (RG-11)

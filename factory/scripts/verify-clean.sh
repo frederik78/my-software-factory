@@ -332,7 +332,13 @@ if [ "$code" -ne 0 ]; then
   tail -60 "$journal"
 fi
 # Le bloc est écrit si et seulement si la ligne « Tests : » est celle de la suite de la factory en échec (RG-05, RG-15), quel que soit le code du build.
-printf '%s\n' "${tests:-inconnu}" | grep -Eq '^TESTS EN ECHEC : [0-9]+ sur [0-9]+$' && bloc_echecs
+resume_en_echec() { # resume_en_echec <ligne> : code 0 si elle est exactement « TESTS EN ECHEC : <chiffres> sur <chiffres> »
+  local LC_ALL=C reste
+  case "$1" in "TESTS EN ECHEC : "*" sur "*) reste="${1#TESTS EN ECHEC : }" ;; *) return 1 ;; esac
+  case "${reste%% sur *}" in ''|*[!0-9]*) return 1 ;; esac
+  case "${reste#* sur }" in ''|*[!0-9]*) return 1 ;; esac
+}
+resume_en_echec "${tests:-inconnu}" && bloc_echecs
 echo "Tests : ${tests:-inconnu}"
 [ -n "$spotbugs" ] && echo "Analyse statique : $spotbugs"
 if [ "$code" -eq 0 ]; then

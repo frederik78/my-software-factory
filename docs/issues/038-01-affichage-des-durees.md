@@ -3,7 +3,7 @@ id: 038-01
 titre: La suite affiche la durée de chaque section et la liste des plus lentes
 prd: docs/prd/038-duree-des-suites.md
 besoin: F-56
-statut: En cours
+statut: En revue
 depend_de: []
 criteres: [CA-01, CA-02, CA-03, CA-04, CA-05, CA-06, CA-07, CA-08, CA-09, CS-01, CS-02]
 criteres_justification: un seul affichage (quelques lignes de sortie), les 11 critères en vérifient les contrats sur la même suite d essai

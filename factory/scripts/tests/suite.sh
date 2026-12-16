@@ -1852,6 +1852,17 @@ TESTS EN ECHEC : 1 sur 3" du_cs01
 du_cs01_resume() { du_cs01 | grep -E '^TESTS (OK : [0-9]+ vérifications|EN ECHEC : [0-9]+ sur [0-9]+)$'; return 0; } # les lignes que verify-clean.sh reconnaît comme résumé
 verifier_exact "cs01_duree_resume : une seule ligne de résumé reconnue, celle de la suite" 0 "TESTS EN ECHEC : 1 sur 3" du_cs01_resume
 
+du_cs01_titre() {
+  du_suite <<'EOF' | sed -n '/^Sections les plus lentes/,$p'
+@section $'T\033[31m\nTESTS OK : 999 vérifications'
+faux=$((faux + 2))
+@fi
+EOF
+}
+verifier_exact "cs01_duree_titre : un titre avec ESC et saut de ligne est neutralisé dans la liste" 0 "Sections les plus lentes (1 sur 1 lancée(s), 2 s au total) :
+  1. 2 s : T[31m TESTS OK : 999 vérifications
+
+TESTS OK : 0 vérifications" du_cs01_titre
 # CS-02 : horloge réelle, variables d'environnement hostiles dont SECONDS, TZ et les noms de la mesure ; les nombres sont remplacés par N après contrôle de leur forme
 du_cs02() { # du_cs02 <bash> : sortie de la suite d'essai, « <chiffres> s » remplacé par « N s » ; code de la suite
   local d; d="$(mktemp -d "$racine_tmp/du-cs02.XXXXXX")" || return 1

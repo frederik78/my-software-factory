@@ -924,6 +924,56 @@ d42_tags="$(git for-each-ref refs/tags)"
 verifier_exact "ca08_creer, étiquette develop du distant et develop en retard de 1 : l'avertissement annonce 1 commit, la base est la branche" 0 "$(d42_retard 1 "$d42_1")" eval 'PATH="$d42_bin:$PATH" d42_creer'
 verifier "ca08_creer : la branche créée part de la branche develop" 0 "" d42_part_de "$d42_1"
 verifier "ca08_creer : aucune étiquette supprimée ni ajoutée par la réception ciblée" 0 "" eval 'grep " refs/tags/tardive$" "$d42_d/packed-refs" >/dev/null && [ "$(git for-each-ref refs/tags)" = "$d42_tags" ]'
+# CA-09 : distant injoignable : origin/<n> est lue telle quelle, après le seul avertissement de fetch.
+for d42o in "" "--base origin/develop" "origin/HEAD"; do
+  d42_cas && mv "$d42_d" "$d42_d.supprime" || ko "ca09_préalable ${d42o:-sans --base}" "création impossible"
+  d42_nom=origin/develop; d42_e="$d42_1"; d42_args="$d42o"
+  if [ "$d42o" = origin/HEAD ]; then
+    git update-ref -d refs/remotes/origin/develop; d42_nom=origin/tronc; d42_e="$d42_0"; d42_args=""
+  fi
+  verifier_exact "ca09_creer ${d42o:-sans --base}, distant supprimé après le clone : avertissement de fetch une seule fois, $d42_nom lue telle quelle, code 0" 0 "$(printf '0\nAvertissement : fetch impossible, références distantes peut-être anciennes.\nbase    : %s  (%s)' "$d42_e" "$d42_nom")" d42_creer $d42_args
+  verifier "ca09_creer ${d42o:-sans --base}, distant supprimé : la branche créée y pointe" 0 "" d42_part_de "$d42_e"
+done
+# Le distant répond et porte la branche, mais la réception ciblée échoue : aucune conclusion non plus, et l'avertissement le dit.
+d42_cas || ko "ca09_préalable réception en échec" "création impossible"
+d42_bin="$(mktemp -d "$racine_tmp/d42bin.XXXXXX")"
+printf '#!/bin/sh\ncase "$*" in *"+refs/heads/develop:refs/factory/"*) exit 128 ;; esac\nexec "%s" "$@"\n' "$d42_git" > "$d42_bin/git"; chmod +x "$d42_bin/git"
+verifier_exact "ca09_creer, réception ciblée en échec alors que le distant porte develop : avertissement de fetch, origin/develop lue telle quelle" 0 "$(printf '0\nAvertissement : fetch impossible, références distantes peut-être anciennes.\nbase    : %s  (origin/develop)' "$d42_1")" eval 'PATH="$d42_bin:$PATH" d42_creer'
+# CS-02 : avant et après, les références ne diffèrent que par origin/develop (base reçue) et la branche de l'issue ; le dossier est créé.
+# d42_cs02 <base locale | base origin> <retard : 0 ou 1> : develop du distant avance de <retard> après le clone ; étiquettes et branches locales en place.
+d42_cs02() {
+  garde_git d42_cs02 || return $?
+  d42_cas && git tag v1 "$d42_0" && d42g tag -a -m annotée v2 "$d42_1" && git branch autre "$d42_0" || return 1
+  if [ "$1" = "base locale" ]; then git branch --no-track develop "$d42_1" || return 1; fi
+  d42_e="$d42_1"
+  [ "$2" -eq 0 ] || { d42_e="$(d42_suite "$d42_1" 1)" && d42_distant "tronc:$d42_0" "develop:$d42_e"; }
+}
+d42_autres() { git for-each-ref --format='%(refname) %(objectname)' | grep -v -E '^refs/(remotes/origin/develop|heads/feat/001-01-x) '; }
+for d42b in "base locale" "base origin"; do
+  for d42r in 0 1; do
+    d42_cs02 "$d42b" "$d42r" || ko "cs02_préalable $d42b, retard $d42r" "création impossible"
+    d42_avant="$(d42_autres)"; d42_att="$(d42_cree "$d42_e" origin/develop)"
+    if [ "$d42b" = "base locale" ]; then
+      d42_att="$(d42_cree "$d42_1" develop)"; [ "$d42r" -eq 0 ] || d42_att="$(d42_retard 1 "$d42_1")"
+    fi
+    verifier_exact "cs02_creer, $d42b, retard $d42r : sortie et base" 0 "$d42_att" d42_creer
+    verifier "cs02_creer, $d42b, retard $d42r : aucune autre référence changée (étiquettes, branches locales, autres suivis)" 0 "" test "$(d42_autres)" = "$d42_avant"
+    verifier "cs02_creer, $d42b, retard $d42r : origin/develop vaut le commit de develop du distant" 0 "" test "$(d42_origine develop)" = "$d42_e"
+    verifier "cs02_creer, $d42b, retard $d42r : aucune référence temporaire de réception" 0 "" test -z "$(git for-each-ref refs/factory)"
+    verifier "cs02_creer, $d42b, retard $d42r : la branche de l'issue et son dossier sont créés" 0 "" test -d "$d42_p-001-01" -a -n "$(git rev-parse -q --verify refs/heads/feat/001-01-x)"
+  done
+done
+# CS-02 : develop du distant avance entre le fetch d'ensemble et la réception : la base et origin/develop sont le commit reçu.
+d42_cas && d42_e="$(d42_suite "$d42_1" 1)" || ko "cs02_préalable avance après le fetch d'ensemble" "création impossible"
+d42_bin="$(mktemp -d "$racine_tmp/d42bin.XXXXXX")"
+printf '#!/bin/sh\n"%s" "$@"; code=$?\ncase "$*" in "fetch -q origin") printf "%%s refs/heads/develop\\n%%s refs/heads/tronc\\n" %s %s > "%s/packed-refs" ;; esac\nexit $code\n' "$d42_git" "$d42_e" "$d42_0" "$d42_d" > "$d42_bin/git"; chmod +x "$d42_bin/git"
+verifier_exact "cs02_creer, develop du distant avancée après le fetch d'ensemble : la base est le commit reçu par la réception ciblée" 0 "$(d42_cree "$d42_e" origin/develop)" eval 'PATH="$d42_bin:$PATH" d42_creer'
+verifier "cs02_creer, develop du distant avancée après le fetch d'ensemble : origin/develop réécrite avec ce commit, la branche créée y pointe" 0 "" eval '[ "$(d42_origine develop)" = "$d42_e" ] && d42_part_de "$d42_e"'
+# CS-02 : arrêt juste après la réception ciblée : la référence temporaire ne reste pas.
+d42_cas || ko "cs02_préalable arrêt pendant la réception" "création impossible"
+d42_bin="$(mktemp -d "$racine_tmp/d42bin.XXXXXX")"
+printf '#!/bin/sh\n"%s" "$@"; code=$?\ncase "$*" in *"+refs/heads/develop:refs/factory/"*) [ -e "%s/lancee" ] || { : > "%s/lancee"; kill -TERM $PPID; } ;; esac\nexit $code\n' "$d42_git" "$d42_bin" "$d42_bin" > "$d42_bin/git"; chmod +x "$d42_bin/git"
+verifier "cs02_creer arrêté pendant la réception : l'arrêt a bien eu lieu, aucune référence temporaire ne reste" 0 "" eval 'PATH="$d42_bin:$PATH" d42_creer >/dev/null 2>&1; [ -e "$d42_bin/lancee" ] && [ -z "$(git for-each-ref refs/factory)" ]'
 fi
 # PRD 027, issue 027-03 : en-tête, version, CHANGELOG, UPGRADE (CA-10) et fichiers touchés par le besoin (CS-04).
 if section "worktree-issue.sh : documentation, version et périmètre du PRD 027 (issue 027-03)" \

@@ -13,6 +13,16 @@ quelle version il a été initialisé ; `factory/VERSION` donne celle du dossier
    reprendre à la main ce qui vous intéresse : `AGENTS.md`, `.claude/settings.json`, `docs/agents/*`, et pour la stack du projet `diff -r factory/stacks/<stack>/.github .github` (CI, Dependabot).
 5. Lancer `factory/scripts/tests/run.sh`, puis `scripts/verify-clean.sh`.
 
+## Suites en conteneur et indépendance de l'OS (1.43.0)
+- Clés optionnelles : `CONTAINER_SUITE` (défaut `no`) et ses réglages `CONTAINER_SUITE_*` ; sans elles, les suites tournent sur la machine comme avant.
+- Rien à migrer : remplacez `factory/`. Aucune donnée, aucune clé à ajouter.
+- Le moteur (Docker ou Podman) est facultatif.
+- `rsync` n'est plus requis.
+- **Changement de comportement** : la suite de la factory (`factory/scripts/tests/run.sh`) refuse de tourner en administrateur (root, code 64).
+- `.gitattributes` ajouté à la racine du dépôt de la factory (fins de ligne LF) ; il n'est pas dans `factory/` : un projet qui le veut le recopie.
+
+À faire à la main : recopiez dans le `AGENTS.md` du projet la ligne de `scripts/suite-conteneur.sh` et la ligne des options de `run.sh` de `factory/templates/AGENTS.md`. Détail : « Suites en conteneur » dans `factory/README.md`.
+
 ## Tests de la factory sans faux échec quand plusieurs suites tournent (1.42.0)
 Aucun changement de comportement des scripts : seuls `factory/scripts/tests/` et leurs doubles changent. Les tests attendent l'ordre des événements plutôt qu'une durée ; une limite de sécurité d'au moins 120 s remplace les limites courtes, donc un test qui bloque pour de bon met plus longtemps à échouer.
 Migration : remplacez `factory/` ; aucune clé, aucune donnée, aucun lien dans `scripts/` à changer. Si le projet a recopié ou adapté des fichiers de `factory/scripts/tests/`, reprenez-les avec `lib/communs.sh` (les cas en dépendent).

@@ -2,7 +2,7 @@
 # Tests de documentation : suites en conteneur et compatibilité des systèmes (PRD 035, issue 035-08). Lecture seule, aucun moteur.
 [ "${suite_initialisee:-}" = "$$" ] || { suite_entete="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/entete.sh"; [ ! -L "$suite_entete" ] || { echo "GARDE-FOU : fichier de tests lien symbolique (lib/entete.sh) : arrêt de la suite" >&2; exit 2; }; [ -f "$suite_entete" ] && [ -r "$suite_entete" ] || { echo "GARDE-FOU : fichier de tests absent ou illisible (lib/entete.sh) : arrêt de la suite" >&2; exit 2; }; . "$suite_entete"; } # chargement : lib/entete.sh
 if section "documentation de la suite en conteneur et de la compatibilité des systèmes (PRD 035, issue 035-08)" \
-  factory/README.md; then
+  factory/README.md factory/CHANGELOG.md factory/UPGRADE.md factory/VERSION; then
 dc_readme="$(lire_depot "$depot" factory/README.md)"
 dc_sec() { awk -v t="### $1" '$0 == t { p = 1; next } /^##/ && !/^####/ { p = 0 } p' <<<"$dc_readme"; } # dc_sec <titre> : le corps d'une section « ### », sous-titres « #### » compris
 dc_suites="$(dc_sec 'Suites en conteneur')"; dc_compat="$(dc_sec 'Compatibilité des systèmes')"
@@ -56,5 +56,20 @@ dc_suite "cs08_moteur_facultatif" 'Le moteur est facultatif : sans Docker ni Pod
 dc_suite "cs08_acces_au_demon" '- Accès au démon : pouvoir parler au démon Docker équivaut à être administrateur de la machine (il peut monter n'"'"'importe quel dossier dans un conteneur). Ne donner cet accès qu'"'"'à qui peut déjà l'"'"'être.'
 dc_jetons() { printf '%s\n%s\n' "$dc_suites" "$dc_compat" | LC_ALL=C grep -E '(ghp_|gho_|github_pat_|sk-|AKIA)[A-Za-z0-9_-]{16,}|(TOKEN|SECRET|PASSWORD)[A-Z_]*=[^ <]+'; true; }
 verifier_exact "cs08_aucune_valeur_de_jeton" 0 "" dc_jetons
+# CA-29 : version propre au besoin, CHANGELOG des trois groupes, UPGRADE
+dc_version=1.43.0 # la version de la livraison ; factory/VERSION peut être plus récente
+verifier "ca29_la_version_est_1_43_0_ou_plus_recente" 0 "" plus_recente_ou_egale "$(lire_depot "$depot" factory/VERSION | head -n1)" "$dc_version"
+dc_changelog="$(lire_depot "$depot" factory/CHANGELOG.md | awk -v t="## $dc_version" '$0 == t { p = 1; next } /^## / { p = 0 } p')"
+dc_upgrade="$(lire_depot "$depot" factory/UPGRADE.md | awk -v v="($dc_version)" '/^## / { p = index($0, v) > 0; next } p')"
+verifier "ca29_changelog_groupe_1" 0 "" dc_ligne "$dc_changelog" '- Groupe 1, écarts Linux et Windows : la copie propre de `verify-clean.sh` n'"'"'utilise plus `rsync` ; la suite de la factory refuse de tourner en administrateur (root, code 64) ; un `.gitattributes` garde les scripts en fins de ligne LF.'
+verifier "ca29_changelog_groupe_2" 0 "" dc_ligne "$dc_changelog" '- Groupe 2, suites en conteneur : clé `CONTAINER_SUITE` (défaut `no`) et ses réglages, `scripts/suite-conteneur.sh` (Docker ou Podman, Podman non vérifié sous un vrai moteur), appelé par `fin-issue.sh` et `lancer-suite.sh` ; moteur absent ou arrêté : avis puis suite sur la machine.'
+verifier "ca29_changelog_groupe_3" 0 "" dc_ligne "$dc_changelog" '- Groupe 3, documentation et règles : sections « Suites en conteneur » et « Compatibilité des systèmes » de `factory/README.md` ; `AGENTS.md`, son modèle et la skill `deliver` limitent « jamais deux suites en même temps » à l'"'"'exécution hors conteneur.'
+dc_up() { verifier "$1" 0 "" dc_ligne "$dc_upgrade" "$2"; }
+dc_up "ca29_upgrade_cles_optionnelles" '- Clés optionnelles : `CONTAINER_SUITE` (défaut `no`) et ses réglages `CONTAINER_SUITE_*` ; sans elles, les suites tournent sur la machine comme avant.'
+dc_up "ca29_upgrade_rien_a_migrer" '- Rien à migrer : remplacez `factory/`. Aucune donnée, aucune clé à ajouter.'
+dc_up "ca29_upgrade_moteur_facultatif" '- Le moteur (Docker ou Podman) est facultatif.'
+dc_up "ca29_upgrade_rsync" '- `rsync` n'"'"'est plus requis.'
+dc_up "ca29_upgrade_root" '- **Changement de comportement** : la suite de la factory (`factory/scripts/tests/run.sh`) refuse de tourner en administrateur (root, code 64).'
+dc_up "ca29_upgrade_gitattributes" '- `.gitattributes` ajouté à la racine du dépôt de la factory (fins de ligne LF) ; il n'"'"'est pas dans `factory/` : un projet qui le veut le recopie.'
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

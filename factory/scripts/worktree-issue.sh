@@ -113,9 +113,14 @@ conteneur_bare() { # affiche le conteneur si la structure est bare ; code 1 sino
   dirname "$commun"
 }
 
+fetch_averti=""
+avertir_fetch() { # une seule fois par commande
+  [ -n "$fetch_averti" ] || echo "Avertissement : fetch impossible, références distantes peut-être anciennes." >&2
+  fetch_averti=1
+}
 mise_a_jour() { # fetch si possible, sans bloquer hors réseau
   git remote get-url origin >/dev/null 2>&1 || return 0
-  GIT_TERMINAL_PROMPT=0 git fetch -q origin 2>/dev/null || echo "Avertissement : fetch impossible, références distantes peut-être anciennes." >&2
+  GIT_TERMINAL_PROMPT=0 git fetch -q origin 2>/dev/null || avertir_fetch
 }
 
 # Un nom qui n'est pas exactement main, master ou develop mais que le système de fichiers peut confondre avec l'un d'eux : casse, et les trois caractères
@@ -131,22 +136,34 @@ imite_base_protegee() { # imite_base_protegee <nom>
 # Le contrôle de fusion refait donc le fetch de la seule branche et réécrit origin/<nom> avec le commit reçu : git, qui croit la référence à jour, ne le ferait pas seul.
 # Le commit est reçu dans une référence propre à ce processus et la fusion se juge sur lui : FETCH_HEAD comme origin/<nom> peuvent être réécrits
 # par un fetch concurrent (IDE, autre session). Le corps est un sous-shell : la référence temporaire est supprimée même s'il est arrêté.
-base_distante_recue() ( # base_distante_recue <nom> : affiche le commit de la branche <nom> du distant et en réécrit origin/<nom> ; code 1 si elle n'est pas reçue
-  # Une imitation, par exemple visée par origin/HEAD, n'est jamais une base de fusion.
-  imite_base_protegee "$1" && exit 1
-  temporaire="refs/factory/nettoyer-$$"
+branche_distante_recue() ( # branche_distante_recue <nom> [option de fetch]... : affiche le commit de la branche <nom> du distant et en réécrit origin/<nom> ; code 1 si elle n'est pas reçue
+  nom="$1"; shift
+  temporaire="refs/factory/reception-$$"
   trap 'git update-ref -d "$temporaire" 2>/dev/null' EXIT
-  GIT_TERMINAL_PROMPT=0 git fetch -q --no-tags origin "+refs/heads/$1:$temporaire" 2>/dev/null || exit 1
+  GIT_TERMINAL_PROMPT=0 git fetch -q --no-tags "$@" origin "+refs/heads/$nom:$temporaire" 2>/dev/null || exit 1
   recu="$(git rev-parse -q --verify "$temporaire^{commit}")" || exit 1
-  git update-ref --no-deref "refs/remotes/origin/$1" "$recu" 2>/dev/null
+  git update-ref --no-deref "refs/remotes/origin/$nom" "$recu" 2>/dev/null
   printf '%s' "$recu"
 )
 
-avertir_retard() { # avertir_retard <branche locale>
-  local retard
-  git show-ref --verify --quiet "refs/heads/$1" && git show-ref --verify --quiet "refs/remotes/origin/$1" || return 0
-  retard="$(git rev-list --count "$1..origin/$1")"
-  [ "$retard" -eq 0 ] || echo "Avertissement : $1 a $retard commit(s) de retard sur origin/$1 ; mettez-la à jour (git pull dans son worktree)." >&2
+base_distante_recue() { # base_distante_recue <nom> : comme branche_distante_recue, pour le contrôle de fusion
+  # Une imitation, par exemple visée par origin/HEAD, n'est jamais une base de fusion.
+  imite_base_protegee "$1" && return 1
+  branche_distante_recue "$1"
+}
+
+# Pour creer (PRD 042, RG-05 à RG-07). --refmap= : le fetch n'écrit que la référence temporaire ; la mise à jour d'office d'origin/<nom> échouerait quand son fichier
+# porte la valeur d'une variante de casse (verrou refusé), et la branche ne serait pas reçue. Le nom est comparé en texte à la liste du distant : un fetch qui échoue ne dit pas, seul, que la branche manque.
+recevoir_base() { # recevoir_base <nom> : positionne base_recue ; code 0 = branche reçue, 1 = le distant répond sans cette branche exacte, 2 = aucune conclusion
+  local liste
+  base_recue=""
+  git remote get-url origin >/dev/null 2>&1 || return 2
+  base_recue="$(branche_distante_recue "$1" --refmap=)" && return 0
+  if liste="$(GIT_TERMINAL_PROMPT=0 git ls-remote origin 2>/dev/null)"; then
+    case $'\n'"$liste"$'\n' in *$'\t'"refs/heads/$1"$'\n'*) ;; *) return 1 ;; esac
+  fi
+  avertir_fetch
+  return 2
 }
 
 # Fichiers ignorés hors artefacts régénérables : leurs noms seulement, jamais leur contenu.
@@ -243,19 +260,56 @@ resoudre_expression() { # resoudre_expression <valeur de --base> : positionne ba
   done
 }
 
+# Un suivi d'origin que git sait lire (le sien, ou le fichier d'une autre casse) n'est une base que reçu du distant.
+recevoir_suivi() { # recevoir_suivi <référence complète> : positionne base_ref (commit reçu) et base_suivi ; codes de recevoir_base
+  local code
+  recevoir_base "${1#refs/remotes/origin/}"; code=$?
+  [ "$code" -eq 0 ] || return "$code"
+  base_suivi="$1"; base_ref="$base_recue"
+}
+
+suivi_de_la_valeur() { # suivi_de_la_valeur <valeur de --base> : affiche le suivi d'origin que la valeur nomme (origin/HEAD : la branche visée) ; code 1 sinon
+  local ref cible
+  for ref in "refs/remotes/$1" "$1" "refs/$1"; do
+    case "$ref" in refs/remotes/origin/?*) ;; *) continue ;; esac
+    git show-ref --verify --quiet "$ref" || continue
+    cible="$(git symbolic-ref -q "$ref")" || cible="$ref"
+    case "$cible" in refs/remotes/origin/HEAD) return 1 ;; refs/remotes/origin/?*) printf '%s' "$cible"; return 0 ;; esac
+  done
+  return 1
+}
+
+# Retard de la branche locale exacte de la base sur la branche exacte du distant (RG-09). Sans origin, le suivi posé en local est lu comme une base.
+avertir_retard() { # avertir_retard <nom de la base> <ce que git lit de la base>
+  local suivi="refs/remotes/origin/$1" amont retard
+  ref_exacte "refs/heads/$1" && git show-ref --verify --quiet "$suivi" || return 0
+  if git remote get-url origin >/dev/null 2>&1; then
+    recevoir_base "$1" || return 0
+    amont="$base_recue"
+  else
+    ref_exacte "$suivi" || return 0
+    amont="$(lire_exacte "$suivi" && printf '%s' "$base_ref")"
+  fi
+  retard="$(git rev-list --count "$2..$amont")"
+  [ "$retard" -eq 0 ] || echo "Avertissement : $1 a $retard commit(s) de retard sur origin/$1 ; mettez-la à jour (git pull dans son worktree)." >&2
+}
+
 # Base de creer, lue par nom complet : un nom court peut désigner une étiquette homonyme (PRD 042, RG-01).
-# Positionne base (nom affiché) et base_ref (ce qui est lu par git). Sans valeur : la chaîne de base_par_defaut ; code 1 si aucun maillon n'existe.
+# Positionne base (nom affiché), base_ref (ce qui est lu par git) et, pour une base reçue du distant, base_suivi. Sans valeur : la chaîne de base_par_defaut ; code 1 si aucun maillon n'existe.
 # Avec une valeur : code 1 si git n'y lirait qu'une branche ou un suivi distant d'une autre casse.
 resoudre_base() { # resoudre_base [valeur de --base]
-  local ref
-  base="${1:-}"; base_ref="$base"; base_amont=""
+  local ref code
+  base="${1:-}"; base_ref="$base"; base_amont=""; base_suivi=""
   if [ -n "$base" ]; then
     # Jamais une option de git, même si une référence de ce nom a été posée à la main.
     case "$base" in -*) return 1 ;; esac
     # --base : une branche locale puis un suivi distant de ce nom exact l'emportent sur une étiquette ; toute autre valeur est laissée à git.
-    for ref in "refs/heads/$base" "refs/remotes/$base"; do
-      if ref_exacte "$ref"; then lire_exacte "$ref"; return; fi
-    done
+    if ref_exacte "refs/heads/$base"; then lire_exacte "refs/heads/$base"; return; fi
+    if ref="$(suivi_de_la_valeur "$base")"; then
+      recevoir_suivi "$ref"; code=$?
+      case "$code" in 0|1) return "$code" ;; esac
+    fi
+    if ref_exacte "refs/remotes/$base"; then lire_exacte "refs/remotes/$base"; return; fi
     # « $base » et « refs/$base » : une référence complète, ou abrégée en heads/… ou remotes/….
     for ref in "refs/heads/$base" "refs/remotes/$base" "$base" "refs/$base"; do
       case "$ref" in refs/heads/*|refs/remotes/*) ;; *) continue ;; esac
@@ -267,11 +321,18 @@ resoudre_base() { # resoudre_base [valeur de --base]
     done
     resoudre_expression "$base"; return
   fi
-  for ref in refs/heads/develop refs/remotes/origin/develop; do
-    if ref_exacte "$ref"; then base="${ref#refs/heads/}"; base="${base#refs/remotes/}"; lire_exacte "$ref"; return; fi
-  done
+  if ref_exacte refs/heads/develop; then base=develop; lire_exacte refs/heads/develop; return; fi
+  ref=refs/remotes/origin/develop; code=2
+  if git show-ref --verify --quiet "$ref"; then recevoir_suivi "$ref"; code=$?; fi
+  case "$code" in
+    0) base=origin/develop; return 0 ;;
+    2) if ref_exacte "$ref"; then base=origin/develop; lire_exacte "$ref"; return; fi ;;
+  esac
   if ref="$(git symbolic-ref --quiet refs/remotes/origin/HEAD 2>/dev/null)"; then
-    if ! ref_confondue "$ref"; then
+    code=2
+    case "$ref" in refs/remotes/origin/?*) recevoir_suivi "$ref"; code=$? ;; esac
+    if [ "$code" -eq 0 ]; then base="${ref#refs/remotes/}"; return 0; fi
+    if [ "$code" -eq 2 ] && ! ref_confondue "$ref"; then
       base="${ref#refs/remotes/}"; base_ref="$ref"
       # Une cible absente reste la base : elle sera « Base inconnue ».
       ! ref_exacte "$ref" || lire_exacte "$ref"
@@ -345,8 +406,13 @@ case "$commande" in
       echo "Le dossier cible de l'issue $id est un lien symbolique : rien n'est créé ni supprimé." >&2; exit 1
     fi
     [ ! -e "$dossier" ] || { echo "Le dossier existe déjà : $dossier" >&2; exit 1; }
-    avertir_retard "$base"
-    git worktree add -q -b "$branche" "$dossier" "$base_ref" || exit 1
+    avertir_retard "$base" "$base_ref"
+    # Base reçue du distant : git part du suivi (et pose lui-même le suivi amont) tant qu'il vaut le commit reçu, sinon du commit.
+    depart="$base_ref"
+    if [ -n "$base_suivi" ]; then
+      if [ "$(git rev-parse -q --verify "$base_suivi")" = "$base_ref" ]; then depart="$base_suivi"; else base_amont="${base_suivi#refs/remotes/origin/}"; fi
+    fi
+    git worktree add -q -b "$branche" "$dossier" "$depart" || exit 1
     # Parti du commit d'un suivi d'origin : git ne pose pas de lui-même le suivi amont qu'il aurait posé depuis la référence.
     if [ -n "$base_amont" ] && [ "$(git config branch.autoSetupMerge)" != false ]; then
       git config "branch.$branche.remote" origin && git config "branch.$branche.merge" "refs/heads/$base_amont"

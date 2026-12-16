@@ -27,3 +27,6 @@ Tests qui échouent puis réussissent, dont la sortie inchangée avec la clé co
 
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
+- 2026-12-16 : la part « deux clés » de CS-03 est couverte ici (le reste de CS-03 est en 043-02).
+- 2026-12-16 : mineurs de la revue 1 laissés ouverts : titre d'un test 041-01 étendu sur trois lignes par un remplacement de texte ; l'échéance factory-suite.fin est entièrement masquée dans la référence de CA-03.
+- 2026-12-16 : pour 043-03 : CONFIG_DECOUPAGE n'est pas forcé à no dans le conteneur (RG-08).

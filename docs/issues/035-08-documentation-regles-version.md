@@ -3,7 +3,7 @@ id: 035-08
 titre: README, CHANGELOG, UPGRADE, version, tableau Windows ; AGENTS.md, son modèle, skill deliver ; tests de texte
 prd: docs/prd/035-independance-os-et-suites-en-conteneur.md
 besoin: F-55
-statut: En revue
+statut: En cours
 depend_de: [035-07, 041-01]
 criteres: [CA-28, CA-29, CA-30, CA-31, CS-08, CS-09]
 branche: feat/035-08-documentation-regles-version

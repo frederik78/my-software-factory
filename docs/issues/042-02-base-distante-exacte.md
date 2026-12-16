@@ -3,7 +3,7 @@ id: 042-02
 titre: Base distante exacte de worktree-issue.sh creer, avertissement de retard
 prd: docs/prd/042-base-exacte-worktree-creer.md
 besoin: F-60
-statut: En cours
+statut: En revue
 depend_de: [042-01]
 criteres: [CA-05, CA-06, CA-07, CA-08, CA-09, CS-02]
 branche: feat/042-02-base-distante-exacte

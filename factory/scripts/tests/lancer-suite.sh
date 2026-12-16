@@ -1175,5 +1175,74 @@ verifier_exact "ca06_le signal libère un créneau : un nouveau lancer est accep
 lc_signal docs; lc_fini "$(lc_journal docs docs/x)"
 lc_termine 001-01; lc_termine 001-03; lc_libre
 verifier "ca06_toutes les suites finies : aucun créneau, aucune copie" 0 "" lc_vide
+
+# CA-08 : maximum changé en cours de route, trois suites en cours
+lc_pret; lc_signaux_neufs; : > "$lc_bin/appels"
+lc_part 3 001-01; lc_part 3 001-02; lc_part 3 001-03
+lc_sans_rm() { ! grep -q '^docker rm' "$lc_bin/appels" || { grep '^docker rm' "$lc_bin/appels"; return 1; }; }
+lc_docs() { lc_max "$1" docs docs-x docs docs/x; } # lc_docs <maximum> : lancer de la quatrième cible
+lc_avant="$(lc_etat_depot)"
+verifier_exact "ca08_trois en cours, clé passée à 2 : refus avec 2" 1 "$(lc_refus_nombre 2)" lc_docs 2
+verifier_exact "ca08_trois en cours, clé passée à 1 : refus avec 1" 1 "$(lc_refus_nombre 1)" lc_docs 1
+verifier_exact "ca08_baisser la clé ne modifie ni créneau ni suite en cours" 0 "$lc_avant" lc_etat_depot
+verifier "ca08_baisser la clé ne supprime aucun conteneur" 0 "" lc_sans_rm
+lc_termine 001-01
+verifier_exact "ca08_deux en cours dans les créneaux 2 et 3 (le 1 est libre), clé à 2 : refus" 1 "$(lc_refus_nombre 2)" lc_docs 2
+verifier_exact "ca08_deux en cours, clé à 1 : refus" 1 "$(lc_refus_nombre 1)" lc_docs 1
+lc_termine 001-02
+verifier_exact "ca08_une en cours dans le créneau 3, clé à 1 : refus" 1 "$(lc_refus_nombre 1)" lc_docs 1
+rm -f "$lc_bin/signal.docs"*
+verifier_exact "ca08_une en cours, clé à 2 : accepté dès que le nombre est inférieur" 0 "$(lc_lancee docs docs/x)" lc_docs 2
+lc_jusqu_a lc_pret_ou_fini docs "$(lc_journal docs docs/x)"
+verifier_exact "ca08_deux en cours, clé à 2 : refus" 1 "$(lc_refus_nombre 2)" lc_issue 2 001-01
+rm -f "$lc_bin/signal.001-01"*
+verifier_exact "ca08_clé repassée à 3 : un créneau de plus au lancer suivant" 0 "$(lc_lancee fin-issue 001-01)" lc_issue 3 001-01
+lc_jusqu_a test -e "$lc_bin/signal.001-01.pret"
+verifier "ca08_aucun conteneur supprimé de bout en bout tant que les suites tournent" 0 "" test ! -e "$lc_bin/signal.001-03.tue" -a ! -e "$lc_bin/signal.docs.tue"
+lc_signal docs; lc_termine 001-01; lc_termine 001-03; lc_libre
+verifier "ca08_toutes les suites finies : aucun créneau, aucune copie" 0 "" lc_vide
+
+# CA-10 : créneaux hostiles, maximum 3 puis 1
+lc_non_sur_max() { local m="$1"; lc_non_sur "FACTORY_CONTAINER_SUITE_MAX=$m"; } # lc_non_sur_max <maximum>
+lc_hostile_max() { # lc_hostile_max <maximum> <contenu> : posé dans les trois créneaux ; repris avec un avis, suite lancée, rien exécuté
+  garde_git lc_hostile_max || return $?
+  local s n
+  for n in 1 2 3; do printf '%s\n' "$2" > "$lc_creneaux/$n"; done
+  s="$(lc "FACTORY_CONTAINER_SUITE_MAX=$1" scripts/lancer-suite.sh lancer fin-issue 001-01 2>&1)" || { head -c 600 <<<"$s"; return 1; }
+  lc_fini "$(lc_journal fin-issue 001-01)"; lc_libre
+  [ "$s" = "Créneau périmé repris : créneau illisible
+Créneau périmé repris : créneau illisible
+Créneau périmé repris : créneau illisible
+$(lc_lancee fin-issue 001-01)" ] && [ ! -e marque ] && [ ! -e "$lc_creneaux/marque" ] && return 0
+  head -c 600 <<<"$s"; return 1
+}
+for lc_m in 3 1; do
+  lc_pret; mkdir -m 700 "$lc_creneaux"; lc_signaux_neufs
+  rm -rf "$lc_bin/cible.d"; mkdir "$lc_bin/cible.d" # les cas précédents y ont posé une fausse copie
+  verifier "ca10_maximum $lc_m, ligne « \$(touch marque) » : créneaux illisibles repris" 0 "" lc_hostile_max "$lc_m" '$(touch marque)'
+  verifier "ca10_maximum $lc_m, processus non numérique : créneaux illisibles repris" 0 "" lc_hostile_max "$lc_m" "$(lc_ligne '$(touch marque)')"
+  verifier "ca10_maximum $lc_m, ligne de 100000 caractères : créneaux illisibles repris" 0 "" lc_hostile_max "$lc_m" "pid $(awk 'BEGIN { for (i = 0; i < 100000; i++) printf "1" }')"
+  rm -rf .factory
+  for lc_n in 1 2 3 prise 1.conteneur 2.conteneur 3.conteneur; do
+    ln -s "$lc_bin/cible.txt" "$lc_creneaux/$lc_n"
+    verifier "ca10_maximum $lc_m, lien symbolique à la place de « $lc_n » : refus" 0 "" lc_non_sur_max "$lc_m"
+    rm "$lc_creneaux/$lc_n"
+  done
+  rm -rf "$lc_creneaux"; ln -s "$lc_bin/cible.d" "$lc_creneaux"
+  verifier "ca10_maximum $lc_m, lien symbolique à la place du dossier : refus" 0 "" lc_non_sur_max "$lc_m"
+  rm "$lc_creneaux"; mkdir -m 700 "$lc_creneaux"
+  # plus de fichiers de créneau tenus (processus vivant : celui des tests) que le maximum, hors du créneau 1
+  for lc_n in 2 3; do [ "$lc_m" -eq 3 ] && [ "$lc_n" -eq 2 ] || printf '%s\n' "$(lc_ligne $$)" > "$lc_creneaux/$lc_n"; done
+  if [ "$lc_m" -eq 3 ]; then
+    lc_part 3 001-01; lc_part 3 001-02
+    verifier_exact "ca10_maximum 3, un créneau tenu par un fichier posé et deux suites : refus, jamais une de plus" 1 "$(lc_refus_nombre 3)" lc_issue 3 001-03
+    lc_termine 001-01; lc_termine 001-02
+  else
+    verifier_exact "ca10_maximum 1, deux créneaux tenus au-delà du premier : refus, aucune suite acceptée" 1 "$(lc_refus_nombre 1)" lc_issue 1 001-01
+    verifier "ca10_maximum 1, ces créneaux tenus ne sont pas supprimés" 0 "" test -f "$lc_creneaux/2" -a -f "$lc_creneaux/3"
+  fi
+  rm -f "$lc_creneaux/2" "$lc_creneaux/3"; lc_libre
+  verifier "ca10_maximum $lc_m : le fichier marque n'existe pas" 0 "" test ! -e marque
+done
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

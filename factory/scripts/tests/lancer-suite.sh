@@ -1338,5 +1338,35 @@ for lc_m in 1 2 3; do
   verifier_exact "cs02_maximum $lc_m, journal hostile : interrompue, rien recopié" 1 "SUITE TERMINÉE : fin-issue 001-01 sur $lc_court : ECHEC (interrompue) ; journal : $(lc_journal fin-issue 001-01)" lc7 etat fin-issue 001-01
   verifier "cs02_maximum $lc_m, fin-issue.sh : build dans le conteneur, FIN-ISSUE OK" 0 "^FIN-ISSUE OK 001-01 $lc_court : 5 tests, 0 échec, 0 ignoré ; suite en conteneur\$" lc "FACTORY_CONTAINER_SUITE_MAX=$lc_m" scripts/fin-issue.sh 001-01
 done
+
+# PRD 041, revue 1 de 041-02 : le troisième créneau, sur une branche antérieure et en repli sur la machine
+lc_journal_courant() { echo "$lc_c/feat-$1-x/.factory/suites/$1-$(git -C "$lc_c/feat-$1-x" rev-parse --short HEAD)-fin-issue.log"; } # lc_journal_courant <issue> : journal au commit présent
+lc_lance_feu() { # lc_lance_feu <issue> [VARIABLE=valeur...] : lancer au maximum 3 d'une suite qui, sur la machine, attend le feu vert ; rend la main quand elle attend ou a fini
+  garde_git lc_lance_feu || return $?
+  local issue="$1" s; shift
+  rm -f "$lc_bin"/feu*
+  s="$(lc FACTORY_CONTAINER_SUITE_MAX=3 "$@" "LC_FEU=$lc_bin/feu" "$lc_c/feat-$issue-x/scripts/lancer-suite.sh" lancer fin-issue "$issue" 2>&1)" || { echo "lancer : $s"; return 1; }
+  ls_jusqu_a "la suite de $issue sur la machine ou sa fin" lc_pret_ou_fini_feu "$(lc_journal_courant "$issue")"
+  [ -e "$lc_bin/feu.pret" ] || { echo "pas de suite en attente sur la machine : $(lc_une_seule_ligne < "$(lc_journal_courant "$issue")")"; return 1; }
+}
+lc_tient_verrou() { grep -qx "cible $1" "$lc_c/.git/factory-suite.lock" 2>/dev/null || { echo "verrou de la machine non tenu par $1"; return 1; }; }
+lc_fin_machine() { # lc_fin_machine <issue> <raison> : feu vert ; la suite finit OK sur la machine pour cette raison, puis verrou et créneau 3 sont libres
+  garde_git lc_fin_machine || return $?
+  local j; j="$(lc_journal_courant "$1")"
+  : > "$lc_bin/feu"; lc_fini "$j"
+  lc_jusqu_a test ! -e "$lc_c/.git/factory-suite.lock" -a ! -e "$lc_creneaux/3"
+  rm -f "$lc_bin"/feu*
+  grep -qx "SUITE SUR LA MACHINE : $2" "$j" && [ "$(tail -n 1 "$j")" = "SUITE FIN : OK" ] || { echo "journal : $(lc_une_seule_ligne < "$j")"; return 1; }
+}
+
+# Constat 2 : « run » refusé à la suite qui tient le créneau 3 : repli sur la machine, sous le verrou
+lc_pret; lc_signaux_neufs
+lc_part 3 001-01; lc_part 3 001-02
+verifier "ca06_troisième suite dont le « run » est refusé : lancée, elle attend sur la machine" 0 "" lc_lance_feu 001-03 FAUX_RUN_REFUS=125
+verifier "ca06_cette suite tient le créneau 3" 0 "" grep -qx "cible 001-03" "$lc_creneaux/3"
+verifier "ca06_cette suite tient le verrou des suites sur la machine" 0 "" lc_tient_verrou 001-03
+verifier "ca06_son repli finit bien, verrou et créneau 3 rendus" 0 "" lc_fin_machine 001-03 "démarrage du conteneur refusé"
+lc_termine 001-01; lc_termine 001-02; lc_libre
+
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

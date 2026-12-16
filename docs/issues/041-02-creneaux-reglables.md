@@ -3,7 +3,7 @@ id: 041-02
 titre: Nombre de créneaux réglable dans lancer-suite.sh
 prd: docs/prd/041-nombre-de-suites-en-conteneur.md
 besoin: F-59
-statut: À faire
+statut: En cours
 depend_de: [041-01]
 criteres: [CA-05, CA-06, CA-07, CA-08, CA-09, CA-10, CS-02]
 branche: feat/041-02-creneaux-reglables

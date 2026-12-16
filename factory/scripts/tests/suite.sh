@@ -1982,10 +1982,13 @@ B" pa_non_finie
 pa_illisible='TESTS PARTIELS : résumé de partie absent ou illisible'
 pa_n=0
 for pa_v in '' 'TESTS OK : 3 vérifications' 'VERIFY OK' 'TESTS PARTIELS OK : x vérifications, 2 section(s) sur 3' 'TESTS PARTIELS OK : 1000000000 vérifications, 2 section(s) sur 3' \
-  'TESTS PARTIELS EN ECHEC : 3 sur 2, 2 section(s) sur 3' 'TESTS PARTIELS OK : 2 vérifications, 2 section(s) sur 3 et plus'; do
+  'TESTS PARTIELS EN ECHEC : 3 sur 2, 2 section(s) sur 3' 'TESTS PARTIELS OK : 2 vérifications, 2 section(s) sur 3 et plus' \
+  'TESTS PARTIELS EN ECHEC : 0 sur 2, 2 section(s) sur 3 et plus'; do
   pa_n=$((pa_n + 1)); pa_partie "resume$pa_n" "$pa_v" A C
   verifier_exact "ca06_resume_illisible : « $pa_v » : code 1" 1 "$pa_illisible" pa_controle "resume$pa_n" p2
 done
+pa_partie coupee "$(pa_ok 2 2)"$'\nune ligne après le résumé' A C
+verifier_exact "ca06_resume_pas_en_derniere_ligne : résumé valide suivi d'une autre ligne (sortie coupée), couverture exacte : code 1" 1 "$pa_illisible" pa_controle coupee p2
 pa_partie borne 'TESTS PARTIELS OK : 999999999 vérifications, 2 section(s) sur 3' A C
 verifier_exact "ca06_resume_borne : neuf chiffres : accepté" 0 "" pa_controle borne p2
 pa_partie egal 'TESTS PARTIELS EN ECHEC : 2 sur 2, 2 section(s) sur 3' A C

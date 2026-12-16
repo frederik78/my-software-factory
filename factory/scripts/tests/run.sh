@@ -60,6 +60,7 @@ doc-controle-fusion.sh
 fusionner-issue.sh
 relancer-revue.sh
 doc-gitattributes.sh
+doc-conteneur.sh
 suite-conteneur.sh
 valider-rapport.sh
 )

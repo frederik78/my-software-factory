@@ -712,6 +712,15 @@ verifier "ca13_sûreté : aucune issue Fait = aucune vérification de commit (pa
 
 
 
+# ca13 : hors dépôt Git (copie de verify-clean), « git cat-file » sort sans lire son entrée. SIGPIPE ignoré (CI Linux) et entrée plus grande que le tampon de tube (2500 commits, 100 Ko) :
+# l'écriture dans le tube fermé échoue à coup sûr, elle ne doit rien écrire sur la sortie d'erreur ; les commits non vérifiés restent A06.
+pr_depot; printf 'APPROUVÉ\n' > docs/reviews/revue.md
+pr_issue 004-71 Fait "docs/reviews/revue.md" "[$(awk 'BEGIN { for (i = 1; i <= 2500; i++) printf "%s%040d", (i > 1 ? ", " : ""), i }')]" "$(pr_ok 004-71)"
+mkdir -p "$racine_tmp/shim-muet"
+printf '#!/bin/sh\n[ "$1" = cat-file ] && exit 128\nexec "%s" "$@"\n' "$(command -v git)" > "$racine_tmp/shim-muet/git"; chmod +x "$racine_tmp/shim-muet/git"
+( trap '' PIPE; PATH="$racine_tmp/shim-muet:$PATH" perl -e 'alarm 120; exec @ARGV' scripts/statuts.sh ) > "$racine_tmp/st.out" 2> "$racine_tmp/st.err"; pr_code=$?
+verifier "ca13_sûreté : git cat-file qui sort sans lire son entrée, SIGPIPE ignoré : code 0, rien sur la sortie d'erreur, A06 pour chaque commit ($(head -n 1 "$racine_tmp/st.err"))" 0 "" test "$pr_code|$(wc -c < "$racine_tmp/st.err" | tr -d ' ')|$(grep -c '^AVIS A06 issue 004-71 : commit déclaré introuvable : ' "$racine_tmp/st.out")" = "0|0|2500"
+
 # ca13 : le wrapper scripts/statuts.sh du dépôt (liens vers factory/scripts/) trouve toutes ses bibliothèques
 "$depot/scripts/statuts.sh" > "$racine_tmp/w.out" 2> "$racine_tmp/w.err"; pr_code=$?
 verifier "ca13_wrapper : scripts/statuts.sh du dépôt réel : code 0 ou 1, rien sur la sortie d'erreur, récapitulatif présent" 0 "" test "$([ "$pr_code" -le 1 ] && echo ok)|$(wc -c < "$racine_tmp/w.err" | tr -d ' ')|$(grep -c '^STATUTS : ' "$racine_tmp/w.out")" = "ok|0|1"

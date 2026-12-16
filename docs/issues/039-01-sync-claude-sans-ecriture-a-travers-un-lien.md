@@ -3,12 +3,12 @@ id: 039-01
 titre: sync-claude.sh , aucune écriture à travers un lien symbolique
 prd: docs/prd/039-synchronisation-sans-ecriture-a-travers-un-lien.md
 besoin: F-58
-statut: En revue
+statut: Fait
 depend_de: []
 criteres: [CA-01, CA-02, CA-03, CA-04, CA-05, CS-02]
 branche: feat/039-01-sync-claude-sans-ecriture-a-travers-un-lien
-commits: []
-revue:
+commits: [da5bd99]
+revue: docs/reviews/039-01.md
 ---
 
 ## Objectif
@@ -28,3 +28,5 @@ Un test par critère, RED constaté puis GREEN ; avant / après sur `develop` : 
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-12-11 : PRD 039 et découpage validés par l'utilisateur.
+
+- 2026-12-16 : close par lot (décision de l'utilisateur du 2026-12-16) : pas de contrôle de fin d'issue séparé. Les six issues 035-08, 039-01, 041-02, 042-02, 043-01 et 043-02, assemblées en e0f2d8c, ont passé ensemble un contrôle de fin d'issue en conteneur (lancé pour 035-08 : 9004 tests, 0 échec) et la suite complète avec historique (9033 vérifications, 0 échec).

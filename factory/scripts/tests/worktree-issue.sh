@@ -793,6 +793,87 @@ for b42v in '-x' '$(touch pwned)' 'develop*' 'de{1}' 'develop;touch pwned'; do
   verifier "cs01_creer --base « $b42v » : ni branche, ni dossier, ni fichier pwned, aucune référence changée" 0 "" eval 'b42_rien && [ ! -e "$b42_p/pwned" ] && [ -z "$(find "$b42_p" -name pwned)" ] && [ "$(b42_refs)" = "$b42_avant" ]'
 done
 fi
+# PRD 042, issue 042-02 : une base « origin/… » est la branche exacte reçue du distant, et l'avertissement de retard lit la même.
+# Aucun cas ignoré : le distant porte ses deux casses en références compactées ; sous un système insensible, le fetch du clone écrase origin/develop (le défaut),
+# sous un système sensible les deux suivis coexistent ; la base attendue est la même.
+if section "worktree-issue.sh : base distante exacte de creer (PRD 042, issue 042-02)" \
+  docs/prd/1.md factory/scripts/lib-issues.sh factory/scripts/statuts.table factory/scripts/worktree-issue.sh scripts/worktree-issue.sh; then
+d42g() { garde_git d42g "$@" || return $?; git -c user.name=t -c user.email=t@t -c commit.gpgsign=false "$@"; }
+d42_distant() { # d42_distant <branche>:<commit>... : le distant ne porte que ces branches, en références compactées
+  local r
+  garde_ecriture d42_distant "$d42_d" || return $?
+  /bin/rm -rf "$d42_d/refs/heads"; mkdir -p "$d42_d/refs/heads"
+  { printf '# pack-refs with: peeled fully-peeled sorted \n'; for r in "$@"; do printf '%s refs/heads/%s\n' "${r#*:}" "${r%%:*}"; done | LC_ALL=C sort -k2; } > "$d42_d/packed-refs"
+}
+d42_suite() { # d42_suite <commit> <n> [<message>] : commit du distant <n> commits après <commit> ; deux messages différents donnent deux histoires différentes, même dans la même seconde
+  garde_git d42_suite || return $?
+  local c="$1" i=0
+  while [ "$i" -lt "$2" ]; do c="$(d42g --git-dir="$d42_d" commit-tree -m "${3:-suite}" -p "$c" "$c^{tree}")" || return 1; i=$((i + 1)); done
+  printf '%s' "$c"
+}
+# d42_cas : distant local jetable (tronc et develop) et son clone sur tronc, sans develop locale. Positionne d42_d (distant), d42_p (clone), d42_0 (commit de tronc), d42_1 (commit de develop).
+d42_cas() {
+  garde_git d42_cas || return $?
+  local src t
+  src="$(nouveau_projet)"; t="$(mktemp -d "$racine_tmp/d42.XXXXXX")"; d42_d="$t/distant.git"; d42_p="$t/clone"
+  git -C "$src" init -q -b tronc . && issue_id "$src" 001-01 "À faire" docs/prd/1.md "[CA-1]" "[]" && git -C "$src" add -A && d42g -C "$src" commit -qm init &&
+    d42g clone -q --bare "$src" "$d42_d" || return 1
+  d42_0="$(git --git-dir="$d42_d" rev-parse refs/heads/tronc)"
+  d42_1="$(d42_suite "$d42_0" 1)" && d42_distant "tronc:$d42_0" "develop:$d42_1" &&
+    d42g clone -q "$d42_d" "$d42_p" || return 1 # chemins locaux jetables, aucun réseau
+  d42_p="$(cd "$d42_p" && pwd -P)"; cd "$d42_p" || return 1
+}
+d42_creer() { # d42_creer [--base <valeur>] : le code, puis les sorties mêlées sans les lignes du dossier, de la branche ni de la structure bare
+  garde_git d42_creer || return $?
+  local r c l; r="$(scripts/worktree-issue.sh creer 001-01 "$@" 2>&1)"; c=$?
+  printf '%s' "$c"
+  while IFS= read -r l; do
+    case "$l" in "dossier : "*|"branche : "*|*"structure bare recommandée"*) ;; *) printf '\n%s' "$l" ;; esac
+  done <<<"$r"
+}
+d42_cree() { printf '0\nbase    : %s  (%s)' "$1" "$2"; } # d42_cree <commit> <base affichée>
+d42_retard() { printf '0\nAvertissement : develop a %s commit(s) de retard sur origin/develop ; mettez-la à jour (git pull dans son worktree).\nbase    : %s  (develop)' "$1" "$2"; }
+d42_inconnue() { printf '64\nBase inconnue : %s' "$1"; }
+d42_part_de() { [ "$(git rev-parse -q --verify refs/heads/feat/001-01-x)" = "$1" ] && [ "$(git -C "$d42_p-001-01" rev-parse HEAD)" = "$1" ]; }
+d42_rien() { [ -z "$(git for-each-ref refs/heads/feat)" ] && [ ! -e "$d42_p-001-01" ]; }
+d42_origine() { git rev-parse -q --verify "refs/remotes/origin/$1"; }
+# d42_prepare <ancien|avance> : le distant gagne DEVELOP après le clone. « avance » : un fetch a déjà eu lieu, puis develop avance (sous un système insensible,
+# le nouveau commit s'écrit alors dans le fichier de DEVELOP et la valeur compactée d'origin/develop est ancienne). Positionne d42_e, le commit attendu.
+d42_prepare() {
+  garde_git d42_prepare || return $?
+  d42_cas && d42_2="$(d42_suite "$d42_0" 2 variante)" && d42_distant "tronc:$d42_0" "develop:$d42_1" "DEVELOP:$d42_2" || return 1
+  d42_e="$d42_1"
+  [ "$1" = avance ] || return 0
+  git fetch -q origin && d42_e="$(d42_suite "$d42_1" 1)" && d42_distant "tronc:$d42_0" "develop:$d42_e" "DEVELOP:$d42_2"
+}
+# CA-05 : le distant porte develop et DEVELOP à des commits différents.
+for d42o in "" "--base origin/develop" "--base refs/remotes/origin/develop" "--base remotes/origin/develop"; do
+  for d42a in ancien avance; do
+    d42_prepare "$d42a" || ko "ca05_préalable $d42a" "création impossible"
+    d42_nom="${d42o#--base }"; d42_nom="${d42_nom:-origin/develop}"
+    d42_att="$(d42_cree "$d42_e" "$d42_nom")"
+    # Système insensible, develop avancée : le fetch d'ensemble échoue sur le fichier partagé par les deux suivis, après son avertissement habituel.
+    if [ "$d42a" = avance ] && f9_confondus develop DEVELOP; then d42_att=$'0\nAvertissement : fetch impossible, références distantes peut-être anciennes.\n'"${d42_att#*$'\n'}"; fi
+    verifier_exact "ca05_creer ${d42o:-sans --base}, distant develop et DEVELOP ($d42a) : la base est le commit de develop du distant" 0 "$d42_att" d42_creer $d42o
+    verifier "ca05_creer ${d42o:-sans --base}, distant develop et DEVELOP ($d42a) : la branche créée y pointe" 0 "" d42_part_de "$d42_e"
+    verifier "ca05_creer ${d42o:-sans --base}, distant develop et DEVELOP ($d42a) : origin/develop vaut ce commit après la commande" 0 "" test "$(d42_origine develop)" = "$d42_e"
+    verifier "ca05_creer ${d42o:-sans --base}, distant develop et DEVELOP ($d42a) : suivi amont sur develop d'origin" 0 "" test "$(git config branch.feat/001-01-x.remote) $(git config branch.feat/001-01-x.merge)" = "origin refs/heads/develop"
+  done
+done
+# Base origin/HEAD visant origin/tronc : même traitement.
+d42_cas && git config remote.origin.followRemoteHEAD never && d42_2="$(d42_suite "$d42_0" 2 variante)" && d42_distant "tronc:$d42_0" "TRONC:$d42_2" || ko "ca05_préalable origin/HEAD" "création impossible"
+git checkout -q -b travail && git update-ref -d refs/heads/tronc
+verifier_exact "ca05_creer sans --base, origin/HEAD vise tronc, distant tronc et TRONC : la base est le commit de tronc du distant" 0 "$(d42_cree "$d42_0" origin/tronc)" d42_creer
+verifier "ca05_creer sans --base, origin/HEAD vise tronc, distant tronc et TRONC : origin/tronc vaut ce commit" 0 "" test "$(d42_origine tronc)" = "$d42_0"
+d42_cas && git config remote.origin.followRemoteHEAD never && d42_2="$(d42_suite "$d42_0" 2 variante)" && d42_distant "tronc:$d42_0" "TRONC:$d42_2" || ko "ca05_préalable --base origin/HEAD" "création impossible"
+verifier_exact "ca05_creer --base origin/HEAD visant tronc, distant tronc et TRONC : la base est le commit de tronc du distant" 0 "$(d42_cree "$d42_0" origin/HEAD)" d42_creer --base origin/HEAD
+# La base est le commit reçu : origin/develop remise ailleurs par un autre fetch, juste après sa réécriture, ne la change pas.
+d42_cas || ko "ca05_préalable réécriture concurrente" "création impossible"
+d42_bin="$(mktemp -d "$racine_tmp/d42bin.XXXXXX")"; d42_git="$(command -v git)"
+printf '#!/bin/sh\n"%s" "$@"; code=$?\ncase "$*" in *"update-ref --no-deref refs/remotes/origin/develop"*) : > "%s/lancee"; "%s" update-ref refs/remotes/origin/develop %s ;; esac\nexit $code\n' "$d42_git" "$d42_bin" "$d42_git" "$d42_0" > "$d42_bin/git"; chmod +x "$d42_bin/git"
+verifier_exact "ca05_creer, origin/develop réécrite par un autre juste après la réception : la base reste le commit reçu" 0 "$(d42_cree "$d42_1" origin/develop)" eval 'PATH="$d42_bin:$PATH" d42_creer'
+verifier "ca05_creer, origin/develop réécrite par un autre : la réécriture a bien eu lieu, la branche créée pointe sur le commit reçu" 0 "" eval '[ -e "$d42_bin/lancee" ] && d42_part_de "$d42_1"'
+fi
 # PRD 027, issue 027-03 : en-tête, version, CHANGELOG, UPGRADE (CA-10) et fichiers touchés par le besoin (CS-04).
 if section "worktree-issue.sh : documentation, version et périmètre du PRD 027 (issue 027-03)" \
   backlog.md docs/issues/ docs/x.md factory/CHANGELOG.md factory/UPGRADE.md factory/VERSION factory/init-projet.sh factory/prompts/developer.md factory/sync.sh factory/scripts/criteres-sans-test.sh factory/scripts/lib-issues.sh factory/scripts/tests/* factory/scripts/worktree-issue.sh scripts/criteres-sans-test.sh scripts/worktree-issue.sh; then

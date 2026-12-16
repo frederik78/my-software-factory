@@ -1,0 +1,159 @@
+== fin-issue, conteneur 0
+code de lancer : 0
+SUITE LANCÉE : fin-issue 001-01 sur <court> ; journal : <dépôt>/feat-001-01-x/.factory/suites/001-01-<court>-fin-issue.log
+créneaux pendant le conteneur : 1 1.conteneur 
+-- moteur
+docker info
+docker image inspect factory-suite:local
+docker info
+docker image inspect factory-suite:local
+docker ps -a --filter name=factory-suite- --format {{.Names}} {{.Label "factory-suite.fin"}}
+docker run --rm --name factory-suite-X --label factory-suite.fin=<échéance> --pull=never --user <uid> --network none --cap-drop ALL --security-opt no-new-privileges --pids-limit 4096 --cpus 4 --memory 3g --env FACTORY_EN_CONTENEUR=1 --env http_proxy= --env https_proxy= --env ftp_proxy= --env no_proxy= --env all_proxy= --env HTTP_PROXY= --env HTTPS_PROXY= --env FTP_PROXY= --env NO_PROXY= --env ALL_PROXY= -v <copie>/depot:/source:ro factory-suite:local bash -c echo FACTORY-SUITE-DEMARREE && cp -R /source /travail/depot && cd /travail/depot && git config core.fileMode true && exec "$@" suite-conteneur scripts/verify-clean.sh --
+docker rm -f factory-suite-X
+docker ps -a --filter name=factory-suite-X --format {{.Names}}
+-- journal
+Commit vérifié : <commit>
+SUITE EN CONTENEUR : factory-suite-X
+Tests : TESTS OK : 5 vérifications
+VERIFY OK
+OK     001-01-x.md: 1 critère(s), tous couverts
+FIN-ISSUE OK 001-01 <court> : 5 tests, 0 échec, 0 ignoré ; suite en conteneur
+SUITE FIN : OK
+== avant-fusion, conteneur 0
+code de lancer : 0
+SUITE LANCÉE : avant-fusion 001-01 sur <court> ; journal : <dépôt>/feat-001-01-x/.factory/suites/001-01-<court>-avant-fusion.log
+créneaux pendant le conteneur : 1 1.conteneur 
+-- moteur
+docker info
+docker image inspect factory-suite:local
+docker info
+docker image inspect factory-suite:local
+docker ps -a --filter name=factory-suite- --format {{.Names}} {{.Label "factory-suite.fin"}}
+docker run --rm --name factory-suite-X --label factory-suite.fin=<échéance> --pull=never --user <uid> --network none --cap-drop ALL --security-opt no-new-privileges --pids-limit 4096 --cpus 4 --memory 3g --env FACTORY_EN_CONTENEUR=1 --env http_proxy= --env https_proxy= --env ftp_proxy= --env no_proxy= --env all_proxy= --env HTTP_PROXY= --env HTTPS_PROXY= --env FTP_PROXY= --env NO_PROXY= --env ALL_PROXY= -v <copie>/depot:/source:ro factory-suite:local bash -c echo FACTORY-SUITE-DEMARREE && cp -R /source /travail/depot && cd /travail/depot && git config core.fileMode true && exec "$@" suite-conteneur scripts/verify-clean.sh --
+docker rm -f factory-suite-X
+docker ps -a --filter name=factory-suite-X --format {{.Names}}
+docker info
+docker image inspect factory-suite:local
+docker ps -a --filter name=factory-suite- --format {{.Names}} {{.Label "factory-suite.fin"}}
+docker run --rm --name factory-suite-X --label factory-suite.fin=<échéance> --pull=never --user <uid> --network none --cap-drop ALL --security-opt no-new-privileges --pids-limit 4096 --cpus 4 --memory 3g --env FACTORY_EN_CONTENEUR=1 --env http_proxy= --env https_proxy= --env ftp_proxy= --env no_proxy= --env all_proxy= --env HTTP_PROXY= --env HTTPS_PROXY= --env FTP_PROXY= --env NO_PROXY= --env ALL_PROXY= -v <copie>/depot:/source:ro factory-suite:local bash -c echo FACTORY-SUITE-DEMARREE && cp -R /source /travail/depot && cd /travail/depot && git config core.fileMode true && exec "$@" suite-conteneur factory/scripts/tests/run.sh
+docker rm -f factory-suite-X
+docker ps -a --filter name=factory-suite-X --format {{.Names}}
+-- journal
+Commit vérifié : <commit>
+SUITE EN CONTENEUR : factory-suite-X
+Tests : TESTS OK : 5 vérifications
+VERIFY OK
+OK     001-01-x.md: 1 critère(s), tous couverts
+FIN-ISSUE OK 001-01 <court> : 5 tests, 0 échec, 0 ignoré ; suite en conteneur
+SUITE EN CONTENEUR : factory-suite-X
+TESTS OK : 1 vérifications
+SUITE FIN : OK
+== docs, conteneur 0
+code de lancer : 0
+SUITE LANCÉE : docs docs/x sur <court> ; journal : <dépôt>/docs-x/.factory/suites/docs-x-<court>-docs.log
+créneaux pendant le conteneur : 1 1.conteneur 
+-- moteur
+docker info
+docker image inspect factory-suite:local
+docker info
+docker image inspect factory-suite:local
+docker ps -a --filter name=factory-suite- --format {{.Names}} {{.Label "factory-suite.fin"}}
+docker run --rm --name factory-suite-X --label factory-suite.fin=<échéance> --pull=never --user <uid> --network none --cap-drop ALL --security-opt no-new-privileges --pids-limit 4096 --cpus 4 --memory 3g --env FACTORY_EN_CONTENEUR=1 --env http_proxy= --env https_proxy= --env ftp_proxy= --env no_proxy= --env all_proxy= --env HTTP_PROXY= --env HTTPS_PROXY= --env FTP_PROXY= --env NO_PROXY= --env ALL_PROXY= -v <copie>/depot:/source:ro factory-suite:local bash -c echo FACTORY-SUITE-DEMARREE && cp -R /source /travail/depot && cd /travail/depot && git config core.fileMode true && exec "$@" suite-conteneur factory/scripts/tests/run.sh
+docker rm -f factory-suite-X
+docker ps -a --filter name=factory-suite-X --format {{.Names}}
+-- journal
+SUITE EN CONTENEUR : factory-suite-X
+TESTS OK : 1 vérifications
+SUITE FIN : OK
+== develop, conteneur 0
+code de lancer : 0
+SUITE LANCÉE : develop develop sur <court> ; journal : <dépôt>/develop/.factory/suites/develop-<court>-develop.log
+créneaux pendant le conteneur : 1 1.conteneur 
+-- moteur
+docker info
+docker image inspect factory-suite:local
+docker info
+docker image inspect factory-suite:local
+docker ps -a --filter name=factory-suite- --format {{.Names}} {{.Label "factory-suite.fin"}}
+docker run --rm --name factory-suite-X --label factory-suite.fin=<échéance> --pull=never --user <uid> --network none --cap-drop ALL --security-opt no-new-privileges --pids-limit 4096 --cpus 4 --memory 3g --env FACTORY_EN_CONTENEUR=1 --env http_proxy= --env https_proxy= --env ftp_proxy= --env no_proxy= --env all_proxy= --env HTTP_PROXY= --env HTTPS_PROXY= --env FTP_PROXY= --env NO_PROXY= --env ALL_PROXY= -v <copie>/depot:/source:ro factory-suite:local bash -c echo FACTORY-SUITE-DEMARREE && cp -R /source /travail/depot && cd /travail/depot && git config core.fileMode true && exec "$@" suite-conteneur scripts/verify-clean.sh
+docker rm -f factory-suite-X
+docker ps -a --filter name=factory-suite-X --format {{.Names}}
+-- journal
+SUITE EN CONTENEUR : factory-suite-X
+Tests : TESTS OK : 5 vérifications
+VERIFY OK
+SUITE FIN : OK
+== fin-issue, conteneur 1
+code de lancer : 0
+SUITE LANCÉE : fin-issue 001-01 sur <court> ; journal : <dépôt>/feat-001-01-x/.factory/suites/001-01-<court>-fin-issue.log
+créneaux pendant le conteneur : 1 1.conteneur 
+-- moteur
+docker info
+docker image inspect factory-suite:local
+docker info
+docker image inspect factory-suite:local
+docker ps -a --filter name=factory-suite- --format {{.Names}} {{.Label "factory-suite.fin"}}
+docker run --rm --name factory-suite-X --label factory-suite.fin=<échéance> --pull=never --user <uid> --network none --cap-drop ALL --security-opt no-new-privileges --pids-limit 4096 --cpus 4 --memory 3g --env FACTORY_EN_CONTENEUR=1 --env http_proxy= --env https_proxy= --env ftp_proxy= --env no_proxy= --env all_proxy= --env HTTP_PROXY= --env HTTPS_PROXY= --env FTP_PROXY= --env NO_PROXY= --env ALL_PROXY= -v <copie>/depot:/source:ro factory-suite:local bash -c echo FACTORY-SUITE-DEMARREE && cp -R /source /travail/depot && cd /travail/depot && git config core.fileMode true && exec "$@" suite-conteneur scripts/verify-clean.sh --
+docker rm -f factory-suite-X
+docker ps -a --filter name=factory-suite-X --format {{.Names}}
+-- journal
+Commit vérifié : <commit>
+SUITE EN CONTENEUR : factory-suite-X
+rouge
+OK     001-01-x.md: 1 critère(s), tous couverts
+FIN-ISSUE ECHEC : build en échec (code 1) ; nombre de tests ignorés illisible dans le résumé (« rien »), aucun succès annoncé
+SUITE FIN : ECHEC (code 1)
+== avant-fusion, conteneur 1
+code de lancer : 0
+SUITE LANCÉE : avant-fusion 001-01 sur <court> ; journal : <dépôt>/feat-001-01-x/.factory/suites/001-01-<court>-avant-fusion.log
+créneaux pendant le conteneur : 1 1.conteneur 
+-- moteur
+docker info
+docker image inspect factory-suite:local
+docker info
+docker image inspect factory-suite:local
+docker ps -a --filter name=factory-suite- --format {{.Names}} {{.Label "factory-suite.fin"}}
+docker run --rm --name factory-suite-X --label factory-suite.fin=<échéance> --pull=never --user <uid> --network none --cap-drop ALL --security-opt no-new-privileges --pids-limit 4096 --cpus 4 --memory 3g --env FACTORY_EN_CONTENEUR=1 --env http_proxy= --env https_proxy= --env ftp_proxy= --env no_proxy= --env all_proxy= --env HTTP_PROXY= --env HTTPS_PROXY= --env FTP_PROXY= --env NO_PROXY= --env ALL_PROXY= -v <copie>/depot:/source:ro factory-suite:local bash -c echo FACTORY-SUITE-DEMARREE && cp -R /source /travail/depot && cd /travail/depot && git config core.fileMode true && exec "$@" suite-conteneur scripts/verify-clean.sh --
+docker rm -f factory-suite-X
+docker ps -a --filter name=factory-suite-X --format {{.Names}}
+-- journal
+Commit vérifié : <commit>
+SUITE EN CONTENEUR : factory-suite-X
+rouge
+OK     001-01-x.md: 1 critère(s), tous couverts
+FIN-ISSUE ECHEC : build en échec (code 1) ; nombre de tests ignorés illisible dans le résumé (« rien »), aucun succès annoncé
+SUITE FIN : ECHEC (code 1)
+== docs, conteneur 1
+code de lancer : 0
+SUITE LANCÉE : docs docs/x sur <court> ; journal : <dépôt>/docs-x/.factory/suites/docs-x-<court>-docs.log
+créneaux pendant le conteneur : 1 1.conteneur 
+-- moteur
+docker info
+docker image inspect factory-suite:local
+docker info
+docker image inspect factory-suite:local
+docker ps -a --filter name=factory-suite- --format {{.Names}} {{.Label "factory-suite.fin"}}
+docker run --rm --name factory-suite-X --label factory-suite.fin=<échéance> --pull=never --user <uid> --network none --cap-drop ALL --security-opt no-new-privileges --pids-limit 4096 --cpus 4 --memory 3g --env FACTORY_EN_CONTENEUR=1 --env http_proxy= --env https_proxy= --env ftp_proxy= --env no_proxy= --env all_proxy= --env HTTP_PROXY= --env HTTPS_PROXY= --env FTP_PROXY= --env NO_PROXY= --env ALL_PROXY= -v <copie>/depot:/source:ro factory-suite:local bash -c echo FACTORY-SUITE-DEMARREE && cp -R /source /travail/depot && cd /travail/depot && git config core.fileMode true && exec "$@" suite-conteneur factory/scripts/tests/run.sh
+docker rm -f factory-suite-X
+docker ps -a --filter name=factory-suite-X --format {{.Names}}
+-- journal
+SUITE EN CONTENEUR : factory-suite-X
+rouge
+SUITE FIN : ECHEC (code 1)
+== develop, conteneur 1
+code de lancer : 0
+SUITE LANCÉE : develop develop sur <court> ; journal : <dépôt>/develop/.factory/suites/develop-<court>-develop.log
+créneaux pendant le conteneur : 1 1.conteneur 
+-- moteur
+docker info
+docker image inspect factory-suite:local
+docker info
+docker image inspect factory-suite:local
+docker ps -a --filter name=factory-suite- --format {{.Names}} {{.Label "factory-suite.fin"}}
+docker run --rm --name factory-suite-X --label factory-suite.fin=<échéance> --pull=never --user <uid> --network none --cap-drop ALL --security-opt no-new-privileges --pids-limit 4096 --cpus 4 --memory 3g --env FACTORY_EN_CONTENEUR=1 --env http_proxy= --env https_proxy= --env ftp_proxy= --env no_proxy= --env all_proxy= --env HTTP_PROXY= --env HTTPS_PROXY= --env FTP_PROXY= --env NO_PROXY= --env ALL_PROXY= -v <copie>/depot:/source:ro factory-suite:local bash -c echo FACTORY-SUITE-DEMARREE && cp -R /source /travail/depot && cd /travail/depot && git config core.fileMode true && exec "$@" suite-conteneur scripts/verify-clean.sh
+docker rm -f factory-suite-X
+docker ps -a --filter name=factory-suite-X --format {{.Names}}
+-- journal
+SUITE EN CONTENEUR : factory-suite-X
+rouge
+SUITE FIN : ECHEC (code 1)

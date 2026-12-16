@@ -832,7 +832,7 @@ d42_creer() { # d42_creer [--base <valeur>] : le code, puis les sorties mêlées
   done <<<"$r"
 }
 d42_cree() { printf '0\nbase    : %s  (%s)' "$1" "$2"; } # d42_cree <commit> <base affichée>
-d42_retard() { printf '0\nAvertissement : develop a %s commit(s) de retard sur origin/develop ; mettez-la à jour (git pull dans son worktree).\nbase    : %s  (develop)' "$1" "$2"; }
+d42_retard() { printf '0\nAvertissement : develop a %s commit(s) de retard sur origin/develop ; mettez-la à jour (git %s dans son worktree).\nbase    : %s  (develop)' "$1" pull "$2"; }
 d42_inconnue() { printf '64\nBase inconnue : %s' "$1"; }
 d42_part_de() { [ "$(git rev-parse -q --verify refs/heads/feat/001-01-x)" = "$1" ] && [ "$(git -C "$d42_p-001-01" rev-parse HEAD)" = "$1" ]; }
 d42_rien() { [ -z "$(git for-each-ref refs/heads/feat)" ] && [ ! -e "$d42_p-001-01" ]; }
@@ -844,7 +844,7 @@ d42_prepare() {
   d42_cas && d42_2="$(d42_suite "$d42_0" 2 variante)" && d42_distant "tronc:$d42_0" "develop:$d42_1" "DEVELOP:$d42_2" || return 1
   d42_e="$d42_1"
   [ "$1" = avance ] || return 0
-  git fetch -q origin && d42_e="$(d42_suite "$d42_1" 1)" && d42_distant "tronc:$d42_0" "develop:$d42_e" "DEVELOP:$d42_2"
+  git -C "$d42_p" fetch -q origin && d42_e="$(d42_suite "$d42_1" 1)" && d42_distant "tronc:$d42_0" "develop:$d42_e" "DEVELOP:$d42_2"
 }
 # CA-05 : le distant porte develop et DEVELOP à des commits différents.
 for d42o in "" "--base origin/develop" "--base refs/remotes/origin/develop" "--base remotes/origin/develop"; do
@@ -895,7 +895,7 @@ done
 d42_local() {
   garde_git d42_local || return $?
   local v
-  d42_cas && d42_e="$(d42_suite "$d42_1" 5)" && d42_distant "tronc:$d42_0" "develop:$d42_e" && git fetch -q origin && git pack-refs --all || return 1
+  d42_cas && d42_e="$(d42_suite "$d42_1" 5)" && d42_distant "tronc:$d42_0" "develop:$d42_e" && git -C "$d42_p" fetch -q origin && git pack-refs --all || return 1
   if [ "$1" -eq 0 ]; then d42_l="$d42_e"; else d42_l="$(git rev-parse "$d42_e~$1")" || return 1; fi
   git branch --no-track develop "$d42_l" || return 1
   if [ "$2" -eq 0 ]; then v="$d42_1"; else v="$(d42_suite "$d42_e" 3 variante)" || return 1; fi
@@ -909,13 +909,13 @@ for d42o in "" "--base develop"; do
   verifier_exact "ca06_creer ${d42o:-sans --base}, develop à jour et DEVELOP en avance : aucun avertissement" 0 "$(d42_cree "$d42_e" develop)" d42_creer $d42o
 done
 # Le distant ne porte plus develop, ou ne répond pas : aucun décompte à partir du suivi gardé en local.
-d42_cas && d42_e="$(d42_suite "$d42_1" 2)" && d42_distant "tronc:$d42_0" "develop:$d42_e" && git fetch -q origin && git branch --no-track develop "$d42_1" && d42_distant "tronc:$d42_0" || ko "ca06_préalable distant sans develop" "création impossible"
+d42_cas && d42_e="$(d42_suite "$d42_1" 2)" && d42_distant "tronc:$d42_0" "develop:$d42_e" && git -C "$d42_p" fetch -q origin && git branch --no-track develop "$d42_1" && d42_distant "tronc:$d42_0" || ko "ca06_préalable distant sans develop" "création impossible"
 verifier_exact "ca06_creer, develop locale et suivi ancien en avance, distant sans develop : aucun avertissement" 0 "$(d42_cree "$d42_1" develop)" d42_creer
-d42_cas && d42_e="$(d42_suite "$d42_1" 2)" && d42_distant "tronc:$d42_0" "develop:$d42_e" && git fetch -q origin && git branch --no-track develop "$d42_1" && git remote set-url origin "$racine_tmp/d42-absent.git" || ko "ca06_préalable distant injoignable" "création impossible"
+d42_cas && d42_e="$(d42_suite "$d42_1" 2)" && d42_distant "tronc:$d42_0" "develop:$d42_e" && git -C "$d42_p" fetch -q origin && git branch --no-track develop "$d42_1" && git remote set-url origin "$racine_tmp/d42-absent.git" || ko "ca06_préalable distant injoignable" "création impossible"
 verifier_exact "ca06_creer, develop locale et suivi ancien en avance, distant injoignable : l'avertissement de fetch seul" 0 "$(printf '0\nAvertissement : fetch impossible, références distantes peut-être anciennes.\nbase    : %s  (develop)' "$d42_1")" d42_creer
 # CA-08 : étiquette develop du distant sur un commit sans rapport ; elle arrive par le fetch d'ensemble, sans effet sur la base ni sur le décompte.
 d42_cas && d42_2="$(d42_suite "$d42_0" 1 etiquette)" && d42_e="$(d42_suite "$d42_1" 1)" && d42_distant "tronc:$d42_0" "develop:$d42_e" "autre:$d42_2" && printf '%s refs/tags/develop\n' "$d42_2" >> "$d42_d/packed-refs" &&
-  git fetch -q origin && git branch --no-track develop "$d42_1" || ko "ca08_préalable étiquette develop" "création impossible"
+  git -C "$d42_p" fetch -q origin && git branch --no-track develop "$d42_1" || ko "ca08_préalable étiquette develop" "création impossible"
 verifier "ca08_préalable : le clone porte l'étiquette develop du distant" 0 "" test "$(git rev-parse -q --verify refs/tags/develop)" = "$d42_2"
 # Une étiquette apparaît sur le distant juste après le fetch d'ensemble : la réception ciblée ne la rapporte pas.
 d42_bin="$(mktemp -d "$racine_tmp/d42bin.XXXXXX")"

@@ -1340,6 +1340,14 @@ for lc_m in 1 2 3; do
 done
 
 # PRD 041, revue 1 de 041-02 : le troisième créneau, sur une branche antérieure et en repli sur la machine
+lc_ancienne_creneaux() { # lc_ancienne_creneaux <issue> : la branche reçoit les scripts d'avant le troisième créneau (créneaux 1 et 2 seulement, même protocole)
+  garde_git lc_ancienne_creneaux || return $?
+  (cd "$lc_c/feat-$1-x" &&
+    sed '/^SUITE_CRENEAUX_REGLABLES=/d' factory/scripts/lib-suite.sh > s && cat s > factory/scripts/lib-suite.sh &&
+    sed 's|factory-suite.creneaux/\[1-$CONTAINER_SUITE_MAX_LIMITE\]|factory-suite.creneaux/[12]|' factory/scripts/suite-conteneur.sh > s && cat s > factory/scripts/suite-conteneur.sh && rm s &&
+    grep -qF 'factory-suite.creneaux/[12]) ' factory/scripts/suite-conteneur.sh &&
+    git add -A && git commit -qm "scripts d'avant le troisième créneau")
+}
 lc_journal_courant() { echo "$lc_c/feat-$1-x/.factory/suites/$1-$(git -C "$lc_c/feat-$1-x" rev-parse --short HEAD)-fin-issue.log"; } # lc_journal_courant <issue> : journal au commit présent
 lc_lance_feu() { # lc_lance_feu <issue> [VARIABLE=valeur...] : lancer au maximum 3 d'une suite qui, sur la machine, attend le feu vert ; rend la main quand elle attend ou a fini
   garde_git lc_lance_feu || return $?
@@ -1368,5 +1376,24 @@ verifier "ca06_cette suite tient le verrou des suites sur la machine" 0 "" lc_ti
 verifier "ca06_son repli finit bien, verrou et créneau 3 rendus" 0 "" lc_fin_machine 001-03 "démarrage du conteneur refusé"
 lc_termine 001-01; lc_termine 001-02; lc_libre
 
+# Constat 1 : le créneau 3 n'est attribué qu'à un commit dont les scripts le connaissent
+lc_pret; lc_signaux_neufs
+lc_ancienne_creneaux 001-03
+lc_part 3 001-01; lc_part 3 001-02
+: > "$lc_bin/appels"
+verifier "ca06_branche d'avant le troisième créneau, maximum 3, créneaux 1 et 2 tenus : lancée sur la machine" 0 "" lc_lance_feu 001-03
+verifier "ca06_cette branche ne prend pas le créneau 3" 0 "" test ! -e "$lc_creneaux/3"
+verifier "ca06_cette branche tient le verrou des suites sur la machine" 0 "" lc_tient_verrou 001-03
+verifier "ca06_sa suite finit bien sur la machine" 0 "" lc_fin_machine 001-03 "branche sans les scripts de la suite en conteneur de cette version"
+verifier "ca06_aucun conteneur démarré pour cette branche" 1 "" grep -q '^docker run' "$lc_bin/appels"
+lc_termine 001-02
+for lc_m in 2 3; do
+  lc_signaux_neufs
+  verifier "ca06_la même branche, maximum $lc_m, créneau 2 libre : lancée" 0 "^SUITE LANCÉE : fin-issue 001-03 " lc_issue "$lc_m" 001-03
+  lc_jusqu_a lc_pret_ou_fini 001-03 "$(lc_journal_courant 001-03)"
+  verifier "ca06_la même branche, maximum $lc_m : elle tourne en conteneur dans le créneau 2" 0 "" test -e "$lc_bin/signal.001-03.pret" -a -e "$lc_creneaux/2"
+  lc_signal 001-03; lc_fini "$(lc_journal_courant 001-03)"; lc_jusqu_a lc_sans_cible 001-03
+done
+lc_termine 001-01; lc_libre
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

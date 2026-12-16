@@ -21,7 +21,8 @@
 #     « factory-suite-<12 hex> » ; toute la suite y tourne : commit, changement de branche, nettoyage ou suppression du dossier de la cible ne l'atteignent plus (le journal,
 #     lui, reste dans ce dossier et disparaît avec lui). La copie est supprimée à la fin de la suite.
 #   - conteneur (D-168) : suite-conteneur.sh note le sien à côté du créneau (<n>.conteneur). Tant qu'il vit, le créneau reste pris, même lanceur tué par KILL. Moteur qui ne répond pas : pris jusqu'à l'échéance du conteneur (durée maximale et une minute), jamais au-delà.
-#   - branche dont les scripts ne suivent pas ce protocole (SUITE_PROTOCOLE de son lib-suite.sh) : lancée comme avec « no », sous le verrou, avec l'avis dans le journal.
+#   - branche dont les scripts ne suivent pas ce protocole (SUITE_PROTOCOLE de son lib-suite.sh), ou à qui reviendrait un créneau au-delà du deuxième qu'ils ne
+#     connaissent pas (SUITE_CRENEAUX_REGLABLES) : lancée comme avec « no », sous le verrou, avec l'avis dans le journal.
 #   - un « run » refusé replie la suite sur la machine : elle prend alors le verrou des suites sur la machine, ou est refusée.
 #   Sinon (« no », repli, ou dans le conteneur) : verrou unique et dossier de la cible, comme avant.
 # Une à la fois (RG-11, D-125) : un verrou unique par dépôt, dans le dossier Git commun (factory-suite.lock), pris par un lien matériel d'un fichier complet (atomique : deux « lancer » simultanés,
@@ -96,7 +97,8 @@ creneau_de_la_cible() { # creneau_de_la_cible <type> <cible> : un créneau pris 
   return 1
 }
 
-# creneau_prendre <type> <cible> <texte> <maximum> : met dans $tenu le créneau pris, ou refuse. « prise » sérialise les lanceurs le temps d'examiner et d'écrire les créneaux :
+# creneau_prendre <type> <cible> <texte> <maximum> <dossier> <commit> : met dans $tenu le créneau pris, ou refuse ; code 1, sans rien prendre, si le créneau libre est
+# au-delà du deuxième et que les scripts du commit ne le connaissent pas. « prise » sérialise les lanceurs le temps d'examiner et d'écrire les créneaux :
 # sans elle, deux lancer de la même cible pourraient prendre chacun un créneau.
 creneau_prendre() {
   local n essai=0 masque pris=0
@@ -119,6 +121,7 @@ creneau_prendre() {
   fi
   # Le maximum borne le nombre de créneaux pris, pas leur numéro : après une baisse, une suite peut tenir un numéro supérieur (PRD 041, RG-07).
   { [ "$pris" -lt "$4" ] && [ -n "$tenu" ]; } || { rm -f "$creneaux/prise"; refus "$4 suites en conteneur déjà en cours"; }
+  if [ "${tenu##*/}" -gt 2 ] && ! suite_commit_porte "$5" "$6" SUITE_CRENEAUX_REGLABLES; then rm -f "$creneaux/prise"; umask "$masque"; return 1; fi
   printf '%s\n' "$3" > "$tenu"
   rm -f "$creneaux/prise"
   umask "$masque"
@@ -193,7 +196,7 @@ commande_lancer() {
   # La durée maximale et le nombre de créneaux (CONTAINER_SUITE_MAX, relu à chaque lancer : PRD 041, RG-07) ne sont écrits que si le conteneur peut démarrer : la suite prend alors un créneau.
   # Branche sans les scripts de cette version (RG-18) : son build tournerait sur la machine tout en tenant un créneau ; elle est lancée comme avec « no », sous le verrou.
   conteneur=""
-  if (cd "$dossier" && config_conteneur_lire && [ "$CONFIG_SUITE" = yes ] && config_depot_factory) && ! suite_commit_porte "$dossier" "$sha"; then
+  if (cd "$dossier" && config_conteneur_lire && [ "$CONFIG_SUITE" = yes ] && config_depot_factory) && ! suite_commit_porte "$dossier" "$sha" SUITE_PROTOCOLE; then
     export LANCER_SUITE_ANCIENNE=1
   else
     conteneur="$(cd "$dossier" && config_conteneur_lire && [ "$CONFIG_SUITE" = yes ] && config_conteneur_utilisable && printf '%s %s' "$CONFIG_DUREE" "$CONFIG_MAX")"
@@ -203,7 +206,10 @@ commande_lancer() {
   if [ -n "$conteneur" ]; then
     [ ! -L "$dossier/.factory.local.conf" ] || refus "configuration locale non sûre (.factory.local.conf est un lien symbolique)"
     maximum="${conteneur#* }" conteneur="${conteneur% *}"
-    creneau_prendre "$type" "$cible" "$texte" "$maximum"
+    # Créneau que la branche ne connaît pas : elle est lancée comme une branche sans les scripts de cette version, sous le verrou.
+    creneau_prendre "$type" "$cible" "$texte" "$maximum" "$dossier" "$sha" || { conteneur=""; export LANCER_SUITE_ANCIENNE=1; }
+  fi
+  if [ -n "$conteneur" ]; then
     trap lancement_abandonner EXIT
     trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
     copie_preparer "$dossier" "$sha" "$court" "$conteneur" || { lancement_abandonner; refus "copie temporaire impossible"; }

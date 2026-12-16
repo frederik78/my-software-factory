@@ -5,9 +5,11 @@ FORME_NOM='^factory-suite-[0-9a-f]{12}$' # dossiers temporaires et conteneurs de
 
 # Protocole des créneaux (qui prend quoi, registre du conteneur). Une branche dont lib-suite.sh n'a pas cette ligne a des scripts qui l'ignorent : à changer avec lui.
 SUITE_PROTOCOLE=1
+# Créneaux au-delà du deuxième (PRD 041) : une branche sans cette ligne garde le protocole et les créneaux 1 et 2, mais ses scripts refusent les suivants.
+SUITE_CRENEAUX_REGLABLES=1
 
-# suite_commit_porte <dépôt> <commit> : les scripts de ce commit suivent-ils ce protocole ?
-suite_commit_porte() { [ "$(git -C "$1" show "$2:factory/scripts/lib-suite.sh" 2>/dev/null | grep -cx "SUITE_PROTOCOLE=$SUITE_PROTOCOLE")" = 1 ]; }
+# suite_commit_porte <dépôt> <commit> <variable> : le lib-suite.sh de ce commit donne-t-il à cette variable la même valeur qu'ici ?
+suite_commit_porte() { [ "$(git -C "$1" show "$2:factory/scripts/lib-suite.sh" 2>/dev/null | grep -cx "$3=${!3}")" = 1 ]; }
 
 # Registre d'un créneau (<créneau>.conteneur) : « <moteur> <nom du conteneur> <processus de suite-conteneur.sh> <échéance> », écrit avant « run » et retiré quand le moteur
 # confirme que le conteneur n'existe plus. Tant que ce conteneur vit, le créneau reste pris, lanceur tué compris (D-168). Une donnée : liste blanche, jamais évaluée.

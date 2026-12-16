@@ -3,12 +3,12 @@ id: 040-04
 titre: Reste des attentes et pauses fixes, non-régression, version et preuve réelle à deux suites
 prd: docs/prd/040-tests-sans-faux-echec.md
 besoin: F-61
-statut: En revue
+statut: Fait
 depend_de: [040-01, 040-02, 040-03]
 criteres: [CA-11, CA-12, CA-13, CA-14, CS-03]
 branche: feat/040-04-reste-non-regression-preuve-reelle
-commits: []
-revue:
+commits: [780b5aa, 6b3a5eb, 0855be7, 968ba3e, 1b952e0, 9885b65, a22bd1b, 566a828, 00829fc, 5e2a17b, b15e1b2, d57ca7e, 833de2b, 8d8f721, a80aea2, e91308a, afe4ed2, 5a125d6, 7085911, fe6e8e6]
+revue: docs/reviews/040-04.md
 ---
 
 ## Objectif
@@ -125,3 +125,4 @@ Mutations de la revue 1 (copies jetables, section isolée) : arrêt de la boucle
 - CA-13 sans relance ni exclusion. Durées de référence de CA-25 (PRD 035) : voir 035-07.
 - CA-14, deux `factory/scripts/tests/run.sh` simultanés sur macOS, deux worktrees au même commit (21:01:35 à 21:54:48) : `TESTS OK : 8357 vérifications` en 3191 s et `TESTS OK : 8357 vérifications` en 3190 s. Aucune exclusion.
 - CA-14, essai précédent (20:12:50) invalide et arrêté par la session : le script de preuve lançait les suites avec `&` sans `set -m`, donc avec INT et QUIT ignorés ; 9 échecs identiques dans les deux suites, tous `INT=IGNORE QUIT=IGNORE`. Relancé avec `set -m`, même commit, aucun changement de code ni de test.
+- 2026-12-15 : FIN-ISSUE OK 040-04 7085911 : 8327 tests, 0 échec, 0 ignoré ; suite en conteneur

@@ -99,7 +99,7 @@ preuves_commits_verifier() {
   while IFS=' ' read -r oid type _; do
     if [ "$type" = commit ]; then case "$oid" in "${minuscules[$k]}"*) trouves[$k]=1 ;; esac; fi
     k=$((k + 1))
-  done < <(printf '%s\n' "${minuscules[@]}" | git cat-file --batch-check 2>/dev/null)
+  done < <(printf '%s\n' "${minuscules[@]}" 2>/dev/null | git cat-file --batch-check 2>/dev/null) # hors dépôt, git sort sans lire : printf ne signale pas le tube fermé
   for k in "${!commits_noms[@]}"; do
     [ "${trouves[$k]:-0}" -eq 1 ] && continue
     constat_neutraliser "${commits_noms[$k]}"; commits_signaler "${commits_rangs[$k]}" "${commits_ids[$k]}" "$neutre"

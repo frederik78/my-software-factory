@@ -73,7 +73,9 @@ CONTAINER_SUITE_CPUS=4
 CONTAINER_SUITE_MEMORY=3g
 CONTAINER_SUITE_TIMEOUT=60
 CONTAINER_SUITE_ENGINE=auto
-CONTAINER_SUITE_MAX=2" scripts/config-factory.sh
+CONTAINER_SUITE_MAX=2
+CONTAINER_SUITE_SPLIT=no
+CONTAINER_SUITE_PARTS=2" scripts/config-factory.sh
 verifier "option inconnue = 64 et usage" 64 "^Usage" scripts/config-factory.sh --bidon
 printf 'NOTIFICATION_RECIPIENT=commun@example.com\nNOTIFICATION_COMMAND=sendmail -oi\n' >> .factory.conf; printf 'NOTIFICATION_RECIPIENT=\n' > .factory.local.conf
 out="$(scripts/config-factory.sh)"; printf '%s\n' "$out" | grep_entier -x 'NOTIFICATION_RECIPIENT=' && ok "valeur vide dans .factory.local.conf : efface la valeur de .factory.conf (désactivation locale)" || ko "valeur vide locale prioritaire" "$(scripts/config-factory.sh | tr '\n' '|')"
@@ -333,7 +335,9 @@ CONTAINER_SUITE_CPUS=4
 CONTAINER_SUITE_MEMORY=3g
 CONTAINER_SUITE_TIMEOUT=60
 CONTAINER_SUITE_ENGINE=auto
-CONTAINER_SUITE_MAX=2" # REUSE_SUITE_RESULT : clé ajoutée par le PRD 013 (013-02), dernière de la liste
+CONTAINER_SUITE_MAX=2
+CONTAINER_SUITE_SPLIT=no
+CONTAINER_SUITE_PARTS=2" # REUSE_SUITE_RESULT : clé ajoutée par le PRD 013 (013-02), dernière de la liste
 liste_sans_nouvelles() { scripts/config-factory.sh | grep -v -x -e 'CLEANUP_AFTER_MERGE=.*' -e 'AUTO_CLOSE_NEED=.*' -e 'AUTO_START=.*'; }
 verifier_exact "ca03_sans option, sans clé : les autres lignes sont celles d'avant, dans le même ordre" 0 "$ancienne_liste" liste_sans_nouvelles
 verifier_exact "ca03_sans option, sans clé : CLEANUP_AFTER_MERGE=no, AUTO_CLOSE_NEED=no, AUTO_START=no" 0 "AUTO_CLOSE_NEED=no
@@ -787,19 +791,23 @@ done
 
 # CA-11 : la liste sans option, et les deux options suivies d'un argument
 sc_liste() { scripts/config-factory.sh | grep '^CONTAINER_SUITE'; }
-verifier_exact "ca11_liste sans option, sans clé : les six clés à leurs défauts (no, 4, 3g, 60, auto, 2)" 0 "CONTAINER_SUITE=no
+verifier_exact "ca11_liste sans option, sans clé : les huit clés à leurs défauts (no, 4, 3g, 60, auto, 2, no, 2)" 0 "CONTAINER_SUITE=no
 CONTAINER_SUITE_CPUS=4
 CONTAINER_SUITE_MEMORY=3g
 CONTAINER_SUITE_TIMEOUT=60
 CONTAINER_SUITE_ENGINE=auto
-CONTAINER_SUITE_MAX=2" sc_liste
+CONTAINER_SUITE_MAX=2
+CONTAINER_SUITE_SPLIT=no
+CONTAINER_SUITE_PARTS=2" sc_liste
 printf 'CONTAINER_SUITE=yes\nCONTAINER_SUITE_CPUS=2\nCONTAINER_SUITE_MEMORY=1g\n' > .factory.conf; printf 'CONTAINER_SUITE_TIMEOUT=30\n' > .factory.local.conf
 verifier_exact "ca11_liste sans option : les cinq clés avec leurs valeurs lues (fichiers et variable)" 0 "CONTAINER_SUITE=yes
 CONTAINER_SUITE_CPUS=2
 CONTAINER_SUITE_MEMORY=1g
 CONTAINER_SUITE_TIMEOUT=30
 CONTAINER_SUITE_ENGINE=podman
-CONTAINER_SUITE_MAX=2" env FACTORY_CONTAINER_SUITE_ENGINE=podman sh -c 'scripts/config-factory.sh | grep "^CONTAINER_SUITE"'
+CONTAINER_SUITE_MAX=2
+CONTAINER_SUITE_SPLIT=no
+CONTAINER_SUITE_PARTS=2" env FACTORY_CONTAINER_SUITE_ENGINE=podman sh -c 'scripts/config-factory.sh | grep "^CONTAINER_SUITE"'
 rm -f .factory.conf .factory.local.conf
 for option in --suite-conteneur --moteur-conteneur; do
   verifier "ca11_$option suivie d'un argument : usage, code 64" 64 "^Usage : .*--suite-conteneur" scripts/config-factory.sh "$option" x
@@ -933,7 +941,9 @@ cm_refus() { # cm_refus [VARIABLE=valeur...] : 64, message exact seul, rien sur 
 cm_long="$(awk 'BEGIN { for (i = 0; i < 100000; i++) printf "a" }')"
 
 # CA-01
-verifier "ca01_sans la clé : CONTAINER_SUITE_MAX=2" 0 "" cm_valeur 2
+verifier "ca01_sans la clé : CONTAINER_SUITE_MAX=2
+CONTAINER_SUITE_SPLIT=no
+CONTAINER_SUITE_PARTS=2" 0 "" cm_valeur 2
 for v in 1 2 3; do
   printf 'CONTAINER_SUITE_MAX=%s\n' "$v" > .factory.conf
   verifier "ca01_CONTAINER_SUITE_MAX=$v dans .factory.conf : $v" 0 "" cm_valeur "$v"
@@ -943,7 +953,9 @@ CONTAINER_SUITE_CPUS=4
 CONTAINER_SUITE_MEMORY=3g
 CONTAINER_SUITE_TIMEOUT=60
 CONTAINER_SUITE_ENGINE=auto
-CONTAINER_SUITE_MAX=3" sh -c 'scripts/config-factory.sh | grep "^CONTAINER_SUITE"'
+CONTAINER_SUITE_MAX=3
+CONTAINER_SUITE_SPLIT=no
+CONTAINER_SUITE_PARTS=2" sh -c 'scripts/config-factory.sh | grep "^CONTAINER_SUITE"'
 rm -f .factory.conf
 
 # CA-02
@@ -973,6 +985,99 @@ for v in 1 2 3; do verifier "ca03_FACTORY_CONTAINER_SUITE_MAX=$v : les trois lec
 
 # Isolement de la suite : une variable FACTORY_CONTAINER_SUITE_MAX du poste ne doit pas fausser les cas
 verifier "ca01_la suite retire FACTORY_CONTAINER_SUITE_MAX de l'environnement appelant" 0 "" env FACTORY_CONTAINER_SUITE_MAX=x bash -c 'eval "$(grep "^unset FACTORY_" "$1")"; [ -z "${FACTORY_CONTAINER_SUITE_MAX+x}" ]' sh "$ici/lib/entete.sh"
+fi
+
+if section "PRD 043 / issue 043-01 : CONTAINER_SUITE_SPLIT et CONTAINER_SUITE_PARTS, lecture, priorité et validation (CA-01, CA-02)" \
+  factory/scripts/config-factory.sh factory/scripts/lib-config.sh scripts/config-factory.sh factory/scripts/tests/lib/entete.sh; then
+p="$(nouveau_projet)"; cd "$p" || exit 1
+dp_bin="$(mktemp -d "$racine_tmp/moteurs.XXXXXX")"; faux_moteur "$dp_bin/docker"; faux_moteur "$dp_bin/podman"; export FAUX_JOURNAL="$dp_bin/appels"
+dp_split="CONTAINER_SUITE_SPLIT invalide : yes ou no attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_SPLIT)."
+dp_parts="CONTAINER_SUITE_PARTS invalide : 2 ou 3 attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_PARTS)."
+dp_trop="CONTAINER_SUITE_PARTS invalide : au plus CONTAINER_SUITE_MAX (voir .factory.conf, .factory.local.conf)."
+dp_lire() { # dp_lire <option> [VARIABLE=valeur...] : code, sortie standard et sortie d'erreur dans dp-out et dp-err
+  local option="$1"; shift
+  env "PATH=$dp_bin:$PATH" ${1+"$@"} scripts/config-factory.sh ${option:+"$option"} > "$p/dp-out" 2> "$p/dp-err"; dp_code=$?
+}
+dp_valeurs() { # dp_valeurs <activation attendue> <parties attendues> [VARIABLE=valeur...] : les deux lignes de la liste, rien sur la sortie d'erreur
+  local split="$1" parts="$2"; shift 2; dp_lire "" ${1+"$@"}
+  [ "$dp_code" -eq 0 ] && [ ! -s "$p/dp-err" ] && [ "$(grep -E '^CONTAINER_SUITE_(SPLIT|PARTS)=' "$p/dp-out")" = "CONTAINER_SUITE_SPLIT=$split
+CONTAINER_SUITE_PARTS=$parts" ] && return 0
+  echo "code $dp_code ; $(grep '^CONTAINER_SUITE' "$p/dp-out") ; $(head -c 300 "$p/dp-err")"; return 1
+}
+dp_refus() { # dp_refus <message attendu> [VARIABLE=valeur...] : par les trois lectures, 64, ce message seul, rien sur la sortie standard, moteur non appelé, pas de « marque »
+  local message="$1" option; shift
+  for option in "" --suite-conteneur --moteur-conteneur; do
+    : > "$FAUX_JOURNAL"; dp_lire "$option" ${1+"$@"}
+    [ "$dp_code" -eq 64 ] && [ ! -s "$p/dp-out" ] && [ "$(cat "$p/dp-err")" = "$message" ] && [ ! -s "$FAUX_JOURNAL" ] && [ ! -e marque ] && continue
+    echo "option « $option » : code $dp_code ; $(head -c 200 "$p/dp-out") ; $(head -c 300 "$p/dp-err")"; return 1
+  done
+}
+dp_accepte() { # dp_accepte [VARIABLE=valeur...] : les trois lectures réussissent
+  local option
+  for option in "" --suite-conteneur --moteur-conteneur; do
+    dp_lire "$option" ${1+"$@"}
+    [ "$dp_code" -eq 0 ] && [ ! -s "$p/dp-err" ] || { echo "option « $option » : code $dp_code ; $(head -c 300 "$p/dp-err")"; return 1; }
+  done
+}
+
+# CA-01 : défauts, puis chaque source
+verifier "ca01_043 les deux clés absentes : no et 2" 0 "" dp_valeurs no 2
+printf 'CONTAINER_SUITE_SPLIT=yes\nCONTAINER_SUITE_PARTS=3\nCONTAINER_SUITE_MAX=3\n' > .factory.conf
+verifier "ca01_043 .factory.conf : yes et 3" 0 "" dp_valeurs yes 3
+printf 'CONTAINER_SUITE_SPLIT=no\nCONTAINER_SUITE_PARTS=2\n' > .factory.local.conf
+verifier "ca01_043 .factory.local.conf l'emporte sur .factory.conf : no et 2" 0 "" dp_valeurs no 2
+verifier "ca01_043 les variables FACTORY_ l'emportent sur les deux fichiers : yes et 3" 0 "" dp_valeurs yes 3 FACTORY_CONTAINER_SUITE_SPLIT=yes FACTORY_CONTAINER_SUITE_PARTS=3
+verifier "ca01_043 FACTORY_CONTAINER_SUITE_SPLIT présente et vide : 64" 0 "" dp_refus "$dp_split" FACTORY_CONTAINER_SUITE_SPLIT=
+verifier "ca01_043 FACTORY_CONTAINER_SUITE_PARTS présente et vide : 64" 0 "" dp_refus "$dp_parts" FACTORY_CONTAINER_SUITE_PARTS=
+rm -f .factory.conf .factory.local.conf
+printf 'CONTAINER_SUITE_SPLIT=yes\nCONTAINER_SUITE_SPLIT=no\nCONTAINER_SUITE_PARTS=3\nCONTAINER_SUITE_PARTS=2\n' > .factory.local.conf
+verifier "ca01_043 deux lignes de chaque clé : la dernière l'emporte" 0 "" dp_valeurs no 2
+rm -f .factory.local.conf
+dp_isolee() { # dp_isolee <clé>
+  env "FACTORY_$1=x" bash -c 'eval "$(grep "^unset FACTORY_" "$1")"; v="FACTORY_$2"; [ -z "${!v+x}" ]' sh "$ici/lib/entete.sh" "$1"
+}
+for cle in CONTAINER_SUITE_SPLIT CONTAINER_SUITE_PARTS; do
+  verifier "ca01_043 la suite retire FACTORY_$cle de l'environnement appelant" 0 "" dp_isolee "$cle"
+done
+
+# CA-02, et la part « valeurs des deux clés » de CS-03 : valeurs invalides ou hostiles, par la variable puis dans chaque fichier, découpage coupé compris
+dp_long="$(awk 'BEGIN { for (i = 0; i < 100000; i++) printf "a" }')"
+dp_hostiles=('$(touch marque)' '`touch marque`' '*' ';touch marque' $'\033[31m' "$dp_long" --help)
+for v in YES Yes oui non 1 '' 'yes ' ' yes' $'yes\n' $'yes\nno' "${dp_hostiles[@]}"; do
+  nom="$(printf '%s' "${v:0:20}" | LC_ALL=C tr '\n\033' '~^')"
+  verifier "ca02_cs03_FACTORY_CONTAINER_SUITE_SPLIT=« $nom » : 64, message exact, rien exécuté, moteur non appelé" 0 "" dp_refus "$dp_split" "FACTORY_CONTAINER_SUITE_SPLIT=$v"
+done
+for v in 0 1 4 02 2.5 -1 +2 '2 ' ' 2' 22 deux '' $'2\n' $'2\n3' "${dp_hostiles[@]}"; do
+  nom="$(printf '%s' "${v:0:20}" | LC_ALL=C tr '\n\033' '~^')"
+  verifier "ca02_cs03_FACTORY_CONTAINER_SUITE_PARTS=« $nom », découpage coupé : 64, message exact, rien exécuté, moteur non appelé" 0 "" dp_refus "$dp_parts" "FACTORY_CONTAINER_SUITE_PARTS=$v"
+done
+# dans un fichier, une valeur tient sur une ligne et ses espaces de bord sont retirés par le lecteur (règle existante)
+for mode in .factory.conf .factory.local.conf; do
+  for v in YES oui 1 '' "${dp_hostiles[@]}"; do
+    printf 'CONTAINER_SUITE_SPLIT=%s\n' "$v" > "$mode"
+    verifier "ca02_cs03_CONTAINER_SUITE_SPLIT=« $(printf '%s' "${v:0:20}" | LC_ALL=C tr '\033' '^') » dans $mode : 64, message exact" 0 "" dp_refus "$dp_split"
+  done
+  for v in 1 4 02 2.5 -1 '' "${dp_hostiles[@]}"; do
+    printf 'CONTAINER_SUITE_PARTS=%s\n' "$v" > "$mode"
+    verifier "ca02_cs03_CONTAINER_SUITE_PARTS=« $(printf '%s' "${v:0:20}" | LC_ALL=C tr '\033' '^') » dans $mode : 64, message exact" 0 "" dp_refus "$dp_parts"
+  done
+  rm -f "$mode"
+done
+
+# CA-02 (RG-11) : parties au plus égales au maximum, seulement quand le découpage est allumé
+dp_reglage() { echo "FACTORY_CONTAINER_SUITE_SPLIT=$1 FACTORY_CONTAINER_SUITE_PARTS=$2 FACTORY_CONTAINER_SUITE_MAX=$3"; }
+for cas in "yes 2 2" "yes 2 3" "yes 3 3" "no 3 2" "no 2 1" "no 3 1"; do
+  set -- $cas
+  verifier "ca02_découpage $1, $2 parties, maximum $3 : accepté" 0 "" dp_accepte $(dp_reglage "$1" "$2" "$3")
+done
+for cas in "2 1" "3 1" "3 2"; do
+  set -- $cas
+  verifier "ca02_découpage yes, $1 parties, maximum $2 : 64, message exact" 0 "" dp_refus "$dp_trop" $(dp_reglage yes "$1" "$2")
+done
+verifier "ca02_découpage yes, 3 parties, maximum absent (2 par défaut) : 64, message exact" 0 "" dp_refus "$dp_trop" FACTORY_CONTAINER_SUITE_SPLIT=yes FACTORY_CONTAINER_SUITE_PARTS=3
+printf 'CONTAINER_SUITE_SPLIT=yes\nCONTAINER_SUITE_PARTS=3\nCONTAINER_SUITE_MAX=2\n' > .factory.conf
+verifier "ca02_les trois clés dans .factory.conf (yes, 3, 2) : 64, message exact" 0 "" dp_refus "$dp_trop"
+rm -f .factory.conf
 fi
 
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

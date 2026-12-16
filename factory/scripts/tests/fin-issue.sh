@@ -504,9 +504,11 @@ if section "fin-issue.sh : documentation, version et périmètre du PRD 025 (iss
 fi25_etat() { if depot_git "$depot"; then git -C "$depot" status --porcelain --untracked-files=all --ignored; else (cd "$depot" && find . -type f -exec cksum {} + | sort); fi; }
 fi25_etat_avant="$(fi25_etat)" # état au début de la section, comparé à celui de sa fin (CA-10)
 fi25_entete() { sed -n '/^set -uo pipefail$/q;p' "$depot/factory/scripts/fin-issue.sh"; } # l'en-tête (aide) : les lignes avant « set -uo pipefail »
-fi25_dit() { local t; for t in "$@"; do fi25_entete | grep -qF -e "$t" || { echo "« $t » absent de l'en-tête de fin-issue.sh"; return 1; }; done; }
+fi25_dit() { local t e; e="$(fi25_entete)"; for t in "$@"; do grep -qF -e "$t" <<<"$e" || { echo "« $t » absent de l'en-tête de fin-issue.sh"; return 1; }; done; }
 verifier "ca09_l_en_tete_nomme_les_deux_familles_et_dit_qu_elles_sont_toujours_refusees" 0 "" fi25_dit 'TESTS EN ECHEC' 'TESTS PARTIELS' 'toujours refusé'
 verifier "ca09_l_en_tete_precise_la_portee_de_unknown" 0 "" fi25_dit "unknown : tolère un résumé sans nombre lisible d'un autre outil de test, jamais « TESTS EN ECHEC » ni « TESTS PARTIELS »"
+fi25_dit_en_tete_lent() ( set -o pipefail; fi25_entete() { echo 'texte cherché'; sleep 1; echo 'suite'; }; fi25_dit 'texte cherché' ) # l'en-tête s'écrit encore après le premier match
+verifier "ca09_la_recherche_dans_l_en_tete_ne_depend_pas_de_la_fin_de_son_ecriture" 0 "" fi25_dit_en_tete_lent
 fi25_version() { lire_depot "$depot" factory/VERSION | head -n1; }
 verifier "ca09_version_au_moins_1_40_0" 0 "" plus_recente_ou_egale "$(fi25_version)" 1.40.0
 fi25_zone() { # fi25_zone <chemin> <ERE de début> <texte fixe>... : la section (jusqu'au « ## » suivant) contient chaque texte
@@ -578,6 +580,21 @@ for fm_suite in yes no; do
     verifier "ca04_cs01_fin-issue.sh, CONTAINER_SUITE=$fm_suite, FACTORY_CONTAINER_SUITE_MAX=« $(printf '%s' "${v:0:20}" | tr '\n' '~') » : 64, aucune suite" 0 "" fm_cas "$fm_suite" "$v"
   done
 done
+# PRD 043, CA-02 : une clé du découpage invalide, ou plus de parties que le maximum avec le découpage allumé : 64, message exact, aucune suite, moteur non appelé
+fd_cas() { # fd_cas <message attendu> <VARIABLE=valeur...>
+  local code message="$1"; shift
+  /bin/rm -f build-lance.txt marque; : > "$fc_bin/appels"
+  env "PATH=$fc_bin:$PATH" "FAUX_JOURNAL=$fc_bin/appels" FACTORY_REUSE_SUITE_RESULT=no FACTORY_CONTAINER_SUITE=yes "$@" scripts/fin-issue.sh 001-01 > "$fc_bin/out" 2> "$fc_bin/err"; code=$?
+  [ "$code" -eq 64 ] && [ ! -s "$fc_bin/out" ] && [ "$(cat "$fc_bin/err")" = "$message" ] && [ ! -e build-lance.txt ] && [ ! -e marque ] && [ ! -s "$fc_bin/appels" ] && [ ! -e .factory ] && [ ! -e .git/factory-suite.creneaux ] && return 0
+  echo "code $code ; $(head -c 300 "$fc_bin/out") ; $(head -c 300 "$fc_bin/err")"; return 1
+}
+for v in YES oui 1 ''; do
+  verifier "ca02_fin-issue.sh, FACTORY_CONTAINER_SUITE_SPLIT=« $v » : 64, message exact, aucune suite" 0 "" fd_cas "CONTAINER_SUITE_SPLIT invalide : yes ou no attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_SPLIT)." "FACTORY_CONTAINER_SUITE_SPLIT=$v"
+done
+for v in 1 4 02 2.5 -1 ' 2' ''; do
+  verifier "ca02_fin-issue.sh, FACTORY_CONTAINER_SUITE_PARTS=« $v » : 64, message exact, aucune suite" 0 "" fd_cas "CONTAINER_SUITE_PARTS invalide : 2 ou 3 attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_PARTS)." "FACTORY_CONTAINER_SUITE_PARTS=$v"
+done
+verifier "ca02_fin-issue.sh, découpage allumé, 3 parties, maximum 2 : 64, message exact, aucune suite" 0 "" fd_cas "CONTAINER_SUITE_PARTS invalide : au plus CONTAINER_SUITE_MAX (voir .factory.conf, .factory.local.conf)." FACTORY_CONTAINER_SUITE_SPLIT=yes FACTORY_CONTAINER_SUITE_PARTS=3 FACTORY_CONTAINER_SUITE_MAX=2
 fi
 if section "PRD 035 / issue 035-06 : fin-issue.sh lance son build dans le conteneur de suite (CA-19, CA-23, CA-24, CS-07)" \
   docs/prd/001-m.md factory/scripts/fin-issue.sh factory/scripts/suite-conteneur.sh factory/scripts/verify-clean.sh factory/scripts/lib-config.sh factory/scripts/lib-suite.sh \

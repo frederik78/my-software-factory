@@ -1,5 +1,13 @@
 # Historique des versions
 
+## 1.43.0
+- Indépendance de l'OS et suites en conteneur (F-55, PRD 035, issues 035-01 à 035-08). Le code des groupes 1 et 2 est entré dans `develop` au fil des issues, sans entrée de version propre : cette version les décrit et les documente.
+- Groupe 1, écarts Linux et Windows : la copie propre de `verify-clean.sh` n'utilise plus `rsync` ; la suite de la factory refuse de tourner en administrateur (root, code 64) ; un `.gitattributes` garde les scripts en fins de ligne LF.
+- Groupe 2, suites en conteneur : clé `CONTAINER_SUITE` (défaut `no`) et ses réglages, `scripts/suite-conteneur.sh` (Docker ou Podman, Podman non vérifié sous un vrai moteur), appelé par `fin-issue.sh` et `lancer-suite.sh` ; moteur absent ou arrêté : avis puis suite sur la machine.
+- Groupe 3, documentation et règles : sections « Suites en conteneur » et « Compatibilité des systèmes » de `factory/README.md` ; `AGENTS.md`, son modèle et la skill `deliver` limitent « jamais deux suites en même temps » à l'exécution hors conteneur.
+- Non vérifié : Git Bash, WSL, Podman sous un vrai moteur.
+- Migration : remplacer `factory/`, puis relancer `./factory/init-projet.sh`, qui crée les liens `scripts/lib-suite.sh` et `scripts/suite-conteneur.sh`. Voir `factory/UPGRADE.md`.
+
 ## 1.42.0
 - Les tests de la factory ne donnent pas de faux échec quand plusieurs suites tournent en même temps (F-61, PRD 040, issues 040-01 à 040-04). Pour ce point, seuls les tests et leurs doubles changent.
 - Tests d'attente (`lancer-suite.sh`, `suite-conteneur.sh`, `hook-agents-claude.sh`, boucle du dashboard, `consigner.sh`, `controle-fusion.sh`) : ils concluent sur l'ordre des événements (un double attend le feu vert du test et laisse une trace s'il abandonne), jamais sur une durée de suite factice ni une pause fixe. Une limite de sécurité d'au moins 120 s n'existe que contre le blocage ; expirée, elle fait échouer le test à cet endroit.

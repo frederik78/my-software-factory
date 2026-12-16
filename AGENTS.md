@@ -1,18 +1,18 @@
 # My Software Factory
 
-<Une phrase : ce que fait l'application et pour qui.>
+Une chaîne de fabrication logicielle pilotée par des agents d'IA, qui mène un besoin de l'idée au code fusionné, pour un développeur ou un responsable technique qui veut déléguer le développement sans perdre le contrôle. Ce dépôt développe la factory avec la factory elle-même.
 
 Ce fichier (standard ouvert AGENTS.md) est la source de vérité pour tout agent de code (Claude Code, Codex, Cursor, Copilot, etc.).
 Il ne contient rien de propre à un outil. `CLAUDE.md` l'importe et n'ajoute que des directives propres à Claude Code.
-Périmètre actuel : <backend uniquement ? frontend ?>.
+Périmètre actuel : outillage en ligne de commande (scripts, prompts, skills, modèles de projet) ; ni backend ni frontend applicatif, la seule interface est un dashboard HTML statique.
 
 ## Stack
-<Langage et version, framework, outil de build, base de données. Les choix structurants sont dans docs/adr/.>
-Package racine : `<...>`.
+Bash et Markdown, avec git et rsync ; pas de framework, pas d'outil de build, pas de base de données. Les choix structurants seront consignés dans docs/adr/.
+Dossier racine du code : `factory/` (copiable tel quel dans un autre projet).
 
 ## Commandes (toujours via le wrapper du build)
-- `<commande de tests>` : tests
-- `<commande de vérification complète>` : tests (dont tests d'architecture) + analyse statique de sécurité ; c'est exactement ce que lance la CI
+- `factory/scripts/tests/run.sh` : tests
+- `scripts/verify-clean.sh` : la suite de tests complète dans une copie propre du dépôt ; c'est ce que lance le job `verify` de la CI (un job séparé, `secrets`, passe gitleaks sur l'historique)
 - `scripts/verify-clean.sh [--sans-reutilisation]` : la même vérification dans une copie propre du dépôt, hors IDE (à utiliser par les agents et chaque fois qu'un IDE est ouvert) ; réutilise le résultat vert du même commit (clé `REUSE_SUITE_RESULT`, défaut `yes`)
 - `scripts/fin-issue.sh <issue> [-- <arguments de build>]` : contrôle de fin d'issue, après le dernier commit de code : arbre propre, build en copie propre, critères, tests ignorés ; dernière ligne `FIN-ISSUE OK …` ou `FIN-ISSUE ECHEC : …`
 - `scripts/consigner.sh <étape> …` : consigne une étape de livraison en un seul commit (`demarrer`, `en-revue`, `revue`, `cloturer`, `passation`), la transition d'un besoin (`besoin <id> <transition>`) ou une décision (`decision`) ; lance `scripts/statuts.sh` et refuse sans rien écrire s'il signale une erreur
@@ -38,7 +38,11 @@ Ne jamais appeler directement un outil propre à un fournisseur dans le code app
 ## Architecture
 La structure est décidée dans un ADR (`docs/adr/0001-architecture.md`) AVANT le premier code, et appliquée par des tests d'architecture qui
 échouent à la moindre violation. Elle ne change pas sans nouvel ADR.
-<Arborescence des packages, rôle de chaque couche, sens des dépendances. N'écrire ici que ce que le code ne montre pas (flux de travail, contraintes, décisions) : l'agent lit le reste lui-même dans le code.>
+Ce dépôt n'a pas encore d'`ADR 0001` ni de tests d'architecture par couches ; la structure en place :
+- `factory/` : le produit distribué (scripts, prompts, skills, modèles de projet, profils de stack). Il ne dépend de rien à la racine et ne contient aucun chemin propre à un poste.
+- `scripts/` : points d'entrée de la factory pour ce dépôt.
+- `docs/`, `backlog.md` : la matière produite par la factory sur elle-même (PRD, issues, revues, leçons).
+- Ce qui est propre à Claude Code reste dans `CLAUDE.md`, `.claude/` et `factory/sync-claude.sh` ; le reste est neutre vis-à-vis de l'outil d'IA.
 
 ## Règles
 - **INTERDIT** aux agents : pousser, réécrire l'historique (`git push`, `reset --hard`, `clean`, `branch -D`, `checkout --`, `restore`) ; fusionner dans `main` ; lire ou copier les fichiers de secrets. Seul l'utilisateur pousse et fusionne dans `main`.
@@ -48,9 +52,9 @@ La structure est décidée dans un ADR (`docs/adr/0001-architecture.md`) AVANT l
 - **INTERDIT** : un test qui dépend d'un service externe réel ; toujours doubler la frontière externe.
 - Pas d'interface « au cas où » : une abstraction n'existe que pour une frontière externe à doubler ou s'il y a deux implémentations réelles.
 - Le framework d'abord : un mécanisme transversal (session, authentification, CSRF, en-têtes, erreurs, validation, configuration) utilise ce que le framework fournit ; un équivalent écrit à la main se justifie par un critère du PRD ou une mesure.
-- La référence de code : la structure et la mise en œuvre se calent sur le projet que l'ADR nomme, lu fichier par fichier ; tout écart de nom ou de forme a une raison. <Application Spring Boot : dépendances Spring d'abord, JHipster comme modèle, voir `factory/stacks/java-maven/README.md`. Sinon : le projet nommé par l'ADR, ou « aucune ».>
+- La référence de code : la structure et la mise en œuvre se calent sur le projet que l'ADR nomme, lu fichier par fichier ; tout écart de nom ou de forme a une raison. Pour ce dépôt : aucune.
 - **Langue du code** : les classes techniques sont impérativement en anglais.
-- <Règles métier transverses du projet : unités, devises, configuration plutôt que constantes, validation, etc.>
+- Configuration plutôt que constantes : un réglage de la factory est une clé de `.factory.conf`, surchargeable par `.factory.local.conf` ou une variable `FACTORY_*`.
 
 ## Sujets à remonter à l'utilisateur
 Valable pour tous les rôles (session, developer, code-reviewer, spec-writer). Sur l'un de ces sujets, l'agent ne tranche pas seul :

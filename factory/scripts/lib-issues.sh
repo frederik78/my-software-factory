@@ -522,3 +522,18 @@ dossier_de_branche() {
     /^worktree / { chemin = substr($0, 10); next }
     $0 == "branch " b { print chemin; exit }'
 }
+
+# base_par_defaut : référence de la base des branches de travail, partagée par worktree-issue.sh, fin-issue.sh et relancer-revue.sh : develop, sinon origin/develop,
+# sinon origin/HEAD, sinon main, sinon master (code 1 si aucune n'existe).
+base_par_defaut() {
+  local ref
+  # Modèle de branches : develop est la base des branches de travail (main ne reçoit que les releases).
+  if git show-ref --verify --quiet refs/heads/develop; then echo develop; return; fi
+  if git show-ref --verify --quiet refs/remotes/origin/develop; then echo origin/develop; return; fi
+  ref="$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || true)"
+  if [ -n "$ref" ]; then echo "$ref"; return; fi
+  for ref in main master; do
+    if git show-ref --verify --quiet "refs/heads/$ref"; then echo "$ref"; return; fi
+  done
+  return 1
+}

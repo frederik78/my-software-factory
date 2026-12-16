@@ -338,7 +338,8 @@ cf_hooks_double() { # cf_hooks_double : les deux hooks lancent le contrôle avec
 }
 cf_refs() { garde_git cf_refs || return $?; git for-each-ref --format='%(refname) %(objectname)' | grep -v '^refs/heads/develop '; } # cf_refs : références du dépôt, hors develop
 cf_reseau() { grep -c -E '(^| )(fetch|ls-remote|push)( |$)' "$racine_tmp/cf-git.log"; } # cf_reseau : appels réseau notés par le double de git
-cf_cs06_lent() { # cf_cs06_lent : statuts.sh double qui note le PID du contrôle (l'ancêtre le plus haut qui lance controle-fusion.sh), puis attend 3 s
+cf_cs06_lent() { # cf_cs06_lent : statuts.sh double qui note le PID du contrôle (l'ancêtre le plus haut qui lance controle-fusion.sh), puis attend le feu vert « $cf_pid.feu » (PRD 040, RG-03) ;
+  # sans feu vert à la limite de sécurité (120 s) il laisse la trace « $cf_pid.abandon » (RG-02)
   garde_ecriture cf_cs06_lent || return $?
   cat > factory/scripts/statuts.sh <<SH
 #!/usr/bin/env bash
@@ -347,7 +348,8 @@ while [ "\${p:-1}" -gt 1 ]; do
   case "\$(ps -o command= -p "\$p")" in *controle-fusion.sh*) echo "\$p" > "$cf_pid" ;; *) [ -s "$cf_pid" ] && break ;; esac
   p="\$(ps -o ppid= -p "\$p" | tr -d ' ')"
 done
-sleep 3; echo "STATUTS : 0 erreur(s), 0 avis"
+i=0; while [ ! -e "$cf_pid.feu" ]; do [ "\$i" -lt 2400 ] || { : > "$cf_pid.abandon"; break; }; sleep 0.05; i=\$((i + 1)); done
+echo "STATUTS : 0 erreur(s), 0 avis"
 SH
 }
 rm -rf "$cf_tmp"; mkdir -p "$cf_tmp"; : > "$racine_tmp/cf-git.log"
@@ -365,17 +367,23 @@ verifier "cs06_aucune_trace : fusion acceptée : dossier temporaire vide, aucune
   test "$(cf_acceptee 0 && echo acceptee)|$(ls -A "$cf_tmp")|$(cf_refs | diff "$racine_tmp/cf-refs.avant" - && echo memes)|$(git rev-parse develop)" = "acceptee||memes|$cf_apres"
 # Interruption : la fusion lente tourne dans son propre groupe de processus (comme au terminal, où le signal atteint tout le groupe), signaux remis
 # à leur action par défaut (un processus lancé en arrière-plan ignore INT) ; le signal est envoyé au groupe pendant le contrôle (statuts.sh en attente).
+cf_fin_controle() { # cf_fin_controle <pid du contrôle> : attend sa fin jusqu'à la limite de sécurité ; échoue si le pid n'est pas un entier positif (préparation manquée) ou si le double a abandonné
+  case "$1" in ''|*[!0-9]*|0) echo "préparation : le contrôle n'est pas identifié (« $1 »)"; return 1 ;; esac
+  attendre_securite "la fin du contrôle $1" processus_fini "$1" || return 1
+  [ ! -e "$cf_pid.abandon" ] || { echo "le statuts.sh double a abandonné faute de feu vert"; return 1; }
+}
 for cf_sig in TERM INT HUP; do
   cf_depot_compte; cf_hooks_double; cf_branche feat/cf-lent cf_cs06_lent
-  cf_refs > "$racine_tmp/cf-refs.avant"; cf_avant="$(git rev-parse HEAD)"; rm -f "$cf_pid"
+  cf_refs > "$racine_tmp/cf-refs.avant"; cf_avant="$(git rev-parse HEAD)"; rm -f "$cf_pid" "$cf_pid.feu" "$cf_pid.abandon"
   TMPDIR="$cf_tmp" perl -e 'setpgrp(0, 0); $SIG{$_} = "DEFAULT" for qw(INT HUP TERM); exec @ARGV' git -c user.name=t -c user.email=t@t merge --no-ff -m "fusion lente" feat/cf-lent \
     > "$racine_tmp/cf.out" 2> "$racine_tmp/cf.err" & cf_merge_pid=$!
-  for cf_i in $(seq 1 100); do [ -s "$cf_pid" ] && break; sleep 0.1; done
+  verifier "cs06_signal : SIG$cf_sig, préparation : le contrôle de fusion est en cours avant le signal (limite de sécurité)" 0 "" attendre_securite "le contrôle de fusion en cours (préparation)" test -s "$cf_pid"
   cf_controle_pid="$(cat "$cf_pid" 2>/dev/null)"
   verifier "cs06_signal : SIG$cf_sig, le cas est réel, le contrôle est en cours dans le dossier temporaire au moment du signal" 0 "" test -n "$cf_controle_pid" -a -n "$(ls -A "$cf_tmp")"
-  kill -"$cf_sig" -- "-$cf_merge_pid" 2>/dev/null
+  if [ -s "$cf_pid" ]; then kill -"$cf_sig" -- "-$cf_merge_pid" 2>/dev/null; else : > "$cf_pid.feu"; fi # préparation manquée : aucun signal, la fusion finit d'elle-même
   wait "$cf_merge_pid"; cf_code=$?
-  for cf_i in $(seq 1 100); do kill -0 "$cf_controle_pid" 2>/dev/null || break; sleep 0.1; done
+  verifier "cs06_signal : SIG$cf_sig, la fin du contrôle est attendue (limite de sécurité), sans abandon du double faute de feu vert" 0 "" cf_fin_controle "$cf_controle_pid"
+  : > "$cf_pid.feu"
   verifier "cs06_signal : SIG$cf_sig envoyé au groupe de la fusion pendant le contrôle : fusion interrompue (code non nul, HEAD inchangé), contrôle terminé, dossier temporaire vide, aucune référence créée ni déplacée" 0 "" \
     test "$([ "$cf_code" -ne 0 ] && echo interrompue)|$(kill -0 "$cf_controle_pid" 2>/dev/null || echo termine)|$(git rev-parse HEAD)|$(ls -A "$cf_tmp")|$(cf_refs | diff "$racine_tmp/cf-refs.avant" - && echo memes)" = "interrompue|termine|$cf_avant||memes"
 done

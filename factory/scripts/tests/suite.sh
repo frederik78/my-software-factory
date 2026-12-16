@@ -125,13 +125,65 @@ cs08_borne_exact() { # cs08_borne_exact <fonction> : 100 000 C2 puis 100 000 80 
 }
 verifier "cs08_borne_neutraliser_texte_rendu : 200 Ko de C2 puis 80 rendus en 4 000 octets C2 exactement" 0 "" cs08_borne_exact neutraliser
 verifier "cs08_borne_neutre_texte_rendu : même rendu par neutre" 0 "" cs08_borne_exact neutre
-cs08_cout() { # moins de 2 s (secondes entières : écart d'au plus 1) pour 200 Ko de C2 80 répétés et 200 Ko de C2 puis 80
-  local debut fin brut; debut="$(date +%s)"
-  brut="$(cs08_octets $'\302\200' 100000 x 0)"; neutre "$brut"; [ -z "$neutre_texte" ] || return 1
-  brut="$(cs08_octets $'\302' 100000 $'\200' 100000)"; [ -n "$(neutraliser "$brut")" ] || return 1
-  fin="$(date +%s)"; [ $((fin - debut)) -le 1 ]
+# Outils de mesure des tests de coût (PRD 040, RG-04, RG-08 et RG-09 ; lib/communs.sh) : horloge factice pour les vérifications de calcul, jamais une durée choisie
+ca09_horloge() { ( faux_ms=1000; horloge_ms() { echo "$faux_ms"; }; "$@" ); } # ca09_horloge <commande...> : la commande avec une horloge que seules les commandes mesurées avancent
+ca09_avance() { faux_ms=$((faux_ms + $1)); return "${2:-0}"; } # ca09_avance <ms> [code] : une commande mesurée qui dure <ms> et rend <code>
+ca09_chrono_ms() { chrono ca09_avance 1234 3; echo "$chrono_ms $chrono_code"; }
+verifier_exact "ca09_chrono : durée en millisecondes et code de la commande mesurée" 0 "1234 3" ca09_horloge ca09_chrono_ms
+ca09_ordre=""
+ca09_a() { ca09_ordre="${ca09_ordre}A"; ca09_n=$((ca09_n + 1)); case "$ca09_n" in 1) ca09_avance 900 ;; 2) ca09_avance 100 1 ;; *) ca09_avance 500 ;; esac; }
+ca09_b() { ca09_ordre="${ca09_ordre}B"; ca09_m=$((ca09_m + 1)); case "$ca09_m" in 2) ca09_avance 200 ;; *) ca09_avance 700 ;; esac; }
+ca09_alterne() { ca09_n=0; ca09_m=0; chrono_alterne ca09_a ca09_b; echo "$ca09_ordre $chrono_a $chrono_b $chrono_codes"; }
+verifier_exact "ca09_alternance : A, B, A, B, A, B, la meilleure durée de chaque côté, les codes à la suite" 0 "ABABAB 100 200 001000" ca09_horloge ca09_alterne
+verifier_exact "ca09_limite_atteinte : une durée égale à la limite est acceptée" 0 "" cout_sous 500 0 0 500
+verifier_exact "ca09_limite_depassee : une milliseconde de plus est refusée" 1 "501 ms pour 500 ms permises" cout_sous 501 0 0 500
+verifier_exact "ca09_limite_code : un autre code que l'attendu est refusé, même sous la limite" 1 "code 2 au lieu de 1 après 12 ms" cout_sous 12 2 1 500
+verifier_exact "ca09_limite_et_code : une durée dépassée est dite comme telle, même quand le code diffère aussi" 1 "98000 ms pour 20000 ms permises" cout_sous 98000 1 0 20000
+verifier_exact "ca09_limite_de_securite : l'arrêt à la limite de sécurité est dit comme tel" 1 "limite de sécurité dépassée : la fin de la commande mesurée était attendue (arrêtée après 900 ms)" cout_sous 900 142 1 500
+verifier "ca09_borne_groupe : le code de la commande est rendu tel quel" 3 "" borne_groupe 120 bash -c 'exit 3'
+ca09_fils() { # au terme (1 s, une expiration voulue), la commande et son fils sont arrêtés (code 142) ; le fils, lui, ne finirait pas de lui-même avant 600 s
+  local f="$racine_tmp/ca09.fils" c pid fin=$((SECONDS + 120)); rm -f "$f"
+  borne_groupe 1 bash -c 'sleep 600 & echo $! > "$1"; wait' _ "$f"; c=$?
+  pid="$(cat "$f")"; case "$pid" in ""|0*|1|*[!0-9]*) echo "préparation : numéro du fils illisible"; return 1 ;; esac
+  while kill -0 "$pid" 2>/dev/null && [ "$(ps -o stat= -p "$pid" 2>/dev/null | cut -c1)" != Z ]; do
+    [ "$SECONDS" -lt "$fin" ] || { echo "fin du fils attendue (120 s) : il vit encore"; kill "$pid" 2>/dev/null; return 1; }; sleep 0.05
+  done
+  echo "code $c"
 }
-verifier "cs08_cout_borne : 200 Ko de C2 80 ou de C2 puis 80 se neutralisent en moins de 2 s" 0 "" cs08_cout
+verifier_exact "ca09_borne_groupe : au terme, code 142 et aucun processus lancé par la commande ne reste" 0 "code 142" ca09_fils
+# Coût (C-01, PRD 040) : sans la borne préalable, ces deux textes se neutralisent en plusieurs minutes. Le travail mesuré tourne dans un bash à part, avec les fonctions de
+# neutralisation de cette suite, pour que la limite de sécurité puisse l'arrêter, lui et ses processus.
+cs08_travail() { # 200 Ko de C2 80 répétés (tout retiré) puis 200 Ko de C2 puis 80
+  local brut
+  brut="$(cs08_octets $'\302\200' 100000 x 0)"; neutre "$brut"; [ -z "$neutre_texte" ] || return 1
+  brut="$(cs08_octets $'\302' 100000 $'\200' 100000)"; [ -n "$(neutraliser "$brut")" ]
+}
+cs08_cout() {
+  chrono borne_groupe 180 bash -c "neutre_borne=$neutre_borne; $(declare -f cs08_octets neutraliser neutre cs08_travail); cs08_travail"
+  echo "$chrono_ms" > "$racine_tmp/c01.ms"; cout_sous "$chrono_ms" "$chrono_code" 0 20000
+}
+verifier "cs08_cout_borne (ca10_c01) : 200 Ko de C2 80 ou de C2 puis 80 se neutralisent en 20 s au plus" 0 "" cs08_cout
+# PRD 040, CA-11 (issue 040-04) : une attente expirée fait échouer à cet endroit ; aucune vérification des fichiers du reste de l'inventaire ne dépend d'une alarme de moins de 120 s,
+# d'une pause fixe ni d'un sondage sous la limite de sécurité. Exception nommée : « sleep 600 » de ca09_fils (le fils à arrêter).
+ca11_fichiers="consigner.sh controle-fusion.sh dashboard.sh suite.sh verify-clean.sh statuts.sh"
+ca11_releve() { # ca11_releve <motif awk de recherche> : « fichier : ligne » de chaque ligne de code des fichiers qui correspond
+  local f t; for f in $ca11_fichiers; do
+    t="$(lire_depot "$depot" "factory/scripts/tests/$f")" || { echo "$f illisible"; return 1; }
+    printf '%s\n' "$t" | LC_ALL=C awk -v f="$f" -v cas="$1" '
+      /^[ \t]*#/ || /ca11_/ || /ca09.fils/ || /sleep 600 &/ || /b3_a8/ || /b3_s/ { next }
+      cas == "alarme" { l = $0; while (match(l, /alarm [0-9]+/)) { if (substr(l, RSTART + 6, RLENGTH - 6) + 0 < 120) { print f " : " substr($0, 1, 120); next }; l = substr(l, RSTART + RLENGTH) } }
+      cas == "pause" { l = $0; while (match(l, /sleep [0-9]+(\.[0-9]+)?/)) { if (substr(l, RSTART + 6, RLENGTH - 6) + 0 >= 1 && $0 !~ /refus\(/) { print f " : " substr($0, 1, 120); next }; l = substr(l, RSTART + RLENGTH) } }
+      cas == "sondage" { if (match($0, /b8_attendre [0-9]+/) && substr($0, RSTART + 12, RLENGTH - 12) + 0 < 600) print f " : " substr($0, 1, 120) }
+      cas == "boucle" { if (match($0, /seq 1 [0-9]+\); do.*sleep 0/) || match($0, /-lt (50|100) \] *; do sleep/)) print f " : " substr($0, 1, 120) }'
+  done
+}
+ca11_expiree() { local attente_securite=2; attendre_securite "le fichier que personne n'écrit" test -e "$racine_tmp/ca11-jamais"; }
+verifier_exact "ca11_attente_expiree : une attente expirée échoue à cet endroit avec un message qui nomme ce qui était attendu" 1 "limite de sécurité atteinte en attendant : le fichier que personne n'écrit" ca11_expiree
+verifier_exact "ca11_aucune_alarme_sous_120_s dans les fichiers du reste de l'inventaire" 0 "" ca11_releve alarme
+verifier_exact "ca11_aucune_pause_fixe_d_une_seconde_ou_plus dans les fichiers du reste de l'inventaire" 0 "" ca11_releve pause
+verifier_exact "ca11_aucun_sondage_sous_la_limite_de_securite : b8_attendre au moins 600 sondages de 0,2 s" 0 "" ca11_releve sondage
+verifier_exact "ca11_aucune_attente_comptee_courte et silencieuse" 0 "" ca11_releve boucle
+echo "  mesure C-01 : neutralisation de 200 Ko : $(cat "$racine_tmp/c01.ms") ms (borne 20 s)"
 cs08_multioctet() { # 3 000 é (6 000 octets) : 2 000 é ; a puis 3 000 é : a puis 1 999 é (3 999 octets, aucun é coupé)
   local e2 e3; e2="$(cs08_octets é 2000 x 0)"
   [ "$(neutraliser "$(cs08_octets é 3000 x 0)")" = "$e2" ] || return 1
@@ -333,8 +385,8 @@ cd "$1" && chmod 000 "$1" || exit 99
 ( garde_physique . ); echo "garde_physique $?"
 ( av_backlog "F-01=Fait" ) 2>&1; echo "av_backlog $?"
 EOF_ILLISIBLE
-gf_illisible() { # l'extrait dans son propre groupe de processus, tué en entier (sous-shells compris) au bout de 10 s : code 142
-  perl -e '$p = fork; if (!$p) { setpgrp(0, 0); exec @ARGV } $SIG{ALRM} = sub { kill "KILL", -$p; exit 142 }; alarm 10; waitpid($p, 0); exit($? >> 8)' \
+gf_illisible() { # l'extrait dans son propre groupe de processus, tué en entier (sous-shells compris) à la limite de sécurité de 120 s : code 142 (le cas échoue, son résultat n'est pas celui attendu)
+  perl -e '$p = fork; if (!$p) { setpgrp(0, 0); exec @ARGV } $SIG{ALRM} = sub { kill "KILL", -$p; exit 142 }; alarm 120; waitpid($p, 0); exit($? >> 8)' \
     env -u FACTORY_TESTS_EN_COURS bash "$gf_y/factory/scripts/tests/run.sh" "$gf_y/d"; local c=$?; chmod 755 "$gf_y/d"; return "$c"
 }
 mkdir "$gf_y/d"
@@ -755,7 +807,7 @@ s13_depot() { # s13_depot : copie du dépôt modèle dans un nouveau dossier ; a
 }
 s13_lancer() { # s13_lancer <dossier> [options...] : la suite factice, lancée depuis ce dossier ; sortie et code
   local d="$1"; shift
-  (cd "$d" && perl -e 'alarm 60; exec @ARGV' env -u FACTORY_TESTS_EN_COURS bash factory/scripts/tests/run.sh "$@")
+  (cd "$d" && perl -e 'alarm 120; exec @ARGV' env -u FACTORY_TESTS_EN_COURS bash factory/scripts/tests/run.sh "$@")
 }
 s13_d="$(s13_depot)"
 
@@ -869,7 +921,7 @@ s13_projet() { # s13_projet <projet> : la suite factice A, B, C, une issue au cr
   s13_abc | s13_ecrire "$1" && issue_id "$1" 001-01 "En cours" docs/prd/001-m.md "[CA-10]" "[]" || return 1
   printf 'void ca10_x() {}\n' > "$1/src/test/A.java"
   printf '%s\n' 'env -u FACTORY_TESTS_EN_COURS bash factory/scripts/tests/run.sh --section B' > "$1/.factory-verify"
-  (cd "$1" && git init -q -b feat/001-01-x . && git add -A && git -c user.name=s -c user.email=s@s commit -qm projet) >/dev/null 2>&1
+  (cd "$1" && git init -q -b feat/001-01-x . && git add -A && git -c user.name=s -c user.email=s@s commit -qm projet && git branch develop) >/dev/null 2>&1 # develop : la base de l'issue pour le contrôle du bit exécutable de fin-issue.sh (PRD 021, RG-33)
 }
 s13_projet "$s13_p" || exit 1
 s13_dans_projet() { (cd "$s13_p" && "$@"); } # s13_dans_projet <commande...> : lancée depuis le projet
@@ -988,7 +1040,7 @@ s22_depot() { # s22_depot : copie du dépôt modèle dans un nouveau dossier ; a
 }
 s22_lancer() { # s22_lancer <dossier> <fichier> [arguments...] : le fichier de tests <fichier> de la suite factice, lancé par bash depuis ce dossier ; sortie et code
   local d="$1" f="$2"; shift 2
-  (cd "$d" && perl -e 'alarm 60; exec @ARGV' env -u FACTORY_TESTS_EN_COURS bash "factory/scripts/tests/$f" "$@")
+  (cd "$d" && perl -e 'alarm 120; exec @ARGV' env -u FACTORY_TESTS_EN_COURS bash "factory/scripts/tests/$f" "$@")
 }
 s22_fin() { s22_lancer "$@" 2>&1 | tail -n 2; } # s22_fin <dossier> <fichier> [arguments...] : les deux dernières lignes de la sortie, code de la suite
 s22_echec_c() { S22_ECHEC_C=1 s22_fin "$@"; } # s22_echec_c <dossier> <fichier> [arguments...] : comme s22_fin, avec c1 en échec
@@ -1020,7 +1072,7 @@ C
 TESTS PARTIELS OK : 3 vérifications, 2 section(s) sur 3" s22_lancer "$s22_d" b.sh
 verifier_exact "ca02_b_seul_echec : récapitulatif, puis TESTS PARTIELS EN ECHEC : 1 sur 3, 2 section(s) sur 3, code 1" 1 "  - c1 : code 1 au lieu de 0 ; sortie : 
 TESTS PARTIELS EN ECHEC : 1 sur 3, 2 section(s) sur 3" s22_echec_c "$s22_d" b.sh
-s22_direct() { local d="$1" f="$2"; shift 2; (cd "$d" && perl -e 'alarm 60; exec @ARGV' env -u FACTORY_TESTS_EN_COURS "factory/scripts/tests/$f" "$@"); } # s22_direct <dossier> <fichier> [arguments...] : le fichier exécuté directement
+s22_direct() { local d="$1" f="$2"; shift 2; (cd "$d" && perl -e 'alarm 120; exec @ARGV' env -u FACTORY_TESTS_EN_COURS "factory/scripts/tests/$f" "$@"); } # s22_direct <dossier> <fichier> [arguments...] : le fichier exécuté directement
 s22_n=b.sh
 verifier_exact "ca02_b_avec_un_argument : ligne d'usage, code 64, aucune vérification" 64 "Usage : factory/scripts/tests/$s22_n (sans argument ; sélection fine : factory/scripts/tests/run.sh --section <texte>)" s22_direct "$s22_d" b.sh x
 s22_temoin() { # s22_temoin <dossier> : run.sh de la suite factice avec un mktemp témoin ; « <dossiers factory-tests.* créés>|<lignes « ok b1 »>|<dernière ligne> », code de la suite
@@ -1030,7 +1082,7 @@ s22_temoin() { # s22_temoin <dossier> : run.sh de la suite factice avec un mktem
   printf '%s|%s|%s\n' "$(grep -c 'factory-tests\.' "$b/appels")" "$(grep -c '^  ok   b1$' "$b/sortie")" "$(tail -n 1 "$b/sortie")"; return "$c"
 }
 verifier_exact "ca02_run_sh_charge_b : un seul dossier factory-tests.* pour toute l'exécution, b1 compté une fois, code 0" 0 "1|1|TESTS OK : 5 vérifications" s22_temoin "$s22_d"
-s22_herite() { (cd "$1" && suite_initialisee=1 perl -e 'alarm 60; exec @ARGV' env -u FACTORY_TESTS_EN_COURS bash ./factory/scripts/tests/b.sh 2>&1 | tail -n 1); } # marque héritée
+s22_herite() { (cd "$1" && suite_initialisee=1 perl -e 'alarm 120; exec @ARGV' env -u FACTORY_TESTS_EN_COURS bash ./factory/scripts/tests/b.sh 2>&1 | tail -n 1); } # marque héritée
 verifier_exact "ca02_marque_heritee : une marque « déjà initialisé » héritée du processus parent n'empêche pas l'initialisation de b.sh lancé seul" 0 "TESTS PARTIELS OK : 3 vérifications, 2 section(s) sur 3" s22_herite "$s22_d"
 
 # CA-03 : --section B, --lister-sections, puis --touchees <base> après une modification des seules lignes de B dans b.sh, d'un fichier de la bibliothèque,
@@ -1085,7 +1137,7 @@ verifier_exact "ca04_index_suite_reelle : aucun chemin cité sans être couvert,
 # ligne TESTS, TMPDIR jetable vide. Au premier niveau : dans une section (corps d'un if), bash 3.2 donne au piège ERR la ligne du « fi » (comme dans run.sh).
 s22_arret() { # s22_arret <dossier> <shell> <fichier> : « <dernière ligne>|<c1 lancée>|<ligne TESTS>|<reste dans TMPDIR> », code de la suite
   local t s c; t="$(mktemp -d "$racine_tmp/s22-tmp.XXXXXX")" || return 1
-  s="$(cd "$1" && TMPDIR="$t" perl -e 'alarm 60; exec @ARGV' env -u FACTORY_TESTS_EN_COURS "$2" "factory/scripts/tests/$3" 2>&1)"; c=$?
+  s="$(cd "$1" && TMPDIR="$t" perl -e 'alarm 120; exec @ARGV' env -u FACTORY_TESTS_EN_COURS "$2" "factory/scripts/tests/$3" 2>&1)"; c=$?
   printf '%s|%s|%s|%s\n' "${s##*$'\n'}" "$(printf '%s\n' "$s" | grep_entier '^  ok   c1$' && echo lancee)" "$(printf '%s\n' "$s" | grep_entier '^TESTS' && echo resume)" "$(ls -A "$t")"; return "$c"
 }
 for s22_forme in seule pipeline; do
@@ -1151,7 +1203,7 @@ verifier "b_commit" 0 "" test -f backlog.md
 EOF_S22
 s22_ecrit="$(s22_cas "awk -v f='$s22_lignes' '{ print } /^verifier \"b1\"/ { while ((getline l < f) > 0) print l }' $s22_t/b.sh > b.tmp && cat b.tmp > $s22_t/b.sh && rm b.tmp")"
 s22_f="$(gf_factice)"; s22_avant="$(gf_etat "$s22_f")"
-s22_depuis_factice() { (cd "$s22_f" && perl -e 'alarm 60; exec @ARGV' env -u FACTORY_TESTS_EN_COURS bash "$s22_ecrit/factory/scripts/tests/b.sh" 2>&1 | grep -E '^(  ok   b_commit|TESTS)'); }
+s22_depuis_factice() { (cd "$s22_f" && perl -e 'alarm 120; exec @ARGV' env -u FACTORY_TESTS_EN_COURS bash "$s22_ecrit/factory/scripts/tests/b.sh" 2>&1 | grep -E '^(  ok   b_commit|TESTS)'); }
 verifier_exact "cs01_b_seul_depuis_un_depot_factice : écrit et commite sous son dossier temporaire, vert" 0 "  ok   b_commit
 TESTS PARTIELS OK : 4 vérifications, 2 section(s) sur 3" s22_depuis_factice
 verifier_exact "cs01_depot_factice_identique_avant_et_apres" 0 "$s22_avant" gf_etat "$s22_f"
@@ -1229,6 +1281,7 @@ d22_fichiers="$d22_fichiers doc-revue-parallele.sh" # fichier de tests ajouté p
 d22_fichiers="$d22_fichiers lancer-suite.sh" # fichier de tests ajouté par 021-01
 d22_fichiers="$d22_fichiers doc-controle-fusion.sh" # fichier de tests ajouté par 018-04
 d22_fichiers="$d22_fichiers fusionner-issue.sh" # fichier de tests ajouté par 021-03
+d22_fichiers="$d22_fichiers relancer-revue.sh" # fichier de tests ajouté par 021-07
 d22_fichiers="$d22_fichiers doc-gitattributes.sh" # fichier de tests ajouté par 035-02
 d22_fichiers="$d22_fichiers suite-conteneur.sh" # fichier de tests ajouté par 035-04
 d22_fichiers="$d22_fichiers valider-rapport.sh" # fichier de tests ajouté par 034-01

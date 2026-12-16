@@ -55,7 +55,7 @@ for c in $definis; do
   fi
 done
 for c in $(printf '%s' "$portes" | awk 'NF {print $1}' | sort -u); do
-  printf '%s\n' "$definis" | grep -qx "$c" || { echo "INCONNU DU PRD  $c ($(printf '%s' "$portes" | awk -v c="$c" '$1 == c {print $2}' | paste -sd' ' -))"; echec=1; }
+  grep -qx "$c" <<< "$definis" || { echo "INCONNU DU PRD  $c ($(printf '%s' "$portes" | awk -v c="$c" '$1 == c {print $2}' | paste -sd' ' -))"; echec=1; }
 done
 
 total="$(printf '%s\n' "$definis" | wc -l | tr -d ' ')"

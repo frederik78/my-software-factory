@@ -1,0 +1,29 @@
+---
+id: 041-02
+titre: Nombre de créneaux réglable dans lancer-suite.sh
+prd: docs/prd/041-nombre-de-suites-en-conteneur.md
+besoin: F-59
+statut: À faire
+depend_de: [041-01]
+criteres: [CA-05, CA-06, CA-07, CA-08, CA-09, CA-10, CS-02]
+branche: feat/041-02-creneaux-reglables
+commits: []
+revue:
+---
+
+## Objectif
+`lancer-suite.sh lancer` accepte au plus `CONTAINER_SUITE_MAX` suites en conteneur et refuse la suivante avec le nombre réglé ; avec 2 le refus reste identique octet pour octet.
+
+## Périmètre
+- Dans : refus avec le nombre réglé, changement de valeur en cours de route (aucune suite en cours arrêtée), verrou de la machine inchangé, créneaux hostiles, non-régression des cas de sécurité du PRD 035 avec le maximum à 1, 2 et 3.
+- Hors : la clé elle-même (041-01) ; la preuve réelle sous Docker et la documentation (041-03).
+
+## Critères d'acceptation
+Les critères listés dans l'en-tête (`criteres`), tels que définis dans le PRD 041. Chaque critère doit être couvert par au moins un test
+dont le nom ou le `@DisplayName` contient son identifiant (ex. `ca10_…`, `cs07_…`).
+
+## Preuve attendue
+Test qui échoue puis réussit par critère ; sortie du refus comparée à l'octet avec 2 ; CS-02 rejoué avec 1, 2 et 3 ; `scripts/criteres-sans-test.sh 041-02` à OK.
+
+## Notes
+Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).

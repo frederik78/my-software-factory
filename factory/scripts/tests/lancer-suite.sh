@@ -2,19 +2,65 @@
 # Tests de factory/scripts/lancer-suite.sh (un fichier de tests par script testé, PRD 022 ; PRD 021, issue 021-01).
 [ "${suite_initialisee:-}" = "$$" ] || { suite_entete="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/entete.sh"; [ ! -L "$suite_entete" ] || { echo "GARDE-FOU : fichier de tests lien symbolique (lib/entete.sh) : arrêt de la suite" >&2; exit 2; }; [ -f "$suite_entete" ] && [ -r "$suite_entete" ] || { echo "GARDE-FOU : fichier de tests absent ou illisible (lib/entete.sh) : arrêt de la suite" >&2; exit 2; }; . "$suite_entete"; } # chargement : lib/entete.sh
 
+# Attentes de ce fichier (PRD 040, RG-01 à RG-06) : un cas conclut sur l'ordre des événements. Un double « en cours » le reste jusqu'au feu vert du test ; sans feu
+# vert il abandonne après LS_LIMITE secondes et laisse la trace <feu>.abandon. Toute attente a la même limite de sécurité : à son terme, échec nommé et arrêt.
+LS_LIMITE=121 # secondes : au moins 120 (SECONDS est entier)
+export LS_ATTENDRE_FEU="$racine_tmp/ls.attendre-feu" # « bash "$LS_ATTENDRE_FEU" <feu> », appelé par les suites factices
+cat > "$LS_ATTENDRE_FEU" <<FEU
+echo "\$PPID" > "\$1.pid"; : > "\$1.pret"
+fin=\$((SECONDS + $LS_LIMITE))
+until [ -e "\$1" ]; do
+  [ -d "\${1%/*}" ] || exit 99
+  [ "\$SECONDS" -lt "\$fin" ] || { : > "\$1.abandon"; echo "DOUBLE ABANDONNÉ : feu vert non reçu"; exit 99; }
+  sleep 0.05
+done
+FEU
+ls_arret() { # ls_arret <nom> <raison> : échec à cet endroit, la suite s'arrête ; dans une commande vérifiée (sous-shell), la vérification échoue avec ce message
+  if [ "$BASH_SUBSHELL" -gt 0 ]; then printf '%s : %s\n' "$1" "$2"; exit 1; fi
+  ko "$1" "$2"; sel_mode=""; . "$ici/lib/fin.sh"; exit 1
+}
+ls_jusqu_a() { # ls_jusqu_a <ce qui est attendu> <commande...> : attend que la commande réussisse
+  local quoi="$1" fin=$((SECONDS + LS_LIMITE)); shift
+  until "$@" >/dev/null 2>&1; do
+    [ "$SECONDS" -lt "$fin" ] || ls_arret "attente expirée : $quoi" "limite de sécurité de $LS_LIMITE s"
+    sleep 0.05
+  done
+}
+# Signaux (CS-01) : un numéro n'est une cible que s'il désigne un processus lancé par ce test (sa commande nomme le dossier temporaire de la suite), hors du
+# groupe de la suite de tests. Sinon : aucun signal, et un échec.
+ls_numero() { [[ "$1" =~ ^[1-9][0-9]{0,9}$ ]] && [ "$1" != 1 ]; } # « kill -- -1 » viserait tous les processus
+ls_groupe() { ps -o pgid= -p "$1" 2>/dev/null | tr -d ' '; }
+ls_disparu() { ls_numero "$1" && ! kill -0 "$1" 2>/dev/null; } # un numéro vide n'est jamais « disparu »
+ls_cible_sure() { # ls_cible_sure <numéro de processus>
+  local g
+  ls_numero "$1" || return 1
+  g="$(ls_groupe "$1")"
+  ls_numero "$g" && [ "$g" != "$(ls_groupe "$$")" ] && [[ "$(ps -ww -o command= -p "$1" 2>/dev/null)" == *"${racine_tmp##*/}"* ]]
+}
+ls_refus_signal() { ko "préparation : aucun signal $1 envoyé" "cible « $2 » refusée"; return 1; }
+ls_signaler() { # ls_signaler <signal> <numéro de processus> [groupe] : au processus, ou à tout son groupe
+  ls_cible_sure "$2" || { ls_refus_signal "$1" "$2"; return 1; }
+  if [ "${3:-}" = groupe ]; then kill "-$1" -- "-$(ls_groupe "$2")"; else kill "-$1" "$2"; fi
+}
+ls_signaler_groupe() { # ls_signaler_groupe <signal> <groupe que ce test a créé ($! d'un lancement dans son propre groupe)>
+  ls_numero "$2" && [ "$2" != "$(ls_groupe "$$")" ] && kill -0 -- "-$2" 2>/dev/null || { ls_refus_signal "$1" "groupe $2"; return 1; }
+  kill "-$1" -- "-$2"
+}
+
 if section "lancer-suite.sh (suite complète détachée : verrou unique, journal, état)" \
   factory/scripts/lancer-suite.sh scripts/lancer-suite.sh factory/scripts/worktree-issue.sh scripts/worktree-issue.sh factory/scripts/tests/lancer-suite.sh \
   scripts/fin-issue.sh scripts/verify-clean.sh factory/scripts/tests/run.sh docs/a docs/A docs/x \
-  factory/stacks/java-maven/gitignore.append factory/stacks/node/gitignore.append factory/stacks/python/gitignore.append .gitignore factory/scripts/lib-config.sh factory/scripts/lib-suite.sh; then
+  factory/stacks/java-maven/gitignore.append factory/stacks/node/gitignore.append factory/stacks/python/gitignore.append .gitignore factory/scripts/lib-config.sh factory/scripts/lib-suite.sh \
+  docs/prd/021-procedures-deliver-en-scripts.md docs/prd/033-suites-detachees-sans-faux-echec.md; then
 # ls_* : dépôts jetables en structure bare (dossier Git commun, dossier de develop, dossiers d'issues frères), sous le dossier temporaire de la suite seulement.
-# Les suites sont factices et de durée bornée : scripts/fin-issue.sh, scripts/verify-clean.sh et la suite avec l'historique (.factory-verify) du projet jetable ;
-# leur comportement est réglé par FAKE_MODE (ok, echec, sans-ok, hostile-fin, hostile-controle ; fin-issue.sh et verify-clean.sh), FAKE_HIST (ok, echec ; suite avec l'historique) et FAKE_DUREE (secondes).
+# Les suites sont factices et sans durée choisie : scripts/fin-issue.sh, scripts/verify-clean.sh et la suite avec l'historique (.factory-verify) du projet jetable ;
+# leur comportement est réglé par FAKE_MODE (ok, echec, sans-ok, hostile-fin, hostile-controle ; fin-issue.sh et verify-clean.sh), FAKE_HIST (ok, echec ; suite avec l'historique) et FAKE_FEU (la suite attend ce feu vert).
 ls_ecrire_suites() { # ls_ecrire_suites : suites factices du projet courant (jamais la vraie suite)
   rm -f scripts/fin-issue.sh scripts/verify-clean.sh
   cat > scripts/fin-issue.sh <<'FAKE'
 #!/usr/bin/env bash
 echo "fin-issue factice $1"
-sleep "${FAKE_DUREE:-0}"
+[ -z "${FAKE_FEU:-}" ] || bash "$LS_ATTENDRE_FEU" "$FAKE_FEU" || exit 99
 case "${FAKE_MODE:-ok}" in
   ok) echo "FIN-ISSUE OK $1 abc1234 : factice"; exit 0 ;;
   echec) echo "FIN-ISSUE ECHEC : factice"; exit 2 ;;
@@ -26,7 +72,7 @@ FAKE
   cat > scripts/verify-clean.sh <<'FAKE'
 #!/usr/bin/env bash
 echo "verify-clean factice dans $(basename "$PWD")"
-sleep "${FAKE_DUREE:-0}"
+[ -z "${FAKE_FEU:-}" ] || bash "$LS_ATTENDRE_FEU" "$FAKE_FEU" || exit 99
 case "${FAKE_MODE:-ok}" in ok) echo "VERIFY OK"; exit 0 ;; sans-ok) echo "rien"; exit 0 ;; esac
 echo "VERIFY ECHEC (code 1)"; exit 1
 FAKE
@@ -34,7 +80,7 @@ FAKE
 #!/usr/bin/env bash
 echo "suite historique factice"
 git log --oneline | head -n 1 | sed 's/^[0-9a-f]* /dernier commit : /'
-sleep "${FAKE_DUREE:-0}"
+[ -z "${FAKE_FEU:-}" ] || bash "$LS_ATTENDRE_FEU" "$FAKE_FEU" || exit 99
 [ "${FAKE_HIST:-ok}" = ok ] || { echo "TESTS EN ECHEC : 1 sur 1"; exit 1; }
 echo "TESTS OK : 1 vérifications"
 FAKE
@@ -63,28 +109,29 @@ ls_pret() { # ls_pret : commite le projet source, crée le conteneur bare (sans 
   cd "$ls_c/feat-001-01-x" || return 1
 }
 ls_cmd() { garde_git ls_cmd || return $?; scripts/lancer-suite.sh "$@"; } # la commande écrit dans le dépôt jetable (journal, verrou) : dépôt jetable seulement
-ls_attendre() { # ls_attendre <journal> : attend (20 s au plus) la ligne de fin du journal
-  local i=0
-  while [ "$i" -lt 400 ]; do grep -q '^SUITE FIN : ' "$1" 2>/dev/null && return 0; sleep 0.05; i=$((i + 1)); done
-  return 1
-}
+ls_attendre() { ls_jusqu_a "la ligne de fin du journal $1" grep -q '^SUITE FIN : ' "$1"; } # ls_attendre <journal>
 ls_court() { git rev-parse --short HEAD; }
-ls_libre() { # ls_libre : attend (20 s au plus) que le verrou soit rendu
-  local i=0
-  while [ "$i" -lt 400 ]; do [ -e "$ls_c/.git/factory-suite.lock" ] || return 0; sleep 0.05; i=$((i + 1)); done
-  return 1
-}
+ls_libre() { ls_jusqu_a "le verrou rendu" test ! -e "$ls_c/.git/factory-suite.lock"; }
 ls_mort() { sh -c 'echo $$'; } # ls_mort : l'identifiant d'un processus qui n'existe plus
-ls_duree() { # ls_duree <commande...> : secondes écoulées (arrondies) pour la commande, sortie perdue
-  local debut fin; debut="$(date +%s)"; "$@" >/dev/null 2>&1; fin="$(date +%s)"; echo $((fin - debut))
+ls_feu_neuf() { ls_feux=$((${ls_feux:-0} + 1)); ls_feu="$racine_tmp/ls.feu.$ls_feux"; }
+ls_en_cours() { # ls_en_cours <journal> <feu> : la suite n'est pas finie (journal sans ligne de fin) et son double n'a pas abandonné
+  if [ ! -f "$1" ]; then echo "journal absent"; elif grep -q '^SUITE FIN : ' "$1"; then echo "journal fini"; elif [ -e "$2.abandon" ]; then echo "double abandonné"; else echo "en cours"; fi
+}
+ls_preparer() { # ls_preparer <type> <cible> : lance une suite qui attend un feu vert neuf ($ls_feu) et attend qu'elle l'attende (RG-05)
+  local s
+  ls_feu_neuf
+  s="$(FAKE_FEU="$ls_feu" ls_cmd lancer "$@" 2>&1)" || ls_arret "préparation : lancer $*" "$s"
+  ls_jusqu_a "préparation : la suite factice de $* attend son feu vert (sortie : $s)" test -e "$ls_feu.pret"
 }
 
-# CA-01 : lancer rend la main vite avec la ligne SUITE LANCÉE ; le journal reçoit la sortie de fin-issue.sh puis SUITE FIN : OK ; l'arbre reste propre
+# CA-01 : lancer rend la main sans attendre la fin de la suite, avec la ligne SUITE LANCÉE ; le journal reçoit la sortie de fin-issue.sh puis SUITE FIN : OK ; l'arbre reste propre
 ls_base; ls_pret
 ls_court="$(ls_court)"; ls_journal="$PWD/.factory/suites/001-01-$ls_court-fin-issue.log"
-ls_t0="$(date +%s)"; ls_sortie="$(FAKE_DUREE=3 ls_cmd lancer fin-issue 001-01 2>&1)"; ls_code=$?; ls_t1="$(date +%s)"
+ls_feu_neuf
+ls_sortie="$(FAKE_FEU="$ls_feu" ls_cmd lancer fin-issue 001-01 2>&1)"; ls_code=$?; ls_au_retour="$(ls_en_cours "$ls_journal" "$ls_feu")"
+: > "$ls_feu"
 verifier_exact "ca01_lancer : une ligne SUITE LANCÉE avec le type, la cible, le commit court et le journal, code 0" 0 "SUITE LANCÉE : fin-issue 001-01 sur $ls_court ; journal : $ls_journal" sh -c 'printf "%s\n" "$1"; exit "$2"' sh "$ls_sortie" "$ls_code"
-verifier_exact "ca01_lancer rend la main en moins de 5 s alors que la suite dure 3 s" 0 "oui" sh -c 'if [ "$(($2 - $1))" -lt 3 ]; then echo oui; else echo non; fi' sh "$ls_t0" "$ls_t1"
+verifier_exact "ca01_lancer rend la main sans attendre la fin de la suite (au retour : journal sans ligne de fin, double non abandonné)" 0 "en cours" echo "$ls_au_retour"
 ls_attendre "$ls_journal"
 verifier_exact "ca01_journal : sortie de fin-issue.sh puis SUITE FIN : OK en dernière ligne" 0 "fin-issue factice 001-01
 FIN-ISSUE OK 001-01 abc1234 : factice
@@ -121,14 +168,17 @@ verifier_exact "cs01_rien lancé : dossiers et fichiers inchangés, aucun fichie
 verifier_exact "cs01_aucun verrou posé dans le dossier Git commun" 0 "" sh -c 'ls "$1"/.git | grep "factory-suite" || true' sh "$ls_c"
 
 # CA-02 : la suite va à son terme malgré HUP puis TERM envoyés au groupe du lanceur, avec setsid (doublure) puis sans setsid (nohup, set -m, disown)
-ls_signaux() { # ls_signaux <PATH> : lance la suite (5 s) comme chef d'un groupe de processus qui garde un témoin, envoie HUP puis TERM au groupe, attend la fin du journal ; le témoin est tué à la fin
+ls_signaux() { # ls_signaux <PATH> : lance la suite comme chef d'un groupe de processus qui garde un témoin, envoie HUP puis TERM au groupe pendant qu'elle attend son feu vert, puis le donne
   local pgid
-  FAKE_DUREE=5 PATH="$1" perl -e 'use POSIX; setpgid(0, 0); if (fork() == 0) { $SIG{HUP} = "IGNORE"; exec "sleep", "60"; } exec @ARGV' -- scripts/lancer-suite.sh lancer fin-issue 001-01 </dev/null >"$racine_tmp/ls.lanceur" 2>&1 &
+  ls_feu_neuf
+  FAKE_FEU="$ls_feu" PATH="$1" perl -e 'use POSIX; setpgid(0, 0); my $d = shift; if (fork() == 0) { $SIG{HUP} = "IGNORE"; exec "sleep", $d; } exec @ARGV' -- "$LS_LIMITE" scripts/lancer-suite.sh lancer fin-issue 001-01 </dev/null >"$racine_tmp/ls.lanceur" 2>&1 &
   pgid=$!
-  wait "$pgid"
-  kill -HUP -- "-$pgid" 2>/dev/null; sleep 0.2; kill -TERM -- "-$pgid" 2>/dev/null
-  ls_attendre "$ls_journal"; ls_fin=$?
-  kill -KILL -- "-$pgid" 2>/dev/null
+  wait "$pgid" || ls_arret "préparation : lancer avant les signaux" "$(cat "$racine_tmp/ls.lanceur")"
+  ls_jusqu_a "préparation : la suite factice attend son feu vert avant les signaux" test -e "$ls_feu.pret"
+  ls_signaler_groupe HUP "$pgid"; sleep 0.2; ls_signaler_groupe TERM "$pgid" # la pause sépare les deux signaux ; aucun état n'en est supposé
+  : > "$ls_feu"; ls_libre
+  grep -q '^SUITE FIN : ' "$ls_journal"; ls_fin=$?
+  ! kill -0 -- "-$pgid" 2>/dev/null || ls_signaler_groupe KILL "$pgid"
   return 0
 }
 ls_sans_setsid() { # ls_sans_setsid : dossier de liens vers les outils nécessaires, sans setsid ; son chemin sur la sortie standard
@@ -156,35 +206,36 @@ for ls_variante in avec sans; do
 done
 
 # CA-02 (suite plus courte que le délai de détection) : la suite finit, et rend le verrou, avant que le lanceur ait vu qu'elle a démarré ; « lancer » rend quand même SUITE LANCÉE
-# Doublure de sleep : l'attente du lanceur entre deux vérifications (0.05 s) dure 1 s, la suite factice (durée 0) a donc fini bien avant sa deuxième vérification.
+# Doublure de sleep : l'attente du lanceur entre deux vérifications (0.05 s) dure jusqu'à ce que la suite ait rendu le verrou : elle a donc fini avant sa deuxième vérification.
 ls_base; ls_pret
 ls_court="$(ls_court)"; ls_journal="$PWD/.factory/suites/001-01-$ls_court-fin-issue.log"
 ls_lent="$racine_tmp/ls.bin.lent"; mkdir -p "$ls_lent"
-printf '#!/bin/sh\nif [ "$1" = 0.05 ]; then exec "%s" 1; fi\nexec "%s" "$@"\n' "$(command -v sleep)" "$(command -v sleep)" > "$ls_lent/sleep"; chmod +x "$ls_lent/sleep"
-verifier_exact "ca02_suite terminée avant la vérification du lanceur : SUITE LANCÉE, code 0, journal complet" 0 "SUITE LANCÉE : fin-issue 001-01 sur $ls_court ; journal : $ls_journal" sh -c 'PATH="$1:$PATH" FAKE_DUREE=0 scripts/lancer-suite.sh lancer fin-issue 001-01' sh "$ls_lent"
+printf '#!/bin/sh\ni=0; while [ "$1" = 0.05 ] && [ -e "%s" ] && [ "$i" -lt %s ]; do "%s" 0.05; i=$((i + 1)); done\nexec "%s" "$@"\n' "$ls_c/.git/factory-suite.lock" "$((LS_LIMITE * 20))" "$(command -v sleep)" "$(command -v sleep)" > "$ls_lent/sleep"; chmod +x "$ls_lent/sleep"
+verifier_exact "ca02_suite terminée avant la vérification du lanceur : SUITE LANCÉE, code 0, journal complet" 0 "SUITE LANCÉE : fin-issue 001-01 sur $ls_court ; journal : $ls_journal" sh -c 'PATH="$1:$PATH" scripts/lancer-suite.sh lancer fin-issue 001-01' sh "$ls_lent"
 ls_attendre "$ls_journal"; ls_libre
 
 # CA-03 : une seule suite à la fois, par dépôt ; refus immédiat qui nomme la suite en cours ; deux lancer simultanés : un seul passe ; après la fin, un nouveau lancer passe
 ls_base; ls_pret
 ls_court="$(ls_court)"; ls_motif_refus="^SUITE REFUSÉE : une suite tourne déjà \(fin-issue 001-01 sur $ls_court, lancée le [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\)$"
-FAKE_DUREE=4 ls_cmd lancer fin-issue 001-01 >/dev/null 2>&1
-ls_t0="$(date +%s)"
+ls_journal="$PWD/.factory/suites/001-01-$ls_court-fin-issue.log"
+ls_preparer fin-issue 001-01
 verifier "ca03_même cible : SUITE REFUSÉE qui nomme la suite en cours, code 1" 1 "$ls_motif_refus" ls_cmd lancer fin-issue 001-01
 verifier "ca03_autre issue depuis le même dossier : SUITE REFUSÉE qui nomme la suite en cours, code 1" 1 "$ls_motif_refus" ls_cmd lancer fin-issue 001-02
 verifier "ca03_develop depuis le dossier de develop : SUITE REFUSÉE qui nomme la suite en cours, code 1" 1 "$ls_motif_refus" sh -c 'cd "$1/develop" && scripts/lancer-suite.sh lancer develop' sh "$ls_c"
 verifier "ca03_autre issue depuis son propre dossier : SUITE REFUSÉE (verrou partagé par tous les dossiers du dépôt), code 1" 1 "$ls_motif_refus" sh -c 'cd "$1/feat-001-02-x" && scripts/lancer-suite.sh lancer fin-issue 001-02' sh "$ls_c"
-verifier_exact "ca03_les quatre refus en moins de 2 s" 0 "oui" sh -c 'if [ "$(($2 - $1))" -lt 2 ]; then echo oui; else echo non; fi' sh "$ls_t0" "$(date +%s)"
+verifier_exact "ca02_ca03_les quatre refus sont rendus avant tout feu vert (journal de la suite en cours sans ligne de fin, double non abandonné)" 0 "en cours" ls_en_cours "$ls_journal" "$ls_feu"
 verifier_exact "ca03_rien lancé par les refus : aucun journal pour 001-02 ni pour develop" 0 "" sh -c 'ls "$1"/feat-001-02-x/.factory/suites "$1"/develop/.factory/suites 2>/dev/null; true' sh "$ls_c"
-ls_libre
-ls_deux() { # ls_deux : deux lancer simultanés depuis deux dossiers ; leurs sorties dans ls.a et ls.b
-  ( cd "$ls_c/feat-001-01-x" && FAKE_DUREE=2 scripts/lancer-suite.sh lancer fin-issue 001-01 > "$racine_tmp/ls.a" 2>&1 ) &
-  ( cd "$ls_c/feat-001-02-x" && FAKE_DUREE=2 scripts/lancer-suite.sh lancer fin-issue 001-02 > "$racine_tmp/ls.b" 2>&1 ) &
+: > "$ls_feu"; ls_libre
+ls_deux() { # ls_deux : deux lancer simultanés depuis deux dossiers, la suite lancée attend $ls_feu ; leurs sorties dans ls.a et ls.b
+  ( cd "$ls_c/feat-001-01-x" && FAKE_FEU="$ls_feu" scripts/lancer-suite.sh lancer fin-issue 001-01 > "$racine_tmp/ls.a" 2>&1 ) &
+  ( cd "$ls_c/feat-001-02-x" && FAKE_FEU="$ls_feu" scripts/lancer-suite.sh lancer fin-issue 001-02 > "$racine_tmp/ls.b" 2>&1 ) &
   wait
 }
-rm -f "$racine_tmp/ls.a" "$racine_tmp/ls.b"; ls_deux
+rm -f "$racine_tmp/ls.a" "$racine_tmp/ls.b"; ls_feu_neuf; ls_deux
 verifier_exact "ca03_deux lancer simultanés : un seul rend SUITE LANCÉE" 0 "1" sh -c 'cat "$1/ls.a" "$1/ls.b" | grep -c "^SUITE LANCÉE"' sh "$racine_tmp"
 verifier_exact "ca03_deux lancer simultanés : l'autre est refusé (SUITE REFUSÉE : une suite tourne déjà)" 0 "1" sh -c 'cat "$1/ls.a" "$1/ls.b" | grep -c "^SUITE REFUSÉE : une suite tourne déjà"' sh "$racine_tmp"
-ls_libre
+verifier_exact "ca02_ca03_deux lancer simultanés : le succès unique et le refus sont rendus avant tout feu vert" 0 "sans abandon" sh -c 'if [ -e "$1.abandon" ]; then echo abandon; else echo "sans abandon"; fi' sh "$ls_feu"
+: > "$ls_feu"; ls_libre
 verifier "ca03_après la fin de la suite, un nouveau lancer passe" 0 "^SUITE LANCÉE : fin-issue 001-01 sur $ls_court ; journal : " ls_cmd lancer fin-issue 001-01
 ls_libre
 
@@ -199,10 +250,12 @@ ls_libre
 FAKE_MODE=echec ls_cmd lancer fin-issue 001-01 >/dev/null 2>&1; ls_libre
 verifier_exact "ca04_suite en échec (code 2) : le verrou est rendu" 0 "rendu" sh -c 'if [ -e "$1/.git/factory-suite.lock" ]; then echo present; else echo rendu; fi' sh "$ls_c"
 verifier_exact "ca04_suite en échec (code 2) : etat rend ECHEC (code 2), code 1" 1 "SUITE TERMINÉE : fin-issue 001-01 sur $ls_court : ECHEC (code 2) ; journal : $PWD/.factory/suites/001-01-$ls_court-fin-issue.log" ls_cmd etat fin-issue 001-01
-FAKE_DUREE=8 ls_cmd lancer fin-issue 001-01 >/dev/null 2>&1
-ls_pid="$(sed -n 's/^pid //p' "$ls_c/.git/factory-suite.lock")"; kill -KILL "$ls_pid"; sleep 0.3
+ls_preparer fin-issue 001-01
+ls_pid="$(sed -n 's/^pid //p' "$ls_c/.git/factory-suite.lock")"
+ls_signaler KILL "$ls_pid" && ls_jusqu_a "la mort de la suite tuée" ls_disparu "$ls_pid"
 verifier_exact "ca04_suite tuée par KILL : etat rend ECHEC (interrompue), code 1" 1 "SUITE TERMINÉE : fin-issue 001-01 sur $ls_court : ECHEC (interrompue) ; journal : $PWD/.factory/suites/001-01-$ls_court-fin-issue.log" ls_cmd etat fin-issue 001-01
 verifier_exact "ca04_suite tuée par KILL : etat sans argument dit qu'aucune suite ne tourne, code 0" 0 "SUITE : aucune en cours" ls_cmd etat
+: > "$ls_feu"; ls_jusqu_a "la fin de la suite factice orpheline" ls_disparu "$(cat "$ls_feu.pid")"
 ls_sortie="$(ls_cmd lancer fin-issue 001-01 2>&1)"; ls_code=$?
 verifier_exact "ca04_suite tuée par KILL : le verrou est repris comme périmé puis SUITE LANCÉE, code 0" 0 "Verrou périmé repris : fin-issue 001-01 sur $ls_court (processus terminé)
 SUITE LANCÉE : fin-issue 001-01 sur $ls_court ; journal : $PWD/.factory/suites/001-01-$ls_court-fin-issue.log" sh -c 'printf "%s\n" "$1"; exit "$2"' sh "$ls_sortie" "$ls_code"
@@ -214,10 +267,10 @@ ls_court="$(ls_court)"; ls_journal="$PWD/.factory/suites/001-01-$ls_court-fin-is
 ls_horodatage='[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}'
 verifier_exact "ca05_aucune suite : etat rend « SUITE : aucune en cours », code 0" 0 "SUITE : aucune en cours" ls_cmd etat
 verifier_exact "ca05_aucune suite : etat fin-issue 001-01 rend « aucune pour … », code 4" 4 "SUITE : aucune pour fin-issue 001-01 sur $ls_court" ls_cmd etat fin-issue 001-01
-FAKE_DUREE=4 ls_cmd lancer fin-issue 001-01 >/dev/null 2>&1
+ls_preparer fin-issue 001-01
 verifier "ca05_suite en cours : etat rend SUITE EN COURS avec le type, la cible, le commit, la date et le journal, code 3" 3 "^SUITE EN COURS : fin-issue 001-01 sur $ls_court, lancée le $ls_horodatage ; journal : $ls_journal\$" ls_cmd etat
 verifier "ca05_suite en cours : etat fin-issue 001-01 rend SUITE EN COURS, code 3" 3 "^SUITE EN COURS : fin-issue 001-01 sur $ls_court, lancée le $ls_horodatage ; journal : $ls_journal\$" ls_cmd etat fin-issue 001-01
-ls_libre
+: > "$ls_feu"; ls_libre
 verifier_exact "ca05_suite terminée OK : etat fin-issue 001-01 rend « : OK ; journal : … », code 0" 0 "SUITE TERMINÉE : fin-issue 001-01 sur $ls_court : OK ; journal : $ls_journal" ls_cmd etat fin-issue 001-01
 verifier_exact "ca05_suite terminée OK : etat sans argument rend « aucune en cours », code 0" 0 "SUITE : aucune en cours" ls_cmd etat
 FAKE_MODE=sans-ok ls_cmd lancer fin-issue 001-01 >/dev/null 2>&1; ls_libre
@@ -300,7 +353,8 @@ rm -rf .factory
 ls_cmd lancer fin-issue 001-01 >/dev/null 2>&1; ls_journal="$PWD/.factory/suites/001-01-$ls_court-fin-issue.log"; ls_attendre "$ls_journal"; ls_libre
 verifier_exact "ca07_dossiers .factory et .factory/suites en 700, journal en 600" 0 "drwx------ drwx------ -rw-------" sh -c 'printf "%s %s %s\n" "$(ls -ld .factory | cut -c1-10)" "$(ls -ld .factory/suites | cut -c1-10)" "$(ls -l "$1" | cut -c1-10)"' sh "$ls_journal"
 verifier_exact "ca07_.factory/ est ignoré par Git (le journal n'apparaît pas)" 0 "" git status --porcelain --ignored=no
-verifier_exact "ca07_un journal existant pour le même nom est remplacé (une seule ligne SUITE FIN)" 0 "1" sh -c 'ls_c="$1"; FAKE_DUREE=0 scripts/lancer-suite.sh lancer fin-issue 001-01 >/dev/null 2>&1; i=0; while [ "$i" -lt 100 ] && [ -e "$ls_c/.git/factory-suite.lock" ]; do sleep 0.1; i=$((i+1)); done; grep -c "^SUITE FIN" "$2"' sh "$ls_c" "$ls_journal"
+ls_sortie="$(ls_cmd lancer fin-issue 001-01 2>&1)" || ls_arret "préparation : second lancer sur le même journal" "$ls_sortie"; ls_libre
+verifier_exact "ca07_un journal existant pour le même nom est remplacé (une seule ligne SUITE FIN)" 0 "1" grep -c "^SUITE FIN" "$ls_journal"
 cd "$ls_c/develop" || exit 1
 verifier_exact "ca07_worktree-issue.sh nettoyer ne refuse pas le dossier à cause de .factory/ (dossier supprimé, code 0)" 0 "supprimé : $ls_c/feat-001-01-x" scripts/worktree-issue.sh nettoyer 001-01
 ls_ignore_depot() { lire_depot "$depot" "$1" | grep_entier -xF ".factory/"; } # ls_ignore_depot <fichier> : vrai si ce fichier du dépôt (HEAD, ou disque hors dépôt Git) ignore .factory/
@@ -384,19 +438,19 @@ ls_envs_identiques() { # ls_envs_identiques <script> [retirer] : l'environnement
   perl -0ne 'BEGIN { $r = shift @ARGV } print unless defined $r && $r ne "" && /^\Q$r\E=/' "${2:-}" "$racine_tmp/ls.env-ref" | cmp - "$racine_tmp/ls.env-$1"
 }
 
-# CA-01 et CA-02 (RG-06) : « lancer » rend la main même quand sa sortie est capturée : aucun processus détaché ne garde le tube du lanceur. Sans horloge : la suite attend un feu vert
-# (20 s au plus), donné après le retour de « lancer » ; si « lancer » attend la suite, le journal porte déjà sa ligne de fin.
+# CA-01 et CA-02 (RG-06) : « lancer » rend la main même quand sa sortie est capturée : aucun processus détaché ne garde le tube du lanceur. Sans horloge : la suite attend un feu vert,
+# donné après le retour de « lancer » ; si « lancer » attend la suite, le journal porte déjà sa ligne de fin.
 ls_base
-printf '#!/usr/bin/env bash\ni=0; while [ "$i" -lt 400 ] && [ ! -e "$FAKE_FEU" ]; do sleep 0.05; i=$((i + 1)); done\necho "FIN-ISSUE OK $1 abc1234 : feu"\n' > scripts/fin-issue.sh
+printf '#!/usr/bin/env bash\nbash "$LS_ATTENDRE_FEU" "$FAKE_FEU" || exit 99\necho "FIN-ISSUE OK $1 abc1234 : feu"\n' > scripts/fin-issue.sh
 ls_pret
 ls_court="$(ls_court)"; ls_journal="$PWD/.factory/suites/001-01-$ls_court-fin-issue.log"
 for ls_variante in avec sans; do
   if [ "$ls_variante" = avec ]; then ls_chemin="$(ls_avec_setsid)"; else ls_chemin="$(ls_sans_setsid)"; fi
-  rm -f "$racine_tmp/ls.feu" "$ls_journal"
-  ls_sortie="$(FAKE_FEU="$racine_tmp/ls.feu" PATH="$ls_chemin" scripts/lancer-suite.sh lancer fin-issue 001-01 2>&1)"
-  ls_au_retour="$(grep -c '^SUITE FIN : ' "$ls_journal")"
-  : > "$racine_tmp/ls.feu"; ls_attendre "$ls_journal"; ls_libre
-  verifier_exact "ca01_$ls_variante setsid, sortie de lancer capturée : lancer rend la main avant la fin de la suite" 0 "0" echo "$ls_au_retour"
+  ls_feu_neuf; rm -f "$ls_journal"
+  ls_sortie="$(FAKE_FEU="$ls_feu" PATH="$ls_chemin" scripts/lancer-suite.sh lancer fin-issue 001-01 2>&1)"
+  ls_au_retour="$(ls_en_cours "$ls_journal" "$ls_feu")"
+  : > "$ls_feu"; ls_attendre "$ls_journal"; ls_libre
+  verifier_exact "ca01_$ls_variante setsid, sortie de lancer capturée : lancer rend la main avant la fin de la suite" 0 "en cours" echo "$ls_au_retour"
 done
 
 # CA-01 et CA-02 : HUP, INT, QUIT et TERM par défaut pour la suite et pour un fils, pour chaque type, avec (CA-01) et sans (CA-02) setsid ; la ligne SUITE FIN : OK
@@ -447,7 +501,7 @@ SUITE FIN : OK" sh -c 'cat "$1"; tail -n 1 "$2"' sh "$racine_tmp/ls.sortie" "$ls
   done
 done
 
-# CA-05 : mêmes résultats sur 20 répétitions, avec et sans setsid (aucune attente fixe : ls_attendre est bornée et rend la main dès la ligne de fin)
+# CA-05 : mêmes résultats sur 20 répétitions, avec et sans setsid (aucune attente fixe : ls_attendre rend la main dès la ligne de fin)
 for ls_variante in avec sans; do
   if [ "$ls_variante" = avec ]; then ls_chemin="$(ls_avec_setsid)"; else ls_chemin="$(ls_sans_setsid)"; fi
   ls_resume=""; ls_i=0
@@ -511,6 +565,20 @@ CONTAINER_SUITE_MEMORY|CONTAINER_SUITE_MEMORY invalide : 1 à 4 chiffres sans z�
 CONTAINER_SUITE_TIMEOUT|CONTAINER_SUITE_TIMEOUT invalide : entier entre 1 et 720 attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_TIMEOUT).
 CONTAINER_SUITE_ENGINE|CONTAINER_SUITE_ENGINE invalide : auto, docker ou podman attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_ENGINE).
 MESSAGES
+# PRD 041, CA-04 et CS-01 : CONTAINER_SUITE_MAX invalide, avec CONTAINER_SUITE=yes puis no, les quatre types : même refus (64), rien lancé ni écrit
+git --git-dir="$ls_c/.git" worktree add -q -b docs/x "$ls_c/docs-x" develop
+ls_message_max="CONTAINER_SUITE_MAX invalide : entier de 1 à 3 attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_MAX)."
+for ls_suite in yes no; do
+  for v in 0 4 02 2.5 -1 +2 '2 ' ' 2' deux '' $'2\n2' "$ls_long" '2;touch marque' '$(touch marque)' '`touch marque`' '*' --help '3 3'; do
+    ls_env=("FACTORY_CONTAINER_SUITE=$ls_suite" "FACTORY_CONTAINER_SUITE_MAX=$v")
+    ls_nom="$(printf '%s' "${v:0:20}" | tr '\n' '~')"
+    verifier "ca04_cs01_lancer fin-issue, CONTAINER_SUITE=$ls_suite, FACTORY_CONTAINER_SUITE_MAX=« $ls_nom » : 64, rien lancé ni écrit" 0 "" ls_cs03 "$ls_message_max" fin-issue 001-01
+    verifier "ca04_cs01_lancer avant-fusion, CONTAINER_SUITE=$ls_suite, FACTORY_CONTAINER_SUITE_MAX=« $ls_nom » : 64, rien lancé ni écrit" 0 "" ls_cs03 "$ls_message_max" avant-fusion 001-01
+    verifier "ca04_cs01_lancer docs, CONTAINER_SUITE=$ls_suite, FACTORY_CONTAINER_SUITE_MAX=« $ls_nom » : 64, rien lancé ni écrit" 0 "" ls_cs03 "$ls_message_max" docs docs/x
+    verifier "ca04_cs01_lancer develop, CONTAINER_SUITE=$ls_suite, FACTORY_CONTAINER_SUITE_MAX=« $ls_nom » : 64, rien lancé ni écrit" 0 "" ls_cs03 "$ls_message_max" develop
+  done
+done
+git --git-dir="$ls_c/.git" worktree remove --force "$ls_c/docs-x"; git --git-dir="$ls_c/.git" branch -q -D docs/x
 ls_env=(FACTORY_CONTAINER_SUITE=YES)
 ls_invalide="CONTAINER_SUITE invalide : yes ou no attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE)."
 verifier "cs03_lancer avant-fusion : même refus, rien lancé" 0 "" ls_cs03 "$ls_invalide" avant-fusion 001-01
@@ -519,12 +587,64 @@ verifier "cs03_lancer develop : même refus, rien lancé" 0 "" ls_cs03 "$ls_inva
 printf 'CONTAINER_SUITE=YES\n' > .factory.conf; gd_ add .factory.conf; gd_ commit -q -m "clé invalide"
 cd "$ls_c/develop" || exit 1; ls_env=()
 verifier "cs03_.factory.conf invalide du dossier de la cible, lancé depuis develop : 64, rien lancé" 0 "" ls_cs03 "$ls_invalide" fin-issue 001-01
+
+# CS-01 (PRD 040) : numéro vide, 0, négatif, non numérique, hors des processus du test ou du groupe de la suite de tests : aucun signal et le cas échoue.
+# « kill » est doublé : même une garde cassée n'enverrait rien.
+ls_garde() { (kill() { echo "$*" >> "$racine_tmp/ls.signaux"; }; ls_signaler TERM "$@"); }
+ls_signaux_envoyes() { cat "$racine_tmp/ls.signaux" 2>/dev/null; rm -f "$racine_tmp/ls.signaux"; }
+ls_refusee() { # ls_refusee <nom du cas> <cible> [groupe]
+  local nom="$1"; shift
+  rm -f "$racine_tmp/ls.signaux"
+  verifier_exact "cs01_signal, $nom : cas en échec" 1 "  ECHEC préparation : aucun signal TERM envoyé
+        cible « $1 » refusée" ls_garde "$@"
+  verifier_exact "cs01_signal, $nom : aucun signal envoyé" 0 "" ls_signaux_envoyes
+}
+perl -MPOSIX -e 'setpgid(0, 0); sleep shift' "$LS_LIMITE" "$racine_tmp/ls.du-test" & ls_du_test=$!
+perl -MPOSIX -e 'setpgid(0, 0); sleep shift' "$LS_LIMITE" & ls_etranger=$!
+perl -e 'sleep shift' "$LS_LIMITE" "$racine_tmp/ls.du-groupe" & ls_du_groupe=$!
+ls_jusqu_a "préparation : les deux témoins ont leur groupe" sh -c '[ "$(ps -o pgid= -p "$1" | tr -d " ")" = "$1" ] && [ "$(ps -o pgid= -p "$2" | tr -d " ")" = "$2" ]' sh "$ls_du_test" "$ls_etranger"
+ls_refusee "numéro vide" ""
+ls_refusee "numéro 0" 0
+ls_refusee "numéro négatif" "-$ls_du_test"
+ls_refusee "numéro 1 (« -1 » viserait tout)" 1
+ls_refusee "numéro non numérique" abc
+ls_refusee "deux numéros" "$ls_du_test $ls_du_test"
+ls_refusee "texte à évaluer" '$(touch marque)'
+ls_refusee "la suite de tests elle-même" "$$"
+ls_refusee "processus du groupe de la suite de tests" "$ls_du_groupe"
+ls_refusee "processus du groupe de la suite de tests, signal à son groupe" "$ls_du_groupe" groupe
+ls_refusee "processus qui n'est pas du test" "$ls_etranger"
+verifier_exact "cs01_signal, processus du test dans son groupe : accepté" 0 "" ls_garde "$ls_du_test"
+verifier_exact "cs01_signal, processus du test : un seul signal, à lui" 0 "-TERM $ls_du_test" ls_signaux_envoyes
+ls_groupe_refuse() { (kill() { [ "$1" = -0 ] || echo "$*" >> "$racine_tmp/ls.signaux"; }; ls_signaler_groupe TERM "$1"); }
+for ls_hostile in "" 0 1 -1 abc "$(ls_groupe "$$")"; do
+  verifier "cs01_signal à un groupe « $ls_hostile » : cas en échec" 1 "aucun signal TERM envoyé" ls_groupe_refuse "$ls_hostile"
+done
+verifier_exact "cs01_signal à un groupe refusé : aucun signal envoyé, aucun fichier « marque »" 0 "absent" sh -c 'cat "$1" 2>/dev/null; if [ -e marque ]; then echo présent; else echo absent; fi' sh "$racine_tmp/ls.signaux"
+kill "$ls_du_test" "$ls_etranger" "$ls_du_groupe"; wait "$ls_du_test" "$ls_etranger" "$ls_du_groupe" 2>/dev/null # $! : les trois témoins de ce cas
+
+# CA-15 (PRD 040, section 10) : les PRD 021 et 033 disent l'ordre des événements, avec la seule durée de la limite de sécurité
+ls_prd() { # ls_prd <PRD> <RG-xx ou CA-xx> <phrase attendue>... : la ligne porte chaque phrase et aucune autre durée que « au moins 120 s »
+  local l p
+  l="$(lire_depot "$depot" "docs/prd/$1" | grep "^- \*\*$2[ *]")"; shift 2
+  for p in "$@"; do [[ "$l" == *"$p"* ]] || { echo "phrase absente : $p"; return 1; }; done
+  l="${l//au moins 120 s/}"
+  [[ ! "$l" =~ [0-9]+\ (s|secondes?)([^[:alnum:]]|$) && "$l" != *"sans modification"* ]] || { echo "durée ou « sans modification » encore écrits : $l"; return 1; }
+}
+ls_prd021=021-procedures-deliver-en-scripts.md; ls_prd033=033-suites-detachees-sans-faux-echec.md
+ls_limite_prd="(limite de sécurité d'au moins 120 s)"
+verifier "ca15_PRD 021 RG-10 : lancer rend la main sans attendre la fin de la suite" 0 "" ls_prd "$ls_prd021" RG-10 "\`lancer\` rend la main sans attendre la fin de la suite, et la suite continue"
+verifier "ca15_PRD 021 CA-01 : suite factice qui attend un feu vert, sans attendre sa fin" 0 "" ls_prd "$ls_prd021" CA-01 "une suite factice qui attend un feu vert puis réussit" "rend la main sans attendre la fin de la suite $ls_limite_prd"
+verifier "ca15_PRD 021 CA-02 : suite factice qui attend un feu vert" 0 "" ls_prd "$ls_prd021" CA-02 "Given une suite factice qui attend un feu vert" "la suite va à son terme une fois le feu vert donné $ls_limite_prd"
+verifier "ca15_PRD 021 CA-03 : refus sans attendre la fin de la suite en cours" 0 "" ls_prd "$ls_prd021" CA-03 "(suite factice qui attend un feu vert)" "code 1, sans attendre la fin de la suite en cours $ls_limite_prd, rien lancé"
+verifier "ca15_PRD 033 RG-06 : lancer rend la main sans attendre la fin de la suite" 0 "" ls_prd "$ls_prd033" RG-06 "\`lancer\` rend la main sans attendre la fin de la suite, comme avant."
+verifier "ca15_PRD 033 CA-07 : feu vert, sans attendre la fin, et le CA-02 du PRD 021 n'est plus exigé inchangé" 0 "" ls_prd "$ls_prd033" CA-07 "une suite factice qui attend un feu vert" "\`lancer\` a rendu la main sans attendre la fin de la suite $ls_limite_prd, et le cas CA-02 du PRD 021 passe ;"
 fi
 if section "PRD 035 / issue 035-06 : lancer-suite.sh et la suite en conteneur (deux créneaux, copie du commit : CA-20 à CA-23, CS-06, CS-07)" \
   factory/scripts/lancer-suite.sh factory/scripts/suite-conteneur.sh factory/scripts/fin-issue.sh factory/scripts/verify-clean.sh factory/scripts/lib-suite.sh factory/scripts/lib-config.sh \
   scripts/lancer-suite.sh scripts/suite-conteneur.sh scripts/fin-issue.sh scripts/verify-clean.sh scripts/worktree-issue.sh factory/scripts/worktree-issue.sh scripts/lib-suite.sh factory/scripts/tests factory/scripts/tests/run.sh docs/x docs/prd/001-m.md; then
 # lc_* : dépôts jetables « de la factory » (marqueur) en structure bare, vrais scripts, faux docker et faux podman en tête du PATH : aucun vrai moteur n'est atteignable.
-# Le build du projet (.factory-verify) et sa suite avec l'historique sont factices ; sur la machine, le build attend le fichier LC_FEU s'il est donné.
+# Le build du projet (.factory-verify) et sa suite avec l'historique sont factices ; sur la machine, le build attend le feu vert LC_FEU s'il est donné.
 lc_bin="$(mktemp -d "$racine_tmp/lc.XXXXXX")"; faux_moteur "$lc_bin/docker"; faux_moteur "$lc_bin/podman"; mkdir "$lc_bin/tmp"
 lc_pret() { # lc_pret : projet commité, conteneur bare, dossiers de develop, de trois issues et d'une branche docs ; on se place dans celui de 001-01
   garde_git lc_pret || return $?
@@ -533,7 +653,7 @@ lc_pret() { # lc_pret : projet commité, conteneur bare, dossiers de develop, de
   gd_ config user.name t; gd_ config user.email t@t; gd_ config commit.gpgsign false
   : > .factory-depot; printf '.factory/\n.factory.local.conf\n' > .gitignore; echo un > suivi.txt
   mkdir -p factory/scripts/tests; printf '#!/usr/bin/env bash\necho "TESTS OK : 2 vérifications"\n' > factory/scripts/tests/run.sh; chmod +x factory/scripts/tests/run.sh
-  printf '%s\n' 'i=0; while [ -n "${LC_FEU:-}" ] && [ ! -e "$LC_FEU" ] && [ "$i" -lt 600 ]; do sleep 0.05; i=$((i + 1)); done; echo "TESTS OK : 3 vérifications"' > .factory-verify
+  printf '%s\n' '[ -z "${LC_FEU:-}" ] || bash "$LS_ATTENDRE_FEU" "$LC_FEU" || exit 99; echo "TESTS OK : 3 vérifications"' > .factory-verify
   printf 'void ca10_x() {}\n' > src/test/A.java
   for n in 01 02 03; do issue_id "$p" "001-$n" "En cours" docs/prd/001-m.md "[CA-10]" "[]"; done
   gd_ add -A; gd_ commit -q -m fixtures
@@ -558,7 +678,7 @@ lc_journal() { # lc_journal <type> [id d'issue, défaut 001-01]
     *) printf '%s/feat-%s-x/.factory/suites/%s-%s-%s.log' "$lc_c" "${2:-001-01}" "${2:-001-01}" "$lc_court" "$1" ;;
   esac
 }
-lc_jusqu_a() { local i=0; until "$@"; do [ "$i" -lt 600 ] || return 1; sleep 0.05; i=$((i + 1)); done; } # lc_jusqu_a <commande> : 30 s au moins
+lc_jusqu_a() { ls_jusqu_a "$*" "$@"; } # lc_jusqu_a <commande>
 lc_fini() { lc_jusqu_a grep -q '^SUITE FIN : ' "$1"; } # lc_fini <journal>
 lc_rien_tenu() { [ ! -e "$lc_c/.git/factory-suite.lock" ] && [ ! -e "$lc_creneaux/1" ] && [ ! -e "$lc_creneaux/2" ]; }
 lc_libre() { lc_jusqu_a lc_rien_tenu; }
@@ -567,6 +687,24 @@ lc_runs() { sed -n 's/^docker run .* suite-conteneur //p' "$lc_bin/appels"; }
 lc_date='[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}'
 lc_lancee() { echo "SUITE LANCÉE : $1 $2 sur $lc_court ; journal : $(lc_journal "$1" "$2")"; }
 lc_vide() { [ -z "$(ls -A "$lc_bin/tmp")" ] || { ls -A "$lc_bin/tmp"; return 1; }; }
+
+# CA-27 (PRD 021) : la copie du commit porte la base de l'issue, donc le contrôle du bit exécutable y voit le même changement que dans le dossier de l'issue
+lc_pret
+chmod -x factory/scripts/tests/run.sh; gd_ add -A; gd_ commit -q -m "bit retiré"
+lc_court="$(git rev-parse --short HEAD)"
+(cd "$lc_c/develop" && echo deux > apres.txt && gd_ add -A && gd_ commit -q -m "develop avance après la création de la branche")
+lc_cas27() { # lancer fin-issue 001-01, puis les deux dernières lignes de son journal
+  local j; j="$(lc_journal fin-issue)"
+  lc scripts/lancer-suite.sh lancer fin-issue 001-01 > "$lc_bin/out" 2>&1 || { cat "$lc_bin/out"; return 1; }
+  lc_fini "$j" && lc_libre || { echo "pas fini"; return 1; }
+  tail -n 2 "$j"
+}
+verifier_exact "ca27_lancer fin-issue en conteneur, develop avancé depuis la branche : un bit exécutable retiré par la branche est refusé dans la copie" 0 "FIN-ISSUE ECHEC : bit exécutable changé : factory/scripts/tests/run.sh (100755 => 100644) ; à corriger, ou à lister dans les Notes de l'issue (« Mode autorisé : <chemin> <ancien> => <nouveau> »)
+SUITE FIN : ECHEC (code 1)" lc_cas27
+lc_pret
+for lc_ref in develop main master; do ! git show-ref -q --verify "refs/heads/$lc_ref" || gd_ branch -m "$lc_ref" "sans-base-$lc_ref"; done
+verifier_exact "ca27_lancer fin-issue en conteneur, base de l'issue non résolue : aucune référence créée dans la copie, fin-issue.sh refuse" 0 "FIN-ISSUE ECHEC : base de l'issue introuvable (contrôle du bit exécutable)
+SUITE FIN : ECHEC (code 1)" lc_cas27
 
 # CA-20 : chaque type passe par le conteneur, dans l'ordre de RG-17
 lc_pret
@@ -629,6 +767,17 @@ lc_pret
 lc_attend() { lc "FAUX_RUN_ATTENTE=$lc_bin/signal.$1" "$lc_c/feat-$1-x/scripts/lancer-suite.sh" lancer fin-issue "$1"; } # lc_attend <issue> : suite dont le conteneur attend son signal
 lc_signal() { : > "$lc_bin/signal.$1"; }
 lc_signaux_neufs() { rm -f "$lc_bin"/signal.*; }
+lc_une_seule_ligne() { head -c 1500 | tr '\n' '|'; }
+lc_pret_ou_fini() { [ -e "$lc_bin/signal.$1.pret" ] || grep -q '^SUITE FIN : ' "$2"; }
+# lc_preparer <issue> <commande de lancement...> : la suite est lancée et son conteneur attend son signal ; sinon échec « préparation » avec la sortie et le journal (RG-05)
+lc_preparer() {
+  local issue="$1" sortie code journal; shift
+  sortie="$("$@" 2>&1)"; code=$?; sortie="$(lc_une_seule_ligne <<<"$sortie")"
+  journal="$(lc_journal fin-issue "$issue")"
+  [ "$code" -eq 0 ] || ls_arret "préparation : lancer fin-issue $issue" "code $code ; sortie : $sortie"
+  ls_jusqu_a "préparation : le conteneur de $issue ou la fin de sa suite (sortie : $sortie)" lc_pret_ou_fini "$issue" "$journal"
+  [ -e "$lc_bin/signal.$issue.pret" ] || ls_arret "préparation : la suite de $issue s'est arrêtée avant le conteneur" "sortie du premier lancer : $sortie ; journal : $(lc_une_seule_ligne < "$journal")"
+}
 lc_refus_cible() { # lc_refus_cible <issue> <commande...> : code 1 et le refus qui nomme la suite de cette cible
   local cible="$1" sortie code; shift
   sortie="$("$@" 2>&1)" code=$?
@@ -667,19 +816,45 @@ verifier_exact "ca21_créneaux d'un processus disparu : repris avec un avis, pui
 Créneau périmé repris : develop develop sur abc1234 (processus terminé)
 $(lc_lancee fin-issue 001-01)" lc_attend 001-01
 lc_libre
-lc_signaux_neufs
-lc_attend 001-01 >/dev/null 2>&1; lc_jusqu_a test -e "$lc_bin/signal.001-01.pret"
-lc_pid="$(sed -n 's/^pid //p' "$lc_creneaux/1")"; kill -KILL "$lc_pid"; lc_signal 001-01
-verifier "ca21_suite tuée par KILL : son créneau est repris au lancer suivant" 0 "^Créneau périmé repris : fin-issue 001-01 sur $lc_court \(processus terminé\)\$" lc_attend 001-01
-lc_libre; sleep 1; rm -rf "$lc_bin/tmp"; mkdir "$lc_bin/tmp"
+# Suite tuée par KILL (CA-04 du PRD 040) : la préparation est contrôlée avant le signal, la suite orpheline est finie avant de relancer
+lc_orpheline_finie() { [ ! -e "$lc_creneaux/1.conteneur" ] && ! kill -0 -- "-$1" 2>/dev/null; } # lc_orpheline_finie <groupe de la suite>
+lc_cas_kill() { # lc_cas_kill [VARIABLE=valeur...] : code 0 si le créneau de la suite tuée est repris au lancer suivant
+  local pid pid_conteneur="" groupe sortie code
+  lc_signaux_neufs
+  lc_preparer 001-01 lc "$@" "FAUX_RUN_ATTENTE=$lc_bin/signal.001-01" "$lc_c/feat-001-01-x/scripts/lancer-suite.sh" lancer fin-issue 001-01
+  pid="$(sed -n 's/^pid //p' "$lc_creneaux/1" 2>/dev/null)"
+  [ ! -f "$lc_creneaux/1.conteneur" ] || read -r _ _ pid_conteneur _ < "$lc_creneaux/1.conteneur"
+  groupe="$(ls_groupe "$pid_conteneur")"
+  ls_cible_sure "$pid" && ls_numero "$groupe" || ls_arret "préparation : la suite tient un créneau et attend dans le conteneur" "processus « $pid », groupe « $groupe » ; journal : $(lc_une_seule_ligne < "$(lc_journal fin-issue 001-01)")"
+  ls_signaler KILL "$pid" || return 1
+  ls_jusqu_a "la mort de la suite tuée" ls_disparu "$pid"
+  lc_signal 001-01
+  ls_jusqu_a "la fin de la suite orpheline" lc_orpheline_finie "$groupe"
+  sortie="$(lc_attend 001-01 2>&1)"; code=$?
+  [ "$code" -eq 0 ] && [ "${sortie%%$'\n'*}" = "Créneau périmé repris : fin-issue 001-01 sur $lc_court (processus terminé)" ] || { echo "code $code ; $sortie"; return 1; }
+  lc_libre
+}
+verifier "ca04_ca21_suite tuée par KILL : son créneau est repris au lancer suivant" 0 "" lc_cas_kill
+rm -rf "$lc_bin/tmp"; mkdir "$lc_bin/tmp" # la copie d'une suite tuée par KILL reste
+# CA-05 (PRD 040) : préparation rendue impossible (« run » refusé : la suite finit sur la machine sans conteneur) ; « kill » doublé relève tout signal
+lc_sans_preparation() {
+  local sortie code
+  rm -f "$lc_bin/signaux"
+  sortie="$(kill() { if [ "$1" = -0 ]; then builtin kill "$@"; else echo "$*" >> "$lc_bin/signaux"; fi; }; lc_cas_kill FAUX_RUN_REFUS=125 2>&1)"; code=$?
+  [ "$code" -eq 1 ] && [[ "$sortie" == "préparation : la suite de 001-01 s'est arrêtée avant le conteneur : sortie du premier lancer : $(lc_lancee fin-issue 001-01)| ; journal : "*"SUITE SUR LA MACHINE"*"SUITE FIN : OK|" ]] \
+    && [ ! -e "$lc_bin/signaux" ] && return 0
+  echo "code $code ; $sortie ; signaux : $(cat "$lc_bin/signaux" 2>/dev/null)"; return 1
+}
+verifier "ca05_préparation impossible : échec « préparation » avec la sortie du premier lancer et le journal, aucun signal" 0 "" lc_sans_preparation
+lc_libre
 # Interruption de la suite (TERM) : conteneur supprimé, créneau rendu, aucune copie ne reste
 lc_signaux_neufs; : > "$lc_bin/appels"
-lc_attend 001-01 >/dev/null 2>&1; lc_jusqu_a test -e "$lc_bin/signal.001-01.pret"
-lc_pid="$(sed -n 's/^pid //p' "$lc_creneaux/1")"; lc_debut=$SECONDS; kill -TERM "$lc_pid"
-# Le faux conteneur abandonne seul après 30 s : sans interruption réelle, la suite finirait quand même, mais bien plus tard.
-lc_vite() { lc_libre && [ $((SECONDS - lc_debut)) -lt 15 ] || { echo "$((SECONDS - lc_debut)) s"; return 1; }; }
-verifier "ca21_suite interrompue : créneau rendu sans attendre la fin du conteneur" 0 "" lc_vite
-verifier "ca21_suite interrompue : le conteneur est supprimé par son nom" 0 "" grep -qE '^docker rm -f factory-suite-[0-9a-f]{12}$' "$lc_bin/appels"
+lc_preparer 001-01 lc_attend 001-01
+lc_pid="$(sed -n 's/^pid //p' "$lc_creneaux/1")"; ls_signaler TERM "$lc_pid"
+lc_libre
+# Sans feu vert, le faux conteneur ne finit que supprimé, ou en abandonnant : sa trace dirait que la suite l'a attendu.
+verifier "ca03_ca21_suite interrompue : créneau rendu sans attendre la fin du conteneur (aucune trace d'abandon)" 0 "" test ! -e "$lc_bin/signal.001-01.abandon"
+verifier "ca03_ca21_suite interrompue : le conteneur est supprimé par son nom" 0 "" grep -qE '^docker rm -f factory-suite-[0-9a-f]{12}$' "$lc_bin/appels"
 verifier "ca21_suite interrompue : aucune copie ne reste" 0 "" lc_vide
 # Lancements simultanés : jamais plus de deux, jamais deux fois la même cible
 lc_simultanes() { # lc_simultanes <issue...> : lancer en même temps ; écrit le nombre de lancées et de refus, puis libère tout
@@ -732,29 +907,23 @@ lc_pret
 verifier "ca21_branche sans lib-suite.sh : verrou de la machine, aucun créneau, aucun conteneur" 0 "" lc_ancienne 001-02 'git rm -q factory/scripts/lib-suite.sh scripts/lib-suite.sh'
 verifier "ca21_branche d'un autre protocole de créneaux : de même" 0 "" lc_ancienne 001-03 'sed "s/^SUITE_PROTOCOLE=.*/SUITE_PROTOCOLE=0/" factory/scripts/lib-suite.sh > s && cat s > factory/scripts/lib-suite.sh && rm s'
 
-# D-168 : le créneau reste pris tant que son conteneur vit, lanceur tué par KILL compris. Durée d'une minute : le minuteur d'un lancement tué ne survit pas à la suite.
+# D-168 : le créneau reste pris tant que son conteneur vit, lanceur tué par KILL compris. Durée maximale de 3 minutes : au-delà des limites de sécurité, et le minuteur d'un lancement tué ne survit pas longtemps à la suite.
 lc_pret
 lc_signaux_neufs; : > "$lc_bin/ps"
 lc_registre="$lc_creneaux/1.conteneur"
-lcp() { lc "FAUX_PS_FICHIER=$lc_bin/ps" FACTORY_CONTAINER_SUITE_TIMEOUT=1 "$@"; }
+lcp() { lc "FAUX_PS_FICHIER=$lc_bin/ps" FACTORY_CONTAINER_SUITE_TIMEOUT=3 "$@"; }
 lc_tenu() { lcp "FAUX_RUN_ATTENTE=$lc_bin/signal.$1" "$lc_c/feat-$1-x/scripts/lancer-suite.sh" lancer fin-issue "$1"; } # lc_tenu <issue>
 lc_deux="SUITE REFUSÉE : 2 suites en conteneur déjà en cours"
-lc_tenu 001-01 >/dev/null 2>&1; lc_jusqu_a test -e "$lc_bin/signal.001-01.pret"
+lc_preparer 001-01 lc_tenu 001-01
 verifier "ca21_conteneur d'une suite en créneau : moteur, nom, processus et échéance notés en 600" 0 "" sh -c 'grep -qxE "docker factory-suite-[0-9a-f]{12} [0-9]+ [0-9]+" "$1" && [ "$(ls -l "$1" | cut -c1-10)" = -rw------- ]' sh "$lc_registre"
 lc_nom="" lc_pid_suite=""; [ ! -f "$lc_registre" ] || read -r _ lc_nom lc_pid_suite _ < "$lc_registre"
-kill -KILL "$(sed -n 's/^pid //p' "$lc_creneaux/1")"
-lc_tenu 001-02 >/dev/null 2>&1; lc_jusqu_a test -e "$lc_bin/signal.001-02.pret"
+lc_pid="$(sed -n 's/^pid //p' "$lc_creneaux/1")"; ls_signaler KILL "$lc_pid" && ls_jusqu_a "la mort du lanceur tué" ls_disparu "$lc_pid"
+lc_preparer 001-02 lc_tenu 001-02
 verifier_exact "ca21_lanceur tué par KILL, suite-conteneur.sh vivant : le créneau reste pris, jamais un troisième conteneur" 1 "$lc_deux" lc_tenu 001-03
 verifier "ca21_lanceur tué par KILL : la même cible est refusée" 0 "" lc_refus_cible 001-01 lc_tenu 001-01
 # Toute la chaîne tuée : seul le conteneur reste, il se voit par « ps »
 printf '%s\n' "$lc_nom" > "$lc_bin/ps"
-lc_tuer_groupe() { # lc_tuer_groupe <processus> : KILL à son groupe, seulement s'il est connu et n'est pas celui des tests (sans cela, un numéro vide viserait la suite de tests)
-  local g moi
-  [[ "$1" =~ ^[1-9][0-9]*$ ]] || return 1
-  g="$(ps -o pgid= -p "$1" | tr -d ' ')"; moi="$(ps -o pgid= -p "$$" | tr -d ' ')"
-  [[ "$g" =~ ^[1-9][0-9]*$ ]] && [ "$g" -ne "$moi" ] && kill -KILL -- "-$g"
-}
-lc_tuer_groupe "$lc_pid_suite"
+ls_signaler KILL "$lc_pid_suite" groupe && ls_jusqu_a "la mort de suite-conteneur.sh" ls_disparu "$lc_pid_suite"
 verifier_exact "ca21_toute la suite tuée, conteneur encore là : le créneau reste pris" 1 "$lc_deux" lc_tenu 001-03
 verifier_exact "ca21_moteur qui ne répond plus avant l'échéance : le créneau reste pris" 1 "$lc_deux" lcp FAUX_PS_CODE=1 "$lc_c/feat-001-03-x/scripts/lancer-suite.sh" lancer fin-issue 001-03
 : > "$lc_bin/ps"
@@ -774,9 +943,10 @@ lc_lance_apres() { # lc_lance_apres [VARIABLE=valeur...] : un lancer, puis atten
   lc_fini "$(lc_journal fin-issue 001-01)"
   printf '%s\n' "$s"; return "$code"
 }
+lc_suite_finie() { ls_disparu "$(sed -n 's/^pid //p' "$lc_creneaux/1")"; } # moteur muet : le créneau reste noté, seul son processus finit
 lc_pose 1000000000; : > "$lc_bin/ps"
 verifier "ca21_échéance passée, moteur qui ne répond pas : le créneau est repris (jamais bloqué)" 0 "$lc_repris" lc_lance_apres FAUX_PS_CODE=1
-lc_libre; rm -f "$lc_registre"
+lc_jusqu_a lc_suite_finie; rm -f "$lc_registre"
 printf 'factory-suite-222222222222\n' > "$lc_bin/ps"; lc_pose 1000000000; : > "$lc_bin/appels"
 lc_occupe_apres_echeance() { local s; s="$(lc_lance_apres)"; ! grep -q "Créneau périmé repris" <<<"$s" && [ -e "$lc_registre" ] && grep -qx 'docker rm -f factory-suite-222222222222' "$lc_bin/appels" || { echo "$s"; return 1; }; }
 verifier "ca21_échéance passée, conteneur toujours là : sa suppression est demandée, le créneau reste pris" 0 "" lc_occupe_apres_echeance
@@ -785,7 +955,7 @@ verifier "ca21_puis le conteneur disparaît : créneau repris" 0 "$lc_repris" lc
 lc_libre
 # Fin d'une suite alors que le moteur ne répond plus : rien ne prouve que le conteneur a disparu
 lcp FAUX_PS_CODE=1 "$lc_c/feat-001-01-x/scripts/lancer-suite.sh" lancer fin-issue 001-01 >/dev/null 2>&1; lc_fini "$(lc_journal fin-issue 001-01)"
-lc_jusqu_a sh -c '! kill -0 "$(sed -n "s/^pid //p" "$1")" 2>/dev/null' sh "$lc_creneaux/1"
+lc_jusqu_a lc_suite_finie
 verifier "ca21_moteur qui ne répond pas à la fin de la suite : créneau et conteneur restent notés" 0 "" test -e "$lc_registre" -a -e "$lc_creneaux/1"
 verifier "ca21_moteur qui répond de nouveau, conteneur absent : repris au lancer suivant" 0 "^Créneau périmé repris : fin-issue 001-01 " lc_lance_apres
 lc_libre
@@ -840,15 +1010,16 @@ verifier "ca22_ce refus : rien lancé ni gardé" 0 "" lc_rien_lance
 rm .factory.local.conf
 verifier_exact "ca22_copie impossible : refus" 1 "SUITE REFUSÉE : copie temporaire impossible" lc "TMPDIR=$lc_bin/absent" scripts/lancer-suite.sh lancer fin-issue 001-02
 verifier "ca22_copie impossible : rien lancé ni gardé" 0 "" lc_rien_lance
-# Interruption pendant la copie : un faux git s'arrête sur « fetch »
-mkdir "$lc_bin/lent"; printf '#!/bin/sh\ncase " $* " in *" fetch "*) : > "%s/fetch-vu"; sleep 2 ;; esac\nexec "%s" "$@"\n' "$lc_bin" "$(command -v git)" > "$lc_bin/lent/git"; chmod +x "$lc_bin/lent/git"
+# Interruption pendant la copie : un faux git reste sur « fetch » jusqu'au feu vert, donné après le signal
+mkdir "$lc_bin/lent"; printf '#!/bin/sh\ncase " $* " in *" fetch "*) bash "$LS_ATTENDRE_FEU" "%s/fetch-feu" ;; esac\nexec "%s" "$@"\n' "$lc_bin" "$(command -v git)" > "$lc_bin/lent/git"; chmod +x "$lc_bin/lent/git"
 lc_interrompu() {
-  local pid code; rm -f "$lc_bin/fetch-vu"
+  local pid code; rm -f "$lc_bin"/fetch-feu*
   # env lancé directement, pas par la fonction lc : sous bash 3.2, « fonction & » garde un sous-shell et le signal l'atteindrait, lui, au lieu de « lancer ».
-  env "PATH=$lc_bin/lent:$lc_bin:$PATH" "TMPDIR=$lc_bin/tmp" "FAUX_JOURNAL=$lc_bin/appels" FACTORY_CONTAINER_SUITE=yes "$(command -v perl)" -e '$SIG{HUP} = $SIG{INT} = $SIG{TERM} = "DEFAULT"; exec @ARGV' scripts/lancer-suite.sh lancer fin-issue 001-02 > "$lc_bin/out" 2>&1 &
+  env "PATH=$lc_bin/lent:$lc_bin:$PATH" "TMPDIR=$lc_bin/tmp" "FAUX_JOURNAL=$lc_bin/appels" FACTORY_CONTAINER_SUITE=yes "$(command -v perl)" -MPOSIX -e 'setpgid(0, 0); $SIG{HUP} = $SIG{INT} = $SIG{TERM} = "DEFAULT"; exec @ARGV' "$PWD/scripts/lancer-suite.sh" lancer fin-issue 001-02 > "$lc_bin/out" 2>&1 &
   pid=$!
-  lc_jusqu_a test -e "$lc_bin/fetch-vu" || return 1
-  kill -TERM "$pid"; wait "$pid"; code=$?
+  lc_jusqu_a test -e "$lc_bin/fetch-feu.pret"
+  ls_signaler TERM "$pid" || return 1
+  : > "$lc_bin/fetch-feu"; wait "$pid"; code=$?
   [ "$code" -eq 143 ] || { echo "code $code ; $(cat "$lc_bin/out")"; return 1; }
   lc_rien_lance
 }

@@ -4,7 +4,7 @@ titre: Preuve réelle sous Docker, une et deux suites en parallèle, moteur arr�
 prd: docs/prd/035-independance-os-et-suites-en-conteneur.md
 besoin: F-55
 statut: En cours
-depend_de: [035-06, 035-02]
+depend_de: [035-06, 035-02, 040-04]
 criteres: [CA-25, CA-26, CA-27]
 branche: feat/035-07-preuve-reelle-docker
 commits: []

@@ -13,6 +13,10 @@ quelle version il a été initialisé ; `factory/VERSION` donne celle du dossier
    reprendre à la main ce qui vous intéresse : `AGENTS.md`, `.claude/settings.json`, `docs/agents/*`, et pour la stack du projet `diff -r factory/stacks/<stack>/.github .github` (CI, Dependabot).
 5. Lancer `factory/scripts/tests/run.sh`, puis `scripts/verify-clean.sh`.
 
+## Tests de la factory sans faux échec quand plusieurs suites tournent (1.42.0)
+Aucun changement de comportement des scripts : seuls `factory/scripts/tests/` et leurs doubles changent. Les tests attendent l'ordre des événements plutôt qu'une durée ; une limite de sécurité d'au moins 120 s remplace les limites courtes, donc un test qui bloque pour de bon met plus longtemps à échouer.
+Migration : remplacez `factory/` ; aucune clé, aucune donnée, aucun lien dans `scripts/` à changer. Si le projet a recopié ou adapté des fichiers de `factory/scripts/tests/`, reprenez-les avec `lib/communs.sh` (les cas en dépendent).
+
 ## `worktree-issue.sh` et `init-projet.sh` ne touchent que ce qui est nommé exactement (1.41.0)
 **Changement de comportement** : `scripts/worktree-issue.sh` refuse une branche qui ne diffère d'une branche existante que par la casse, un champ `branche:` en `refs/` ou `heads/`, un dossier cible en lien symbolique et un worktree détaché enregistré sous un autre chemin. `nettoyer` ne lit `origin/<base>` qu'après un fetch de cette seule branche (un `git fetch` d'une branche distante `MASTER` ou `maſter` écrasait la lecture d'`origin/master` sous macOS) : avec un distant injoignable, une fusion connue seulement d'`origin` n'est plus reconnue. Si la base est locale (`develop`, ou `main` et `master` sans `origin/HEAD`), elle reste lue ; quand la base est `origin/…`, il faut le réseau ou `--force` : c'est `origin/develop` sans `develop` locale, ou la branche d'`origin/HEAD`, et une branche locale à jour ne suffit alors pas.
 Une base `origin/…` qui imite `main`, `master` ou `develop` (casse, `ſ`, `ﬅ`, `ﬆ`), par exemple une branche par défaut `Master`, `Main` ou `Develop`, n'est jamais reconnue fusionnée : seul `--force` passe.

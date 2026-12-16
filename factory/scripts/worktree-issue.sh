@@ -79,19 +79,6 @@ git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "Pas un dépôt Gi
 commande="${1:-}"; [ -n "$commande" ] || usage
 shift
 
-base_par_defaut() {
-  local ref
-  # Modèle de branches : develop est la base des branches de travail (main ne reçoit que les releases).
-  if git show-ref --verify --quiet refs/heads/develop; then echo develop; return; fi
-  if git show-ref --verify --quiet refs/remotes/origin/develop; then echo origin/develop; return; fi
-  ref="$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || true)"
-  if [ -n "$ref" ]; then echo "$ref"; return; fi
-  for ref in main master; do
-    if git show-ref --verify --quiet "refs/heads/$ref"; then echo "$ref"; return; fi
-  done
-  return 1
-}
-
 branche_de() { # branche_de <id> : champ « branche » de l'issue, sinon feat/<nom du fichier d'issue> ; code 1 = introuvable, 2 = branche invalide
   local f b
   f="$(issue_fichiers "$1" | grep -E "/$1(-[^/]*)?\.md$")"
@@ -175,7 +162,9 @@ branche_protegee() { # branche_protegee <branche> : code 0 si c'est main, master
 # APFS confond aussi des lettres hors ASCII avec leur forme ASCII (« maſter », U+017F, ou la ligature « maﬆer » désignent le fichier de `master`) :
 # creer et nettoyer n'acceptent que des noms ASCII, comparés octet par octet (locale C), plutôt qu'une liste d'équivalences Unicode toujours incomplète.
 branche_ascii() { # branche_ascii <branche> : code 0 si le nom n'a que des caractères [A-Za-z0-9._/-]
-  ! printf '%s' "$1" | LC_ALL=C grep -q '[^A-Za-z0-9._/-]'
+  local LC_ALL=C # case, sans tube ni fichier temporaire : un échec de l'un ferait accepter le nom
+  case "$1" in *[!A-Za-z0-9._/-]*) return 1 ;; esac
+  return 0
 }
 
 dossier_sur_branche_protegee() { # dossier_sur_branche_protegee <dossier> : code 0 si un worktree de ce dossier (même inode) a une branche protégée, ou hors ASCII, active

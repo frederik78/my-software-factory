@@ -1,5 +1,12 @@
 # Historique des versions
 
+## 1.42.0
+- Les tests de la factory ne donnent pas de faux échec quand plusieurs suites tournent en même temps (F-61, PRD 040, issues 040-01 à 040-04). Seuls les tests et leurs doubles changent : aucun script de la factory, aucun prompt, aucune clé, aucune dépendance.
+- Tests d'attente (`lancer-suite.sh`, `suite-conteneur.sh`, `hook-agents-claude.sh`, boucle du dashboard, `consigner.sh`, `controle-fusion.sh`) : ils concluent sur l'ordre des événements (un double attend le feu vert du test et laisse une trace s'il abandonne), jamais sur une durée de suite factice ni une pause fixe. Une limite de sécurité d'au moins 120 s n'existe que contre le blocage ; expirée, elle fait échouer le test à cet endroit.
+- Tests de coût : mesure en millisecondes, limite large ou rapport entre deux mesures alternées ; la borne de 40 s des PRD 011 CS-04 et 037 CS-04 passe à 120 s.
+- Effet pour l'utilisateur : un test qui bloque réellement met jusqu'à 120 s ou plus à échouer (auparavant 4 à 60 s pour certains cas).
+- Migration : remplacer `factory/`. Voir `factory/UPGRADE.md`.
+
 ## 1.41.0
 - `worktree-issue.sh` et `init-projet.sh` ne touchent que ce que l'issue nomme exactement (F-20, PRD 027, issues 027-01 à 027-03).
 - `worktree-issue.sh` : `creer` refuse quand une branche existante n'en diffère que par la casse, `nettoyer` quand seule une telle variante existe ; un champ `branche:` en `refs/` ou `heads/` est invalide (code 64) ; un dossier cible en lien symbolique et un worktree détaché enregistré sous un autre chemin sont refusés, même avec `--force`.

@@ -58,6 +58,7 @@ doc-revue-parallele.sh
 lancer-suite.sh
 doc-controle-fusion.sh
 fusionner-issue.sh
+relancer-revue.sh
 doc-gitattributes.sh
 suite-conteneur.sh
 valider-rapport.sh

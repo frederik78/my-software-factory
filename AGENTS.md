@@ -7,7 +7,7 @@ Il ne contient rien de propre à un outil. `CLAUDE.md` l'importe et n'ajoute que
 Périmètre actuel : outillage en ligne de commande (scripts, prompts, skills, modèles de projet) ; ni backend ni frontend applicatif, la seule interface est un dashboard HTML statique.
 
 ## Stack
-Bash et Markdown, avec git et rsync ; pas de framework, pas d'outil de build, pas de base de données. Les choix structurants seront consignés dans docs/adr/.
+Bash et Markdown, avec git et rsync ; pas de framework, pas d'outil de build, pas de base de données. Les choix structurants sont consignés dans `backlog.md` et `docs/prd/`.
 Dossier racine du code : `factory/` (copiable tel quel dans un autre projet).
 
 ## Commandes (toujours via le wrapper du build)
@@ -36,9 +36,8 @@ Dossier racine du code : `factory/` (copiable tel quel dans un autre projet).
 Ne jamais appeler directement un outil propre à un fournisseur dans le code applicatif.
 
 ## Architecture
-La structure est décidée dans un ADR (`docs/adr/0001-architecture.md`) AVANT le premier code, et appliquée par des tests d'architecture qui
-échouent à la moindre violation. Elle ne change pas sans nouvel ADR.
-Ce dépôt n'a pas encore d'`ADR 0001` ni de tests d'architecture par couches ; la structure en place :
+Ce dépôt n'a pas d'ADR d'architecture : la factory est faite de scripts Bash et de Markdown, sans couches applicatives. L'ADR 0001 et les tests d'architecture sont exigés des projets créés avec elle (voir `factory/templates/AGENTS.md`). Les décisions qui concernent la factory sont consignées dans `backlog.md` (D-xx) et les PRD.
+La structure en place :
 - `factory/` : le produit distribué (scripts, prompts, skills, modèles de projet, profils de stack). Il ne dépend de rien à la racine et ne contient aucun chemin propre à un poste.
 - `scripts/` : points d'entrée de la factory pour ce dépôt.
 - `docs/`, `backlog.md` : la matière produite par la factory sur elle-même (PRD, issues, revues, leçons).

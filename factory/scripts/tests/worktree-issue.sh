@@ -639,8 +639,8 @@ if section "worktree-issue.sh : base locale exacte de creer (PRD 042, issue 042-
 b42g() { garde_git b42g "$@" || return $?; git -c user.name=t -c user.email=t@t -c commit.gpgsign=false "$@"; }
 # b42_depot <branche> : dépôt jetable sans origin, deux commits sur <branche>. Positionne b42_p (dossier), b42_0 (commit ancien), b42_1 (commit de la branche).
 b42_depot() {
-  b42_p="$(nouveau_projet)"; cd "$b42_p" || exit 1
   garde_git b42_depot || return $?
+  b42_p="$(nouveau_projet)"; cd "$b42_p" || exit 1
   git init -q -b "$1" . && issue_id "$b42_p" 001-01 "À faire" docs/prd/1.md "[CA-1]" "[]" && git add -A && b42g commit -qm ancien || return 1
   b42_0="$(git rev-parse HEAD)"
   b42g commit -q --allow-empty -m courant || return 1
@@ -648,6 +648,7 @@ b42_depot() {
   b42_p="$(pwd -P)"
 }
 b42_creer() { # b42_creer [--base <valeur>] : « code » puis la dernière ligne de la sortie de creer 001-01
+  garde_git b42_creer || return $?
   local r c; r="$(scripts/worktree-issue.sh creer 001-01 "$@" 2>&1)"; c=$?
   printf '%s %s' "$c" "${r##*$'\n'}"
 }
@@ -738,6 +739,7 @@ verifier_exact "ca02_creer --base v1, étiquette v1 et branche V1 : l'étiquette
 # CA-03, revue 1 : la base compactée et sa variante en fichier. Une référence en fichier l'emporte sur packed-refs : sous un système insensible, git lit la
 # variante sous le nom exact ; la base reste le commit que la liste donne au nom exact.
 b42_melange() { # b42_melange <référence exacte> <variante> : <référence exacte> compactée sur b42_0, <variante> en fichier sur b42_1
+  garde_git b42_melange || return $?
   b42_depot tronc && git update-ref "$1" "$b42_0" && git pack-refs --all && git update-ref "$2" "$b42_1"
 }
 for b42cas in "develop DEVELOP" "develop DEVELOP --base develop" "develop DEVELOP --base refs/heads/develop" "develop DEVELOP --base heads/develop" "main MAIN" "master MASTER"; do

@@ -482,8 +482,8 @@ if section "verify-clean.sh : bloc pour 10 000 échecs (PRD 012, issue 012-02, v
 # CS-04 : 10 000 échecs dans le récapitulatif : le bloc fait 22 lignes (en-tête, 20 échecs, « … et 9980 autre(s) … »), les dernières lignes et le code sont ceux de la version précédente
 b12_dix_mille() { awk 'BEGIN { print "Récapitulatif des échecs (10000) :"; for (i = 1; i <= 10000; i++) printf "  - e%05d : r%05d\n", i, i; print "TESTS EN ECHEC : 10000 sur 10005" }'; }
 b12_projet 1; b12_dix_mille | b12_journal
-b12_dix_mille_bloc() { perl -e 'alarm 60; exec @ARGV' scripts/verify-clean.sh 2>&1 | LC_ALL=C sed -n '/^--- Tests en échec de la suite de la factory/,/^Tests : /p' | sed '$d'; return 0; } # le bloc, durée bornée à 60 s
-b12_dix_mille_fin() { perl -e 'alarm 60; exec @ARGV' scripts/verify-clean.sh 2>&1 | tail -n 2; } # les deux dernières lignes et le code de verify-clean.sh
+b12_dix_mille_bloc() { perl -e 'alarm 120; exec @ARGV' scripts/verify-clean.sh 2>&1 | LC_ALL=C sed -n '/^--- Tests en échec de la suite de la factory/,/^Tests : /p' | sed '$d'; return 0; } # le bloc, limite de sécurité de 120 s : code 142, le cas échoue
+b12_dix_mille_fin() { perl -e 'alarm 120; exec @ARGV' scripts/verify-clean.sh 2>&1 | tail -n 2; } # les deux dernières lignes et le code de verify-clean.sh
 verifier_exact "cs04_bloc_de_22_lignes : en-tête (10000), les 20 premiers échecs, « … et 9980 autre(s) test(s) en échec non recopié(s) »" 0 "--- Tests en échec de la suite de la factory (10000) ---
 $(awk 'BEGIN { for (i = 1; i <= 20; i++) printf "ECHEC e%05d : r%05d\n", i, i }')
 … et 9980 autre(s) test(s) en échec non recopié(s)" b12_dix_mille_bloc

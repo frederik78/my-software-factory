@@ -693,8 +693,8 @@ TXT
 verifier "ca11_sûreté : SECRET absent des sorties" 0 "" test "$(cat "$racine_tmp/st.out" "$racine_tmp/st.err" | grep -c SECRET)" = 0
 pr_depot
 mkdir docs/reviews/d.md; mkfifo docs/reviews/p.md; pr_cas 004-71 "docs/reviews/d.md"; pr_cas 004-72 "docs/reviews/p.md"
-perl -e 'alarm 20; exec @ARGV' scripts/statuts.sh > "$racine_tmp/st.out" 2> "$racine_tmp/st.err"; pr_code=$?
-verifier "ca11_sûreté : un dossier ou un tube nommé x.md n'est pas un fichier de revue (A02), sans blocage (alarme 20 s)" 0 "" test "$pr_code|$(grep -c '^AVIS A02 ' "$racine_tmp/st.out")|$(wc -c < "$racine_tmp/st.err" | tr -d ' ')" = "0|2|0"
+perl -e 'alarm 120; exec @ARGV' scripts/statuts.sh > "$racine_tmp/st.out" 2> "$racine_tmp/st.err"; pr_code=$?
+verifier "ca11_sûreté : un dossier ou un tube nommé x.md n'est pas un fichier de revue (A02), sans blocage (limite de sécurité de 120 s)" 0 "" test "$pr_code|$(grep -c '^AVIS A02 ' "$racine_tmp/st.out")|$(wc -c < "$racine_tmp/st.err" | tr -d ' ')" = "0|2|0"
 
 # nombre d'appels Git : un seul appel groupé pour les commits, quel que soit le nombre d'issues ; aucun appel de vérification sans issue Fait
 pr_compte() { # pr_compte <nombre d'issues Fait> : crée n issues Fait complètes (branche vide) et compte les appels Git de statuts.sh
@@ -2342,7 +2342,7 @@ verifier "cs04_volume_cycle : statuts.sh, un E15 par besoin du cycle, liste de 1
 # Dashboard : un cycle ne le fait ni boucler ni échouer (code 0, section de contrôle complète). Mesuré sur un cycle de 300 besoins : le dashboard coûte déjà, avant ce
 # besoin et sans lien avec les dépendances, plus de 400 s pour 5 000 besoins et 2 000 issues (échappement et rangement par besoin) ; ce coût est hors du périmètre de CS-04, qui ne mesure que statuts.sh, et relève d'un besoin à part (D-73).
 a18_volume cycle 300 0
-perl -e 'alarm 120; exec @ARGV' scripts/dashboard.sh --sortie "$racine_tmp/a18-vol.html" > "$racine_tmp/st.out" 2> "$racine_tmp/st.err"; a18_code=$?
+perl -e 'alarm 180; exec @ARGV' scripts/dashboard.sh --sortie "$racine_tmp/a18-vol.html" > "$racine_tmp/st.out" 2> "$racine_tmp/st.err"; a18_code=$?
 verifier "cs04_volume_cycle : le dashboard termine (code 0) sans boucler sur un cycle de 300 besoins, rien sur la sortie d'erreur, récapitulatif du contrôle dans la page" 0 "" test "$a18_code|$(wc -c < "$racine_tmp/st.err" | tr -d ' ')|$(grep -c 'STATUTS : 300 erreur(s), 0 avis' "$racine_tmp/a18-vol.html")" = "0|0|1"
 # cs04 : croissance linéaire (C-04) : quadrupler les besoins de la chaîne (1 250 puis 5 000, sans cellule de 1 Mio, dont le coût fixe masquerait la part quadratique)
 # multiplie la durée de statuts.sh par au plus 5,5. Chaque besoin de la chaîne dépend aussi de deux besoins terminés, placés en fin de tableau : ces dépendances ne donnent aucun

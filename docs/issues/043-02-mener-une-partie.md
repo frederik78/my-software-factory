@@ -3,12 +3,12 @@ id: 043-02
 titre: Mener une partie de la suite et contrôler la couverture des sections
 prd: docs/prd/043-suite-decoupee-en-conteneurs.md
 besoin: F-57
-statut: À faire
+statut: Fait
 depend_de: []
 criteres: [CA-05, CA-06, CS-03]
 branche: feat/043-02-mener-une-partie
-commits: []
-revue:
+commits: [2f6bec1]
+revue: docs/reviews/043-02.md
 ---
 
 ## Objectif
@@ -27,3 +27,5 @@ Tests qui échouent puis réussissent, dont une section perdue et une section do
 
 ## Notes
 Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
+
+- 2026-12-16 : close par lot (décision de l'utilisateur du 2026-12-16) : pas de contrôle de fin d'issue séparé. Les six issues 035-08, 039-01, 041-02, 042-02, 043-01 et 043-02, assemblées en e0f2d8c, ont passé ensemble un contrôle de fin d'issue en conteneur (lancé pour 035-08 : 9004 tests, 0 échec) et la suite complète avec historique (9033 vérifications, 0 échec).

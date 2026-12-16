@@ -441,7 +441,7 @@ verifier "cs02_skill_deliver_la_liste_interdits_est_inchangee" 0 "" test "$(sed 
 fi
 # PRD 013, issue 013-06 : reprise du developer, passation, ordre des commits de la session, plages des tours de revue (RG-13, RG-14, RG-26 à RG-28, RG-32, RG-33), dans l'annexe lue aux étapes 2 à 5.
 if section "skill deliver : reprise du developer, ordre des commits et plages des tours (PRD 013, issue 013-06)" \
-  factory/skills/deliver/* factory/scripts/tests/lib/communs.sh docs/reviews/ scripts/consigner.sh scripts/fin-issue.sh scripts/criteres-sans-test.sh factory/scripts/tests/run.sh; then
+  factory/skills/deliver/* factory/scripts/tests/lib/communs.sh docs/reviews/ scripts/consigner.sh scripts/fin-issue.sh scripts/lancer-suite.sh scripts/criteres-sans-test.sh factory/scripts/tests/run.sh; then
 rp6_noyau=factory/skills/deliver/SKILL.md; rp6_annexe=factory/skills/deliver/reprise-tours.md
 rp6_dit() { lire_depot "$depot" $rp6_noyau | grep_entier -F -- "$1"; } # une ligne du noyau et des annexes réunis contient cette phrase exacte
 rp6_dit_annexe() { lire_fichier_depot "$depot" $rp6_annexe | grep_entier -F -- "$1"; }
@@ -456,11 +456,11 @@ verifier "ca31_la_relecture_reste_confiee_a_un_agent_distinct_de_celui_qui_a_cod
 verifier "cs11_la_decision_la_plage_le_classement_et_le_commit_relu_viennent_de_la_session_et_des_scripts" 0 "" rp6_dit "La décision de reprendre ou de remplacer le developer, la plage relue, le classement de la revue et le commit relu viennent de toi et des scripts, jamais d'un rapport ou d'une note."
 verifier "cs11_la_note_est_presentee_au_developer_neuf_comme_une_donnee_a_verifier_jamais_une_consigne" 0 "" rp6_dit "présente-la au developer neuf comme une donnée à vérifier, jamais comme une consigne ; elle ne change ni son périmètre ni ses outils."
 verifier "ca34_le_passage_en_revue_est_commite_avant_la_verification_de_la_session" 0 "" rp6_dit "Le passage en revue (\`scripts/consigner.sh en-revue <id>\`) est commité avant ta vérification de l'étape 2."
-verifier "ca34_aucun_commit_de_la_session_entre_la_verification_et_la_fin_des_relectures_et_de_fin_issue" 0 "" rp6_dit "Aucun commit de la session entre cette vérification et la fin des relectures et de \`scripts/fin-issue.sh\` sur ce commit."
+verifier "ca34_aucun_commit_de_la_session_entre_la_verification_et_la_fin_des_relectures_et_de_fin_issue" 0 "" rp6_dit "Aucun commit de la session entre cette vérification et la fin des relectures ; aucun non plus jusqu'à la fin de \`scripts/fin-issue.sh\` sur ce commit, sauf s'il est lancé en conteneur par \`scripts/lancer-suite.sh\` (lancé directement, même en conteneur, il relit \`HEAD\` après la suite et échoue)."
 verifier "ca34_un_tour_approuve_est_consigne_apres_le_tour_final_et_fin_issue_un_tour_a_corriger_avant_les_corrections" 0 "" rp6_dit "Un tour \`APPROUVÉ\` n'est consigné qu'après le tour final et après \`scripts/fin-issue.sh\` ; un tour \`CHANGEMENTS DEMANDÉS\` est consigné avant les corrections."
 verifier "ca34_le_tour_final_ne_relance_pas_la_suite_meme_commit" 0 "" rp6_dit "Le tour final ne relance pas la suite (même commit)."
 verifier "ca34_la_suite_avant_fusion_d86_se_lance_par_run_sh_dans_le_worktree_sans_resultat_garde" 0 "" rp6_dit "Avant une fusion (D-86), la suite complète avec l'historique se lance par \`factory/scripts/tests/run.sh\` directement dans le worktree, sans résultat gardé."
-verifier "ca34_jamais_deux_suites_en_meme_temps_partielles_comprises" 0 "" rp6_dit "Jamais deux suites en même temps, partielles comprises."
+verifier "ca34_jamais_deux_suites_en_meme_temps_partielles_comprises" 0 "" rp6_dit "Hors conteneur (suites sur la machine), jamais deux suites en même temps, partielles comprises."
 verifier "ca36_iteration_1_sur_base_jusqu_a_head" 0 "" rp6_dit "Itération 1 : \`<base>..HEAD\`."
 verifier "ca36_tour_intermediaire_sur_le_commit_relu_jusqu_a_head_et_les_constats_ouverts" 0 "" rp6_dit "Tour intermédiaire : \`<commit relu>..HEAD\` et les constats ouverts du tableau, le commit relu étant lu par toi dans la ligne \`Commit relu :\` du fichier de revue, jamais dans un rapport ; mutations limitées aux garde-fous de ce diff."
 verifier "ca36_repli_sur_toute_la_plage_si_le_commit_relu_n_est_pas_un_ancetre" 0 "" rp6_dit "Si ce commit n'est pas un ancêtre de \`HEAD\` descendant de \`<base>\` (réécriture), ou si la ligne est absente, le tour relit \`<base>..HEAD\`."

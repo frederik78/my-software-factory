@@ -190,8 +190,8 @@ En continu : `scripts/statuts.sh` à chaque changement de statut (lancé par `co
 | `scripts/taille-revue.sh` | « Cette plage de commits mérite-t-elle une revue complète ? » Classe une plage de commits en revue réduite ou en revue complète. | `REVUE REDUITE` ou `REVUE COMPLETE` |
 | `scripts/relancer-revue.sh <issue> [--base <commit>]` | « Quel tour de revue vient, sur quelle plage, avec quels relecteurs ? » Lit `docs/reviews/<issue>.md` dans `HEAD`, la configuration (`REVIEW_MODE`, `MAX_REVIEW_ITERATIONS`) et `taille-revue.sh`, applique les règles de plage et de tour final du PRD 013 (D-55) : première itération sur toute la branche, tour intermédiaire depuis le commit relu (repli sur toute la branche), tour final, relecteurs au dernier verdict `CHANGEMENTS DEMANDÉS` (abaissés compris). Lecture seule, ne lance aucun agent : la session lance exactement ces relecteurs sur cette plage. | `Tour`, `Mode`, `Plage`, `Relecteurs`, `Constats ouverts`, puis `RELANCE <issue> tour <n> : …` (0), `RELANCE AUCUNE` (4), `RELANCE REFUSÉE` (1), usage (64) |
 | `scripts/demarrer-issue.sh <issue>` | « Cette issue peut-elle démarrer ? » Refuse une issue non démarrable, crée son dossier de travail et consigne son démarrage en un commit (`consigner.sh`) ; un refus rend le dépôt à l'état d'avant. Réservé à la session. | `DEMARRAGE OK`, `DEMARRAGE DÉJÀ FAIT` ou `DEMARRAGE REFUSÉ` |
-| `scripts/lancer-suite.sh lancer fin-issue\|avant-fusion\|docs\|develop <cible>` / `etat [<type> <cible>]` | « Cette suite complète tourne-t-elle, où en est-elle ? » Lance une suite complète détachée de la session (`setsid`, sinon `nohup`), une seule à la fois par dépôt (verrou, refus immédiat), journal dans `.factory/suites/` (non versionné) terminé par `SUITE FIN : OK` ou `SUITE FIN : ECHEC (code <n>)`. Réservé à la session. | `SUITE LANCÉE`, `SUITE REFUSÉE`, `SUITE EN COURS`, `SUITE TERMINÉE` ou `SUITE : aucune` |
-| `scripts/suite-conteneur.sh construire\|verifier [-- <arguments>]\|historique` | « La suite peut-elle tourner dans un conteneur jetable ? » `construire` fabrique l'image locale depuis `factory/docker/` (réseau nécessaire) ; `verifier` y lance `verify-clean.sh` et `historique` la suite avec l'historique Git, sur une copie du dernier commit (dossier propre exigé). Docker ou Podman (Podman non vérifié sous un vrai moteur) ; image ou moteur absent : avis puis suite sur la machine. Conteneur sans réseau ni capacités, ressources et durée bornées (`CONTAINER_SUITE_CPUS`, `_MEMORY`, `_TIMEOUT`), supprimé à la fin, sur signal et, orphelin, au lancement suivant ; conteneur démarré puis arrêté : échec, jamais de repli. Pas encore appelé par `fin-issue.sh` ni par `lancer-suite.sh`. | `SUITE EN CONTENEUR : <nom>` puis la sortie de la suite, `SUITE SUR LA MACHINE : <raison>`, `SUITE ECHEC : …` ou `SUITE REFUSÉE : …` ; code de la suite, 1 (refus, échec), 64, ou 129/130/143 (signal) |
+| `scripts/lancer-suite.sh lancer fin-issue\|avant-fusion\|docs\|develop <cible>` / `etat [<type> <cible>]` | « Cette suite complète tourne-t-elle, où en est-elle ? » Lance une suite complète détachée de la session (`setsid`, sinon `nohup`), sur la machine, une seule à la fois (verrou, refus immédiat), en conteneur une par créneau (voir « Suites en conteneur »), journal dans `.factory/suites/` (non versionné) terminé par `SUITE FIN : OK` ou `SUITE FIN : ECHEC (code <n>)`. Réservé à la session. | `SUITE LANCÉE`, `SUITE REFUSÉE`, `SUITE EN COURS`, `SUITE TERMINÉE` ou `SUITE : aucune` |
+| `scripts/suite-conteneur.sh construire\|verifier [-- <arguments>]\|historique` | « La suite peut-elle tourner dans un conteneur jetable ? » `construire` fabrique l'image locale depuis `factory/docker/` (réseau nécessaire) ; `verifier` y lance `verify-clean.sh` et `historique` la suite avec l'historique Git, sur une copie du dernier commit (dossier propre exigé). Docker ou Podman (Podman non vérifié sous un vrai moteur) ; image ou moteur absent : avis puis suite sur la machine. Conteneur sans réseau ni capacités, ressources et durée bornées (`CONTAINER_SUITE_CPUS`, `_MEMORY`, `_TIMEOUT`), supprimé à la fin, sur signal et, orphelin, au lancement suivant ; conteneur démarré puis arrêté : échec, jamais de repli. Appelé par `fin-issue.sh` et `lancer-suite.sh` avec `CONTAINER_SUITE=yes` (voir « Suites en conteneur »). | `SUITE EN CONTENEUR : <nom>` puis la sortie de la suite, `SUITE SUR LA MACHINE : <raison>`, `SUITE ECHEC : …` ou `SUITE REFUSÉE : …` ; code de la suite, 1 (refus, échec), 64, ou 129/130/143 (signal) |
 | `scripts/fusionner-issue.sh <issue>` | « Cette issue est-elle prête à être fusionnée dans `develop` ? » Prépare la fusion (partie préparation, la clôture et la fusion contrôlée viennent avec 021-04) : vérifie les préconditions de RG-15 (statut `En revue`, dossier propre, revue `APPROUVÉ`, aucun constat BLOQUANT ou IMPORTANT ouvert, aucun commit de code après le commit relu), fusionne `develop` dans la branche de l'issue si besoin, lit ou lance la suite `avant-fusion`. Rejouable, sans état caché. Ne pousse jamais et ne fusionne pas dans `develop` : il prépare la branche. Réservé à la session. | `FUSION PRÊTE` ou `FUSION DÉJÀ FAITE` (code 0), `FUSION REFUSÉE` ou `FUSION ECHEC` (code 1), `FUSION CONFLIT` (code 2, fusion annulée), `FUSION EN ATTENTE` (code 3, à relancer) |
 | `scripts/dashboard.sh` | « Où en est le projet, d'un coup d'œil ? » Écrit `dashboard.html` (à ouvrir dans un navigateur, rafraîchi toutes les 30 s ; `--attente S` change le délai) en Kanban : un encart « En cours » en haut (issues `En cours` et `En revue`, référence et titre), puis les besoins et les issues en colonnes, une par statut du cycle dans l'ordre (en-tête coloré « Statut (n) », « — » si la colonne est vide, colonne « (autre) » seulement pour un statut hors cycle) ; une carte d'issue montre la référence, le titre, le besoin `F-xx`, les dépendances et le dernier commit de sa branche et les marqueurs « prochaine » (la même issue que `etat-issues.sh --prochaine`), « bloquée » (`À faire` dont une dépendance n'est pas `Fait`, ici ou sur sa branche) et « empilée sur <branche> » (`À faire` dont les dépendances sont `Fait`, dont une au moins seulement sur sa branche, non fusionnée) ; le statut d'une issue est le plus avancé entre le dossier courant et sa branche, car `En cours` est commité sur la branche de l'issue ; **rattachement par convention** (1.22.0) : le champ `branche:` rempli est prioritaire (même s'il nomme une branche absente : statut du dossier courant) ; s'il est vide, l'issue est rattachée à la branche locale `<type>/<id>-<suffixe>` (type quelconque : `feat`, `fix`, `docs`, `refactor`…, identifiant de l'issue suivi d'un tiret, suffixe non vide) et la carte porte `branche : <nom> (déduite)` ; si plusieurs branches conviennent, aucune n'est retenue et la carte porte `branche ambiguë : <liste>` ; les signaux Git et l'encart « Autres travaux » suivent la même branche ; **avancement** : la carte d'un besoin affiche le compte de ses issues par statut effectif (`5/6 Fait · 1 En cours`) et `à vérifier : <motif>` quand le statut du backlog diverge (`backlog.md` n'est jamais modifié) ; **dépendances entre besoins** (1.27.0) : la carte d'un besoin porte une ligne `dépend de <id> (<statut>)` par identifiant de sa colonne « Dépend de » (64 au plus, dans l'ordre de la cellule ; `<statut>` est celui de la ligne du backlog de la dépendance, `inconnu` si l'identifiant n'existe pas ou si son statut n'est pas dans la table), rien pour une cellule vide ou `-` ; les colonnes du tableau des besoins sont lues par leur nom d'en-tête, quelle que soit leur position (la description de la carte est la colonne « Décisions », jamais « Dépend de ») ; en bas de page, la section « Contrôle des statuts » (1.24.0) : résultat de `scripts/statuts.sh` exécuté une fois par génération (récapitulatif et constats échappés en HTML, « Aucune incohérence. » ou « Contrôle indisponible »), sans effet sur le code de sortie ni sur les colonnes et les cartes ; juste avant elle, la section « Pilotage » (1.32.0 : temps de cycle et débit sur 4 semaines) ; titres de colonne `<compte>/<limite>`, `limite atteinte` et `limite dépassée`, âge de chaque carte et `trop vieille` (1.32.0, voir « Kanban de pilotage ») ; en haut, le bandeau « Agents actifs » (journal `<git-common-dir>/factory-agents.log` écrit par les hooks : rôle, description, `depuis 12 min`, ou `sans nouvelles depuis 45 min` au-delà de `AGENTS_SILENCE_MINUTES`, retiré au-delà de `AGENTS_RETRAIT_MINUTES`) ; sur une issue qui a un worktree, `3 fichiers non commités · activité il y a 2 min` ; limites : une preuve d'activité, pas un état ; l'âge d'activité ne voit pas la modification d'un fichier existant dans un dossier entièrement non suivi (git status le montre comme `dir/`, `-uall` serait trop coûteux) ; après les issues, l'encart « Autres travaux » : une ligne par worktree dont la branche n'est la branche retenue d'aucune issue (une branche ambiguë y reste ; ni `develop`, ni `main`), avec la branche et le même signal, « Aucun autre travail. » sinon ; une carte de besoin, l'ID, le libellé, la priorité, le PRD et ses décisions (colonne « Décisions ») ; une carte d'issue ajoute le premier paragraphe de son `## Objectif`, sur 3 lignes au plus. Kanban dans un viewport à ascenseurs (70 % de la hauteur, en-têtes de colonnes fixes), colonne « Fait » de la plus récente à la moins récente. Style kanban néon (1.35.0, F-36) : deux palettes, sombre et claire (l'impression reste claire), police à chasse fixe, colonnes et cartes teintées par statut, contraste du texte d'au moins 4,5:1 et focus visible, sans changer le HTML ; une seule ressource externe, facultative : la feuille de police Google Fonts (fonts.googleapis.com, fonts.gstatic.com) ; sans réseau, police locale (chaque ouverture et chaque rafraîchissement de la page envoie une requête à Google, voir `factory/UPGRADE.md`). Mise en page CSS seule, Pico CSS embarqué (colonnes de largeur égale, défilement horizontal sur écran étroit, impression lisible) ; `--sortie F` change le fichier (son dossier doit exister, sinon code 64) ; `--boucle S` régénère toutes les S secondes jusqu'à Ctrl-C, sans elle une seule génération ; la boucle recharge le code à chaque tour, sauf ses propres options (`--sortie`, `--attente`, `--boucle`, `--theme`, à relancer pour les changer) (1.38.0) ; thème `DASHBOARD_THEME` (ou `--theme`) : `clair` (défaut), `sombre` ou `auto` (suit `prefers-color-scheme` du navigateur), l'impression restant claire. Aucun modèle, aucun JavaScript, tout texte lu est échappé HTML | Fichier HTML (non versionné) |
 | `scripts/worktree-issue.sh creer\|nettoyer\|lister\|initialiser` | « Comment isoler une issue ? » `initialiser <source> <conteneur>` crée la structure bare ; `creer` fait un `git worktree` sur la branche de l'issue (option `--base` pour des branches empilées), après un fetch si possible, et avertit d'une base en retard ; `nettoyer` le supprime une fois la branche fusionnée, y compris sur `origin` (option `--branche`), et refuse sauf `--force` un dossier sorti de sa branche ou contenant des fichiers ignorés hors artefacts connus. Mise à jour : `git pull` dans le worktree `develop` | Dossier, branche et base |
@@ -365,6 +365,89 @@ Une clé présente avec une valeur **vide** l'emporte aussi sur les niveaux inf�
 
 Les fichiers sont lus comme des lignes `CLÉ=valeur` (clés connues seulement, espaces tolérés autour de `=`), jamais exécutés. Les secrets (mot de passe SMTP, clé d'API) restent dans la configuration de l'outil d'envoi (`~/.msmtprc`, trousseau), jamais dans le dépôt.
 Vérifier : `scripts/config-factory.sh`, puis `scripts/notifier.sh --test`.
+
+### Suites en conteneur
+Les suites de la factory (`fin-issue.sh`, suites d'avant fusion, `develop`) peuvent tourner dans un conteneur Linux jetable, sur une copie du commit testé, au lieu de tourner sur la machine.
+Le moteur est facultatif : sans Docker ni Podman, les suites tournent sur la machine.
+
+#### Clés
+Mêmes niveaux que les autres clés (`.factory.conf`, `.factory.local.conf`, `FACTORY_<CLÉ>`). Le modèle des projets est à `no`, ce dépôt à `yes`.
+
+| Clé | Valeurs | Défaut | Rôle |
+|---|---|---|---|
+| `CONTAINER_SUITE` | `yes` ou `no` | `no` | `yes` : `fin-issue.sh` et les suites de `lancer-suite.sh` tournent dans un conteneur jetable ; `no` : sur la machine. Lecture : `scripts/config-factory.sh --suite-conteneur` |
+| `CONTAINER_SUITE_CPUS` | entier de 1 à 64 | `4` | Processeurs de chaque conteneur |
+| `CONTAINER_SUITE_MEMORY` | de `512m` à `256g` (suffixe `m` ou `g`) | `3g` | Mémoire de chaque conteneur |
+| `CONTAINER_SUITE_TIMEOUT` | minutes, de 1 à 720 | `60` | Durée maximale d'une suite ; au-delà, le conteneur est supprimé et la suite échoue |
+| `CONTAINER_SUITE_ENGINE` | `auto`, `docker` ou `podman` | `auto` | Moteur ; `auto` : le premier de `docker` puis `podman` présent et dont `info` réussit. Lecture : `scripts/config-factory.sh --moteur-conteneur` |
+| `CONTAINER_SUITE_MAX` | entier de 1 à 3 | `2` | Au plus `CONTAINER_SUITE_MAX` (2 par défaut) suites en conteneur en même temps. Dans cette version, la clé est lue et validée, mais `lancer-suite.sh` tient encore deux créneaux fixes : une autre valeur ne change pas leur nombre |
+
+Une valeur invalide est refusée (code 64, valeur jamais recopiée) avant toute suite.
+Podman : non vérifié sous un vrai moteur. Il reçoit les mêmes commandes que Docker et n'est testé qu'avec un faux exécutable ; sans privilèges, `--user` et les montages en lecture seule peuvent s'y comporter autrement.
+
+#### Fonctionnement
+- `scripts/suite-conteneur.sh construire` fabrique l'image locale `factory-suite:local` à partir de `factory/docker/Dockerfile`, sans registre. Une fois, avec du réseau (base Debian et paquets) ; jamais de construction implicite.
+- `verifier` y lance `scripts/verify-clean.sh`, `historique` la suite avec l'historique Git.
+- Créneaux : une suite en conteneur lancée par `scripts/lancer-suite.sh` tient un créneau jusqu'à sa fin (et tant que son conteneur vit). Deux créneaux par dépôt ; la suite de trop est refusée : `SUITE REFUSÉE : 2 suites en conteneur déjà en cours`. Une même cible ne tient jamais deux créneaux.
+- `lancer` ne rend la main qu'une fois le commit copié : un commit de la session ensuite ne change pas la suite en cours. Le résultat ne vaut que pour le commit annoncé.
+- Repli : projet autre que la factory, moteur absent, démon arrêté, image absente ou démarrage du conteneur refusé : une ligne `AVIS CONTAINER_SUITE : <raison> ; la suite tourne sur la machine (une seule suite à la fois).`, puis la suite tourne sur la machine comme avec `no`.
+- Conteneur démarré puis arrêté (mémoire, démon, suppression) ou durée dépassée : la suite est en échec, sans repli et sans succès.
+- Dans ce dépôt (décision D-165) : `fin-issue.sh` et les suites d'avant fusion tournent en conteneur ; la suite sur le Mac se lance sur `develop`, avant une release ou une fois par jour.
+
+#### Sécurité
+- Secrets : aucun secret dans l'image ni dans la copie ; `.env` n'est jamais copié.
+- Copie : le seul dernier commit et son historique, montés en lecture seule, dossier propre exigé ; ni fichier ignoré ou non suivi, ni crochet Git, ni remote, ni configuration Git de la machine.
+- Conteneur : utilisateur 1000 (non administrateur), capacités Linux retirées, `no-new-privileges`, processus, processeurs et mémoire bornés, nom aléatoire ; jamais `--privileged`, ni socket du moteur, ni dossier personnel monté, ni port publié ; aucune valeur de l'environnement de la machine n'est transmise.
+- Réseau : aucun réseau pendant la suite (`--network none`) ; seul `construire` en a besoin.
+- Fin : conteneur et copie supprimés, que la suite réussisse, échoue ou soit interrompue (`HUP`, `INT`, `TERM`) ; les orphelins d'un lancement tué sont supprimés au lancement suivant.
+- Accès au démon : pouvoir parler au démon Docker équivaut à être administrateur de la machine (il peut monter n'importe quel dossier dans un conteneur). Ne donner cet accès qu'à qui peut déjà l'être.
+
+#### Limites
+- Outillage de la seule factory : dans un autre projet, `CONTAINER_SUITE=yes` donne l'avis puis le repli.
+- Ressources : deux conteneurs aux réglages par défaut demandent 2 × 4 processeurs et 2 × 3 Go ; la factory ne mesure pas la machine.
+- `COMMANDE_VERIFY` est ignorée en conteneur : la commande vient de `.factory-verify` ou du wrapper du commit testé.
+- Une suite sur la machine (repli) peut tourner pendant des suites en conteneur ; ses durées peuvent s'allonger.
+- Le conteneur a bash 5 : la compatibilité avec le bash 3.2 de macOS n'est couverte que par les suites sur la machine.
+
+#### Nettoyage manuel
+- Anciennes images : après une reconstruction, l'ancienne image reste sans nom. `docker image ls --filter dangling=true` les liste (celles d'autres projets comprises) ; vérifier chaque ligne, puis `docker image rm <id>` pour les seules images de la factory.
+- Cache de construction : `docker builder prune` le vide, pour tous les projets de la machine (les constructions suivantes seront plus longues).
+
+Ne pas utiliser `docker system prune` : il supprime aussi des conteneurs arrêtés étrangers à la factory.
+
+### Compatibilité des systèmes
+État connu : la suite complète tourne sous macOS et sous Linux (Debian, en conteneur). Sous Git Bash et sous WSL, rien n'a été lancé : « supposé » veut dire « déduit de la lecture du code ».
+
+| Outil | Usage | macOS | Linux | Git Bash | WSL | Statut |
+|---|---|---|---|---|---|---|
+| bash | tous les scripts (3.2 à 5) | livré | livré | livré avec Git | livré | supposé sous Git Bash et WSL |
+| git | tous les scripts | requis | requis | requis | requis | supposé sous Git Bash et WSL |
+| `tar` | copie propre de `verify-clean.sh` | livré | livré | livré avec Git | livré | traité ici |
+| `rsync` | ancienne copie propre de `verify-clean.sh` | non requis | non requis | non requis | non requis | supprimé ici |
+| `stat` | âges et dates (dashboard, `sync-claude.sh`) | BSD | GNU | GNU, supposé | GNU, supposé | renvoyé au besoin suivant |
+| `setsid` | suite détachée de `lancer-suite.sh` | absent, repli `nohup` | livré | non vérifié, repli `nohup` | supposé | renvoyé au besoin suivant |
+| `sha256sum` ou `shasum` | empreintes (premier présent) | livré | livré | supposé | livré | renvoyé au besoin suivant |
+| `perl` | tests de la factory | livré | à installer | livré avec Git, supposé | supposé | renvoyé au besoin suivant |
+| `ps -o` | tests de la factory | livré | paquet `procps` | non vérifié | supposé | renvoyé au besoin suivant |
+| `seq` | tests de la factory | livré | livré | supposé | livré | renvoyé au besoin suivant |
+| `ln -s` | tests de la factory, liens de `scripts/` | livré | livré | non vérifié | livré | renvoyé au besoin suivant |
+| `sed -i.bak` | tests de la factory | livré | livré | supposé | livré | renvoyé au besoin suivant |
+| `docker` ou `podman` | suites en conteneur | facultatif | facultatif | facultatif, non vérifié | facultatif, non vérifié | traité ici (Podman non vérifié) |
+
+Risques sous Windows :
+
+| Risque | Statut |
+|---|---|
+| Fins de ligne CRLF | **traité ici** : `.gitattributes` force LF (non vérifié sous un vrai Git pour Windows) |
+| Liens symboliques (`scripts/` vers `factory/scripts`, `.agents/skills`, `.claude/skills`) | **renvoyé au besoin suivant** |
+| Droits d'exécution | **renvoyé au besoin suivant** |
+| Chemins avec `\` | **renvoyé au besoin suivant** |
+| Replis `stat -c … \|\| stat -f …` | **non vérifié** sous Git Bash |
+| `setsid` | **non vérifié** sous Git Bash (repli existant : `nohup`) |
+| `rsync` absent de Git Bash | **traité ici** : la copie propre ne l'emploie plus |
+| Moteur Podman | **non vérifié sous un vrai moteur** |
+
+Besoin suivant : « vérification réelle sous Git Bash ». Aucune suite de la factory n'a tourné sous Git Bash.
 
 ### Kanban de pilotage : limites de travail en cours, âge des cartes, temps de cycle et débit (1.32.0)
 Le dashboard sert à piloter (PRD 016, besoins F-33 et F-34). Huit clés facultatives de `.factory.conf` (mêmes niveaux que ci-dessus : `.factory.local.conf`, `FACTORY_<CLÉ>`), lues telles quelles, jamais exécutées :

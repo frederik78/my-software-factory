@@ -549,7 +549,7 @@ ls_cs03() { # ls_cs03 <message attendu> <type> [cible] ; l'environnement vient d
   : > "$ls_bin/appels"
   env ${ls_env[@]+"${ls_env[@]}"} "PATH=$ls_bin:$PATH" "FAUX_JOURNAL=$ls_bin/appels" scripts/lancer-suite.sh lancer "$@" > "$ls_bin/out" 2> "$ls_bin/err"; code=$?
   [ "$code" -eq 64 ] && [ ! -s "$ls_bin/out" ] && [ "$(cat "$ls_bin/err")" = "$message" ] && [ ! -s "$ls_bin/appels" ] &&
-    [ ! -e "$ls_c/feat-001-01-x/.factory" ] && [ ! -e "$ls_c/develop/.factory" ] && [ ! -e "$ls_c/.git/factory-suite.lock" ] && [ ! -e marque ] && return 0
+    [ ! -e "$ls_c/feat-001-01-x/.factory" ] && [ ! -e "$ls_c/develop/.factory" ] && [ ! -e "$ls_c/.git/factory-suite.lock" ] && [ ! -e "$ls_c/.git/factory-suite.creneaux" ] && [ ! -e marque ] && return 0
   echo "code $code ; $(head -c 300 "$ls_bin/out") ; $(head -c 300 "$ls_bin/err")"; return 1
 }
 ls_long="$(awk 'BEGIN { for (i = 0; i < 100000; i++) printf "a" }')"
@@ -578,6 +578,23 @@ for ls_suite in yes no; do
     verifier "ca04_cs01_lancer develop, CONTAINER_SUITE=$ls_suite, FACTORY_CONTAINER_SUITE_MAX=« $ls_nom » : 64, rien lancé ni écrit" 0 "" ls_cs03 "$ls_message_max" develop
   done
 done
+# PRD 043, CA-02 : une clé du découpage invalide, ou plus de parties que le maximum avec le découpage allumé : 64, message exact, ni moteur, ni journal, ni verrou, ni créneau
+ls43_split="CONTAINER_SUITE_SPLIT invalide : yes ou no attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_SPLIT)."
+ls43_parts="CONTAINER_SUITE_PARTS invalide : 2 ou 3 attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE_PARTS)."
+for v in YES oui 1 ''; do
+  ls_env=(FACTORY_CONTAINER_SUITE=yes "FACTORY_CONTAINER_SUITE_SPLIT=$v")
+  verifier "ca02_lancer fin-issue, FACTORY_CONTAINER_SUITE_SPLIT=« $v » : 64, message exact, rien lancé ni écrit" 0 "" ls_cs03 "$ls43_split" fin-issue 001-01
+done
+for v in 1 4 02 2.5 -1 ' 2' ''; do
+  ls_env=(FACTORY_CONTAINER_SUITE=yes "FACTORY_CONTAINER_SUITE_PARTS=$v")
+  verifier "ca02_lancer fin-issue, FACTORY_CONTAINER_SUITE_PARTS=« $v » : 64, message exact, rien lancé ni écrit" 0 "" ls_cs03 "$ls43_parts" fin-issue 001-01
+done
+ls_env=(FACTORY_CONTAINER_SUITE=yes FACTORY_CONTAINER_SUITE_SPLIT=yes FACTORY_CONTAINER_SUITE_PARTS=3 FACTORY_CONTAINER_SUITE_MAX=2)
+ls43_trop="CONTAINER_SUITE_PARTS invalide : au plus CONTAINER_SUITE_MAX (voir .factory.conf, .factory.local.conf)."
+verifier "ca02_lancer fin-issue, découpage allumé, 3 parties, maximum 2 : 64, message exact, rien lancé ni écrit" 0 "" ls_cs03 "$ls43_trop" fin-issue 001-01
+verifier "ca02_lancer avant-fusion, découpage allumé, 3 parties, maximum 2 : 64, message exact, rien lancé ni écrit" 0 "" ls_cs03 "$ls43_trop" avant-fusion 001-01
+verifier "ca02_lancer docs, découpage allumé, 3 parties, maximum 2 : 64, message exact, rien lancé ni écrit" 0 "" ls_cs03 "$ls43_trop" docs docs/x
+verifier "ca02_lancer develop, découpage allumé, 3 parties, maximum 2 : 64, message exact, rien lancé ni écrit" 0 "" ls_cs03 "$ls43_trop" develop
 git --git-dir="$ls_c/.git" worktree remove --force "$ls_c/docs-x"; git --git-dir="$ls_c/.git" branch -q -D docs/x
 ls_env=(FACTORY_CONTAINER_SUITE=YES)
 ls_invalide="CONTAINER_SUITE invalide : yes ou no attendu (voir .factory.conf, .factory.local.conf, FACTORY_CONTAINER_SUITE)."
@@ -680,7 +697,7 @@ lc_journal() { # lc_journal <type> [id d'issue, défaut 001-01]
 }
 lc_jusqu_a() { ls_jusqu_a "$*" "$@"; } # lc_jusqu_a <commande>
 lc_fini() { lc_jusqu_a grep -q '^SUITE FIN : ' "$1"; } # lc_fini <journal>
-lc_rien_tenu() { [ ! -e "$lc_c/.git/factory-suite.lock" ] && [ ! -e "$lc_creneaux/1" ] && [ ! -e "$lc_creneaux/2" ]; }
+lc_rien_tenu() { [ ! -e "$lc_c/.git/factory-suite.lock" ] && [ ! -e "$lc_creneaux/1" ] && [ ! -e "$lc_creneaux/2" ] && [ ! -e "$lc_creneaux/3" ]; }
 lc_libre() { lc_jusqu_a lc_rien_tenu; }
 lc_normal() { sed -E 's/factory-suite-[0-9a-f]{12}/factory-suite-X/g' "$@"; }
 lc_runs() { sed -n 's/^docker run .* suite-conteneur //p' "$lc_bin/appels"; }
@@ -1064,7 +1081,7 @@ verifier "cs06_lien symbolique à la place du dossier des créneaux : refus" 0 "
 verifier "cs06_ce lien, hors conteneur : refus aussi" 0 "" lc_non_sur FACTORY_CONTAINER_SUITE=no
 verifier "cs06_aucun journal écrit par ces refus" 1 "" test -e .factory
 rm "$lc_creneaux"; mkdir -m 700 "$lc_creneaux"
-for lc_n in 3 4 autre; do printf '%s\n' "$(lc_ligne $$)" > "$lc_creneaux/$lc_n"; done
+for lc_n in 4 5 autre; do printf '%s\n' "$(lc_ligne $$)" > "$lc_creneaux/$lc_n"; done
 lc_signaux_neufs
 verifier "cs06_fichiers en plus : ignorés, une première suite part" 0 "^SUITE LANCÉE" lc_attend 001-01
 verifier "cs06_fichiers en plus : une seconde" 0 "^SUITE LANCÉE" lc_attend 001-02
@@ -1115,5 +1132,319 @@ lc_pret
 printf 'pid %s\ntype develop\ncible develop\nsha abc1234\ndate 2026-01-02T03:04:05\njournal /nulle/part/x.log\n' "$(sh -c 'echo $$')" > "$lc_c/.git/factory-suite.lock"
 verifier "cs07_yes en repli, verrou périmé : repris avec le même avis qu'avant" 0 "^Verrou périmé repris : develop develop sur abc1234 \(processus terminé\)\$" lc FAUX_IMAGE=1 scripts/lancer-suite.sh lancer fin-issue 001-01
 lc_libre
+
+# CA-03 (PRD 043, RG-04) : découpage coupé. La référence golden/ca03-043-decoupage-coupe.txt a été produite par ces mêmes cas sur develop avant la livraison (e426ff0) :
+# pour les quatre types, verts puis en échec, appels au faux moteur, sortie de lancer, code, créneaux pris pendant le conteneur, journal (noms, commit et dossiers masqués).
+lc43_masquer() { sed -E -e "s|$lc_c|<dépôt>|g" -e "s|$lc_bin|<bin>|g" -e "s|$lc_sha|<commit>|g" -e "s|$lc_court|<court>|g" -e 's/factory-suite-[0-9a-f]{12}/factory-suite-X/g' -e 's/--user [0-9]+:[0-9]+/--user <uid>/g' -e 's/factory-suite\.fin=[0-9]+/factory-suite.fin=<échéance>/g' -e 's|-v [^ ]*/factory-suite-X/depot:|-v <copie>/depot:|g' "$@"; }
+lc43_cas() { # lc43_cas <type> <cible> <code du conteneur> [VARIABLE=valeur...] : la trace d'une suite, du lancement à sa fin
+  local type="$1" cible="$2" code_run="$3" journal args sortie code creneaux_pris vars=(); shift 3
+  [ "$code_run" -eq 0 ] || vars=(FAUX_RUN_CODE=1 'FAUX_RUN_SORTIE=rouge\n')
+  lc_signaux_neufs; : > "$lc_bin/appels"; journal="$(lc_journal "$type" "$cible")"; rm -f "$journal"
+  args=("$type"); [ "$type" = develop ] || args+=("$cible")
+  sortie="$(lc "$@" ${vars[@]+"${vars[@]}"} "FAUX_RUN_ATTENTE=$lc_bin/signal.43" scripts/lancer-suite.sh lancer "${args[@]}" 2>&1)"; code=$?
+  [ "$code" -eq 0 ] || { echo "lancer $type : code $code ; $sortie"; return 1; }
+  ls_jusqu_a "préparation : le conteneur de $type ou la fin de sa suite" lc_pret_ou_fini 43 "$journal"
+  creneaux_pris="$(ls "$lc_creneaux" 2>/dev/null | tr '\n' ' ')"
+  lc_signal 43
+  lc_fini "$journal" && lc_libre && lc_vide || { echo "$type : pas fini, ou copie restante"; return 1; }
+  { printf '== %s, conteneur %s\ncode de lancer : %s\n%s\ncréneaux pendant le conteneur : %s\n-- moteur\n' "$type" "$code_run" "$code" "$sortie" "$creneaux_pris"
+    cat "$lc_bin/appels"; echo "-- journal"; cat "$journal"; } | lc43_masquer
+}
+lc43_trace() { # lc43_trace [VARIABLE=valeur...] : les huit suites
+  local c
+  for c in 0 1; do
+    lc43_cas fin-issue 001-01 "$c" "$@" && lc43_cas avant-fusion 001-01 "$c" "$@" && lc43_cas docs docs/x "$c" "$@" && lc43_cas develop develop "$c" "$@" || return 1
+  done
+}
+lc43_identique() { # lc43_identique [VARIABLE=valeur...] : la trace est celle de la référence
+  local obtenu; obtenu="$(lc43_trace "$@")" || { printf '%s\n' "$obtenu"; return 1; }
+  if [ -n "${LC43_CAPTURE:-}" ]; then printf '%s\n' "$obtenu" > "$LC43_CAPTURE"; return 0; fi
+  diff "$ici/golden/ca03-043-decoupage-coupe.txt" <(printf '%s\n' "$obtenu")
+}
+lc_pret
+verifier "ca03_clés du découpage absentes, maximum 3 : les quatre types, verts et en échec, comme avant la livraison" 0 "" lc43_identique FACTORY_CONTAINER_SUITE_MAX=3
+verifier "ca03_clé d'activation absente, 3 parties, maximum 3 : comme avant la livraison" 0 "" lc43_identique FACTORY_CONTAINER_SUITE_PARTS=3 FACTORY_CONTAINER_SUITE_MAX=3
+verifier "ca03_CONTAINER_SUITE_SPLIT=no, 2 parties, maximum 3 : comme avant la livraison" 0 "" lc43_identique FACTORY_CONTAINER_SUITE_SPLIT=no FACTORY_CONTAINER_SUITE_PARTS=2 FACTORY_CONTAINER_SUITE_MAX=3
+verifier "ca03_CONTAINER_SUITE_SPLIT=no, 3 parties, maximum 3 : comme avant la livraison" 0 "" lc43_identique FACTORY_CONTAINER_SUITE_SPLIT=no FACTORY_CONTAINER_SUITE_PARTS=3 FACTORY_CONTAINER_SUITE_MAX=3
+
+# PRD 041, issue 041-02 : le nombre de créneaux est CONTAINER_SUITE_MAX. Aucune durée : chaque suite attend le signal de son faux conteneur.
+# Faux moteurs dans un dossier neuf : le minuteur d'une suite tuée plus haut finit par un « rm » qui, dans l'ancien dossier, arrêterait un faux conteneur de même signal.
+lc_bin="$(mktemp -d "$racine_tmp/lc.XXXXXX")"; faux_moteur "$lc_bin/docker"; faux_moteur "$lc_bin/podman"; mkdir "$lc_bin/tmp" "$lc_bin/cible.d"
+printf 'intact\n' > "$lc_bin/cible.txt"
+lc_max() { # lc_max <maximum, « - » : clé absente> <signal> <dossier> <arguments de lancer...> : un lancer dont le conteneur attend signal.<signal>
+  local reglage=() signal="$2" dossier="$3"
+  [ "$1" = - ] || reglage=("FACTORY_CONTAINER_SUITE_MAX=$1"); shift 3
+  lc ${reglage[@]+"${reglage[@]}"} "FAUX_RUN_ATTENTE=$lc_bin/signal.$signal" "$lc_c/$dossier/scripts/lancer-suite.sh" lancer "$@"
+}
+lc_issue() { lc_max "$1" "$2" "feat-$2-x" fin-issue "$2"; } # lc_issue <maximum> <issue>
+lc_part() { # lc_part <maximum> <issue> : la suite est lancée et son conteneur attend
+  lc_preparer "$2" lc_issue "$1" "$2"
+}
+lc_termine() { # lc_termine <issue> : signal donné, la suite de cette issue a rendu son créneau
+  lc_signal "$1"; lc_fini "$(lc_journal fin-issue "$1")"
+  lc_jusqu_a lc_sans_cible "$1"
+}
+lc_sans_cible() { ! grep -qx "cible $1" "$lc_creneaux"/[0-9] 2>/dev/null; }
+lc_refus_nombre() { echo "SUITE REFUSÉE : $1 suites en conteneur déjà en cours"; }
+
+# CA-07 : maximum 1
+lc_pret; lc_signaux_neufs
+lc_part 1 001-01
+lc_avant="$(lc_etat_depot)"
+verifier_exact "ca07_maximum 1, une suite en cours, second lancer d'une autre cible : refus exact, code 1" 1 "$(lc_refus_nombre 1)" lc_issue 1 001-02
+verifier_exact "ca07_ce refus n'a rien lancé ni écrit" 0 "$lc_avant" lc_etat_depot
+lc_termine 001-01
+verifier_exact "ca07_après la fin de la première, un lancer est accepté" 0 "$(lc_lancee fin-issue 001-02)" lc_issue 1 001-02
+lc_termine 001-02; lc_libre
+
+# CA-05 : clé absente puis 2 : sortie, code et fichiers du CA-21 du PRD 035, octet pour octet
+lc_fichiers_creneaux() { ls "$lc_creneaux" | grep -vx '.*\.conteneur' | tr '\n' ' '; }
+for lc_m in - 2; do
+  lc_pret; lc_signaux_neufs
+  verifier_exact "ca05_clé « $lc_m » : premier lancer, SUITE LANCÉE" 0 "$(lc_lancee fin-issue 001-01)" lc_issue "$lc_m" 001-01
+  verifier_exact "ca05_clé « $lc_m » : second lancer, autre cible, SUITE LANCÉE" 0 "$(lc_lancee fin-issue 001-02)" lc_issue "$lc_m" 001-02
+  lc_jusqu_a test -e "$lc_bin/signal.001-01.pret"; lc_jusqu_a test -e "$lc_bin/signal.001-02.pret"
+  verifier_exact "ca05_clé « $lc_m » : créneaux 1 et 2, aucun autre fichier" 0 "1 2 " lc_fichiers_creneaux
+  lc_avant="$(lc_etat_depot)"
+  verifier_exact "ca05_clé « $lc_m » : troisième lancer, refus d'avant, octet pour octet, code 1" 1 "SUITE REFUSÉE : 2 suites en conteneur déjà en cours" lc_issue "$lc_m" 001-03
+  verifier_exact "ca05_clé « $lc_m » : ce refus n'a rien écrit" 0 "$lc_avant" lc_etat_depot
+  lc_termine 001-01; lc_termine 001-02; lc_libre
+done
+
+# CA-06 : maximum 3, quatre cibles
+lc_pret; lc_signaux_neufs
+lc_part 3 001-01
+verifier "ca06_maximum 3, même cible une seconde fois alors qu'il reste deux créneaux : refus" 0 "" lc_refus_cible 001-01 lc_issue 3 001-01
+lc_part 3 001-02
+verifier_exact "ca06_maximum 3, troisième lancer : SUITE LANCÉE" 0 "$(lc_lancee fin-issue 001-03)" lc_issue 3 001-03
+lc_jusqu_a lc_pret_ou_fini 001-03 "$(lc_journal fin-issue 001-03)"
+verifier "ca06_le conteneur du troisième créneau a démarré" 0 "" test -e "$lc_bin/signal.001-03.pret"
+verifier "ca06_etat d'une suite du troisième créneau : en cours, code 3" 3 "^SUITE EN COURS : fin-issue 001-03 sur $lc_court, lancée le $lc_date ; journal : $(lc_journal fin-issue 001-03)\$" lc scripts/lancer-suite.sh etat fin-issue 001-03
+verifier "ca06_même cible que le troisième créneau : refus" 0 "" lc_refus_cible 001-03 lc_issue 3 001-03
+lc_avant="$(lc_etat_depot)"
+verifier_exact "ca06_quatrième lancer, autre cible : refus exact, code 1" 1 "$(lc_refus_nombre 3)" lc_max 3 docs docs-x docs docs/x
+verifier_exact "ca06_ce refus n'a rien lancé ni écrit" 0 "$lc_avant" lc_etat_depot
+lc_termine 001-02
+verifier_exact "ca06_le signal libère un créneau : un nouveau lancer est accepté" 0 "$(lc_lancee docs docs/x)" lc_max 3 docs docs-x docs docs/x
+lc_signal docs; lc_fini "$(lc_journal docs docs/x)"
+lc_termine 001-01; lc_termine 001-03; lc_libre
+verifier "ca06_toutes les suites finies : aucun créneau, aucune copie" 0 "" lc_vide
+
+# CA-08 : maximum changé en cours de route, trois suites en cours
+lc_pret; lc_signaux_neufs; : > "$lc_bin/appels"
+lc_part 3 001-01; lc_part 3 001-02; lc_part 3 001-03
+lc_sans_rm() { ! grep -q '^docker rm' "$lc_bin/appels" || { grep '^docker rm' "$lc_bin/appels"; return 1; }; }
+lc_docs() { lc_max "$1" docs docs-x docs docs/x; } # lc_docs <maximum> : lancer de la quatrième cible
+lc_avant="$(lc_etat_depot)"
+verifier_exact "ca08_trois en cours, clé passée à 2 : refus avec 2" 1 "$(lc_refus_nombre 2)" lc_docs 2
+verifier_exact "ca08_trois en cours, clé passée à 1 : refus avec 1" 1 "$(lc_refus_nombre 1)" lc_docs 1
+verifier_exact "ca08_baisser la clé ne modifie ni créneau ni suite en cours" 0 "$lc_avant" lc_etat_depot
+verifier "ca08_baisser la clé ne supprime aucun conteneur" 0 "" lc_sans_rm
+lc_termine 001-01
+verifier_exact "ca08_deux en cours dans les créneaux 2 et 3 (le 1 est libre), clé à 2 : refus" 1 "$(lc_refus_nombre 2)" lc_docs 2
+verifier_exact "ca08_deux en cours, clé à 1 : refus" 1 "$(lc_refus_nombre 1)" lc_docs 1
+lc_termine 001-02
+verifier_exact "ca08_une en cours dans le créneau 3, clé à 1 : refus" 1 "$(lc_refus_nombre 1)" lc_docs 1
+rm -f "$lc_bin/signal.docs"*
+verifier_exact "ca08_une en cours, clé à 2 : accepté dès que le nombre est inférieur" 0 "$(lc_lancee docs docs/x)" lc_docs 2
+lc_jusqu_a lc_pret_ou_fini docs "$(lc_journal docs docs/x)"
+verifier_exact "ca08_deux en cours, clé à 2 : refus" 1 "$(lc_refus_nombre 2)" lc_issue 2 001-01
+rm -f "$lc_bin/signal.001-01"*
+verifier_exact "ca08_clé repassée à 3 : un créneau de plus au lancer suivant" 0 "$(lc_lancee fin-issue 001-01)" lc_issue 3 001-01
+lc_jusqu_a test -e "$lc_bin/signal.001-01.pret"
+verifier "ca08_aucun conteneur supprimé de bout en bout tant que les suites tournent" 0 "" test ! -e "$lc_bin/signal.001-03.tue" -a ! -e "$lc_bin/signal.docs.tue"
+lc_signal docs; lc_termine 001-01; lc_termine 001-03; lc_libre
+verifier "ca08_toutes les suites finies : aucun créneau, aucune copie" 0 "" lc_vide
+
+# CA-10 : créneaux hostiles, maximum 3 puis 1
+lc_non_sur_max() { local m="$1"; lc_non_sur "FACTORY_CONTAINER_SUITE_MAX=$m"; } # lc_non_sur_max <maximum>
+lc_hostile_max() { # lc_hostile_max <maximum> <contenu> : posé dans les trois créneaux ; repris avec un avis, suite lancée, rien exécuté
+  garde_git lc_hostile_max || return $?
+  local s n
+  for n in 1 2 3; do printf '%s\n' "$2" > "$lc_creneaux/$n"; done
+  s="$(lc "FACTORY_CONTAINER_SUITE_MAX=$1" scripts/lancer-suite.sh lancer fin-issue 001-01 2>&1)" || { head -c 600 <<<"$s"; return 1; }
+  lc_fini "$(lc_journal fin-issue 001-01)"; lc_libre
+  [ "$s" = "Créneau périmé repris : créneau illisible
+Créneau périmé repris : créneau illisible
+Créneau périmé repris : créneau illisible
+$(lc_lancee fin-issue 001-01)" ] && [ ! -e marque ] && [ ! -e "$lc_creneaux/marque" ] && return 0
+  head -c 600 <<<"$s"; return 1
+}
+for lc_m in 3 1; do
+  lc_pret; mkdir -m 700 "$lc_creneaux"; lc_signaux_neufs
+  rm -rf "$lc_bin/cible.d"; mkdir "$lc_bin/cible.d" # les cas précédents y ont posé une fausse copie
+  verifier "ca10_maximum $lc_m, ligne « \$(touch marque) » : créneaux illisibles repris" 0 "" lc_hostile_max "$lc_m" '$(touch marque)'
+  verifier "ca10_maximum $lc_m, processus non numérique : créneaux illisibles repris" 0 "" lc_hostile_max "$lc_m" "$(lc_ligne '$(touch marque)')"
+  verifier "ca10_maximum $lc_m, ligne de 100000 caractères : créneaux illisibles repris" 0 "" lc_hostile_max "$lc_m" "pid $(awk 'BEGIN { for (i = 0; i < 100000; i++) printf "1" }')"
+  rm -rf .factory
+  for lc_n in 1 2 3 prise 1.conteneur 2.conteneur 3.conteneur; do
+    ln -s "$lc_bin/cible.txt" "$lc_creneaux/$lc_n"
+    verifier "ca10_maximum $lc_m, lien symbolique à la place de « $lc_n » : refus" 0 "" lc_non_sur_max "$lc_m"
+    rm "$lc_creneaux/$lc_n"
+  done
+  rm -rf "$lc_creneaux"; ln -s "$lc_bin/cible.d" "$lc_creneaux"
+  verifier "ca10_maximum $lc_m, lien symbolique à la place du dossier : refus" 0 "" lc_non_sur_max "$lc_m"
+  rm "$lc_creneaux"; mkdir -m 700 "$lc_creneaux"
+  # plus de fichiers de créneau tenus (processus vivant : celui des tests) que le maximum, hors du créneau 1
+  for lc_n in 2 3; do [ "$lc_m" -eq 3 ] && [ "$lc_n" -eq 2 ] || printf '%s\n' "$(lc_ligne $$)" > "$lc_creneaux/$lc_n"; done
+  if [ "$lc_m" -eq 3 ]; then
+    lc_part 3 001-01; lc_part 3 001-02
+    verifier_exact "ca10_maximum 3, un créneau tenu par un fichier posé et deux suites : refus, jamais une de plus" 1 "$(lc_refus_nombre 3)" lc_issue 3 001-03
+    lc_termine 001-01; lc_termine 001-02
+  else
+    verifier_exact "ca10_maximum 1, deux créneaux tenus au-delà du premier : refus, aucune suite acceptée" 1 "$(lc_refus_nombre 1)" lc_issue 1 001-01
+    verifier "ca10_maximum 1, ces créneaux tenus ne sont pas supprimés" 0 "" test -f "$lc_creneaux/2" -a -f "$lc_creneaux/3"
+  fi
+  rm -f "$lc_creneaux/2" "$lc_creneaux/3"; lc_libre
+  verifier "ca10_maximum $lc_m : le fichier marque n'existe pas" 0 "" test ! -e marque
+done
+
+# CA-09 : les suites sur la machine gardent leur verrou unique ; la clé ne leur ouvre rien et elles n'entrent pas dans le décompte
+mkdir "$lc_bin/sans-moteur" # PATH fermé : les outils de la suite, ni docker ni podman
+for lc_o in bash sh env git dirname basename awk sed od tr mkdir rmdir chmod rm cp mv ln ls cut cat grep wc cmp date tail tee mkfifo mktemp find sleep touch head sort uniq ps perl id uname expr readlink tar; do ln -s "$(command -v "$lc_o")" "$lc_bin/sans-moteur/$lc_o"; done
+lc_machine() { # lc_machine <cas> : deux lancer avec le maximum à 3, sans conteneur possible ; le premier attend le feu vert
+  garde_git lc_machine || return $?
+  local vars=() raison="" j s
+  case "$1" in
+    no) vars=(FACTORY_CONTAINER_SUITE=no) ;;
+    absent) vars=("PATH=$lc_bin/sans-moteur"); raison="moteur absent (docker ou podman)" ;;
+    arrete) vars=(FAUX_DOCKER_INFO=1 FAUX_PODMAN_INFO=1); raison="démon arrêté" ;;
+  esac
+  lc_pret; rm -f "$lc_bin"/feu*
+  j="$(lc_journal fin-issue 001-01)"
+  s="$(lc FACTORY_CONTAINER_SUITE_MAX=3 ${vars[@]+"${vars[@]}"} "LC_FEU=$lc_bin/feu" scripts/lancer-suite.sh lancer fin-issue 001-01 2>&1)" || { echo "premier lancer : $s"; return 1; }
+  ls_jusqu_a "la suite sur la machine ($1) ou sa fin" lc_pret_ou_fini_feu "$j"
+  [ -e "$lc_bin/feu.pret" ] || { echo "pas de suite en attente : $(lc_une_seule_ligne < "$j")"; return 1; }
+  lc_refus_cible 001-01 lc FACTORY_CONTAINER_SUITE_MAX=3 ${vars[@]+"${vars[@]}"} scripts/lancer-suite.sh lancer fin-issue 001-02; s=$?
+  [ ! -e "$lc_creneaux" ] || { echo "un créneau a été ouvert"; s=1; }
+  : > "$lc_bin/feu"; lc_fini "$j"; lc_libre; rm -f "$lc_bin"/feu*
+  [ -z "$raison" ] || grep -qx "SUITE SUR LA MACHINE : $raison" "$j" || { echo "raison attendue : $raison ; $(lc_une_seule_ligne < "$j")"; return 1; }
+  return "$s"
+}
+lc_pret_ou_fini_feu() { [ -e "$lc_bin/feu.pret" ] || grep -q '^SUITE FIN : ' "$1"; }
+verifier "ca09_CONTAINER_SUITE=no, maximum 3 : le second lancer est refusé (verrou unique), aucun créneau" 0 "" lc_machine no
+verifier "ca09_moteur absent, maximum 3 : le second lancer est refusé (verrou unique), aucun créneau" 0 "" lc_machine absent
+verifier "ca09_démon arrêté, maximum 3 : le second lancer est refusé (verrou unique), aucun créneau" 0 "" lc_machine arrete
+lc_pret; lc_signaux_neufs; rm -f "$lc_bin"/feu*
+lc_part 2 001-01
+verifier_exact "ca09_repli sur la machine pendant qu'une suite en conteneur tient son créneau : permis" 0 "$(lc_lancee fin-issue 001-02)" lc FACTORY_CONTAINER_SUITE_MAX=2 FAUX_IMAGE=1 "LC_FEU=$lc_bin/feu" "$lc_c/feat-001-02-x/scripts/lancer-suite.sh" lancer fin-issue 001-02
+lc_jusqu_a lc_pret_ou_fini_feu "$(lc_journal fin-issue 001-02)"
+verifier "ca09_cette suite tient le verrou de la machine" 0 "" grep -qx "cible 001-02" "$lc_c/.git/factory-suite.lock"
+verifier_exact "ca09_elle n'entre pas dans le décompte : avec 2, une seconde suite en conteneur est acceptée" 0 "$(lc_lancee fin-issue 001-03)" lc_issue 2 001-03
+lc_jusqu_a lc_pret_ou_fini 001-03 "$(lc_journal fin-issue 001-03)"
+verifier_exact "ca09_le maximum compte les seules suites en conteneur : avec 2, la suivante est refusée" 1 "$(lc_refus_nombre 2)" lc_docs 2
+: > "$lc_bin/feu"; lc_fini "$(lc_journal fin-issue 001-02)"
+lc_termine 001-01; lc_termine 001-03; lc_libre; rm -f "$lc_bin"/feu*
+
+# CS-02 : les cas de sécurité du PRD 035, rejoués avec le maximum à 1, 2 et 3 ; « run » reçoit les mêmes arguments qu'en l'absence de la clé
+lc_cs02_run() { # lc_cs02_run <maximum, « - » : clé absente> : arguments du « run » d'une suite entière, noms aléatoires neutralisés
+  garde_git lc_cs02_run || return $?
+  local reglage=() s
+  [ "$1" = - ] || reglage=("FACTORY_CONTAINER_SUITE_MAX=$1")
+  rm -rf "$lc_bin/cap"; mkdir "$lc_bin/cap"
+  s="$(lc ${reglage[@]+"${reglage[@]}"} "FAUX_CAPTURE=$lc_bin/cap" scripts/lancer-suite.sh lancer fin-issue 001-01 2>&1)" || { echo "$s"; return 1; }
+  lc_fini "$(lc_journal fin-issue 001-01)"; lc_libre
+  lc_normal "$lc_bin/cap/args-run" | sed -E 's/^factory-suite\.fin=[0-9]+$/factory-suite.fin=N/' # l'échéance dépend de l'heure
+}
+lc_droits_creneaux() { echo "$(ls "$lc_creneaux" | tr '\n' ' ')$(ls -ld "$lc_creneaux" | cut -c1-10) $(ls -l "$lc_creneaux/1" | cut -c1-10) $(ls -l "$lc_creneaux/1.conteneur" | cut -c1-10)"; }
+for lc_m in 1 2 3; do
+  lc_pret; lc_signaux_neufs
+  rm -rf "$lc_bin/cible.d"; mkdir "$lc_bin/cible.d"
+  lc_ref_run="$(lc_cs02_run -)"
+  verifier "cs02_maximum $lc_m : la référence est bien un « run » borné et sans réseau" 0 "" grep -qx -- "--network" "$lc_bin/cap/args-run"
+  verifier_exact "cs02_maximum $lc_m : « run » reçoit les mêmes arguments, options et environnement qu'en l'absence de la clé" 0 "$lc_ref_run" lc_cs02_run "$lc_m"
+  lc7() { lc "FACTORY_CONTAINER_SUITE_MAX=$lc_m" scripts/lancer-suite.sh "$@"; }
+  rm -rf .factory
+  lc_avant="$(lc_etat_depot)"
+  verifier "cs02_maximum $lc_m, argument hors liste blanche : usage, 64" 64 "^Usage" lc7 lancer fin-issue '001-01;touch marque'
+  verifier "cs02_maximum $lc_m, executer à la main : usage, 64" 64 "^Usage" lc7 executer fin-issue 001-01
+  verifier_exact "cs02_maximum $lc_m, ces refus n'écrivent rien" 0 "$lc_avant" lc_etat_depot
+  : > non-suivi
+  verifier_exact "cs02_maximum $lc_m, dossier non propre : refus" 1 "SUITE REFUSÉE : dossier de travail non propre (001-01)" lc7 lancer fin-issue 001-01
+  rm non-suivi; ln -s "$lc_bin/cible.d" .factory
+  verifier_exact "cs02_maximum $lc_m, .factory en lien symbolique : refus" 1 "SUITE REFUSÉE : emplacement du journal non sûr" lc7 lancer fin-issue 001-01
+  rm .factory; mkdir -p .factory/suites; ln -s "$lc_bin/cible.txt" "$(lc_journal fin-issue 001-01)"
+  verifier_exact "cs02_maximum $lc_m, journal en lien symbolique : refus" 1 "SUITE REFUSÉE : emplacement du journal non sûr" lc7 lancer fin-issue 001-01
+  verifier_exact "cs02_maximum $lc_m, la cible du lien est intacte" 0 "intact" cat "$lc_bin/cible.txt"
+  rm -rf .factory
+  for lc_n in 1 2 prise 1.conteneur 2.conteneur; do
+    ln -s "$lc_bin/cible.txt" "$lc_creneaux/$lc_n"
+    verifier "cs02_maximum $lc_m, lien symbolique à la place de « $lc_n » : refus" 0 "" lc_non_sur_max "$lc_m"
+    rm "$lc_creneaux/$lc_n"
+  done
+  mkdir "$lc_creneaux/2"
+  verifier "cs02_maximum $lc_m, dossier à la place d'un créneau : refus" 0 "" lc_non_sur_max "$lc_m"
+  rmdir "$lc_creneaux/2"; rm -rf "$lc_creneaux"; ln -s "$lc_bin/cible.d" "$lc_creneaux"
+  verifier "cs02_maximum $lc_m, lien symbolique à la place du dossier des créneaux : refus" 0 "" lc_non_sur_max "$lc_m"
+  rm "$lc_creneaux"; mkdir -m 700 "$lc_creneaux"
+  for lc_n in 1 2 3; do printf '%s\n' 'docker $(touch marque) 1 1' > "$lc_creneaux/$lc_n.conteneur"; printf '%s\n' '$(touch marque)' > "$lc_creneaux/$lc_n"; done
+  verifier "cs02_maximum $lc_m, créneaux et registres hostiles : lus comme du texte, repris" 0 "^Créneau périmé repris : créneau illisible\$" lc7 lancer fin-issue 001-01
+  lc_fini "$(lc_journal fin-issue 001-01)"; lc_libre
+  verifier "cs02_maximum $lc_m, rien exécuté" 0 "" test ! -e marque -a ! -e "$lc_creneaux/marque"
+  lc_part "$lc_m" 001-01
+  verifier_exact "cs02_maximum $lc_m, dossier des créneaux en 700, créneau et registre en 600" 0 "1 1.conteneur drwx------ -rw------- -rw-------" lc_droits_creneaux
+  lc_termine 001-01; lc_libre
+  verifier_exact "cs02_maximum $lc_m, dossiers du journal en 700, journal en 600" 0 "drwx------ drwx------ -rw-------" sh -c 'echo "$(ls -ld .factory | cut -c1-10) $(ls -ld .factory/suites | cut -c1-10) $(ls -l "$1" | cut -c1-10)"' sh "$(lc_journal fin-issue 001-01)"
+  printf 'SUITE FIN : OK\nSUITE FIN : ECHEC (code \033[31m)\n' > "$(lc_journal fin-issue 001-01)"
+  verifier_exact "cs02_maximum $lc_m, journal hostile : interrompue, rien recopié" 1 "SUITE TERMINÉE : fin-issue 001-01 sur $lc_court : ECHEC (interrompue) ; journal : $(lc_journal fin-issue 001-01)" lc7 etat fin-issue 001-01
+  verifier "cs02_maximum $lc_m, fin-issue.sh : build dans le conteneur, FIN-ISSUE OK" 0 "^FIN-ISSUE OK 001-01 $lc_court : 5 tests, 0 échec, 0 ignoré ; suite en conteneur\$" lc "FACTORY_CONTAINER_SUITE_MAX=$lc_m" scripts/fin-issue.sh 001-01
+done
+
+# PRD 041, revue 1 de 041-02 : le troisième créneau, sur une branche antérieure et en repli sur la machine
+lc_ancienne_creneaux() { # lc_ancienne_creneaux <issue> : la branche reçoit les scripts d'avant le troisième créneau (créneaux 1 et 2 seulement, même protocole)
+  garde_git lc_ancienne_creneaux || return $?
+  (cd "$lc_c/feat-$1-x" &&
+    sed '/^SUITE_CRENEAUX_REGLABLES=/d' factory/scripts/lib-suite.sh > s && cat s > factory/scripts/lib-suite.sh &&
+    sed 's|factory-suite.creneaux/\[1-$CONTAINER_SUITE_MAX_LIMITE\]|factory-suite.creneaux/[12]|' factory/scripts/suite-conteneur.sh > s && cat s > factory/scripts/suite-conteneur.sh && rm s &&
+    grep -qF 'factory-suite.creneaux/[12]) ' factory/scripts/suite-conteneur.sh &&
+    git add -A && git commit -qm "scripts d'avant le troisième créneau")
+}
+lc_journal_courant() { echo "$lc_c/feat-$1-x/.factory/suites/$1-$(git -C "$lc_c/feat-$1-x" rev-parse --short HEAD)-fin-issue.log"; } # lc_journal_courant <issue> : journal au commit présent
+lc_lance_feu() { # lc_lance_feu <issue> [VARIABLE=valeur...] : lancer au maximum 3 d'une suite qui, sur la machine, attend le feu vert ; rend la main quand elle attend ou a fini
+  garde_git lc_lance_feu || return $?
+  local issue="$1" s; shift
+  rm -f "$lc_bin"/feu*
+  s="$(lc FACTORY_CONTAINER_SUITE_MAX=3 "$@" "LC_FEU=$lc_bin/feu" "$lc_c/feat-$issue-x/scripts/lancer-suite.sh" lancer fin-issue "$issue" 2>&1)" || { echo "lancer : $s"; return 1; }
+  ls_jusqu_a "la suite de $issue sur la machine ou sa fin" lc_pret_ou_fini_feu "$(lc_journal_courant "$issue")"
+  [ -e "$lc_bin/feu.pret" ] || { echo "pas de suite en attente sur la machine : $(lc_une_seule_ligne < "$(lc_journal_courant "$issue")")"; return 1; }
+}
+lc_tient_verrou() { grep -qx "cible $1" "$lc_c/.git/factory-suite.lock" 2>/dev/null || { echo "verrou de la machine non tenu par $1"; return 1; }; }
+lc_fin_machine() { # lc_fin_machine <issue> <raison> : feu vert ; la suite finit OK sur la machine pour cette raison, puis verrou et créneau 3 sont libres
+  garde_git lc_fin_machine || return $?
+  local j; j="$(lc_journal_courant "$1")"
+  : > "$lc_bin/feu"; lc_fini "$j"
+  lc_jusqu_a test ! -e "$lc_c/.git/factory-suite.lock" -a ! -e "$lc_creneaux/3"
+  rm -f "$lc_bin"/feu*
+  grep -qx "SUITE SUR LA MACHINE : $2" "$j" && [ "$(tail -n 1 "$j")" = "SUITE FIN : OK" ] || { echo "journal : $(lc_une_seule_ligne < "$j")"; return 1; }
+}
+
+# Constat 2 : « run » refusé à la suite qui tient le créneau 3 : repli sur la machine, sous le verrou
+lc_pret; lc_signaux_neufs
+lc_part 3 001-01; lc_part 3 001-02
+verifier "ca06_troisième suite dont le « run » est refusé : lancée, elle attend sur la machine" 0 "" lc_lance_feu 001-03 FAUX_RUN_REFUS=125
+verifier "ca06_cette suite tient le créneau 3" 0 "" grep -qx "cible 001-03" "$lc_creneaux/3"
+verifier "ca06_cette suite tient le verrou des suites sur la machine" 0 "" lc_tient_verrou 001-03
+verifier "ca06_son repli finit bien, verrou et créneau 3 rendus" 0 "" lc_fin_machine 001-03 "démarrage du conteneur refusé"
+lc_termine 001-01; lc_termine 001-02; lc_libre
+
+# Constat 1 : le créneau 3 n'est attribué qu'à un commit dont les scripts le connaissent
+lc_pret; lc_signaux_neufs
+lc_ancienne_creneaux 001-03
+lc_part 3 001-01; lc_part 3 001-02
+: > "$lc_bin/appels"
+verifier "ca06_branche d'avant le troisième créneau, maximum 3, créneaux 1 et 2 tenus : lancée sur la machine" 0 "" lc_lance_feu 001-03
+verifier "ca06_cette branche ne prend pas le créneau 3" 0 "" test ! -e "$lc_creneaux/3"
+verifier "ca06_cette branche tient le verrou des suites sur la machine" 0 "" lc_tient_verrou 001-03
+verifier "ca06_sa suite finit bien sur la machine" 0 "" lc_fin_machine 001-03 "branche sans les scripts de la suite en conteneur de cette version"
+verifier "ca06_aucun conteneur démarré pour cette branche" 1 "" grep -q '^docker run' "$lc_bin/appels"
+lc_termine 001-02
+for lc_m in 2 3; do
+  lc_signaux_neufs
+  verifier "ca06_la même branche, maximum $lc_m, créneau 2 libre : lancée" 0 "^SUITE LANCÉE : fin-issue 001-03 " lc_issue "$lc_m" 001-03
+  lc_jusqu_a lc_pret_ou_fini 001-03 "$(lc_journal_courant 001-03)"
+  verifier "ca06_la même branche, maximum $lc_m : elle tourne en conteneur dans le créneau 2" 0 "" test -e "$lc_bin/signal.001-03.pret" -a -e "$lc_creneaux/2"
+  lc_signal 001-03; lc_fini "$(lc_journal_courant 001-03)"; lc_jusqu_a lc_sans_cible 001-03
+done
+lc_termine 001-01; lc_libre
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

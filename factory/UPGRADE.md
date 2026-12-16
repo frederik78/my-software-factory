@@ -13,6 +13,16 @@ quelle version il a été initialisé ; `factory/VERSION` donne celle du dossier
    reprendre à la main ce qui vous intéresse : `AGENTS.md`, `.claude/settings.json`, `docs/agents/*`, et pour la stack du projet `diff -r factory/stacks/<stack>/.github .github` (CI, Dependabot).
 5. Lancer `factory/scripts/tests/run.sh`, puis `scripts/verify-clean.sh`.
 
+## Suites en conteneur et indépendance de l'OS (1.43.0)
+- Clés optionnelles : `CONTAINER_SUITE` (défaut `no`) et ses réglages `CONTAINER_SUITE_*` ; sans elles, les suites tournent sur la machine comme avant.
+- Rien à migrer : remplacez `factory/`, puis relancez `./factory/init-projet.sh`, qui crée les liens `scripts/lib-suite.sh` et `scripts/suite-conteneur.sh` (sans eux, `scripts/lancer-suite.sh` ne fonctionne pas, même avec `CONTAINER_SUITE=no`). Aucune donnée, aucune clé à ajouter.
+- Le moteur (Docker ou Podman) est facultatif.
+- `rsync` n'est plus requis.
+- **Changement de comportement** : la suite de la factory (`factory/scripts/tests/run.sh`) refuse de tourner en administrateur (root, code 64).
+- `.gitattributes` ajouté à la racine du dépôt de la factory (fins de ligne LF) ; il n'est pas dans `factory/` : un projet qui le veut le recopie.
+
+À faire à la main : recopiez dans le `AGENTS.md` du projet la ligne de `scripts/suite-conteneur.sh` et la ligne des options de `run.sh` de `factory/templates/AGENTS.md`. Détail : « Suites en conteneur » dans `factory/README.md`.
+
 ## Nouveaux scripts, `fin-issue.sh`, suites et `worktree-issue.sh creer` (1.42.0)
 Migration : remplacez `factory/`, puis relancez `./factory/init-projet.sh` (`--sans-claude` sans Claude Code). Les liens `scripts/lib-suite.sh`, `scripts/relancer-revue.sh` et `scripts/valider-rapport.sh` sont nouveaux ; sans le premier, `lancer-suite.sh` et `suite-conteneur.sh` ne fonctionnent pas.
 **Changements de comportement** :

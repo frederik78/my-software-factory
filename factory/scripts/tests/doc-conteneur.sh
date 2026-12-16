@@ -2,7 +2,7 @@
 # Tests de documentation : suites en conteneur et compatibilité des systèmes (PRD 035, issue 035-08). Lecture seule, aucun moteur.
 [ "${suite_initialisee:-}" = "$$" ] || { suite_entete="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/entete.sh"; [ ! -L "$suite_entete" ] || { echo "GARDE-FOU : fichier de tests lien symbolique (lib/entete.sh) : arrêt de la suite" >&2; exit 2; }; [ -f "$suite_entete" ] && [ -r "$suite_entete" ] || { echo "GARDE-FOU : fichier de tests absent ou illisible (lib/entete.sh) : arrêt de la suite" >&2; exit 2; }; . "$suite_entete"; } # chargement : lib/entete.sh
 if section "documentation de la suite en conteneur et de la compatibilité des systèmes (PRD 035, issue 035-08)" \
-  factory/README.md factory/CHANGELOG.md factory/UPGRADE.md factory/VERSION 'factory/*' scripts/config-factory.sh scripts/suite-conteneur.sh scripts/lancer-suite.sh scripts/fin-issue.sh scripts/verify-clean.sh; then
+  factory/README.md factory/CHANGELOG.md factory/UPGRADE.md factory/VERSION 'factory/*' scripts/lib-suite.sh scripts/config-factory.sh scripts/suite-conteneur.sh scripts/lancer-suite.sh scripts/fin-issue.sh scripts/verify-clean.sh; then
 dc_readme="$(lire_depot "$depot" factory/README.md)"
 dc_sec() { awk -v t="### $1" '$0 == t { p = 1; next } /^##/ && !/^####/ { p = 0 } p' <<<"$dc_readme"; } # dc_sec <titre> : le corps d'une section « ### », sous-titres « #### » compris
 dc_suites="$(dc_sec 'Suites en conteneur')"; dc_compat="$(dc_sec 'Compatibilité des systèmes')"
@@ -66,7 +66,8 @@ verifier "ca29_changelog_groupe_2" 0 "" dc_ligne "$dc_changelog" '- Groupe 2, su
 verifier "ca29_changelog_groupe_3" 0 "" dc_ligne "$dc_changelog" '- Groupe 3, documentation et règles : sections « Suites en conteneur » et « Compatibilité des systèmes » de `factory/README.md` ; `AGENTS.md`, son modèle et la skill `deliver` limitent « jamais deux suites en même temps » à l'"'"'exécution hors conteneur.'
 dc_up() { verifier "$1" 0 "" dc_ligne "$dc_upgrade" "$2"; }
 dc_up "ca29_upgrade_cles_optionnelles" '- Clés optionnelles : `CONTAINER_SUITE` (défaut `no`) et ses réglages `CONTAINER_SUITE_*` ; sans elles, les suites tournent sur la machine comme avant.'
-dc_up "ca29_upgrade_rien_a_migrer" '- Rien à migrer : remplacez `factory/`. Aucune donnée, aucune clé à ajouter.'
+dc_up "ca29_upgrade_rien_a_migrer_mais_relancer_init_projet_pour_les_liens" '- Rien à migrer : remplacez `factory/`, puis relancez `./factory/init-projet.sh`, qui crée les liens `scripts/lib-suite.sh` et `scripts/suite-conteneur.sh` (sans eux, `scripts/lancer-suite.sh` ne fonctionne pas, même avec `CONTAINER_SUITE=no`). Aucune donnée, aucune clé à ajouter.'
+verifier "ca29_changelog_migration_relance_init_projet_pour_les_liens" 0 "" dc_ligne "$dc_changelog" '- Migration : remplacer `factory/`, puis relancer `./factory/init-projet.sh`, qui crée les liens `scripts/lib-suite.sh` et `scripts/suite-conteneur.sh`. Voir `factory/UPGRADE.md`.'
 dc_up "ca29_upgrade_moteur_facultatif" '- Le moteur (Docker ou Podman) est facultatif.'
 dc_up "ca29_upgrade_rsync" '- `rsync` n'"'"'est plus requis.'
 dc_up "ca29_upgrade_root" '- **Changement de comportement** : la suite de la factory (`factory/scripts/tests/run.sh`) refuse de tourner en administrateur (root, code 64).'

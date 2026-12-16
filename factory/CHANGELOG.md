@@ -6,7 +6,7 @@
 - Groupe 2, suites en conteneur : clé `CONTAINER_SUITE` (défaut `no`) et ses réglages, `scripts/suite-conteneur.sh` (Docker ou Podman, Podman non vérifié sous un vrai moteur), appelé par `fin-issue.sh` et `lancer-suite.sh` ; moteur absent ou arrêté : avis puis suite sur la machine.
 - Groupe 3, documentation et règles : sections « Suites en conteneur » et « Compatibilité des systèmes » de `factory/README.md` ; `AGENTS.md`, son modèle et la skill `deliver` limitent « jamais deux suites en même temps » à l'exécution hors conteneur.
 - Non vérifié : Git Bash, WSL, Podman sous un vrai moteur.
-- Migration : remplacer `factory/`. Voir `factory/UPGRADE.md`.
+- Migration : remplacer `factory/`, puis relancer `./factory/init-projet.sh`, qui crée les liens `scripts/lib-suite.sh` et `scripts/suite-conteneur.sh`. Voir `factory/UPGRADE.md`.
 
 ## 1.42.0
 - Les tests de la factory ne donnent pas de faux échec quand plusieurs suites tournent en même temps (F-61, PRD 040, issues 040-01 à 040-04). Seuls les tests et leurs doubles changent : aucun script de la factory, aucun prompt, aucune clé, aucune dépendance.

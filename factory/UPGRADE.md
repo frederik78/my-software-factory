@@ -15,7 +15,7 @@ quelle version il a été initialisé ; `factory/VERSION` donne celle du dossier
 
 ## Suites en conteneur et indépendance de l'OS (1.43.0)
 - Clés optionnelles : `CONTAINER_SUITE` (défaut `no`) et ses réglages `CONTAINER_SUITE_*` ; sans elles, les suites tournent sur la machine comme avant.
-- Rien à migrer : remplacez `factory/`. Aucune donnée, aucune clé à ajouter.
+- Rien à migrer : remplacez `factory/`, puis relancez `./factory/init-projet.sh`, qui crée les liens `scripts/lib-suite.sh` et `scripts/suite-conteneur.sh` (sans eux, `scripts/lancer-suite.sh` ne fonctionne pas, même avec `CONTAINER_SUITE=no`). Aucune donnée, aucune clé à ajouter.
 - Le moteur (Docker ou Podman) est facultatif.
 - `rsync` n'est plus requis.
 - **Changement de comportement** : la suite de la factory (`factory/scripts/tests/run.sh`) refuse de tourner en administrateur (root, code 64).

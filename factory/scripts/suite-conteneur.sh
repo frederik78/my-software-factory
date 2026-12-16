@@ -68,7 +68,7 @@ prendre_verrou_machine() {
   local creneau="${LANCER_SUITE_CRENEAU:-}" texte pid verrou
   unset LANCER_SUITE_CRENEAU LANCER_SUITE_PID # ni la suite ni ses fils ne les reçoivent
   [ -n "$creneau" ] || return 0
-  case "$creneau" in /*/factory-suite.creneaux/[12]) ;; *) refus "emplacement du créneau non sûr" ;; esac
+  case "$creneau" in /*/factory-suite.creneaux/[1-$CONTAINER_SUITE_MAX_LIMITE]) ;; *) refus "emplacement du créneau non sûr" ;; esac
   [ ! -L "$creneau" ] && [ -f "$creneau" ] && texte="$(head -c 4096 "$creneau")" && verrou_analyser "$texte" || refus "emplacement du créneau non sûr"
   pid="$v_pid" verrou="${creneau%/factory-suite.creneaux/*}/factory-suite.lock"
   ! { verrou_analyser "$(head -c 4096 "$verrou" 2>/dev/null)" && [ "$v_pid" = "$pid" ]; } || return 0 # déjà pris par une étape précédente de la même suite
@@ -99,7 +99,7 @@ temporaire="" lance="" client="" filtre="" minuteur="" registre=""
 creneau_inscrire() {
   local creneau="${LANCER_SUITE_CRENEAU:-}" texte prise essai=0 raison=""
   [ -n "$creneau" ] || return 0
-  case "$creneau" in /*/factory-suite.creneaux/[12]) ;; *) refus "emplacement du créneau non sûr" ;; esac
+  case "$creneau" in /*/factory-suite.creneaux/[1-$CONTAINER_SUITE_MAX_LIMITE]) ;; *) refus "emplacement du créneau non sûr" ;; esac
   [ ! -L "$creneau" ] && [ -f "$creneau" ] && texte="$(head -c 4096 "$creneau")" && verrou_analyser "$texte" || refus "emplacement du créneau non sûr"
   prise="${creneau%/*}/prise"
   [ ! -L "$prise" ] && [ ! -L "$creneau.conteneur" ] || refus "emplacement du créneau non sûr"

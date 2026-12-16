@@ -75,6 +75,9 @@ dossier_de_cible() { # dossier_de_cible <type> <cible> : chemin physique sur la 
 commun="$(cd "$(git rev-parse --git-common-dir)" && pwd -P)"
 verrou="$commun/factory-suite.lock"
 creneaux="$commun/factory-suite.creneaux"
+# Un fichier par créneau possible, jusqu'à la limite haute de CONTAINER_SUITE_MAX : tous sont lus quel que soit le maximum réglé, qui peut avoir baissé depuis leur prise.
+fichiers_creneaux=()
+for ((n = 1; n <= CONTAINER_SUITE_MAX_LIMITE; n++)); do fichiers_creneaux+=("$creneaux/$n"); done
 
 # Le verrou et les créneaux sont des données : lecture bornée, puis liste blanche (verrou_analyser).
 suite_lire() { verrou_analyser "$(head -c 4096 "$1" 2>/dev/null | tr -d '\000')"; }
@@ -83,14 +86,14 @@ suite_vivante() { suite_lire "$1" && verrou_vivant "$v_pid"; } # suite_vivante <
 creneaux_surs() { # ni le dossier ni un créneau (ni le fichier de la prise) n'est un lien symbolique ou un objet d'un autre type
   local x
   [ ! -L "$creneaux" ] && { [ ! -e "$creneaux" ] || [ -d "$creneaux" ]; } || return 1
-  for x in "$creneaux/1" "$creneaux/2" "$creneaux/prise" "$creneaux/1.conteneur" "$creneaux/2.conteneur"; do [ ! -L "$x" ] && { [ ! -e "$x" ] || [ -f "$x" ]; } || return 1; done
+  for x in "$creneaux/prise" "${fichiers_creneaux[@]}" "${fichiers_creneaux[@]/%/.conteneur}"; do [ ! -L "$x" ] && { [ ! -e "$x" ] || [ -f "$x" ]; } || return 1; done
 }
 
 creneau_pris() { suite_vivante "$1" || creneau_conteneur_vit "$1"; } # creneau_pris <créneau> : par sa suite, ou par son conteneur encore là ; v_* viennent du créneau
 
 creneau_de_la_cible() { # creneau_de_la_cible <type> <cible> : un créneau pris porte cette cible (v_* la décrivent)
   local n
-  for n in 1 2; do creneau_pris "$creneaux/$n" && [ "$v_type" = "$1" ] && [ "$v_cible" = "$2" ] && return 0; done
+  for n in "${fichiers_creneaux[@]}"; do creneau_pris "$n" && [ "$v_type" = "$1" ] && [ "$v_cible" = "$2" ] && return 0; done
   return 1
 }
 
@@ -253,7 +256,7 @@ journal_nom() { printf '%s-%s-%s.log' "$(printf '%s' "$2" | tr '/' '-')" "$3" "$
 commande_etat() {
   local type cible dossier court journal derniere re_echec='^SUITE FIN : ECHEC \(code [0-9]{1,3}\)$'
   local tenus=("$verrou") f ligne dites=""
-  ! creneaux_surs || tenus+=("$creneaux/1" "$creneaux/2")
+  ! creneaux_surs || tenus+=("${fichiers_creneaux[@]}")
   if [ $# -eq 0 ]; then
     for f in "${tenus[@]}"; do
       suite_vivante "$f" || continue
@@ -360,7 +363,7 @@ commande_executer() {
   if [ -n "$copie" ]; then # suite en conteneur : la copie faite par « lancer » et le créneau ; LANCER_SUITE_CRENEAU reste transmise à suite-conteneur.sh, pour son repli
     [[ "${copie##*/}" =~ $FORME_NOM ]] && [ ! -L "$copie" ] && [ -O "$copie" ] && [ -d "$copie/depot" ] || exit 1
     tenu="${LANCER_SUITE_CRENEAU:-}"
-    case "$tenu" in "$creneaux/1"|"$creneaux/2") ;; *) exit 1 ;; esac
+    case "$tenu" in "$creneaux"/[1-$CONTAINER_SUITE_MAX_LIMITE]) ;; *) exit 1 ;; esac
     dossier="$copie/depot"
     export LANCER_SUITE_PID=$$ # suite-conteneur.sh ne démarre un conteneur que si ce processus tient encore le créneau
   else

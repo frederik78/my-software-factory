@@ -680,7 +680,7 @@ lc_journal() { # lc_journal <type> [id d'issue, défaut 001-01]
 }
 lc_jusqu_a() { ls_jusqu_a "$*" "$@"; } # lc_jusqu_a <commande>
 lc_fini() { lc_jusqu_a grep -q '^SUITE FIN : ' "$1"; } # lc_fini <journal>
-lc_rien_tenu() { [ ! -e "$lc_c/.git/factory-suite.lock" ] && [ ! -e "$lc_creneaux/1" ] && [ ! -e "$lc_creneaux/2" ]; }
+lc_rien_tenu() { [ ! -e "$lc_c/.git/factory-suite.lock" ] && [ ! -e "$lc_creneaux/1" ] && [ ! -e "$lc_creneaux/2" ] && [ ! -e "$lc_creneaux/3" ]; }
 lc_libre() { lc_jusqu_a lc_rien_tenu; }
 lc_normal() { sed -E 's/factory-suite-[0-9a-f]{12}/factory-suite-X/g' "$@"; }
 lc_runs() { sed -n 's/^docker run .* suite-conteneur //p' "$lc_bin/appels"; }
@@ -1064,7 +1064,7 @@ verifier "cs06_lien symbolique à la place du dossier des créneaux : refus" 0 "
 verifier "cs06_ce lien, hors conteneur : refus aussi" 0 "" lc_non_sur FACTORY_CONTAINER_SUITE=no
 verifier "cs06_aucun journal écrit par ces refus" 1 "" test -e .factory
 rm "$lc_creneaux"; mkdir -m 700 "$lc_creneaux"
-for lc_n in 3 4 autre; do printf '%s\n' "$(lc_ligne $$)" > "$lc_creneaux/$lc_n"; done
+for lc_n in 4 5 autre; do printf '%s\n' "$(lc_ligne $$)" > "$lc_creneaux/$lc_n"; done
 lc_signaux_neufs
 verifier "cs06_fichiers en plus : ignorés, une première suite part" 0 "^SUITE LANCÉE" lc_attend 001-01
 verifier "cs06_fichiers en plus : une seconde" 0 "^SUITE LANCÉE" lc_attend 001-02
@@ -1142,5 +1142,38 @@ verifier_exact "ca07_ce refus n'a rien lancé ni écrit" 0 "$lc_avant" lc_etat_d
 lc_termine 001-01
 verifier_exact "ca07_après la fin de la première, un lancer est accepté" 0 "$(lc_lancee fin-issue 001-02)" lc_issue 1 001-02
 lc_termine 001-02; lc_libre
+
+# CA-05 : clé absente puis 2 : sortie, code et fichiers du CA-21 du PRD 035, octet pour octet
+lc_fichiers_creneaux() { ls "$lc_creneaux" | grep -vx '.*\.conteneur' | tr '\n' ' '; }
+for lc_m in - 2; do
+  lc_pret; lc_signaux_neufs
+  verifier_exact "ca05_clé « $lc_m » : premier lancer, SUITE LANCÉE" 0 "$(lc_lancee fin-issue 001-01)" lc_issue "$lc_m" 001-01
+  verifier_exact "ca05_clé « $lc_m » : second lancer, autre cible, SUITE LANCÉE" 0 "$(lc_lancee fin-issue 001-02)" lc_issue "$lc_m" 001-02
+  lc_jusqu_a test -e "$lc_bin/signal.001-01.pret"; lc_jusqu_a test -e "$lc_bin/signal.001-02.pret"
+  verifier_exact "ca05_clé « $lc_m » : créneaux 1 et 2, aucun autre fichier" 0 "1 2 " lc_fichiers_creneaux
+  lc_avant="$(lc_etat_depot)"
+  verifier_exact "ca05_clé « $lc_m » : troisième lancer, refus d'avant, octet pour octet, code 1" 1 "SUITE REFUSÉE : 2 suites en conteneur déjà en cours" lc_issue "$lc_m" 001-03
+  verifier_exact "ca05_clé « $lc_m » : ce refus n'a rien écrit" 0 "$lc_avant" lc_etat_depot
+  lc_termine 001-01; lc_termine 001-02; lc_libre
+done
+
+# CA-06 : maximum 3, quatre cibles
+lc_pret; lc_signaux_neufs
+lc_part 3 001-01
+verifier "ca06_maximum 3, même cible une seconde fois alors qu'il reste deux créneaux : refus" 0 "" lc_refus_cible 001-01 lc_issue 3 001-01
+lc_part 3 001-02
+verifier_exact "ca06_maximum 3, troisième lancer : SUITE LANCÉE" 0 "$(lc_lancee fin-issue 001-03)" lc_issue 3 001-03
+lc_jusqu_a lc_pret_ou_fini 001-03 "$(lc_journal fin-issue 001-03)"
+verifier "ca06_le conteneur du troisième créneau a démarré" 0 "" test -e "$lc_bin/signal.001-03.pret"
+verifier "ca06_etat d'une suite du troisième créneau : en cours, code 3" 3 "^SUITE EN COURS : fin-issue 001-03 sur $lc_court, lancée le $lc_date ; journal : $(lc_journal fin-issue 001-03)\$" lc scripts/lancer-suite.sh etat fin-issue 001-03
+verifier "ca06_même cible que le troisième créneau : refus" 0 "" lc_refus_cible 001-03 lc_issue 3 001-03
+lc_avant="$(lc_etat_depot)"
+verifier_exact "ca06_quatrième lancer, autre cible : refus exact, code 1" 1 "$(lc_refus_nombre 3)" lc_max 3 docs docs-x docs docs/x
+verifier_exact "ca06_ce refus n'a rien lancé ni écrit" 0 "$lc_avant" lc_etat_depot
+lc_termine 001-02
+verifier_exact "ca06_le signal libère un créneau : un nouveau lancer est accepté" 0 "$(lc_lancee docs docs/x)" lc_max 3 docs docs-x docs docs/x
+lc_signal docs; lc_fini "$(lc_journal docs docs/x)"
+lc_termine 001-01; lc_termine 001-03; lc_libre
+verifier "ca06_toutes les suites finies : aucun créneau, aucune copie" 0 "" lc_vide
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

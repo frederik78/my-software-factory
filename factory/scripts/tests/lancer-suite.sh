@@ -1117,6 +1117,9 @@ verifier "cs07_yes en repli, verrou périmé : repris avec le même avis qu'avan
 lc_libre
 
 # PRD 041, issue 041-02 : le nombre de créneaux est CONTAINER_SUITE_MAX. Aucune durée : chaque suite attend le signal de son faux conteneur.
+# Faux moteurs dans un dossier neuf : le minuteur d'une suite tuée plus haut finit par un « rm » qui, dans l'ancien dossier, arrêterait un faux conteneur de même signal.
+lc_bin="$(mktemp -d "$racine_tmp/lc.XXXXXX")"; faux_moteur "$lc_bin/docker"; faux_moteur "$lc_bin/podman"; mkdir "$lc_bin/tmp" "$lc_bin/cible.d"
+printf 'intact\n' > "$lc_bin/cible.txt"
 lc_max() { # lc_max <maximum, « - » : clé absente> <signal> <dossier> <arguments de lancer...> : un lancer dont le conteneur attend signal.<signal>
   local reglage=() signal="$2" dossier="$3"
   [ "$1" = - ] || reglage=("FACTORY_CONTAINER_SUITE_MAX=$1"); shift 3
@@ -1243,6 +1246,97 @@ for lc_m in 3 1; do
   fi
   rm -f "$lc_creneaux/2" "$lc_creneaux/3"; lc_libre
   verifier "ca10_maximum $lc_m : le fichier marque n'existe pas" 0 "" test ! -e marque
+done
+
+# CA-09 : les suites sur la machine gardent leur verrou unique ; la clé ne leur ouvre rien et elles n'entrent pas dans le décompte
+mkdir "$lc_bin/sans-moteur" # PATH fermé : les outils de la suite, ni docker ni podman
+for lc_o in bash sh env git dirname basename awk sed od tr mkdir rmdir chmod rm cp mv ln ls cut cat grep wc cmp date tail tee mkfifo mktemp find sleep touch head sort uniq ps perl id uname expr readlink tar; do ln -s "$(command -v "$lc_o")" "$lc_bin/sans-moteur/$lc_o"; done
+lc_machine() { # lc_machine <cas> : deux lancer avec le maximum à 3, sans conteneur possible ; le premier attend le feu vert
+  garde_git lc_machine || return $?
+  local vars=() raison="" j s
+  case "$1" in
+    no) vars=(FACTORY_CONTAINER_SUITE=no) ;;
+    absent) vars=("PATH=$lc_bin/sans-moteur"); raison="moteur absent (docker ou podman)" ;;
+    arrete) vars=(FAUX_DOCKER_INFO=1 FAUX_PODMAN_INFO=1); raison="démon arrêté" ;;
+  esac
+  lc_pret; rm -f "$lc_bin"/feu*
+  j="$(lc_journal fin-issue 001-01)"
+  s="$(lc FACTORY_CONTAINER_SUITE_MAX=3 ${vars[@]+"${vars[@]}"} "LC_FEU=$lc_bin/feu" scripts/lancer-suite.sh lancer fin-issue 001-01 2>&1)" || { echo "premier lancer : $s"; return 1; }
+  ls_jusqu_a "la suite sur la machine ($1) ou sa fin" lc_pret_ou_fini_feu "$j"
+  [ -e "$lc_bin/feu.pret" ] || { echo "pas de suite en attente : $(lc_une_seule_ligne < "$j")"; return 1; }
+  lc_refus_cible 001-01 lc FACTORY_CONTAINER_SUITE_MAX=3 ${vars[@]+"${vars[@]}"} scripts/lancer-suite.sh lancer fin-issue 001-02; s=$?
+  [ ! -e "$lc_creneaux" ] || { echo "un créneau a été ouvert"; s=1; }
+  : > "$lc_bin/feu"; lc_fini "$j"; lc_libre; rm -f "$lc_bin"/feu*
+  [ -z "$raison" ] || grep -qx "SUITE SUR LA MACHINE : $raison" "$j" || { echo "raison attendue : $raison ; $(lc_une_seule_ligne < "$j")"; return 1; }
+  return "$s"
+}
+lc_pret_ou_fini_feu() { [ -e "$lc_bin/feu.pret" ] || grep -q '^SUITE FIN : ' "$1"; }
+verifier "ca09_CONTAINER_SUITE=no, maximum 3 : le second lancer est refusé (verrou unique), aucun créneau" 0 "" lc_machine no
+verifier "ca09_moteur absent, maximum 3 : le second lancer est refusé (verrou unique), aucun créneau" 0 "" lc_machine absent
+verifier "ca09_démon arrêté, maximum 3 : le second lancer est refusé (verrou unique), aucun créneau" 0 "" lc_machine arrete
+lc_pret; lc_signaux_neufs; rm -f "$lc_bin"/feu*
+lc_part 2 001-01
+verifier_exact "ca09_repli sur la machine pendant qu'une suite en conteneur tient son créneau : permis" 0 "$(lc_lancee fin-issue 001-02)" lc FACTORY_CONTAINER_SUITE_MAX=2 FAUX_IMAGE=1 "LC_FEU=$lc_bin/feu" "$lc_c/feat-001-02-x/scripts/lancer-suite.sh" lancer fin-issue 001-02
+lc_jusqu_a lc_pret_ou_fini_feu "$(lc_journal fin-issue 001-02)"
+verifier "ca09_cette suite tient le verrou de la machine" 0 "" grep -qx "cible 001-02" "$lc_c/.git/factory-suite.lock"
+verifier_exact "ca09_elle n'entre pas dans le décompte : avec 2, une seconde suite en conteneur est acceptée" 0 "$(lc_lancee fin-issue 001-03)" lc_issue 2 001-03
+lc_jusqu_a lc_pret_ou_fini 001-03 "$(lc_journal fin-issue 001-03)"
+verifier_exact "ca09_le maximum compte les seules suites en conteneur : avec 2, la suivante est refusée" 1 "$(lc_refus_nombre 2)" lc_docs 2
+: > "$lc_bin/feu"; lc_fini "$(lc_journal fin-issue 001-02)"
+lc_termine 001-01; lc_termine 001-03; lc_libre; rm -f "$lc_bin"/feu*
+
+# CS-02 : les cas de sécurité du PRD 035, rejoués avec le maximum à 1, 2 et 3 ; « run » reçoit les mêmes arguments qu'en l'absence de la clé
+lc_cs02_run() { # lc_cs02_run <maximum, « - » : clé absente> : arguments du « run » d'une suite entière, noms aléatoires neutralisés
+  garde_git lc_cs02_run || return $?
+  local reglage=() s
+  [ "$1" = - ] || reglage=("FACTORY_CONTAINER_SUITE_MAX=$1")
+  rm -rf "$lc_bin/cap"; mkdir "$lc_bin/cap"
+  s="$(lc ${reglage[@]+"${reglage[@]}"} "FAUX_CAPTURE=$lc_bin/cap" scripts/lancer-suite.sh lancer fin-issue 001-01 2>&1)" || { echo "$s"; return 1; }
+  lc_fini "$(lc_journal fin-issue 001-01)"; lc_libre
+  lc_normal "$lc_bin/cap/args-run" | sed -E 's/^factory-suite\.fin=[0-9]+$/factory-suite.fin=N/' # l'échéance dépend de l'heure
+}
+lc_droits_creneaux() { echo "$(ls "$lc_creneaux" | tr '\n' ' ')$(ls -ld "$lc_creneaux" | cut -c1-10) $(ls -l "$lc_creneaux/1" | cut -c1-10) $(ls -l "$lc_creneaux/1.conteneur" | cut -c1-10)"; }
+for lc_m in 1 2 3; do
+  lc_pret; lc_signaux_neufs
+  rm -rf "$lc_bin/cible.d"; mkdir "$lc_bin/cible.d"
+  lc_ref_run="$(lc_cs02_run -)"
+  verifier "cs02_maximum $lc_m : la référence est bien un « run » borné et sans réseau" 0 "" grep -qx -- "--network" "$lc_bin/cap/args-run"
+  verifier_exact "cs02_maximum $lc_m : « run » reçoit les mêmes arguments, options et environnement qu'en l'absence de la clé" 0 "$lc_ref_run" lc_cs02_run "$lc_m"
+  lc7() { lc "FACTORY_CONTAINER_SUITE_MAX=$lc_m" scripts/lancer-suite.sh "$@"; }
+  rm -rf .factory
+  lc_avant="$(lc_etat_depot)"
+  verifier "cs02_maximum $lc_m, argument hors liste blanche : usage, 64" 64 "^Usage" lc7 lancer fin-issue '001-01;touch marque'
+  verifier "cs02_maximum $lc_m, executer à la main : usage, 64" 64 "^Usage" lc7 executer fin-issue 001-01
+  verifier_exact "cs02_maximum $lc_m, ces refus n'écrivent rien" 0 "$lc_avant" lc_etat_depot
+  : > non-suivi
+  verifier_exact "cs02_maximum $lc_m, dossier non propre : refus" 1 "SUITE REFUSÉE : dossier de travail non propre (001-01)" lc7 lancer fin-issue 001-01
+  rm non-suivi; ln -s "$lc_bin/cible.d" .factory
+  verifier_exact "cs02_maximum $lc_m, .factory en lien symbolique : refus" 1 "SUITE REFUSÉE : emplacement du journal non sûr" lc7 lancer fin-issue 001-01
+  rm .factory; mkdir -p .factory/suites; ln -s "$lc_bin/cible.txt" "$(lc_journal fin-issue 001-01)"
+  verifier_exact "cs02_maximum $lc_m, journal en lien symbolique : refus" 1 "SUITE REFUSÉE : emplacement du journal non sûr" lc7 lancer fin-issue 001-01
+  verifier_exact "cs02_maximum $lc_m, la cible du lien est intacte" 0 "intact" cat "$lc_bin/cible.txt"
+  rm -rf .factory
+  for lc_n in 1 2 prise 1.conteneur 2.conteneur; do
+    ln -s "$lc_bin/cible.txt" "$lc_creneaux/$lc_n"
+    verifier "cs02_maximum $lc_m, lien symbolique à la place de « $lc_n » : refus" 0 "" lc_non_sur_max "$lc_m"
+    rm "$lc_creneaux/$lc_n"
+  done
+  mkdir "$lc_creneaux/2"
+  verifier "cs02_maximum $lc_m, dossier à la place d'un créneau : refus" 0 "" lc_non_sur_max "$lc_m"
+  rmdir "$lc_creneaux/2"; rm -rf "$lc_creneaux"; ln -s "$lc_bin/cible.d" "$lc_creneaux"
+  verifier "cs02_maximum $lc_m, lien symbolique à la place du dossier des créneaux : refus" 0 "" lc_non_sur_max "$lc_m"
+  rm "$lc_creneaux"; mkdir -m 700 "$lc_creneaux"
+  for lc_n in 1 2 3; do printf '%s\n' 'docker $(touch marque) 1 1' > "$lc_creneaux/$lc_n.conteneur"; printf '%s\n' '$(touch marque)' > "$lc_creneaux/$lc_n"; done
+  verifier "cs02_maximum $lc_m, créneaux et registres hostiles : lus comme du texte, repris" 0 "^Créneau périmé repris : créneau illisible\$" lc7 lancer fin-issue 001-01
+  lc_fini "$(lc_journal fin-issue 001-01)"; lc_libre
+  verifier "cs02_maximum $lc_m, rien exécuté" 0 "" test ! -e marque -a ! -e "$lc_creneaux/marque"
+  lc_part "$lc_m" 001-01
+  verifier_exact "cs02_maximum $lc_m, dossier des créneaux en 700, créneau et registre en 600" 0 "1 1.conteneur drwx------ -rw------- -rw-------" lc_droits_creneaux
+  lc_termine 001-01; lc_libre
+  verifier_exact "cs02_maximum $lc_m, dossiers du journal en 700, journal en 600" 0 "drwx------ drwx------ -rw-------" sh -c 'echo "$(ls -ld .factory | cut -c1-10) $(ls -ld .factory/suites | cut -c1-10) $(ls -l "$1" | cut -c1-10)"' sh "$(lc_journal fin-issue 001-01)"
+  printf 'SUITE FIN : OK\nSUITE FIN : ECHEC (code \033[31m)\n' > "$(lc_journal fin-issue 001-01)"
+  verifier_exact "cs02_maximum $lc_m, journal hostile : interrompue, rien recopié" 1 "SUITE TERMINÉE : fin-issue 001-01 sur $lc_court : ECHEC (interrompue) ; journal : $(lc_journal fin-issue 001-01)" lc7 etat fin-issue 001-01
+  verifier "cs02_maximum $lc_m, fin-issue.sh : build dans le conteneur, FIN-ISSUE OK" 0 "^FIN-ISSUE OK 001-01 $lc_court : 5 tests, 0 échec, 0 ignoré ; suite en conteneur\$" lc "FACTORY_CONTAINER_SUITE_MAX=$lc_m" scripts/fin-issue.sh 001-01
 done
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

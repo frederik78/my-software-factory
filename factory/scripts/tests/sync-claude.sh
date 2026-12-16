@@ -99,4 +99,118 @@ grep -q 'SubagentStart' "$reglages" && grep -q '"n": 1}' "$reglages" && verifier
 printf '{"note": "voir \\"hooks\\": ici"}\n' > "$reglages"; ./factory/sync-claude.sh >/dev/null 2>&1
 grep -q 'SubagentStart' "$reglages" && verifier_json "\"hooks\": cité dans une chaîne : n'est pas la clé, hooks insérés, JSON valide" "$reglages" || ko "hooks dans une chaîne" "$(cat "$reglages")"
 fi
+if section "sync-claude.sh : aucune écriture à travers un lien symbolique (PRD 039)" \
+  factory/claude/roles.conf factory/prompts/developer.md factory/scripts/lib-config.sh factory/sync-claude.sh; then
+p="$(mktemp -d "$racine_tmp/l.XXXXXX")" || { ko "mktemp des cas de liens"; exit 1; }
+ln_sync() { HOME="$p/home" ./factory/sync-claude.sh; } # HOME propre : un plugin posé par une autre section changerait « suivi de progression »
+ln_total() { printf "%s refusé(s) : remplacez les liens symboliques signalés par des fichiers ou des dossiers réels, puis relancez." "$1"; }
+ln_refus() { printf "refusé     %s : lien symbolique, rien n'est écrit" "$1"; }
+ln_etat() { # ln_etat <dossier> : noms, types et contenus de tout ce qu'il contient, sans suivre de lien
+  ( cd "$1" && find . -print | LC_ALL=C sort | while IFS= read -r f; do
+      if [ -L "$f" ]; then printf 'l %s\n' "$f"; elif [ -f "$f" ]; then printf 'f %s %s\n' "$f" "$(cksum < "$f")"; else printf 'd %s\n' "$f"; fi
+    done )
+}
+# ca01
+for forme in dossier pendant fichier circulaire; do
+  d="$(depot_sync "l01-$forme")"; cd "$d" || exit 1
+  t="$p/temoin-01-$forme"; mkdir "$t"; printf 'intact\n' > "$t/fichier"; mkdir "$t/dossier"
+  case "$forme" in
+    dossier) ln -s "$t/dossier" .claude ;;
+    pendant) ln -s "$t/absent" .claude ;;
+    fichier) ln -s "$t/fichier" .claude ;;
+    circulaire) ln -s .claude .claude ;;
+  esac
+  cible="$(readlink .claude)"; avant="$(ln_etat "$t")"
+  sortie="$(ln_sync 2>"$p/err")"; code=$?
+  [ "$code" -eq 1 ] && [ "$sortie" = "$(ln_refus .claude)"$'\n'"$(ln_total 1)" ] && [ ! -s "$p/err" ] && [ -L .claude ] && [ "$(readlink .claude)" = "$cible" ] && [ "$(ln_etat "$t")" = "$avant" ] \
+    && ok "ca01_.claude en lien ($forme) : une ligne refusé, total 1, code 1, rien chez la cible" || ko "ca01_.claude en lien ($forme)" "code $code ; $sortie ; $(cat "$p/err") ; $(ln_etat "$t" | tr '\n' '|')"
+done
+# ca02
+d="$(depot_sync l02-sans)"; cd "$d" || exit 1
+ln_sync >/dev/null 2>&1; cp .claude/settings.local.json "$p/reglages-sans-lien"
+for forme in dossier pendant fichier circulaire; do
+  d="$(depot_sync "l02-$forme")"; cd "$d" || exit 1; mkdir .claude
+  t="$p/temoin-02-$forme"; mkdir "$t"; printf 'intact\n' > "$t/fichier"; mkdir "$t/dossier"
+  case "$forme" in
+    dossier) ln -s "$t/dossier" .claude/agents ;;
+    pendant) ln -s "$t/absent" .claude/agents ;;
+    fichier) ln -s "$t/fichier" .claude/agents ;;
+    circulaire) ln -s agents .claude/agents ;;
+  esac
+  cible="$(readlink .claude/agents)"; avant="$(ln_etat "$t")"
+  sortie="$(ln_sync 2>"$p/err")"; code=$?
+  attendu="$(ln_refus .claude/agents)"$'\n'"Alias créés : .claude/skills ; agents : aucun ; suivi de progression : non ; agents actifs : oui"$'\n'"$(ln_total 1)"
+  [ "$code" -eq 1 ] && [ "$sortie" = "$attendu" ] && [ -L .claude/agents ] && [ "$(readlink .claude/agents)" = "$cible" ] && [ "$(ln_etat "$t")" = "$avant" ] \
+    && [ "$(readlink .claude/skills)" = ../factory/skills ] && [ ! -L .claude/settings.local.json ] && cmp -s .claude/settings.local.json "$p/reglages-sans-lien" \
+    && ok "ca02_.claude/agents en lien ($forme) : refusé, skills et réglages traités, aucune enveloppe, code 1" || ko "ca02_.claude/agents en lien ($forme)" "code $code ; $sortie ; $(cat "$p/err") ; $(ln_etat "$t" | tr '\n' '|')"
+done
+# ca03
+d="$(depot_sync l03-sans)"; cd "$d" || exit 1
+ln_sync >/dev/null 2>&1; cp -R .claude/agents "$p/agents-sans-lien"
+for forme in externe pendant circulaire dossier prompt; do
+  d="$(depot_sync "l03-$forme")"; cd "$d" || exit 1; mkdir -p .claude/agents
+  t="$p/temoin-03-$forme"; mkdir "$t"; printf 'intact\n' > "$t/fichier"; mkdir "$t/dossier"
+  l=.claude/agents/developer.md
+  case "$forme" in
+    externe) ln -s "$t/fichier" "$l" ;;
+    pendant) ln -s "$t/absent" "$l" ;;
+    circulaire) ln -s developer.md "$l" ;;
+    dossier) ln -s "$t/dossier" "$l" ;;
+    prompt) ln -s ../../factory/prompts/developer.md "$l" ;;
+  esac
+  cible="$(readlink "$l")"; avant="$(ln_etat "$t")"; cp factory/prompts/developer.md "$p/prompt-avant"
+  sortie="$(ln_sync 2>"$p/err")"; code=$?
+  attendu="$(ln_refus "$l")"$'\n'"Alias créés : .claude/skills ; agents : code-reviewer-conformite code-reviewer-qualite code-reviewer-securite code-reviewer spec-writer ; suivi de progression : non ; agents actifs : oui"$'\n'"$(ln_total 1)"
+  autres=oui
+  for n in code-reviewer-conformite code-reviewer-qualite code-reviewer-securite code-reviewer spec-writer; do
+    [ ! -L ".claude/agents/$n.md" ] && cmp -s ".claude/agents/$n.md" "$p/agents-sans-lien/$n.md" || autres=non
+  done
+  [ "$code" -eq 1 ] && [ "$sortie" = "$attendu" ] && [ -L "$l" ] && [ "$(readlink "$l")" = "$cible" ] && [ "$(ln_etat "$t")" = "$avant" ] \
+    && cmp -s factory/prompts/developer.md "$p/prompt-avant" && [ "$autres" = oui ] \
+    && ok "ca03_developer.md en lien ($forme) : cible intacte, autres enveloppes écrites, developer non annoncé, code 1" || ko "ca03_developer.md en lien ($forme)" "code $code ; $sortie ; $(cat "$p/err") ; $(ln_etat "$t" | tr '\n' '|')"
+done
+# ca04
+d="$(depot_sync l04)"; cd "$d" || exit 1; mkdir -p .claude/agents
+t="$p/temoin-04"; mkdir "$t"; printf 'perso\n' > "$t/perso"; printf 'autre\n' > "$t/autre"
+ln -s "$t/perso" .claude/agents/perso.md; ln -s "$t/autre" .claude/agents/Autre.MD
+avant="$(ln_etat "$t")"
+sortie="$(ln_sync 2>"$p/err")"; code=$?
+attendu="$(ln_refus .claude/agents/Autre.MD)"$'\n'"$(ln_refus .claude/agents/perso.md)"$'\n'"Alias créés : .claude/skills ; agents : code-reviewer-conformite code-reviewer-qualite code-reviewer-securite code-reviewer developer spec-writer ; suivi de progression : non ; agents actifs : oui"$'\n'"$(ln_total 2)"
+autres=oui
+for f in "$p"/agents-sans-lien/*.md; do cmp -s "$f" ".claude/agents/${f##*/}" || autres=non; done
+[ "$code" -eq 1 ] && [ "$sortie" = "$attendu" ] && [ -L .claude/agents/perso.md ] && [ -L .claude/agents/Autre.MD ] && [ "$(ln_etat "$t")" = "$avant" ] && [ "$autres" = oui ] \
+  && ok "ca04_perso.md et Autre.MD en liens sans rôle : deux refus, toutes les enveloppes écrites, code 1" || ko "ca04_liens .md sans rôle" "code $code ; $sortie ; $(cat "$p/err")"
+# ca05
+for forme in avec-hooks sans-hooks pendant; do
+  d="$(depot_sync "l05-$forme")"; cd "$d" || exit 1; mkdir .claude; printf '.claude/settings.local.json\n' > .gitignore
+  t="$p/temoin-05-$forme"; mkdir "$t"
+  case "$forme" in
+    avec-hooks) cp "$p/reglages-sans-lien" "$t/reglages.json" ;;
+    sans-hooks) printf '{"permissions": {}}\n' > "$t/reglages.json" ;;
+  esac
+  ln -s "$t/reglages.json" .claude/settings.local.json; avant="$(ln_etat "$t")"
+  sortie="$(ln_sync 2>"$p/err")"; code=$?
+  actifs=non; debut=""
+  if [ "$forme" = avec-hooks ]; then actifs=oui; else debut="Avertissement : .claude/settings.local.json est un lien symbolique (non remplacé par un fichier) : hooks des agents actifs non installés, à ajouter à la main dans l'objet de premier niveau :"; fi
+  err="$(cat "$p/err")"
+  [ "$code" -eq 0 ] && [ "$sortie" = "Alias créés : .claude/skills ; agents : code-reviewer-conformite code-reviewer-qualite code-reviewer-securite code-reviewer developer spec-writer ; suivi de progression : non ; agents actifs : $actifs" ] \
+    && [ "${err%%$'\n'*}" = "$debut" ] && [ -L .claude/settings.local.json ] && [ "$(readlink .claude/settings.local.json)" = "$t/reglages.json" ] && [ "$(ln_etat "$t")" = "$avant" ] \
+    && ok "ca05_settings.local.json en lien ($forme) : cible intacte, message actuel, aucun refus, code 0" || ko "ca05_settings.local.json en lien ($forme)" "code $code ; $sortie ; $err"
+done
+# cs02
+d="$(depot_sync l-cs02)"; cd "$d" || exit 1; mkdir -p .claude/agents
+t="$p/temoin-cs02"; mkdir "$t"; printf 'intact\n' > "$t/fichier"
+noms=('$(touch pwned).md' 'avec espace.md' $'retour\nligne.md' $'echap\033[31m.md' '-tiret.md')
+for n in "${noms[@]}"; do ln -s "$t/fichier" ".claude/agents/$n"; done
+avant="$(ln_etat "$t")"
+sortie="$(ln_sync 2>"$p/err")"; code=$?
+manquants=""
+for n in '$(touch pwned).md' 'avec espace.md' 'retour?ligne.md' 'echap?[31m.md' '-tiret.md'; do
+  printf '%s\n' "$sortie" | grep_entier -xF "$(ln_refus ".claude/agents/$n")" || manquants="$manquants [$n]"
+done
+[ "$code" -eq 1 ] && [ -z "$manquants" ] && [ "$(printf '%s\n' "$sortie" | wc -l | tr -d ' ')" -eq 7 ] && [ "${sortie##*$'\n'}" = "$(ln_total 5)" ] \
+  && [ -z "$(printf '%s' "$sortie" | LC_ALL=C tr -d '\012\040-\176\200-\377')" ] && [ -z "$(find . "$t" -name pwned)" ] && [ "$(ln_etat "$t")" = "$avant" ] \
+  && ok "cs02_noms hostiles (\$(touch), espace, retour à la ligne, échappement, tiret) : une ligne par refus sans caractère de contrôle, rien exécuté" || ko "cs02_noms hostiles" "code $code ; manquants$manquants ; $sortie"
+fi
+
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

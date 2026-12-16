@@ -30,3 +30,4 @@ Décisions et écarts survenus pendant la livraison (une ligne chacun, datée).
 - 2026-12-16 : mineurs de la revue 1 laissés ouverts : trois connexions au lieu d'une sur un distant muet ; cible pendante d'origin/HEAD reçue, sans test ; --base origin sans réception.
 - 2026-12-16 : en attente de l'utilisateur : (A) --base origin/develop^ part sans réception ; (B) suivi origin/<n> alimenté par un refspec personnalisé devient Base inconnue (RG-06 contre RG-10).
 - 2026-12-16 : hors périmètre : le fetch ciblé de nettoyer (sans --refmap=) peut échouer sur un verrou avec develop et DEVELOP au distant ; candidat au backlog.
+- 2026-12-16 : décisions de l'utilisateur : (A) à corriger dans 042-03 : recevoir <n> avant de résoudre une expression sur origin/<n> (ex. origin/develop^), avec test ; (B) le refus de --base origin/pr/5 est gardé, à noter au PRD 042 et dans UPGRADE en 042-03.

@@ -72,4 +72,38 @@ dc_up "ca29_upgrade_rsync" '- `rsync` n'"'"'est plus requis.'
 dc_up "ca29_upgrade_root" '- **Changement de comportement** : la suite de la factory (`factory/scripts/tests/run.sh`) refuse de tourner en administrateur (root, code 64).'
 dc_up "ca29_upgrade_gitattributes" '- `.gitattributes` ajouté à la racine du dépôt de la factory (fins de ligne LF) ; il n'"'"'est pas dans `factory/` : un projet qui le veut le recopie.'
 fi
+if section "règles de la suite en conteneur : AGENTS.md, son modèle, skill deliver (PRD 035, issue 035-08)" \
+  AGENTS.md factory/templates/AGENTS.md factory/skills/deliver/reprise-tours.md; then
+dr_annexe=factory/skills/deliver/reprise-tours.md
+dr_ligne() { lire_fichier_depot "$depot" "$1" | grep_entier -xF -- "$2"; } # dr_ligne <chemin> <ligne entière attendue>
+dr_nb() { lire_fichier_depot "$depot" "$1" | grep -cF -- "$2"; } # nombre de lignes du fichier qui contiennent la phrase
+dr_options='  Options : `--section <texte>` (répétable), `--touchees <base>` (les sections que touche `<base>..HEAD` : l'"'"'usage pendant le développement) et `--lister-sections` ; sans option, la suite complète tourne (fin d'"'"'issue, avant une fusion) ; hors conteneur (suites sur la machine), jamais deux suites en même temps'
+dr_commande='- `scripts/suite-conteneur.sh construire | verifier | historique` : la suite dans un conteneur jetable (Docker ou Podman) ; clé `CONTAINER_SUITE` (`yes` ou `no`, défaut `no`), lue par `scripts/config-factory.sh --suite-conteneur`. Avec `yes`, au plus `CONTAINER_SUITE_MAX` (2 par défaut) suites en conteneur en même temps, une par créneau (deux créneaux : leur nombre n'"'"'est pas encore réglable). Une suite en conteneur lancée par `scripts/lancer-suite.sh` teste sa copie du commit : un commit de la session ne la gêne pas, et le résultat ne vaut que pour le commit annoncé (voir `factory/README.md`)'
+for dr_f in AGENTS.md factory/templates/AGENTS.md; do
+  verifier "ca31_${dr_f}_jamais_deux_suites_limite_au_hors_conteneur" 0 "" dr_ligne $dr_f "$dr_options"
+  verifier "ca31_${dr_f}_une_seule_ligne_jamais_deux_suites" 0 "" test "$(dr_nb $dr_f 'jamais deux suites en même temps')" = 1
+  verifier "ca31_${dr_f}_commande_cle_lecture_creneaux_et_commit_annonce" 0 "" dr_ligne $dr_f "$dr_commande"
+done
+verifier "ca31_skill_jamais_deux_suites_limite_au_hors_conteneur_et_creneaux" 0 "" dr_ligne $dr_annexe '- Hors conteneur (suites sur la machine), jamais deux suites en même temps, partielles comprises. Avec `CONTAINER_SUITE=yes`, au plus `CONTAINER_SUITE_MAX` (2 par défaut) suites en conteneur en même temps, une par créneau (deux créneaux : leur nombre n'"'"'est pas encore réglable).'
+verifier "ca31_skill_une_seule_ligne_jamais_deux_suites" 0 "" test "$(lire_fichier_depot "$depot" $dr_annexe | grep -ciF -- 'jamais deux suites en même temps')" = 1
+verifier "ca31_skill_aucun_commit_de_la_session_limite_au_hors_conteneur" 0 "" dr_ligne $dr_annexe '- Aucun commit de la session entre cette vérification et la fin des relectures ; hors conteneur, aucun non plus jusqu'"'"'à la fin de `scripts/fin-issue.sh` sur ce commit. Une suite en conteneur lancée par `scripts/lancer-suite.sh` teste sa copie du commit : un commit de la session ne la gêne pas, et le résultat ne vaut que pour le commit annoncé.'
+verifier "ca31_skill_une_seule_ligne_sur_les_commits_de_la_session" 0 "" test "$(dr_nb $dr_annexe 'Aucun commit de la session')" = 1
+# CS-09 : ce qui ne porte ni sur le lieu ni sur le nombre des suites est mot pour mot celui d'avant le besoin (textes relevés en 76b498e)
+dr_protege=(
+  "**INTERDIT** aux agents : pousser, réécrire l'historique (\`git pu""sh\`, \`reset --hard\`, \`clean\`, \`branch -D\`, \`checkout --\`, \`restore\`) ; fusionner dans \`main\` ; lire ou copier les fichiers de secrets. Seul l'utilisateur pousse et fusionne dans \`main\`."
+  "Fusion dans \`develop\` (décision D-86 de l'utilisateur) : seule la session fusionne, en local (\`git merge --no-ff\`, jamais de push), (1) une branche d'issue dont la revue est APPROUVÉ et dont \`scripts/fin-issue.sh\` rend \`FIN-ISSUE OK\`, (2) une branche \`docs/…\` dès sa relecture, sans attendre une demande par branche ; avant la fusion, la suite complète tourne avec l'historique Git, directement dans le worktree ; après, \`develop\` est vérifié et le worktree nettoyé (règle 4). Aucun autre agent ne fusionne."
+  "- \`--no-verify\` réservé à l'utilisateur : un agent, session comprise, ne l'emploie jamais ; un refus du contrôle de fusion est remonté à l'utilisateur avec son message, sans contournement (\`git merge --no-verify\` et \`git commit --no-verify\` ou \`-n\` sautent ce contrôle : décision de l'utilisateur seulement, voir \`factory/README.md\`)."
+  "fusionnée par la session aux seules conditions de D-86 (règle « INTERDIT » ci-dessus) et jamais dans \`main\`."
+  "aucune ne donne le droit de pousser, ni de fusionner hors des conditions de D-86"
+)
+for dr_f in AGENTS.md factory/templates/AGENTS.md; do
+  dr_i=1
+  for dr_p in "${dr_protege[@]}"; do
+    verifier "cs09_${dr_f}_passage_protege_${dr_i}_mot_pour_mot" 0 "" test "$(dr_nb $dr_f "$dr_p")" = 1
+    dr_i=$((dr_i + 1))
+  done
+done
+verifier "cs09_skill_la_suite_avant_fusion_d86_est_mot_pour_mot" 0 "" dr_ligne $dr_annexe '- Avant une fusion (D-86), la suite complète avec l'"'"'historique se lance par `factory/scripts/tests/run.sh` directement dans le worktree, sans résultat gardé.'
+verifier "cs09_skill_le_tour_approuve_est_mot_pour_mot" 0 "" dr_ligne $dr_annexe '- Un tour `APPROUVÉ` n'"'"'est consigné qu'"'"'après le tour final et après `scripts/fin-issue.sh` ; un tour `CHANGEMENTS DEMANDÉS` est consigné avant les corrections.'
+fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)

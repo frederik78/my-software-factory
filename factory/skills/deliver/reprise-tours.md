@@ -9,11 +9,11 @@ Annexe du skill `deliver` : reprise après revue, ordre des commits de la sessio
 
 ## Ordre des commits de la session (étapes 2, 3 et 5)
 - Le passage en revue (`scripts/consigner.sh en-revue <id>`) est commité avant ta vérification de l'étape 2.
-- Aucun commit de la session entre cette vérification et la fin des relectures et de `scripts/fin-issue.sh` sur ce commit.
+- Aucun commit de la session entre cette vérification et la fin des relectures ; hors conteneur, aucun non plus jusqu'à la fin de `scripts/fin-issue.sh` sur ce commit. Une suite en conteneur lancée par `scripts/lancer-suite.sh` teste sa copie du commit : un commit de la session ne la gêne pas, et le résultat ne vaut que pour le commit annoncé.
 - Un tour `APPROUVÉ` n'est consigné qu'après le tour final et après `scripts/fin-issue.sh` ; un tour `CHANGEMENTS DEMANDÉS` est consigné avant les corrections.
 - Le tour final ne relance pas la suite (même commit).
 - Avant une fusion (D-86), la suite complète avec l'historique se lance par `factory/scripts/tests/run.sh` directement dans le worktree, sans résultat gardé.
-- Jamais deux suites en même temps, partielles comprises.
+- Hors conteneur (suites sur la machine), jamais deux suites en même temps, partielles comprises. Avec `CONTAINER_SUITE=yes`, au plus `CONTAINER_SUITE_MAX` (2 par défaut) suites en conteneur en même temps, une par créneau (deux créneaux : leur nombre n'est pas encore réglable).
 
 ## Plages de relecture (étapes 3 et 4, modes `unique` et `parallele`)
 - Itération 1 : `<base>..HEAD`.

@@ -486,12 +486,12 @@ b8_lancer() { # b8_lancer <arguments de dashboard.sh> : boucle en arrière-plan 
   # Un processus lancé en arrière-plan par un shell sans contrôle des tâches ignore INT : perl rétablit le comportement par défaut, comme au terminal.
   perl -e '$SIG{INT} = "DEFAULT"; exec @ARGV' scripts/dashboard.sh "$@" > "$racine_tmp/b8.out" 2> "$racine_tmp/b8.err" & b8_pid=$!
 }
-b8_attendre() { # b8_attendre <nombre de sondages de 0,2 s> <commande...> : vrai dès que la commande réussit, faux au délai
+b8_attendre() { # b8_attendre <nombre de sondages de 0,2 s> <commande...> : vrai dès que la commande réussit, faux au délai (limite de sécurité : 600 sondages, 120 s, jamais une durée supposée)
   local n="$1"; shift
   while ! "$@" 2>/dev/null; do n=$((n - 1)); [ "$n" -gt 0 ] || return 1; sleep 0.2; done
 }
-b8_arreter() { # b8_arreter [signal] : arrête la boucle (TERM par défaut), range son code de sortie dans b8_code, la tue si elle ne s'arrête pas
-  local n=50
+b8_arreter() { # b8_arreter [signal] : arrête la boucle (TERM par défaut), range son code de sortie dans b8_code, la tue (code 137, le cas échoue) si elle ne s'arrête pas dans la limite de sécurité de 120 s
+  local n=600
   kill "-${1:-TERM}" "$b8_pid" 2>/dev/null
   while kill -0 "$b8_pid" 2>/dev/null && [ "$n" -gt 0 ]; do n=$((n - 1)); sleep 0.2; done
   kill -9 "$b8_pid" 2>/dev/null

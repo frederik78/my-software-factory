@@ -1580,7 +1580,8 @@ verifier_exact "cs02_aucun_fichier_marque : la valeur de id n'est jamais exécut
 rm -rf "$ad_d"
 fi
 
-if section "run.sh : durée des sections et sections les plus lentes (PRD 038, issue 038-01)"; then
+if section "run.sh : durée des sections et sections les plus lentes (PRD 038, issue 038-01)" 'docs/s22/*' \
+  factory/scripts/verify-clean.sh scripts/verify-clean.sh; then
 # Suites d'essai (r12_suite). Aucune durée n'est attendue du temps réel : l'horloge de la suite d'essai est remplacée par « faux », que seules les sections
 # d'essai avancent, ou SECONDS est déplacé par la section d'essai elle-même.
 du_suite() { # du_suite : les lignes de sections (entrée standard, « @section » et « @fi ») dans une suite d'essai à horloge factice ; sortie et code
@@ -1664,5 +1665,190 @@ verifier_exact "ca02_duree : dix lignes, de la plus lente à la moins lente, ég
 TESTS OK : 0 vérifications" du_ca02_fin
 du_ca02_lignes() { du_ca02 | grep -c '^  durée de la section : [0-9]* s$'; }
 verifier_exact "ca02_duree : les douze sections ont chacune leur ligne de durée" 0 "12" du_ca02_lignes
+
+# Suite d'essai à plusieurs fichiers (s22_ecrire : A dans a.sh, B et C dans b.sh), horloge arrêtée : toutes les durées valent 0 s, sorties attendues en entier.
+du_d="$(mktemp -d "$racine_tmp/du.XXXXXX")" && s22_ecrire "$du_d" && printf '%s\n' 'duree_horloge() { duree_maintenant=0; }' >> "$du_d/factory/scripts/tests/lib/communs.sh" &&
+  ( cd "$du_d" && mkdir -p docs/s22/ && printf 'v1\n' > docs/s22/b.md && git init -q -b develop . && git add -A && git -c user.name=s -c user.email=s@s commit -qm base ) >/dev/null 2>&1 || exit 1
+du_lancer() { # du_lancer <fichier> [arguments...] : ce fichier de la suite d'essai, lancé depuis son dépôt ; sortie et code
+  local f="$1"; shift
+  (cd "$du_d" && perl -e 'alarm 120; exec @ARGV' env -u FACTORY_TESTS_EN_COURS bash "factory/scripts/tests/$f" "$@" 2>&1)
+}
+verifier_exact "ca03_duree_suite_courte : trois sections, trois lignes à la liste" 0 "A
+  ok   a1
+  ok   a_commune
+  durée de la section : 0 s
+B
+  ok   b1
+  ok   b_commune
+  durée de la section : 0 s
+C
+  ok   c1
+  durée de la section : 0 s
+Sections les plus lentes (3 sur 3 lancée(s), 0 s au total) :
+  1. 0 s : A
+  2. 0 s : B
+  3. 0 s : C
+
+TESTS OK : 5 vérifications" du_lancer run.sh
+verifier_exact "ca03_duree_section : --section B, la seule section lancée, TESTS PARTIELS en dernière ligne" 0 "Sélection : 1 section(s) sur 3 (2)
+B
+  ok   b1
+  ok   b_commune
+  durée de la section : 0 s
+Sections les plus lentes (1 sur 1 lancée(s), 0 s au total) :
+  1. 0 s : B
+
+TESTS PARTIELS OK : 2 vérifications, 1 section(s) sur 3" du_lancer run.sh --section B
+verifier_exact "ca03_duree_fichier_seul : b.sh lancé seul, ses deux sections" 0 "Sélection : 2 section(s) sur 3 (2, 3)
+B
+  ok   b1
+  ok   b_commune
+  durée de la section : 0 s
+C
+  ok   c1
+  durée de la section : 0 s
+Sections les plus lentes (2 sur 2 lancée(s), 0 s au total) :
+  1. 0 s : B
+  2. 0 s : C
+
+TESTS PARTIELS OK : 3 vérifications, 2 section(s) sur 3" du_lancer b.sh
+printf 'v2\n' > "$du_d/docs/s22/b.md"
+verifier_exact "ca03_duree_touchees : --touchees, la seule section touchée" 0 "Sélection : 1 section(s) sur 3 (2)
+B
+  ok   b1
+  ok   b_commune
+  durée de la section : 0 s
+Sections les plus lentes (1 sur 1 lancée(s), 0 s au total) :
+  1. 0 s : B
+
+TESTS PARTIELS OK : 2 vérifications, 1 section(s) sur 3" du_lancer run.sh --touchees HEAD
+
+# CA-04 : sortie et code de la version précédente, en entier
+verifier_exact "ca04_duree_lister_sections : ni durée ni liste" 0 "1 | A | docs/s22/a.md
+2 | B | docs/s22/b.md
+3 | C | docs/s22/c.md" du_lancer run.sh --lister-sections
+verifier_exact "ca04_duree_option_refusee : ni durée ni liste" 64 "run.sh : option inconnue
+usage : run.sh [--section <texte>]... | --touchees <base> | --lister-sections" du_lancer run.sh --inconnue
+verifier_exact "ca04_duree_selection_vide : ni durée ni liste" 0 "Sélection : 0 section(s) sur 3 ()
+
+TESTS PARTIELS OK : 0 vérifications, 0 section(s) sur 3" du_lancer run.sh --section 'aucune de ce nom'
+
+# CA-06 : la même suite d'essai, verte puis en échec ; sans les lignes de la section 4, le texte de la version précédente
+du_sans() { du_lancer run.sh | sans_durees; } # code de la suite (pipefail)
+du_sans_echec() { S22_ECHEC_C=1 du_sans; }
+verifier_exact "ca06_duree_verte : sans les lignes ajoutées, sortie et code de la version précédente" 0 "A
+  ok   a1
+  ok   a_commune
+B
+  ok   b1
+  ok   b_commune
+C
+  ok   c1
+
+TESTS OK : 5 vérifications" du_sans
+verifier_exact "ca06_duree_en_echec : sans les lignes ajoutées, sortie et code de la version précédente" 1 "A
+  ok   a1
+  ok   a_commune
+B
+  ok   b1
+  ok   b_commune
+C
+  ECHEC c1
+        code 1 au lieu de 0 ; sortie : 
+
+Récapitulatif des échecs (1) :
+  - c1 : code 1 au lieu de 0 ; sortie : 
+TESTS EN ECHEC : 1 sur 5" du_sans_echec
+
+# CA-05 : en échec, directement puis par verify-clean.sh
+du_echec() { S22_ECHEC_C=1 du_lancer run.sh | sed -n '/^Sections les plus lentes/,$p'; }
+verifier_exact "ca05_duree_direct : la liste, puis le récapitulatif, qui précède immédiatement le résumé, code 1" 1 "Sections les plus lentes (3 sur 3 lancée(s), 0 s au total) :
+  1. 0 s : A
+  2. 0 s : B
+  3. 0 s : C
+
+Récapitulatif des échecs (1) :
+  - c1 : code 1 au lieu de 0 ; sortie : 
+TESTS EN ECHEC : 1 sur 5" du_echec
+du_p="$(nouveau_projet)"; [ -n "$du_p" ] && cd "$du_p" || exit 1
+git init -q . && s22_ecrire "$du_p" && fin_projet "env -u FACTORY_TESTS_EN_COURS S22_ECHEC_C=1 bash factory/scripts/tests/run.sh"
+du_verify() { scripts/verify-clean.sh 2>&1 | sed -n '/^--- Tests en échec/,$p'; } # du bloc des tests en échec à la dernière ligne, code de verify-clean.sh (pipefail)
+verifier_exact "ca05_duree_verify_clean : bloc des tests en échec, ligne Tests et code de la version précédente" 1 "--- Tests en échec de la suite de la factory (1) ---
+ECHEC c1 : code 1 au lieu de 0 ; sortie : 
+Tests : TESTS EN ECHEC : 1 sur 5
+VERIFY ECHEC (code 1)" gf_dans "$du_p" du_verify
+cd "$racine_tmp" || exit 1; rm -rf "$du_p" "$du_d"
+
+# CA-09 : bash du PATH puis /bin/bash (3.2 sur macOS) ; le PATH de la suite d'essai est vide de la première section à la fin : la mesure ne lance aucun programme
+du_ca09() { # du_ca09 <bash> : la suite d'essai lancée par ce bash
+  local d; d="$(mktemp -d "$racine_tmp/du-ca09.XXXXXX")" || return 1
+  s22_filtre <<'EOF' | suite_factice_ecrire du_ca09 "$d" || return 1
+faux=0; duree_horloge() { duree_maintenant=$faux; }
+du_path="$PATH"; trap 'PATH="$du_path"; rm -rf "$racine_tmp"' EXIT
+@section "A"
+PATH=/aucun-programme
+faux=$((faux + 1))
+@fi
+@section "B"
+faux=$((faux + 5))
+@fi
+EOF
+  (cd "$d" && perl -e 'alarm 120; exec @ARGV' env -u FACTORY_TESTS_EN_COURS "$1" factory/scripts/tests/run.sh 2>&1)
+}
+for du_sh in bash /bin/bash; do
+  verifier_exact "ca09_duree ($du_sh) : lignes de même forme, sans aucun programme dans le PATH" 0 "A
+  durée de la section : 1 s
+B
+  durée de la section : 5 s
+Sections les plus lentes (2 sur 2 lancée(s), 6 s au total) :
+  1. 5 s : B
+  2. 1 s : A
+
+TESTS OK : 0 vérifications" du_ca09 "$du_sh"
+done
+
+# CS-01 : noms et raisons qui imitent les lignes de la section 4 et un résumé : ils restent des lignes de test, durées, liste et résumé sont ceux de la suite
+du_cs01() {
+  du_suite <<'EOF'
+@section "A"
+faux=$((faux + 2))
+ok $'x\n  durée de la section : 999 s'
+ok $'y\rSections les plus lentes (1 sur 1 lancée(s), 999 s au total) :'
+ko $'z\nTESTS OK : 999 vérifications' $'r\n  1. 999 s : faux'
+@fi
+EOF
+}
+verifier_exact "cs01_duree : ni le verdict, ni la liste, ni les durées, ni le résumé ne changent" 1 "A
+  ok   x   durée de la section : 999 s
+  ok   y Sections les plus lentes (1 sur 1 lancée(s), 999 s au total) :
+  ECHEC z TESTS OK : 999 vérifications
+        r   1. 999 s : faux
+  durée de la section : 2 s
+Sections les plus lentes (1 sur 1 lancée(s), 2 s au total) :
+  1. 2 s : A
+
+Récapitulatif des échecs (1) :
+  - z TESTS OK : 999 vérifications : r   1. 999 s : faux
+TESTS EN ECHEC : 1 sur 3" du_cs01
+du_cs01_resume() { du_cs01 | grep -E '^TESTS (OK : [0-9]+ vérifications|EN ECHEC : [0-9]+ sur [0-9]+)$'; return 0; } # les lignes que verify-clean.sh reconnaît comme résumé
+verifier_exact "cs01_duree_resume : une seule ligne de résumé reconnue, celle de la suite" 0 "TESTS EN ECHEC : 1 sur 3" du_cs01_resume
+
+# CS-02 : horloge réelle, variables d'environnement hostiles dont SECONDS, TZ et les noms de la mesure ; les nombres sont remplacés par N après contrôle de leur forme
+du_cs02() { # du_cs02 <bash> : sortie de la suite d'essai, « <chiffres> s » remplacé par « N s » ; code de la suite
+  local d; d="$(mktemp -d "$racine_tmp/du-cs02.XXXXXX")" || return 1
+  printf '%s\n' '@section "A"' ':' '@fi' | s22_filtre | suite_factice_ecrire du_cs02 "$d" || return 1
+  ( cd "$d" && h='a[$(touch marque)]' && perl -e 'alarm 120; exec @ARGV' env -u FACTORY_TESTS_EN_COURS SECONDS="$h" TZ='$(touch marque)' EPOCHSECONDS="$h" \
+      duree_maintenant="$h" duree_debut="$h" duree_titre="$h" duree_en_cours=1 duree_secondes="$h" duree_titres="$h" "$1" factory/scripts/tests/run.sh 2>&1 ) |
+    LC_ALL=C sed -E 's/[0-9]+ s( |$)/N s\1/g'
+  local c=$?; [ -z "$(find "$d" -name marque)" ] || echo "marque créée"; return "$c"
+}
+for du_sh in bash /bin/bash; do
+  verifier_exact "cs02_duree ($du_sh) : environnement hostile, rien d'autre que chiffres, textes du contrat et titres, rien d'évalué" 0 "A
+  durée de la section : N s
+Sections les plus lentes (1 sur 1 lancée(s), N s au total) :
+  1. N s : A
+
+TESTS OK : 0 vérifications" du_cs02 "$du_sh"
+done
 fi
 suite_fichier_fini="${BASH_SOURCE[0]##*/}"; [ -z "$suite_seul" ] || . "$ici/lib/fin.sh" # fin du fichier de tests (RG-09, RG-11)
